@@ -787,7 +787,22 @@ signatures whose scalar `S` was `>= L` (RFC 8032 section 5.1.7 requires `S < L`,
 non-hex characters in the signature or key were read as zeros. It now requires exactly 128 / 64 hex characters, valid
 hex and `S < L`.
 
-What this does **not** establish: the primitives are written for clarity and portability, they have **not** been
-tested for constant-time behaviour with a tool such as dudect and have not had an external review. The TLS 1.3 stack in
+### Constant-time checks
+
+Secret-dependent code in the C shims is branch-free and table-free: AES uses a bitsliced Boyar-Peralta S-box (no S-box
+table, `xtime` is masked) and a bit-serial masked GHASH multiply (no Shoup table), ChaCha20/Poly1305/SHA-2/HMAC/X25519/
+Ed25519 are ALU-only, MAC and tag checks go through `trc_ct_eq`, and the NIST-curve point addition (ECDSA/ECDH) resolves
+the infinity/doubling cases with masked moves instead of branches, so a scalar multiplication does not reveal the
+scalar's bit length (the Minerva / TPM-Fail leak).
+
+`scripts/ct_check.sh` is a ctgrind-style taint check: every secret input (keys, private scalars, plaintext) is marked
+uninitialised under clang MemorySanitizer, each primitive runs, and MSan reports any branch or memory index that depends
+on a secret. Public-by-design results (a MAC check's accept/reject, a signature, a low-order-point flag) are declassified
+with `TRC_CT_DECLASSIFY`, a no-op outside the check (`-DTRC_CT_CHECK`). It also verifies the S-box against FIPS-197 for all
+256 inputs. The script skips the taint part when clang or MSan is unavailable. Not covered by the taint check: RSA
+(variable-length big-integer code) and the compiler's own code generation, whose optimiser could in principle re-introduce a
+branch; timing is not measured on hardware.
+
+What this does **not** establish: the primitives have not had an external review. The TLS 1.3 stack in
 `std.net.tls` is still the larger open item (roadmap 5.5); use the optional OpenSSL-backed package for production
 network code until that review exists.

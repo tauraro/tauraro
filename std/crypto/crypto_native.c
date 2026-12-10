@@ -38,6 +38,19 @@
 #include <stdlib.h>
 #include <stdio.h>
 
+/* TRC_CT_DECLASSIFY(p, n): marks a value derived from secrets as public (a MAC check's
+ * accept/reject). A no-op except in the constant-time taint check (tests/ct, built with
+ * -DTRC_CT_CHECK under MemorySanitizer), where it stops the value counting as secret. */
+#if defined(TRC_CT_CHECK) && defined(__has_feature)
+#  if __has_feature(memory_sanitizer)
+#    include <sanitizer/msan_interface.h>
+#    define TRC_CT_DECLASSIFY(p, n) __msan_unpoison((p), (n))
+#  endif
+#endif
+#ifndef TRC_CT_DECLASSIFY
+#  define TRC_CT_DECLASSIFY(p, n) ((void)0)
+#endif
+
 #if defined(_WIN32)
 #  include <windows.h>
 #  include <bcrypt.h>
@@ -122,7 +135,7 @@ int64_t trc_ct_eq(const char* a, int64_t alen, const char* b, int64_t blen) {
     int64_t i, n = alen < blen ? alen : blen;
     if (alen != blen) acc = 1;
     for (i = 0; i < n; i++) acc |= (u8)(a[i] ^ b[i]);
-    return acc == 0 ? 1 : 0;
+    { u8 d = acc; TRC_CT_DECLASSIFY(&d, 1); return d == 0 ? 1 : 0; }   /* equal / not equal is public */
 }
 
 /* ═══════════════════════════ SHA-1 ═══════════════════════════════════════ */
@@ -849,6 +862,7 @@ int64_t trc_x25519(char* qout, const char* scalar, const char* point) {
     finv(c, c); fmul(a, a, c); pack25519(q, a);
     wipe(z, sizeof z);
     for (i = 0; i < 32; i++) acc |= q[i];
+    TRC_CT_DECLASSIFY(&acc, 1);          /* a low-order peer point is public information */
     return acc == 0 ? -1 : 0;
 }
 
@@ -1350,17 +1364,56 @@ static u32 aead_be32(const u8* p) { return ((u32)p[0] << 24) | ((u32)p[1] << 16)
 static void aead_put_be32(u8* p, u32 v) { p[0] = (u8)(v >> 24); p[1] = (u8)(v >> 16); p[2] = (u8)(v >> 8); p[3] = (u8)v; }
 static void aead_put_le32(u8* p, u32 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); p[2] = (u8)(v >> 16); p[3] = (u8)(v >> 24); }
 /* ═══════════════════════════ AES (encryption only) ═══════════════════════ */
-static const u8 aes_sbox[256] = {
-0x63,0x7c,0x77,0x7b,0xf2,0x6b,0x6f,0xc5,0x30,0x01,0x67,0x2b,0xfe,0xd7,0xab,0x76,0xca,0x82,0xc9,0x7d,0xfa,0x59,0x47,0xf0,0xad,0xd4,0xa2,0xaf,0x9c,0xa4,0x72,0xc0,
-0xb7,0xfd,0x93,0x26,0x36,0x3f,0xf7,0xcc,0x34,0xa5,0xe5,0xf1,0x71,0xd8,0x31,0x15,0x04,0xc7,0x23,0xc3,0x18,0x96,0x05,0x9a,0x07,0x12,0x80,0xe2,0xeb,0x27,0xb2,0x75,
-0x09,0x83,0x2c,0x1a,0x1b,0x6e,0x5a,0xa0,0x52,0x3b,0xd6,0xb3,0x29,0xe3,0x2f,0x84,0x53,0xd1,0x00,0xed,0x20,0xfc,0xb1,0x5b,0x6a,0xcb,0xbe,0x39,0x4a,0x4c,0x58,0xcf,
-0xd0,0xef,0xaa,0xfb,0x43,0x4d,0x33,0x85,0x45,0xf9,0x02,0x7f,0x50,0x3c,0x9f,0xa8,0x51,0xa3,0x40,0x8f,0x92,0x9d,0x38,0xf5,0xbc,0xb6,0xda,0x21,0x10,0xff,0xf3,0xd2,
-0xcd,0x0c,0x13,0xec,0x5f,0x97,0x44,0x17,0xc4,0xa7,0x7e,0x3d,0x64,0x5d,0x19,0x73,0x60,0x81,0x4f,0xdc,0x22,0x2a,0x90,0x88,0x46,0xee,0xb8,0x14,0xde,0x5e,0x0b,0xdb,
-0xe0,0x32,0x3a,0x0a,0x49,0x06,0x24,0x5c,0xc2,0xd3,0xac,0x62,0x91,0x95,0xe4,0x79,0xe7,0xc8,0x37,0x6d,0x8d,0xd5,0x4e,0xa9,0x6c,0x56,0xf4,0xea,0x65,0x7a,0xae,0x08,
-0xba,0x78,0x25,0x2e,0x1c,0xa6,0xb4,0xc6,0xe8,0xdd,0x74,0x1f,0x4b,0xbd,0x8b,0x8a,0x70,0x3e,0xb5,0x66,0x48,0x03,0xf6,0x0e,0x61,0x35,0x57,0xb9,0x86,0xc1,0x1d,0x9e,
-0xe1,0xf8,0x98,0x11,0x69,0xd9,0x8e,0x94,0x9b,0x1e,0x87,0xe9,0xce,0x55,0x28,0xdf,0x8c,0xa1,0x89,0x0d,0xbf,0xe6,0x42,0x68,0x41,0x99,0x2d,0x0f,0xb0,0x54,0xbb,0x16};
 
 typedef struct { u8 rk[240]; int nr; } aes_ctx;
+
+/* Constant-time S-box (roadmap 5.5): a table lookup indexed by a secret byte leaks the index
+ * through the cache, so the S-box is computed instead, bitsliced over up to 32 bytes at once
+ * with the Boyar-Peralta circuit (113 gates, as in BearSSL's aes_ct). Plane k holds bit k of
+ * every byte. tests/ct/ct_sbox_test.c checks it against the FIPS-197 table. */
+static void aes_sbox_ct(u8* b, int n) {
+    u32 q[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+    u32 x0, x1, x2, x3, x4, x5, x6, x7;
+    u32 y1, y2, y3, y4, y5, y6, y7, y8, y9, y10, y11, y12, y13, y14, y15, y16, y17, y18, y19, y20, y21;
+    u32 z0, z1, z2, z3, z4, z5, z6, z7, z8, z9, z10, z11, z12, z13, z14, z15, z16, z17;
+    u32 t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19;
+    u32 t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32, t33, t34, t35, t36, t37, t38, t39;
+    u32 t40, t41, t42, t43, t44, t45, t46, t47, t48, t49, t50, t51, t52, t53, t54, t55, t56, t57, t58, t59;
+    u32 t60, t61, t62, t63, t64, t65, t66, t67;
+    u32 s0, s1, s2, s3, s4, s5, s6, s7;
+    int i, k;
+    for (i = 0; i < n; i++) for (k = 0; k < 8; k++) q[k] |= ((u32)(b[i] >> k) & 1u) << i;
+    x0 = q[7]; x1 = q[6]; x2 = q[5]; x3 = q[4]; x4 = q[3]; x5 = q[2]; x6 = q[1]; x7 = q[0];
+    /* top linear transformation */
+    y14 = x3 ^ x5; y13 = x0 ^ x6; y9 = x0 ^ x3; y8 = x0 ^ x5; t0 = x1 ^ x2; y1 = t0 ^ x7;
+    y4 = y1 ^ x3; y12 = y13 ^ y14; y2 = y1 ^ x0; y5 = y1 ^ x6; y3 = y5 ^ y8; t1 = x4 ^ y12;
+    y15 = t1 ^ x5; y20 = t1 ^ x1; y6 = y15 ^ x7; y10 = y15 ^ t0; y11 = y20 ^ y9; y7 = x7 ^ y11;
+    y17 = y10 ^ y11; y19 = y10 ^ y8; y16 = t0 ^ y11; y21 = y13 ^ y16; y18 = x0 ^ y16;
+    /* non-linear section */
+    t2 = y12 & y15; t3 = y3 & y6; t4 = t3 ^ t2; t5 = y4 & x7; t6 = t5 ^ t2; t7 = y13 & y16;
+    t8 = y5 & y1; t9 = t8 ^ t7; t10 = y2 & y7; t11 = t10 ^ t7; t12 = y9 & y11; t13 = y14 & y17;
+    t14 = t13 ^ t12; t15 = y8 & y10; t16 = t15 ^ t12; t17 = t4 ^ t14; t18 = t6 ^ t16; t19 = t9 ^ t14;
+    t20 = t11 ^ t16; t21 = t17 ^ y20; t22 = t18 ^ y19; t23 = t19 ^ y21; t24 = t20 ^ y18;
+    t25 = t21 ^ t22; t26 = t21 & t23; t27 = t24 ^ t26; t28 = t25 & t27; t29 = t28 ^ t22;
+    t30 = t23 ^ t24; t31 = t22 ^ t26; t32 = t31 & t30; t33 = t32 ^ t24; t34 = t23 ^ t33;
+    t35 = t27 ^ t33; t36 = t24 & t35; t37 = t36 ^ t34; t38 = t27 ^ t36; t39 = t29 & t38; t40 = t25 ^ t39;
+    t41 = t40 ^ t37; t42 = t29 ^ t33; t43 = t29 ^ t40; t44 = t33 ^ t37; t45 = t42 ^ t41;
+    z0 = t44 & y15; z1 = t37 & y6; z2 = t33 & x7; z3 = t43 & y16; z4 = t40 & y1; z5 = t29 & y7;
+    z6 = t42 & y11; z7 = t45 & y17; z8 = t41 & y10; z9 = t44 & y12; z10 = t37 & y3; z11 = t33 & y4;
+    z12 = t43 & y13; z13 = t40 & y5; z14 = t29 & y2; z15 = t42 & y9; z16 = t45 & y14; z17 = t41 & y8;
+    /* bottom linear transformation */
+    t46 = z15 ^ z16; t47 = z10 ^ z11; t48 = z5 ^ z13; t49 = z9 ^ z10; t50 = z2 ^ z12; t51 = z2 ^ z5;
+    t52 = z7 ^ z8; t53 = z0 ^ z3; t54 = z6 ^ z7; t55 = z16 ^ z17; t56 = z12 ^ t48; t57 = t50 ^ t53;
+    t58 = z4 ^ t46; t59 = z3 ^ t54; t60 = t46 ^ t57; t61 = z14 ^ t57; t62 = t52 ^ t58; t63 = t49 ^ t58;
+    t64 = z4 ^ t59; t65 = t61 ^ t62; t66 = z1 ^ t63; s0 = t59 ^ t63; s6 = t56 ^ ~t62; s7 = t48 ^ ~t60;
+    t67 = t64 ^ t65; s3 = t53 ^ t66; s4 = t51 ^ t66; s5 = t47 ^ t65; s1 = t64 ^ ~s3; s2 = t55 ^ ~t67;
+    q[7] = s0; q[6] = s1; q[5] = s2; q[4] = s3; q[3] = s4; q[2] = s5; q[1] = s6; q[0] = s7;
+    for (i = 0; i < n; i++) {
+        u32 v = 0;
+        for (k = 0; k < 8; k++) v |= ((q[k] >> i) & 1u) << k;
+        b[i] = (u8)v;
+    }
+}
 
 static void aes_init(aes_ctx* a, const u8* key, int klen) {
     int nk = klen / 4, i; u8 t[4];
@@ -1370,21 +1423,23 @@ static void aes_init(aes_ctx* a, const u8* key, int klen) {
       for (i = nk; i < 4 * (a->nr + 1); i++) {
         memcpy(t, a->rk + 4 * (i - 1), 4);
         if (i % nk == 0) {
-            u8 x = t[0]; t[0] = aes_sbox[t[1]] ^ rcon; t[1] = aes_sbox[t[2]]; t[2] = aes_sbox[t[3]]; t[3] = aes_sbox[x];
-            rcon = (u8)((rcon << 1) ^ ((rcon & 0x80) ? 0x1b : 0));
+            u8 x = t[0]; t[0] = t[1]; t[1] = t[2]; t[2] = t[3]; t[3] = x;
+            aes_sbox_ct(t, 4); t[0] ^= rcon;
+            rcon = (u8)((rcon << 1) ^ ((rcon & 0x80) ? 0x1b : 0));   /* rcon is public */
         } else if (nk > 6 && i % nk == 4) {
-            t[0] = aes_sbox[t[0]]; t[1] = aes_sbox[t[1]]; t[2] = aes_sbox[t[2]]; t[3] = aes_sbox[t[3]];
+            aes_sbox_ct(t, 4);
         }
         a->rk[4 * i] = a->rk[4 * (i - nk)] ^ t[0]; a->rk[4 * i + 1] = a->rk[4 * (i - nk) + 1] ^ t[1];
         a->rk[4 * i + 2] = a->rk[4 * (i - nk) + 2] ^ t[2]; a->rk[4 * i + 3] = a->rk[4 * (i - nk) + 3] ^ t[3];
       } }
 }
-static u8 xt(u8 x) { return (u8)((x << 1) ^ ((x & 0x80) ? 0x1b : 0)); }
+static u8 xt(u8 x) { return (u8)((x << 1) ^ (0x1b & (0u - (unsigned)(x >> 7)))); }
 static void aes_enc(const aes_ctx* a, const u8* in, u8* out) {
     u8 s[16], t[16]; int r, i;
     for (i = 0; i < 16; i++) s[i] = in[i] ^ a->rk[i];
     for (r = 1; r <= a->nr; r++) {
-        for (i = 0; i < 16; i++) t[i] = aes_sbox[s[(i + 4 * (i % 4)) % 16]];   /* SubBytes + ShiftRows */
+        aes_sbox_ct(s, 16);                                               /* SubBytes */
+        for (i = 0; i < 16; i++) t[i] = s[(i + 4 * (i % 4)) % 16];        /* ShiftRows (public indices) */
         if (r != a->nr) {
             for (i = 0; i < 4; i++) {
                 u8* c = t + 4 * i; u8 a0 = c[0], a1 = c[1], a2 = c[2], a3 = c[3], all = a0 ^ a1 ^ a2 ^ a3;
@@ -1397,43 +1452,26 @@ static void aes_enc(const aes_ctx* a, const u8* in, u8* out) {
 }
 
 /* ═══════════════════════════ GCM ═════════════════════════════════════════ */
-typedef struct { aes_ctx aes; u64 hh, hl; u64 th[16], tl[16]; } gcm_ctx;
+typedef struct { aes_ctx aes; u64 hh, hl; } gcm_ctx;
 
 static void gcm_init(gcm_ctx* g, const u8* key, int klen) {
-    u8 z[16] = {0}, h[16]; int i;
+    u8 z[16] = {0}, h[16];
     aes_init(&g->aes, key, klen);
     aes_enc(&g->aes, z, h);
     g->hh = ((u64)aead_be32(h) << 32) | aead_be32(h + 4); g->hl = ((u64)aead_be32(h + 8) << 32) | aead_be32(h + 12);
-    /* Shoup 4-bit table: th/tl[i] = i * H (bit-reflected nibble index) */
-    g->th[0] = 0; g->tl[0] = 0;
-    g->th[8] = g->hh; g->tl[8] = g->hl;
-    for (i = 4; i > 0; i >>= 1) {
-        u64 vh = g->th[2 * i], vl = g->tl[2 * i], carry = vl & 1;
-        vl = (vh << 63) | (vl >> 1); vh = (vh >> 1) ^ (carry ? 0xe100000000000000ULL : 0);
-        g->th[i] = vh; g->tl[i] = vl;
-    }
-    for (i = 2; i < 16; i <<= 1) {
-        int j;
-        for (j = 1; j < i; j++) { g->th[i + j] = g->th[i] ^ g->th[j]; g->tl[i + j] = g->tl[i] ^ g->tl[j]; }
-    }
 }
-static const u64 gcm_last4[16] = {
-    0x0000, 0x1c20, 0x3840, 0x2460, 0x7080, 0x6ca0, 0x48c0, 0x54e0,
-    0xe100, 0xfd20, 0xd940, 0xc560, 0x9180, 0x8da0, 0xa9c0, 0xb5e0 };
+/* x = x * H in GF(2^128), constant time: one masked add and one masked reduction per bit
+ * (no table indexed by secret data, unlike Shoup's 4-bit method). */
 static void gcm_mult(const gcm_ctx* g, u8* x) {
-    int i; u8 lo, hi, rem; u64 zh, zl;
-    lo = x[15] & 0xf;
-    zh = g->th[lo]; zl = g->tl[lo];
-    for (i = 15; i >= 0; i--) {
-        lo = x[i] & 0xf; hi = (x[i] >> 4) & 0xf;
-        if (i != 15) {
-            rem = (u8)(zl & 0xf);
-            zl = (zh << 60) | (zl >> 4); zh = (zh >> 4) ^ (gcm_last4[rem] << 48);
-            zh ^= g->th[lo]; zl ^= g->tl[lo];
-        }
-        rem = (u8)(zl & 0xf);
-        zl = (zh << 60) | (zl >> 4); zh = (zh >> 4) ^ (gcm_last4[rem] << 48);
-        zh ^= g->th[hi]; zl ^= g->tl[hi];
+    u64 xh = ((u64)aead_be32(x) << 32) | aead_be32(x + 4), xl = ((u64)aead_be32(x + 8) << 32) | aead_be32(x + 12);
+    u64 zh = 0, zl = 0, vh = g->hh, vl = g->hl, m, lsb; int i;
+    for (i = 0; i < 128; i++) {
+        u64 bit = (i < 64 ? (xh >> (63 - i)) : (xl >> (127 - i))) & 1;
+        m = (u64)0 - bit;
+        zh ^= vh & m; zl ^= vl & m;
+        lsb = vl & 1;
+        vl = (vh << 63) | (vl >> 1);
+        vh = (vh >> 1) ^ (0xe100000000000000ULL & ((u64)0 - lsb));
     }
     aead_put_be32(x, (u32)(zh >> 32)); aead_put_be32(x + 4, (u32)zh); aead_put_be32(x + 8, (u32)(zl >> 32)); aead_put_be32(x + 12, (u32)zl);
 }
@@ -1467,7 +1505,9 @@ static int gcm_crypt(const gcm_ctx* g, int enc, const u8* iv12, const u8* aad, s
     aes_enc(&g->aes, j0, ek);
     for (i = 0; i < 16; i++) y[i] ^= ek[i];
     if (enc) { memcpy(tag, y, 16); return 0; }
-    if (!trc_ct_eq((const char*)y, 16, (const char*)tag, 16)) { memset(out, 0, n); return -1; }
+    { int64_t ok = trc_ct_eq((const char*)y, 16, (const char*)tag, 16);
+      TRC_CT_DECLASSIFY(&ok, sizeof ok);                 /* accept/reject is public */
+      if (!ok) { memset(out, 0, n); return -1; } }
     return 0;
 }
 
@@ -1557,7 +1597,9 @@ static int chachapoly_crypt(const u8* key, int enc, const u8* nonce, const u8* a
     poly_finish(&p, mac);
     wipe(pk, sizeof pk);
     if (enc) { memcpy(tag, mac, 16); return 0; }
-    if (!trc_ct_eq((const char*)mac, 16, (const char*)tag, 16)) { memset(out, 0, n); return -1; }
+    { int64_t ok = trc_ct_eq((const char*)mac, 16, (const char*)tag, 16);
+      TRC_CT_DECLASSIFY(&ok, sizeof ok);                 /* accept/reject is public */
+      if (!ok) { memset(out, 0, n); return -1; } }
     return 0;
 }
 
