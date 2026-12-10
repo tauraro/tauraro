@@ -1,0 +1,25 @@
+name: -O2 miscompile hunt (macOS)
+
+# Manual: builds the compiler, then compares every tests/lang program built at -O1 and -O2
+# with Apple clang. Differing programs (and their emitted C) are uploaded as an artifact, the
+# starting point for a minimal reproducer of the macOS -O2 miscompile (roadmap 5.5).
+on:
+  workflow_dispatch:
+
+jobs:
+  o2diff:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build compiler
+        run: |
+          cc -O1 -w -fno-strict-aliasing -Ibootstrap/c -o s0 $(find bootstrap/c -name '*.c') -lm
+          rm -rf build; ./s0 src/main.tr -o tauraroc --link runtime/tauraro_llvm.c
+      - name: Compare -O1 and -O2
+        run: bash scripts/o2_diff.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: o2-diff
+          path: o2_diff_out
+          if-no-files-found: ignore
