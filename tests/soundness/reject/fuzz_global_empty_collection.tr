@@ -1,0 +1,8 @@
+# EXPECT: [E-5]
+# G-43: a module-level empty list / dict / set with no annotation has no element type that a function
+# body could fix later; it reached the C compiler as a pointer-type mismatch.
+st = set()
+
+def main():
+    st.add(5)
+    print(st.len())

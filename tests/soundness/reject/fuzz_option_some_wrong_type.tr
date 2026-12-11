@@ -1,0 +1,7 @@
+# EXPECT: [E-5]
+# G-43: `Option.Some(x)` returned as Option[int] must carry an int.
+def f() -> Option[int]:
+    return Option.Some("s")
+
+def main():
+    print(f().is_some())

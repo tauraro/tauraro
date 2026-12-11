@@ -2552,6 +2552,23 @@ extend Sema:
             case _: return false
 
     pub def check_expr_assignable(self, exp_ty: AstType, e: Pointer[HirExpr], what: str):
+        # `Option.Some(x)` / `Result.Ok(x)` / `Result.Err(x)` into a declared Option[T] / Result[T, E]:
+        # the payload must fit T / E (checked through the same rules, so it nests).
+        if (exp_ty.name == "Option" or exp_ty.name == "Result") and exp_ty.args.len > 0 and not _is_invalid_ptr(e as usize) and not self.classes.contains(exp_ty.name):
+            match e.read():
+                case HirExpr.EMethodCall(wrecv, wm, wargs, _):
+                    if wargs.len == 1 and not _is_invalid_ptr(wrecv as usize):
+                        match wrecv.read():
+                            case HirExpr.EIdent(wrn, _, _):
+                                if wrn == exp_ty.name:
+                                    if exp_ty.name == "Option" and (wm == "Some" or wm == "some"):
+                                        self.check_expr_assignable(exp_ty.args.get(0).read(), wargs.get(0), "the value inside Some of " + what)
+                                    elif exp_ty.name == "Result" and (wm == "Ok" or wm == "ok"):
+                                        self.check_expr_assignable(exp_ty.args.get(0).read(), wargs.get(0), "the value inside Ok of " + what)
+                                    elif exp_ty.name == "Result" and (wm == "Err" or wm == "err") and exp_ty.args.len > 1:
+                                        self.check_expr_assignable(exp_ty.args.get(1).read(), wargs.get(0), "the value inside Err of " + what)
+                            case _: pass
+                case _: pass
         if not what.starts_with("the initializer of "): self.check_none_into_class(exp_ty, e, what)
         # Roadmap 4.5 newtypes: two @value_type classes are distinct types even when their
         # fields agree (`Meters` vs `Secs`); mixing them was only caught by the C compiler.
@@ -6648,10 +6665,15 @@ extend Sema:
                                     case Expr.EDict(gd_k, _):
                                         self.global_firm.insert(g_name, "Dict")
                                     case _: pass
+                            self._check_untyped_empty_global(g_name, g_ty_ptr, g_val_ptr)
                             if g_ty as usize != 0 as usize:
                                 self.declare(g_name, SymbolKind.SVariable, g_ty, g_is_mut)
                                 mut g_fam = self.decl_family(g_ty.read())
                                 if g_fam == "int" or g_fam == "float" or g_fam == "bool" or g_fam == "str" or g_fam == "List" or g_fam == "Dict": self.global_firm.insert(g_name, g_fam)
+                        case Stmt.SAssign(ga_t, ga_v):
+                            match ga_t.read():
+                                case Expr.EIdent(ga_n): self._check_untyped_empty_global(ga_n, 0 as Pointer[AstType], ga_v)
+                                case _: pass
                         case _: pass
                 case _: pass
             gpi = gpi + 1
@@ -11555,6 +11577,8 @@ extend Sema:
                             self.error("[E-5] Type mismatch: '" + self.current_func_name + "' is declared to return a " + _rc_n + " but this returns " + self.family_word(_rc_h) + ".\n      FIX: return a value of the declared type, or change the function's return type.")
                         else:
                             self.check_expr_assignable(self.cur_fn_ret.read(), _ret_h, "the return value of '" + self.current_func_name + "'")
+                    elif _rc_n == "Option" or _rc_n == "Result":
+                        self.check_expr_assignable(self.cur_fn_ret.read(), _ret_h, "the return value of '" + self.current_func_name + "'")
                 if e as usize != 0 as usize and self.current_func_ret_family != "":
                     mut _rf = self.firm_family(_ret_h)
                     if self.family_mismatch(self.current_func_ret_family, _rf):
@@ -13002,6 +13026,7 @@ extend Sema:
                     fty = subj_ty.args.get(1).read()
                 if fty.name == "void": fty = AstType.init("int")
                 self.declare(field, SymbolKind.SVariable, box_asttype(fty), false)
+                self._firm_payload_bind(field, fty)
                 # A collection payload binding aliases the payload the matched value still owns:
                 # never dropped through the binding (a Dict payload was Dict_free'd at the arm's
                 # return, then released again by its owner).
@@ -13014,6 +13039,7 @@ extend Sema:
                         mut fty = self.variant_field_ty(type_name, variant_name, _pi)
                         if fty.name == "void": fty = AstType.init("int")
                         self.declare(_pf, SymbolKind.SVariable, box_asttype(fty), false)
+                        self._firm_payload_bind(_pf, fty)
                         if self._pat_bind_is_coll(fty): self.set_borrows_region(_pf, "@borrowed")
                     _pi = _pi + 1
             case Pattern.PTuple(first, second):
@@ -13025,6 +13051,38 @@ extend Sema:
                     self.declare_pattern_binds_typed(pats.get(i), subj_ty)
                     i = i + 1
             case _: pass
+
+    # `xs = []` / `{}` / `set()` at module level with no annotation: no function body can fix the element
+    # type afterwards, so it reached the C compiler as a mismatched pointer type.
+    pub def _check_untyped_empty_global(self, name: str, ty: Pointer[AstType], val: Pointer[Expr]):
+        if ty as usize != 0 as usize or val as usize == 0 as usize: return
+        mut what = ""
+        mut fix = ""
+        match val.read():
+            case Expr.EList(items):
+                if items.len == 0:
+                    what = "list"
+                    fix = name + ": List[int] = []"
+            case Expr.EDict(ks, _):
+                if ks.len == 0:
+                    what = "dict"
+                    fix = name + ": Dict[str, int] = {}"
+            case Expr.ECall(cf, ca):
+                if ca.len == 0:
+                    match cf.read():
+                        case Expr.EIdent(cn):
+                            if cn == "set" and not self.classes.contains("set"):
+                                what = "set"
+                                fix = name + ": Set[int] = set()"
+                        case _: pass
+            case _: pass
+        if what != "": self.error("[E-5] The module-level variable '" + name + "' starts as an empty " + what + ", so its element type cannot be inferred.\n      FIX: annotate it: `" + fix + "`.")
+
+    # A payload binding of a declared scalar type (int / float / bool / str) is CERTAIN of its family,
+    # so `x: str = v` with `v: int` is an [E-5] instead of reaching the C compiler.
+    pub def _firm_payload_bind(self, name: str, ty: AstType):
+        mut fam = self.decl_family(ty)
+        if fam == "int" or fam == "float" or fam == "bool" or fam == "str" or fam == "Option" or fam == "Result": self.set_symbol_firm(name, fam, "")
 
     pub def _pat_bind_is_coll(self, t: AstType) -> bool:
         mut n = t.name

@@ -1,0 +1,7 @@
+# EXPECT: [E-5]
+# G-43: a Result[Option[int], str] constructor argument must be an Option[int]: `Some("s")` is not.
+def ok_some(n: int) -> Result[Option[int], str]:
+    return Result.Ok(Option.Some("s"))
+
+def main():
+    print(ok_some(1).is_ok())
