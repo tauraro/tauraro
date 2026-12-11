@@ -656,55 +656,135 @@ _TR_XLINK char* _tr_rt_str_new(const char* s);
     && !defined(TAURARO_BARE) && !defined(_WIN32) && !defined(TAURARO_KERNEL) && (defined(__GNUC__) || defined(__clang__))
 #  define _TR_PTRTAB 1
 typedef struct { uintptr_t base; size_t size; } _TrPtrTabEnt;
-static _TrPtrTabEnt* _tr_ptrtab = 0;
-static size_t _tr_ptrtab_cap = 0, _tr_ptrtab_used = 0;   /* used counts live + tombstones */
-static volatile int _tr_ptrtab_lock = 0;
+/* Page index: (page, base, size) for every page a block spans, so the block containing an interior
+ * pointer is found by hashing the pointer's page instead of scanning every block. A block spanning
+ * more than _TR_PT_BIGPG pages goes to a short list scanned linearly instead. */
+typedef struct { uintptr_t page; uintptr_t base; size_t size; } _TrPgEnt;
+typedef struct {
+    _TrPgEnt* t; size_t cap, used;          /* open addressing; base 0 = empty, 1 = tombstone */
+    _TrPtrTabEnt* big; size_t nbig, capbig;
+} _TrPgIdx;
+#define _TR_PT_PGSH 12
+#define _TR_PT_BIGPG 64
+#define _TR_PT_FREED_N 1024
+/* ONE table per program: the state is a weak definition, so every TU of the program (each module is
+ * its own TU, and the helpers below are static) shares it. A block allocated in one module and
+ * released or indexed in another is therefore seen consistently. */
+typedef struct {
+    _TrPtrTabEnt* tab; size_t cap, used;    /* used counts live + tombstones */
+    _TrPgIdx live, freed;                   /* page indexes of live blocks and of released blocks */
+    _TrPtrTabEnt ring[_TR_PT_FREED_N];      /* the most recently released blocks (bounds `freed`) */
+    size_t ring_at;
+    volatile int lock;
+} _TrPtrState;
+__attribute__((weak)) _TrPtrState _tr_pt_g;
 #define _TR_PT_TOMB ((uintptr_t)1)
-static inline void _tr_pt_lock(void)   { while (__atomic_exchange_n(&_tr_ptrtab_lock, 1, __ATOMIC_ACQUIRE)) { } }
-static inline void _tr_pt_unlock(void) { __atomic_store_n(&_tr_ptrtab_lock, 0, __ATOMIC_RELEASE); }
+static inline void _tr_pt_lock(void)   { while (__atomic_exchange_n(&_tr_pt_g.lock, 1, __ATOMIC_ACQUIRE)) { } }
+static inline void _tr_pt_unlock(void) { __atomic_store_n(&_tr_pt_g.lock, 0, __ATOMIC_RELEASE); }
 static inline size_t _tr_pt_hash(uintptr_t b) { b ^= b >> 17; b *= 0x9E3779B97F4A7C15ULL; return (size_t)(b >> 20); }
 static void _tr_pt_grow(void) {                 /* caller holds the lock */
-    size_t ncap = _tr_ptrtab_cap ? _tr_ptrtab_cap * 2 : 1024;
+    size_t ncap = _tr_pt_g.cap ? _tr_pt_g.cap * 2 : 1024;
     _TrPtrTabEnt* nt = (_TrPtrTabEnt*)calloc(ncap, sizeof(_TrPtrTabEnt));
     if (!nt) return;
     size_t live = 0;
-    for (size_t i = 0; i < _tr_ptrtab_cap; i++) {
-        uintptr_t b = _tr_ptrtab[i].base;
+    for (size_t i = 0; i < _tr_pt_g.cap; i++) {
+        uintptr_t b = _tr_pt_g.tab[i].base;
         if (b > _TR_PT_TOMB) {
             size_t h = _tr_pt_hash(b) & (ncap - 1);
             while (nt[h].base) h = (h + 1) & (ncap - 1);
-            nt[h] = _tr_ptrtab[i]; live++;
+            nt[h] = _tr_pt_g.tab[i]; live++;
         }
     }
-    free(_tr_ptrtab); _tr_ptrtab = nt; _tr_ptrtab_cap = ncap; _tr_ptrtab_used = live;
+    free(_tr_pt_g.tab); _tr_pt_g.tab = nt; _tr_pt_g.cap = ncap; _tr_pt_g.used = live;
 }
-/* Provenance: the most recently released alloc blocks (base + size), so a raw pointer into a block
- * that dealloc already released is reported as a use after dealloc (and a second dealloc of it as a
- * double dealloc) rather than read as an untracked pointer. An entry leaves the ring when a new
- * tracked block reuses its addresses. */
-#define _TR_PT_FREED_N 1024
-static _TrPtrTabEnt _tr_pt_freed[_TR_PT_FREED_N];
-static size_t _tr_pt_freed_at = 0;
-static void _tr_pt_unfree(uintptr_t b, size_t size) {   /* caller holds the lock */
-    for (size_t i = 0; i < _TR_PT_FREED_N; i++) {
-        uintptr_t fb = _tr_pt_freed[i].base;
-        if (fb && fb < b + size && b < fb + _tr_pt_freed[i].size) _tr_pt_freed[i].base = 0;
+static void _tr_pg_grow(_TrPgIdx* x) {          /* caller holds the lock */
+    size_t ncap = x->cap ? x->cap * 2 : 1024, live = 0;
+    _TrPgEnt* nt = (_TrPgEnt*)calloc(ncap, sizeof(_TrPgEnt));
+    if (!nt) return;
+    for (size_t i = 0; i < x->cap; i++) {
+        if (x->t[i].base > _TR_PT_TOMB) {
+            size_t h = _tr_pt_hash(x->t[i].page) & (ncap - 1);
+            while (nt[h].base) h = (h + 1) & (ncap - 1);
+            nt[h] = x->t[i]; live++;
+        }
+    }
+    free(x->t); x->t = nt; x->cap = ncap; x->used = live;
+}
+static void _tr_pg_put(_TrPgIdx* x, uintptr_t b, size_t n) {
+    uintptr_t p0 = b >> _TR_PT_PGSH, p1 = (b + n - 1) >> _TR_PT_PGSH;
+    if (p1 - p0 >= _TR_PT_BIGPG) {
+        if (x->nbig == x->capbig) {
+            size_t nc = x->capbig ? x->capbig * 2 : 16;
+            _TrPtrTabEnt* nb = (_TrPtrTabEnt*)realloc(x->big, nc * sizeof(_TrPtrTabEnt));
+            if (!nb) return;
+            x->big = nb; x->capbig = nc;
+        }
+        x->big[x->nbig].base = b; x->big[x->nbig].size = n; x->nbig++;
+        return;
+    }
+    for (uintptr_t pg = p0; pg <= p1; pg++) {
+        if ((x->used + 1) * 2 > x->cap) _tr_pg_grow(x);
+        if (!x->cap) return;
+        size_t h = _tr_pt_hash(pg) & (x->cap - 1);
+        while (x->t[h].base > _TR_PT_TOMB) h = (h + 1) & (x->cap - 1);
+        if (x->t[h].base == 0) x->used++;
+        x->t[h].page = pg; x->t[h].base = b; x->t[h].size = n;
     }
 }
+static void _tr_pg_del(_TrPgIdx* x, uintptr_t b, size_t n) {
+    uintptr_t p0 = b >> _TR_PT_PGSH, p1 = (b + n - 1) >> _TR_PT_PGSH;
+    if (p1 - p0 >= _TR_PT_BIGPG) {
+        for (size_t i = 0; i < x->nbig; i++)
+            if (x->big[i].base == b) { x->big[i] = x->big[--x->nbig]; break; }
+        return;
+    }
+    if (!x->cap) return;
+    for (uintptr_t pg = p0; pg <= p1; pg++) {
+        size_t h = _tr_pt_hash(pg) & (x->cap - 1);
+        while (x->t[h].base) {
+            if (x->t[h].base == b && x->t[h].page == pg) { x->t[h].base = _TR_PT_TOMB; break; }
+            h = (h + 1) & (x->cap - 1);
+        }
+    }
+}
+/* The indexed block containing p (base in *bo), or 0. */
+static size_t _tr_pg_find(_TrPgIdx* x, uintptr_t p, uintptr_t* bo) {
+    if (x->cap) {
+        uintptr_t pg = p >> _TR_PT_PGSH;
+        size_t h = _tr_pt_hash(pg) & (x->cap - 1);
+        while (x->t[h].base) {
+            _TrPgEnt* e = &x->t[h];
+            if (e->base > _TR_PT_TOMB && e->page == pg && p >= e->base && p < e->base + e->size) { *bo = e->base; return e->size; }
+            h = (h + 1) & (x->cap - 1);
+        }
+    }
+    for (size_t i = 0; i < x->nbig; i++)
+        if (p >= x->big[i].base && p < x->big[i].base + x->big[i].size) { *bo = x->big[i].base; return x->big[i].size; }
+    return 0;
+}
+/* Provenance (under AddressSanitizer only, see _tr_pt_freed_find): the most recently released alloc
+ * blocks, so a raw pointer into a block that dealloc already released is reported as a use after
+ * dealloc (and a second dealloc of it as a double dealloc) rather than read as an untracked pointer.
+ * A block leaves this set when the ring wraps; a hit is also dropped once ASan has handed the
+ * block's addresses out again (see _tr_pt_freed_find). */
+#ifdef _TR_NO_CRASH_HANDLER
+extern int __asan_address_is_poisoned(void const volatile* addr);
+#  define _TR_PT_PROV 1
+#endif
 /* Size of the released block containing p (0 if none); its base in *base_out. Consulted only under
- * AddressSanitizer (--debug), whose quarantine keeps a released block's addresses from being reused
- * by an untracked allocation (a string buffer) right away; without it a recycled address would be
- * misreported. */
+ * AddressSanitizer (--debug): a hit counts only while ASan still has the block's base poisoned
+ * (released and in quarantine). Once its addresses are handed out again, by any allocator, the
+ * pointer is no longer reported, so a recycled address is never misreported. */
 static size_t _tr_pt_freed_find(const void* p, void** base_out) {
     size_t r = 0;
-#ifdef _TR_NO_CRASH_HANDLER
+#ifdef _TR_PT_PROV
     if (!p) return 0;
+    uintptr_t fb = 0;
     _tr_pt_lock();
-    for (size_t i = 0; i < _TR_PT_FREED_N; i++) {
-        uintptr_t fb = _tr_pt_freed[i].base;
-        if (fb && (uintptr_t)p >= fb && (uintptr_t)p < fb + _tr_pt_freed[i].size) { *base_out = (void*)fb; r = _tr_pt_freed[i].size; break; }
-    }
+    r = _tr_pg_find(&_tr_pt_g.freed, (uintptr_t)p, &fb);
     _tr_pt_unlock();
+    if (r && !__asan_address_is_poisoned((void*)fb)) r = 0;
+    if (r) *base_out = (void*)fb;
 #else
     (void)p; (void)base_out;
 #endif
@@ -713,28 +793,36 @@ static size_t _tr_pt_freed_find(const void* p, void** base_out) {
 static void _tr_pt_add(void* p, size_t size) {
     if (!p || size == 0) return;
     _tr_pt_lock();
-    _tr_pt_unfree((uintptr_t)p, size);
-    if ((_tr_ptrtab_used + 1) * 2 > _tr_ptrtab_cap) _tr_pt_grow();
-    if (_tr_ptrtab_cap) {
-        size_t h = _tr_pt_hash((uintptr_t)p) & (_tr_ptrtab_cap - 1);
-        while (_tr_ptrtab[h].base > _TR_PT_TOMB && _tr_ptrtab[h].base != (uintptr_t)p) h = (h + 1) & (_tr_ptrtab_cap - 1);
-        if (_tr_ptrtab[h].base == 0) _tr_ptrtab_used++;
-        _tr_ptrtab[h].base = (uintptr_t)p; _tr_ptrtab[h].size = size;
+    if ((_tr_pt_g.used + 1) * 2 > _tr_pt_g.cap) _tr_pt_grow();
+    if (_tr_pt_g.cap) {
+        size_t h = _tr_pt_hash((uintptr_t)p) & (_tr_pt_g.cap - 1);
+        while (_tr_pt_g.tab[h].base > _TR_PT_TOMB && _tr_pt_g.tab[h].base != (uintptr_t)p) h = (h + 1) & (_tr_pt_g.cap - 1);
+        if (_tr_pt_g.tab[h].base == (uintptr_t)p) _tr_pg_del(&_tr_pt_g.live, (uintptr_t)p, _tr_pt_g.tab[h].size);
+        else if (_tr_pt_g.tab[h].base == 0) _tr_pt_g.used++;
+        _tr_pt_g.tab[h].base = (uintptr_t)p; _tr_pt_g.tab[h].size = size;
+        _tr_pg_put(&_tr_pt_g.live, (uintptr_t)p, size);
     }
     _tr_pt_unlock();
 }
 static void _tr_pt_del(void* p) {
     if (!p) return;
     _tr_pt_lock();
-    if (_tr_ptrtab_cap) {
-        size_t h = _tr_pt_hash((uintptr_t)p) & (_tr_ptrtab_cap - 1);
-        while (_tr_ptrtab[h].base) {
-            if (_tr_ptrtab[h].base == (uintptr_t)p) {
-                _tr_pt_freed[_tr_pt_freed_at].base = (uintptr_t)p; _tr_pt_freed[_tr_pt_freed_at].size = _tr_ptrtab[h].size;
-                _tr_pt_freed_at = (_tr_pt_freed_at + 1) % _TR_PT_FREED_N;
-                _tr_ptrtab[h].base = _TR_PT_TOMB; break;
+    if (_tr_pt_g.cap) {
+        size_t h = _tr_pt_hash((uintptr_t)p) & (_tr_pt_g.cap - 1);
+        while (_tr_pt_g.tab[h].base) {
+            if (_tr_pt_g.tab[h].base == (uintptr_t)p) {
+                size_t n = _tr_pt_g.tab[h].size;
+                _tr_pg_del(&_tr_pt_g.live, (uintptr_t)p, n);
+#ifdef _TR_PT_PROV
+                _TrPtrTabEnt* old = &_tr_pt_g.ring[_tr_pt_g.ring_at];
+                if (old->base) _tr_pg_del(&_tr_pt_g.freed, old->base, old->size);
+                old->base = (uintptr_t)p; old->size = n;
+                _tr_pg_put(&_tr_pt_g.freed, (uintptr_t)p, n);
+                _tr_pt_g.ring_at = (_tr_pt_g.ring_at + 1) % _TR_PT_FREED_N;
+#endif
+                _tr_pt_g.tab[h].base = _TR_PT_TOMB; break;
             }
-            h = (h + 1) & (_tr_ptrtab_cap - 1);
+            h = (h + 1) & (_tr_pt_g.cap - 1);
         }
     }
     _tr_pt_unlock();
@@ -744,30 +832,27 @@ static size_t _tr_pt_size(const void* p) {
     size_t r = 0;
     if (!p) return 0;
     _tr_pt_lock();
-    if (_tr_ptrtab_cap) {
-        size_t h = _tr_pt_hash((uintptr_t)p) & (_tr_ptrtab_cap - 1);
-        while (_tr_ptrtab[h].base) {
-            if (_tr_ptrtab[h].base == (uintptr_t)p) { r = _tr_ptrtab[h].size; break; }
-            h = (h + 1) & (_tr_ptrtab_cap - 1);
+    if (_tr_pt_g.cap) {
+        size_t h = _tr_pt_hash((uintptr_t)p) & (_tr_pt_g.cap - 1);
+        while (_tr_pt_g.tab[h].base) {
+            if (_tr_pt_g.tab[h].base == (uintptr_t)p) { r = _tr_pt_g.tab[h].size; break; }
+            h = (h + 1) & (_tr_pt_g.cap - 1);
         }
     }
     _tr_pt_unlock();
     return r;
 }
 /* Like _tr_pt_size, but an INTERIOR pointer (`base.offset(2)`) is resolved to the tracked block that
- * contains it (linear scan; --debug only). Returns 0 when `p` lies in no tracked block. */
+ * contains it (through the page index). Returns 0 when `p` lies in no tracked block. */
 static size_t _tr_pt_find(const void* p, void** base_out) {
-    size_t r = _tr_pt_size(p);
+    size_t r = _tr_pt_size(p);              /* the common case: p is a block's base (one hash probe) */
     if (r) { *base_out = (void*)p; return r; }
     if (!p) return 0;
+    uintptr_t b = 0;
     _tr_pt_lock();
-    for (size_t i = 0; i < _tr_ptrtab_cap; i++) {
-        uintptr_t b = _tr_ptrtab[i].base;
-        if (b > _TR_PT_TOMB && (uintptr_t)p > b && (uintptr_t)p < b + _tr_ptrtab[i].size) {
-            *base_out = (void*)b; r = _tr_ptrtab[i].size; break;
-        }
-    }
+    r = _tr_pg_find(&_tr_pt_g.live, (uintptr_t)p, &b);
     _tr_pt_unlock();
+    if (r) *base_out = (void*)b;
     return r;
 }
 #else
@@ -6094,10 +6179,6 @@ static inline unsigned long long _tr_f2u(double x) {
  * In release builds _TR_PTR_OFF / _TR_PTR_IDX are plain pointer arithmetic: raw Pointer[T] is unchecked.
  * The block extent comes from a portable alloc table (no ASan internals), so macOS is covered too. */
 #if defined(_TR_PTRTAB)
-#if defined(_TR_NO_CRASH_HANDLER) && !defined(__APPLE__) && !defined(TAURARO_NO_ASAN_LOCATE)
-extern const char* __asan_locate_address(void* addr, char* name, size_t name_size, void** region_address, size_t* region_size);
-#  define _TR_HAVE_ASAN_LOCATE 1
-#endif
 static inline void* _tr_dbg_ptr(void* p, long long k, size_t esz, int deref) {
     void* rb = 0; size_t rs = _tr_pt_find(p, &rb);
     if (!rs && p) {
@@ -6108,14 +6189,6 @@ static inline void* _tr_dbg_ptr(void* p, long long k, size_t esz, int deref) {
             _TR_TRAP();
         }
     }
-#ifdef _TR_HAVE_ASAN_LOCATE
-    /* interior pointer: let ASan name the heap block it points into (Linux). Not for a plain
-     * .read()/.write() (k == 0): ASan checks that access itself, and the lookup is slow. */
-    if (!rs && p && !(deref && k == 0)) {
-        char nm[16]; const char* cat = __asan_locate_address(p, nm, sizeof nm, &rb, &rs);
-        if (!(cat && cat[0] == 'h' && cat[1] == 'e' && cat[2] == 'a' && cat[3] == 'p' && cat[4] == 0 && (char*)p >= (char*)rb && (char*)p < (char*)rb + rs)) rs = 0;
-    }
-#endif
     if (rs) {
         long long off = (long long)((char*)p - (char*)rb) + k * (long long)esz;
         long long lim = deref ? (long long)rs - (long long)esz : (long long)rs;

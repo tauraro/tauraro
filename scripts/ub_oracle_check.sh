@@ -9,7 +9,10 @@
 #      suite stays fast; DEBUG=1 uses full --debug, which adds ASan/UBSan and overflow traps) and
 #      run: a UB-oracle report is a failure (a soundness bug), and so is any other failure that a
 #      plain build of the same program does not have.
-# Usage: [TAURAROC=./tauraroc] [JOBS=n] [DEBUG=1] bash scripts/ub_oracle_check.sh [files...]
+#   3. SELFCOMPILE=1: the compiler itself built with --debug (ASan + UBSan + the oracle) compiles
+#      src/main.tr to C and tests/lang/139_xlsx.tr to a binary; it must finish clean within
+#      SELFCOMPILE_TIMEOUT seconds (default 1800), so a slow or false-positive check cannot slip in.
+# Usage: [TAURAROC=./tauraroc] [JOBS=n] [DEBUG=1] [SELFCOMPILE=1] bash scripts/ub_oracle_check.sh [files...]
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; cd "$ROOT"
 TAURAROC="${TAURAROC:-$ROOT/tauraroc}"
@@ -40,6 +43,21 @@ for f in tests/ub_oracle/*.tr; do
         else echo "ok   $f"; fi
     fi
 done
+
+# -- 3. (optional) the --debug compiler compiling itself ----------------------------------------
+if [ "${SELFCOMPILE:-0}" = "1" ]; then
+    d="$WORK/self"; mkdir -p "$d"; T="${SELFCOMPILE_TIMEOUT:-1800}"
+    if ! (cd "$d" && "$TAURAROC" "$ROOT/src/main.tr" --debug -o "$d/dbgc" --link "$ROOT/runtime/tauraro_llvm.c" >"$d/build.txt" 2>&1); then
+        echo "FAIL self-compile: building the --debug compiler"; tail -5 "$d/build.txt" | sed 's/^/    /'; fail=1
+    else
+        for job in "$ROOT/src/main.tr --emit c -o $d/main.c" "$ROOT/tests/lang/139_xlsx.tr -o $d/xlsx"; do
+            s0=$(date +%s)
+            (cd "$d" && TAURARO_PATH="$ROOT/std" timeout "$T" "$d/dbgc" $job >"$d/run.txt" 2>&1); rc=$?
+            if [ $rc -ne 0 ]; then echo "FAIL self-compile: dbgc $job (exit $rc after $(( $(date +%s) - s0 )) s)"; grep -m5 -E "AddressSanitizer|runtime error|UB oracle|raw pointer|dealloc of|error" "$d/run.txt" | sed 's/^/    /'; fail=1
+            else echo "ok   self-compile: dbgc $job ($(( $(date +%s) - s0 )) s)"; fi
+        done
+    fi
+fi
 
 # -- 2. suites under the oracle -----------------------------------------------------------------
 if [ "$#" -ge 1 ]; then FILES=("$@")

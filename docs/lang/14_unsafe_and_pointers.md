@@ -761,8 +761,8 @@ Inside `unsafe:` you take over the guarantees the compiler gives everywhere else
   scan); an out-of-range access prints `raw pointer ... out of bounds` and traps. Pointers into memory the
   table does not know (stack, globals, C-owned) stay unchecked. Not available on Windows or bare-metal.
 - `--debug` builds (AddressSanitizer + UBSan): every `p[i]`, `p.offset(k)`, `p.read()` and `p.write(v)` is
-  checked against the heap block `p` points into (interior pointers such as `p.offset(2)` are resolved to
-  their block on every platform, not only where ASan can locate it) (`raw pointer ... out of bounds`).
+  checked against the `alloc` block `p` points into (interior pointers such as `p.offset(2)` are resolved
+  to their block through a page index, on every platform) (`raw pointer ... out of bounds`).
   Provenance is checked too: a pointer into a block that `dealloc` already released aborts with
   `... that dealloc already released (use after dealloc ...)`; a second `dealloc` of a block reports
   `(double dealloc)`, and `dealloc` of a pointer into the middle of a block reports that `dealloc` needs the
