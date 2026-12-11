@@ -1,0 +1,9 @@
+# EXPECT: [G-1]
+interface Shown:
+    def show(self) -> str
+def twice[V](a: V, b: V) -> V:
+    return a + b
+def thrice[W: Shown](a: W, b: W) -> W:
+    return twice(a, b)
+def main():
+    pass

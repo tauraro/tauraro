@@ -627,6 +627,7 @@ pub class Sema:
     pub pn_ctr:             int             # fresh-name counter for desugared nested patterns (`_tr_pn<n>`)
     pub pn_lits:            Vec[str]        # str-literal table of the [E-1] pattern-matrix check
     pub gen_reqs:           Map[str, str]   # generic free fn -> ";"-joined "T|kind|name" uses of its type params (m method, o operator, f field)
+    pub gen_edges:          Vec[str]        # "callee|P|callerKey|U|file|line": a generic body passes its own type parameter U on as callee's P
     pub gen_insts:          Vec[str]        # "fn|T|concrete|file|line" call-site instantiations, checked against gen_reqs at the end
     pub sendable_tparams:   Vec[str]        # type parameters of the generic class whose Sendable fields are being checked (treated as Sendable)
     pub lib_classes:        Map[str, bool]  # classes declared in std (no structural auto-Sendable: std states it explicitly)
@@ -838,6 +839,7 @@ extend Sema:
         s.pn_lits            = Vec[str].init(4)
         s.gen_reqs           = Map[str, str].init(16)
         s.gen_insts          = Vec[str].init(8)
+        s.gen_edges          = Vec[str].init(8)
         s.globals            = Map[str, Symbol].init(1024)
         s.scopes             = Vec[Scope].init(16)
         s.errors             = Vec[str].init(16)
@@ -9613,7 +9615,9 @@ extend Sema:
     # all known interfaces and none does, -1 when that cannot be decided (no bound, or a bound
     # that is not a known interface).
     pub def _bound_declares_method(self, pname: str, method: str) -> int:
-        mut cons = self._tp_cons(pname)
+        return self._cons_declare_method(self._tp_cons(pname), pname, method)
+
+    pub def _cons_declare_method(self, cons: Vec[GenericConstraint], pname: str, method: str) -> int:
         mut any = false
         mut ci = 0
         while ci < cons.len:
@@ -9810,6 +9814,7 @@ extend Sema:
                 mut _cn = arg_tys.get(_gi).read().name
                 if _cn != "" and _cn != "void" and not self.current_func_generics.contains(_cn) and not cd.generics.contains(_cn) and _tr_strlen(_cn) > 0:
                     self.gen_insts.push("cls:" + cls_name + "|" + cd.generics.get(_gi) + "|" + _cn + "|" + self.current_file + "|" + self.current_line.to_str())
+                if _cn != "" and _cn != "void" and not self.infer_mode and self._gen_caller_key(_cn) != "" and "cls:" + cls_name != self._gen_caller_key(_cn): self.gen_edge_add("cls:" + cls_name, cd.generics.get(_gi), _cn)
                 _gi = _gi + 1
         if cd.constraints.len == 0: return
         mut ci = 0
@@ -13122,6 +13127,14 @@ extend Sema:
         if cur == "": cur = ent
         else: cur = cur + ";" + ent
         self.gen_reqs.insert(key, cur)
+        # [G-1] definition-site check: an operator or a field on a BOUNDED type parameter must come
+        # from its bound interfaces (an interface declares operators as dunders, never fields).
+        if kind == "o" and self._is_declared_type_param(ty_n):
+            mut _od = _op_dunder_name(name)
+            if _od != "" and self._bound_declares_method(ty_n, _od) == 0:
+                self.error("[G-1] Operator '" + name + "' is used on a value of type parameter '" + ty_n + "', but its bounds (" + self._bounds_text(ty_n) + ") declare no '" + _od + "' method, so a generic body cannot apply it.\n      FIX: declare `def " + _od + "(self, other: " + ty_n + ") -> ...` in a bound interface, or add another bound that does (`" + ty_n + ": A + B`).")
+        if kind == "f" and name != "len" and self._is_declared_type_param(ty_n) and self._bound_declares_method(ty_n, name) == 0:
+            self.error("[G-1] Field '" + name + "' is read on a value of type parameter '" + ty_n + "', but an interface bound (" + self._bounds_text(ty_n) + ") cannot declare fields, so a generic body cannot read it.\n      FIX: expose it through a method of the bound interface (`def " + name + "(self) -> ...`) and call that.")
         if kind == "m" and self._is_declared_type_param(ty_n) and not self._tp_has_bound(ty_n) and not self.any_type_has_method(name):
             self.error("[G-1] '" + name + "()' is called on a value of type parameter '" + ty_n + "', but no type in the program has a method '" + name + "', so no call of '" + self.current_func_name + "' could compile.\n      FIX: check the spelling, or bound the parameter with an interface that declares it (`" + ty_n + ": HasMethod`).")
 
@@ -13157,6 +13170,32 @@ extend Sema:
             ei = ei + 1
         return false
 
+    # The key under which the current body records its uses of declared type parameter `u`
+    # (see gen_req_add), or "" when `u` is not one.
+    pub def _gen_caller_key(self, u: str) -> str:
+        if self.current_func_name == "" or u == "": return ""
+        if self.current_func_generics.contains(u): return self.current_func_name
+        if self.current_class_name != "" and self.classes.contains(self.current_class_name) and self.classes.get(self.current_class_name).generics.contains(u): return "cls:" + self.current_class_name
+        return ""
+
+    # A generic body passes its own type parameter `u` to type parameter `p` of `callee`: the
+    # callee's requirements on `p` become the body's requirements on `u` (check_generic_insts).
+    # An interface type (not a class of the same name) that declares no method `m` ("" never matches).
+    pub def _iface_lacks(self, iname: str, m: str) -> bool:
+        if m == "" or iname == "" or not self.interfaces.contains(iname) or self.classes.contains(iname): return false
+        mut idef = self.interfaces.get(iname)
+        mut mi = 0
+        while mi < idef.methods.len:
+            if idef.methods.get(mi).name == m: return false
+            mi = mi + 1
+        return true
+
+    pub def gen_edge_add(self, callee: str, p: str, u: str):
+        if self.infer_mode: return
+        mut ck = self._gen_caller_key(u)
+        if ck == "": return
+        self.gen_edges.push(callee + "|" + p + "|" + ck + "|" + u + "|" + self.current_file + "|" + self.current_line.to_str())
+
     pub def gen_inst_add(self, fname: str, hargs: Vec[Pointer[HirExpr]]):
         if self.infer_mode or not self.fn_defs.contains(fname): return
         mut fd = self.fn_defs.get(fname)
@@ -13170,6 +13209,7 @@ extend Sema:
                 mut ai = pi - sk
                 if ai >= 0 and ai < hargs.len:
                     mut cn = hir_expr_type(hargs.get(ai)).name
+                    if cn != "" and cn != "void" and self._gen_caller_key(cn) != "": self.gen_edge_add(fname, pty.read().name, cn)
                     if cn != "" and cn != "void" and not self.current_func_generics.contains(cn) and _tr_strlen(cn) > 0:
                         self.gen_insts.push(fname + "|" + pty.read().name + "|" + cn + "|" + self.current_file + "|" + self.current_line.to_str())
             # `xs: List[T]` (or Vec/Set) bound to a `List[X]` argument: T is X, so the
@@ -13180,6 +13220,7 @@ extend Sema:
                     mut at2 = hir_expr_type(hargs.get(ai2))
                     if at2.name == pty.read().name and at2.args.len == 1:
                         mut cn2 = at2.args.get(0).read().name
+                        if cn2 != "" and cn2 != "void" and self._gen_caller_key(cn2) != "": self.gen_edge_add(fname, pty.read().args.get(0).read().name, cn2)
                         if cn2 != "" and cn2 != "void" and not self.current_func_generics.contains(cn2) and _tr_strlen(cn2) > 0:
                             self.gen_insts.push(fname + "|" + pty.read().args.get(0).read().name + "|" + cn2 + "|" + self.current_file + "|" + self.current_line.to_str())
             pi = pi + 1
@@ -13234,10 +13275,72 @@ extend Sema:
             return ""
         return ""
 
+    # Propagate requirements through nested generic calls (`outer[U]` calling `add2[T](a: U..)`:
+    # outer's U inherits add2's uses of T), to a fixpoint, so a generic-of-generic chain is
+    # checked at the instantiation of the outermost function, and a bounded U is checked at the
+    # definition.
+    pub def gen_close_edges(self):
+        mut changed = true
+        mut rounds = 0
+        while changed and rounds < 16:
+            changed = false
+            rounds = rounds + 1
+            mut ei = 0
+            while ei < self.gen_edges.len:
+                mut ep = self._gen_split(self.gen_edges.get(ei), "|")
+                ei = ei + 1
+                if ep.len < 6 or not self.gen_reqs.contains(ep.get(0)): continue
+                mut reqs = self._gen_split(self.gen_reqs.get(ep.get(0)), ";")
+                mut ri = 0
+                while ri < reqs.len:
+                    mut rq = self._gen_split(reqs.get(ri), "|")
+                    ri = ri + 1
+                    if rq.len < 3 or rq.get(0) != ep.get(1): continue
+                    mut ent = ep.get(3) + "|" + rq.get(1) + "|" + rq.get(2)
+                    mut cur = ""
+                    if self.gen_reqs.contains(ep.get(2)): cur = self.gen_reqs.get(ep.get(2))
+                    if (";" + cur + ";").find(";" + ent + ";") >= 0: continue
+                    if cur == "": cur = ent
+                    else: cur = cur + ";" + ent
+                    self.gen_reqs.insert(ep.get(2), cur)
+                    changed = true
+                    self.gen_edge_bound_check(ep, rq)
+        # the edge file/line stay with the instantiations; nothing else to do
+
+    # [G-1] at the definition: the body passes bounded `U` on to a callee that applies an
+    # operator / reads a field / calls a method the bounds of `U` do not provide.
+    pub def gen_edge_bound_check(self, ep: Vec[str], rq: Vec[str]):
+        mut cons = Vec[GenericConstraint].init(0)
+        mut ck = ep.get(2)
+        if ck.len() > 4 and ck.slice(0, 4) == "cls:":
+            mut cn = ck.slice(4, ck.len())
+            if not self.classes.contains(cn): return
+            cons = self.classes.get(cn).constraints
+        else:
+            if not self.fn_defs.contains(ck): return
+            cons = self.fn_defs.get(ck).constraints
+        mut want = rq.get(2)
+        if rq.get(1) == "o": want = _op_dunder_name(rq.get(2))
+        if want == "": return
+        mut ok = self._cons_declare_method(cons, ep.get(3), want)
+        if rq.get(1) == "f" and ok == 1: ok = 0
+        if ok != 0: return
+        mut _kw = "method"
+        if rq.get(1) == "o": _kw = "operator"
+        elif rq.get(1) == "f": _kw = "field"
+        mut sf = self.current_file
+        mut sl = self.current_line
+        self.current_file = ep.get(4)
+        self.current_line = ep.get(5).to_int()
+        self.error("[G-1] '" + ep.get(3) + "' is passed to '" + ep.get(0).replace("cls:", "class ") + "', whose body uses '" + rq.get(2) + "' on it (" + _kw + "), but the bounds of '" + ep.get(3) + "' do not provide it.\n      FIX: add a bound interface that declares it (`" + ep.get(3) + ": A + B`), or do not pass '" + ep.get(3) + "' there.")
+        self.current_file = sf
+        self.current_line = sl
+
     pub def check_generic_insts(self):
         mut saved_f = self.current_file
         mut saved_l = self.current_line
         mut seen = Map[str, bool].init(8)
+        self.gen_close_edges()
         mut i = 0
         while i < self.gen_insts.len:
             mut parts = self._gen_split(self.gen_insts.get(i), "|")
@@ -14581,6 +14684,9 @@ extend Sema:
                 mut hright = self.lower_expr(right)
                 if op == "+" or op == "-" or op == "*" or op == "/" or op == "//" or op == "%" or op == "**" or op == "<" or op == "<=" or op == ">" or op == ">=":
                     self.gen_req_add(hir_expr_type(hleft).name, "o", op)
+                    mut _io_n = hir_expr_type(hleft).name
+                    if self._iface_lacks(_io_n, _op_dunder_name(op)):
+                        self.error("[G-1] Operator '" + op + "' is applied to a value of interface type '" + _io_n + "', but the interface declares no '" + _op_dunder_name(op) + "' method.\n      FIX: declare `def " + _op_dunder_name(op) + "(self, other: ...) -> ...` in interface '" + _io_n + "', or take the concrete type (or a bounded type parameter) instead.")
                     # A concrete user class on the left with no dunder for the operator (a newtype
                     # inherits no arithmetic): a Tauraro diagnostic, not a late C struct error.
                     mut _uo_c = self.firm_type(hleft).name
@@ -15771,6 +15877,8 @@ extend Sema:
                 # since `C` itself is neither a registered interface nor class name.
                 mut _gpb_ret = 0 as Pointer[AstType]
                 self.gen_req_add(hobj_ty.name, "m", method)
+                if self._iface_lacks(hobj_ty.name, method) and not self.is_universal_method(method):
+                    self.error("[G-1] '" + method + "()' is called on a value of interface type '" + hobj_ty.name + "', but the interface declares no such method.\n      FIX: declare it in interface '" + hobj_ty.name + "', or check the spelling.")
                 if self.current_func_constraints.len > 0 and self._is_type_param_in_scope(hobj_ty.name):
                     _gpb_ret = self._resolve_generic_bound_method_ret(hobj_ty.name, method)
                     # [G-1] definition-site check: a bounded type parameter offers only the
@@ -16544,6 +16652,8 @@ extend Sema:
                 if (_pa_cn == "Shared" or _pa_cn == "Arc" or _pa_cn == "Rc") and hobj_ty_full.args.len == 1: _pa_cn = hobj_ty_full.args.get(0).read().name
                 if self.priv_on: self.priv_use_field(_pa_cn, prop)
                 self.gen_req_add(hobj_ty_n, "f", prop)
+                if self._iface_lacks(hobj_ty_n, prop) and not self.is_universal_method(prop) and prop != "len":
+                    self.error("[G-1] Field '" + prop + "' is read on a value of interface type '" + hobj_ty_n + "', but an interface declares only methods.\n      FIX: expose it through an interface method (`def " + prop + "(self) -> ...`) and call that.")
                 if self.classes.contains(_pa_cn) and not self.ambiguous_classes.contains(_pa_cn) and _pa_cn != "Result" and _pa_cn != "Option" and not self.is_builtin_dispatch_class(_pa_cn):
                     if not self.class_has_field(_pa_cn, prop) and not self.class_method_exists(_pa_cn, prop) and not self.is_universal_method(prop):
                         self.error("[E-7] Type '" + _pa_cn + "' has no field '" + prop + "'.\n      FIX: check the spelling, or declare 'pub " + prop + ": <type>' in the class.")
@@ -17473,3 +17583,18 @@ pub def box_symbol(s: Symbol) -> Pointer[Symbol]:
 # dispatch in codegen/c.tr gen_method_call).
 pub def _str_method_known(m: str) -> bool:
     return " as_ptr as_str capitalize ceil center char_at chars contains contains_char count ends_with eq find floor format free get_index index_of is_alnum is_alpha is_digit is_empty is_lower is_space is_upper join last_index_of rfind __len__ len length lines lower lpad offset pad_left pad_right parse_bool parse_float parse_int pow read remove_char repeat replace replace_first reverse rpad slice split split_exact split_once split_to_vec starts_with strip strip_prefix strip_suffix title to_float to_int to_lower to_str to_string to_upper trim trim_left trim_right upper words write zfill clone hash bytes ".contains(" " + m + " ")
+
+# The dunder method an arithmetic/comparison operator dispatches to ("" for others).
+pub def _op_dunder_name(op: str) -> str:
+    if op == "+": return "__add__"
+    if op == "-": return "__sub__"
+    if op == "*": return "__mul__"
+    if op == "/": return "__truediv__"
+    if op == "%": return "__mod__"
+    if op == "**": return "__pow__"
+    if op == "//": return "__floordiv__"
+    if op == "<": return "__lt__"
+    if op == "<=": return "__le__"
+    if op == ">": return "__gt__"
+    if op == ">=": return "__ge__"
+    return ""

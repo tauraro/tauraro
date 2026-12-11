@@ -1,0 +1,7 @@
+# EXPECT: [G-1]
+interface Shown:
+    def show(self) -> str
+def add2[T: Shown](a: T, b: T) -> T:
+    return a + b
+def main():
+    pass

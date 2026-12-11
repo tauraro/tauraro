@@ -1,0 +1,7 @@
+# EXPECT: [G-1]
+interface Shown:
+    def show(self) -> str
+def peek[T: Shown](a: T) -> int:
+    return a.v
+def main():
+    pass

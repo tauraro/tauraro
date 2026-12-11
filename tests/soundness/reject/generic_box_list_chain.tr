@@ -1,0 +1,16 @@
+# EXPECT: [G-1]
+class P:
+    pub v: int
+class Box[T]:
+    pub v: T
+extend Box[T]:
+    pub def total(self, o: T) -> T:
+        return self.v + o
+def mk[U](x: List[U]) -> Box[U]:
+    mut b = Box[U]()
+    b.v = x[0]
+    return b
+def main():
+    mut l = [P()]
+    mut b = mk(l)
+    b.total(P())

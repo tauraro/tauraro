@@ -1,0 +1,16 @@
+class N:
+    pub v: int
+    pub def __add__(self, o: N) -> N:
+        mut r = N()
+        r.v = self.v + o.v
+        return r
+interface Addable:
+    def __add__(self, o: N) -> N
+def add2[T: Addable](a: T, b: T) -> N:
+    return a + b
+def main():
+    mut a = N()
+    a.v = 1
+    mut b = N()
+    b.v = 2
+    print(add2(a, b).v)
