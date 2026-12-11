@@ -77,11 +77,32 @@ def _pl_index_seg(ix: Pointer[HirExpr]) -> str:
 # from at this point (an enclosing `if i != j:` guard, the else of `if i == j:`, or the rest of
 # a block after `if i == j: return`). Distinct offsets of one base, or a recorded `!=` fact,
 # make two such steps distinct elements; anything else may alias.
+# A `for` loop variable is immutable, so inside its loop body it holds one value per iteration.
+# Its place key ("i@0") names that iteration's value, so it is only used for a borrow DECLARED in
+# the body (`ref r = xs[i]`, dead before the back edge: no borrow of an earlier iteration, whose
+# `i` differed, is live) -- `ix_loop_ok` is set around exactly those places. The variable must be
+# declared once in the function (no sibling or nested reuse of the name) and enclosed once.
+def _ix_loop_active(b: MirBuilder, n: str) -> bool:
+    if b.ix_loop_ok != 1 or not b.ix_loopvar.contains(n): return false
+    mut c = b.ix_loopvar.get(n)
+    if not b.ix_stable.contains(n) or b.ix_stable.get(n) != 2 * c: return false
+    return b.ix_act.contains(n) and b.ix_act.get(n) == 1
+
+# The key of an int local used in an index, or "".
+def _ix_name_key(b: MirBuilder, n: str) -> str:
+    if b.ix_canon.contains(n):
+        mut k = b.ix_canon.get(n)
+        mut at = k.index_of("@")
+        if at > 0 and b.ix_loopvar.contains(k.slice(0, at)) and not _ix_loop_active(b, k.slice(0, at)): return ""
+        return k
+    if _ix_loop_active(b, n): return n + "@0"
+    return ""
+
 def _pl_index_key_b(b: MirBuilder, ix: Pointer[HirExpr]) -> str:
     if ix as usize == 0 as usize or b.ix_off > 0: return ""
     match ix.read():
         case HirExpr.EIdent(n, _, _):
-            if b.ix_canon.contains(n): return b.ix_canon.get(n)
+            return _ix_name_key(b, n)
         case HirExpr.EBinOp(op, l, r, _):
             if op != "+" and op != "-": return ""
             mut kn = ""
@@ -89,7 +110,7 @@ def _pl_index_key_b(b: MirBuilder, ix: Pointer[HirExpr]) -> str:
             mut have_c = false
             match l.read():
                 case HirExpr.EIdent(ln, _, _):
-                    if b.ix_canon.contains(ln): kn = b.ix_canon.get(ln)
+                    kn = _ix_name_key(b, ln)
                 case HirExpr.ELitInt(lv, _):
                     if op == "+":
                         kc = lv
@@ -97,7 +118,7 @@ def _pl_index_key_b(b: MirBuilder, ix: Pointer[HirExpr]) -> str:
                 case _: pass
             match r.read():
                 case HirExpr.EIdent(rn, _, _):
-                    if kn == "" and have_c and b.ix_canon.contains(rn): kn = b.ix_canon.get(rn)
+                    if kn == "" and have_c: kn = _ix_name_key(b, rn)
                     else: return ""
                 case HirExpr.ELitInt(rv, _):
                     if have_c: return ""
@@ -146,6 +167,55 @@ def _pl_path_b(b: MirBuilder, e: Pointer[HirExpr]) -> str:
         out = out + segs.get(i)
         i = i - 1
     return out
+
+# `_pl_path_b` for a borrow declared in a loop body (or a write): loop variables count as indices.
+def _pl_path_bl(b: MirBuilder, e: Pointer[HirExpr]) -> str:
+    b.ix_loop_ok = 1
+    mut p = _pl_path_b(b, e)
+    b.ix_loop_ok = 0
+    return p
+
+# `for j in range(lo, hi)` inside the body of a loop over `i`: j differs from the values of i that
+# the bounds exclude (j >= i + m: j != i+t for t < m; j < i + m: j != i+t for t >= m). Pushes the
+# `!=` facts for the body (the caller pops them).
+def _ix_range_facts(b: MirBuilder, v: str, it: Pointer[HirExpr]):
+    if it as usize == 0 as usize or not b.ix_loopvar.contains(v): return
+    mut lo = 0 as Pointer[HirExpr]
+    mut hi = 0 as Pointer[HirExpr]
+    match it.read():
+        case HirExpr.ERange(rs, re, inc, _):
+            if not inc:
+                lo = rs
+                hi = re
+        case HirExpr.ECall(cf, cargs, _):
+            match cf.read():
+                case HirExpr.EIdent(cn, _, _):
+                    if cn == "range":
+                        if cargs.len == 1: hi = cargs.get(0)
+                        elif cargs.len == 2:
+                            lo = cargs.get(0)
+                            hi = cargs.get(1)
+                case _: pass
+        case _: pass
+    b.ix_loop_ok = 1
+    mut kv = v + "@0"
+    mut klo = _pl_index_key_b(b, lo)
+    mut khi = _pl_index_key_b(b, hi)
+    b.ix_loop_ok = 0
+    if klo != "":
+        mut at = klo.index_of("@")
+        mut m = klo.slice(at + 1, klo.len()).to_int()
+        mut t = 0
+        while t < m and t < 8:
+            b.ix_facts.push(kv + "!" + klo.slice(0, at) + "@" + t.to_str())
+            t = t + 1
+    if khi != "":
+        mut at2 = khi.index_of("@")
+        mut m2 = khi.slice(at2 + 1, khi.len()).to_int()
+        mut t2 = m2
+        while t2 < m2 + 3:
+            b.ix_facts.push(kv + "!" + khi.slice(0, at2) + "@" + t2.to_str())
+            t2 = t2 + 1
 
 # Record the `!=` facts a branch condition establishes when it evaluates to `want`: `a != b`,
 # `a < b`, `a > b` (true), `a == b`, `a <= b`, `a >= b` (false), through `and`/`or`/`not`.
@@ -359,6 +429,9 @@ pub class MirBuilder:
     pub ix_stable: Map[str, int]        # name -> declarations seen in the function (pre-scan)
     pub ix_facts: Vec[str]              # "k1!k2": known-distinct keys at the current point
     pub ix_off: int                     # >0 inside match arms (pattern bindings may shadow)
+    pub ix_loopvar: Map[str, int]       # name -> `for` loops declaring it (loop variables are immutable)
+    pub ix_act: Map[str, int]           # name -> enclosing `for` loops of that variable at this point
+    pub ix_loop_ok: int                 # 1 while a place for a borrow DECLARED in the loop body is computed
 
 extend MirBuilder:
     pub def init() -> MirBuilder:
@@ -380,6 +453,9 @@ extend MirBuilder:
         b.ix_stable     = Map[str, int].init(8)
         b.ix_facts      = Vec[str].init(0)
         b.ix_off        = 0
+        b.ix_loopvar    = Map[str, int].init(8)
+        b.ix_act        = Map[str, int].init(8)
+        b.ix_loop_ok    = 0
         return b
 
     pub def mark_unchecked(self, kind: str):
@@ -510,6 +586,8 @@ def _ix_scan_stmt(b: MirBuilder, sp: Pointer[HirStmt]):
         case HirStmt.SFor(v, _, body):
             _ix_count(b, v)
             _ix_count(b, v)
+            if b.ix_loopvar.contains(v): b.ix_loopvar.set(v, b.ix_loopvar.get(v) + 1)
+            else: b.ix_loopvar.insert(v, 1)
             _ix_scan(b, body)
         case HirStmt.SForUnpack(vs, _, body):
             mut k2 = 0
@@ -586,10 +664,13 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                 b.push_stmt(MirStmt.MDeclare(nm, val))
                 # Symbolic indices: an immutable let declared once, outside every loop, holds
                 # one value for the whole call.
-                if not slet_m and not slet_ty.is_borrow and b.loop_continue.len == 0 and b.ix_stable.contains(nm) and b.ix_stable.get(nm) == 1:
+                if not slet_m and not slet_ty.is_borrow and b.ix_stable.contains(nm) and b.ix_stable.get(nm) == 1:
+                    # inside a loop only `let j = <stable or loop index> +/- k` (one value per iteration)
+                    b.ix_loop_ok = 1
                     mut sk = _pl_index_key_b(b, val)
-                    if sk == "": sk = nm + "@0"
-                    b.ix_canon.set(nm, sk)
+                    b.ix_loop_ok = 0
+                    if sk == "" and b.loop_continue.len == 0: sk = nm + "@0"
+                    if sk != "": b.ix_canon.set(nm, sk)
                 # A closure local borrows every variable it captures BY REFERENCE (the closure
                 # sees later writes to them): mutating / moving a captured variable while the
                 # closure is still used afterwards is a borrow conflict. Captures taken by
@@ -624,20 +705,20 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                         case HirExpr.EPropAccess(_, _, _):
                             # `ref T = c.name` borrows the sub-place `c.name`.
                             mut pb_root = _pl_root(val)
-                            if pb_root != "": b.record_path_borrow(nm, pb_root, _pl_path_b(b, val), _slet_mut or slet_ty.is_mut_borrow)
+                            if pb_root != "": b.record_path_borrow(nm, pb_root, _pl_path_bl(b, val), _slet_mut or slet_ty.is_mut_borrow)
                         case HirExpr.EIndex(iobj, _, _):
                             # `ref T = coll[i]` borrows the indexed element.
                             match iobj.read():
                                 case HirExpr.EIdent(cnm2, _, _):
                                     b.record_coll_borrow(nm, cnm2, _slet_mut or slet_ty.is_mut_borrow)
-                                    b.borrows.get(b.borrows.len - 1).chk_path = _pl_path_b(b, val)
+                                    b.borrows.get(b.borrows.len - 1).chk_path = _pl_path_bl(b, val)
                                 case HirExpr.EPropAccess(_, _, _):
                                     # `ref T = c.items[i]` borrows an element of the sub-place
                                     # `c.items` (roadmap 2.4: so `c.reset()` while it is live is
                                     # caught). Check-only: it never enables an elision.
                                     mut ib_root = _pl_root(iobj)
                                     if ib_root != "":
-                                        b.record_path_borrow(nm, ib_root, _pl_path_b(b, val), _slet_mut or slet_ty.is_mut_borrow)
+                                        b.record_path_borrow(nm, ib_root, _pl_path_bl(b, val), _slet_mut or slet_ty.is_mut_borrow)
                                         b.borrows.get(b.borrows.len - 1).check_only = true
                                 case _: pass
                         case _: pass
@@ -649,7 +730,7 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                     case _:
                         b.push_stmt(MirStmt.MEval(val))
                         mut pw_root = _pl_root(tgt)
-                        if pw_root != "": b.record_pwrite(pw_root, _pl_path_b(b, tgt))
+                        if pw_root != "": b.record_pwrite(pw_root, _pl_path_bl(b, tgt))
                         # `holder.field = x` into a `ref` field: the holder now borrows x.
                         if pw_root != "" and hir_expr_type(tgt).is_borrow:
                             mut fr_src = _pl_root(val)
@@ -722,7 +803,7 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                 b.loop_break.pop()
                 if not b.terminated(): b.set_term(MirTerm.TGoto(hdr))
                 b.cur = exit_b
-            case HirStmt.SFor(_, fiter, fbody):
+            case HirStmt.SFor(for_var, fiter, fbody):
                 # Model like SWhile (body runs 0+ times). The loop VAR is left
                 # undeclared in the MIR (treated as a non-owned borrow) so it's
                 # never auto-dropped — the HIR for-loop codegen owns the loop var.
@@ -737,7 +818,13 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                 b.cur = for_body
                 b.loop_continue.push(for_hdr)
                 b.loop_break.push(for_exit)
+                mut for_facts = b.ix_facts.len
+                _ix_range_facts(b, for_var, fiter)
+                if b.ix_act.contains(for_var): b.ix_act.set(for_var, b.ix_act.get(for_var) + 1)
+                else: b.ix_act.insert(for_var, 1)
                 lower_stmts(b, fbody)
+                b.ix_act.set(for_var, b.ix_act.get(for_var) - 1)
+                while b.ix_facts.len > for_facts: b.ix_facts.pop()
                 b.loop_continue.pop()
                 b.loop_break.pop()
                 if not b.terminated(): b.set_term(MirTerm.TGoto(for_hdr))

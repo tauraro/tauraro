@@ -1,0 +1,11 @@
+# EXPECT: [B-1]
+# Roadmap 2.3 (G-23): a `mut` index may change between the borrow and the write, so xs[j] stays
+# overlapping with xs[i] even when it was initialised as i + 1.
+def main():
+    mut xs: List[str] = ["a", "b", "c", "d"]
+    for i in range(3):
+        mut j: int = i + 1
+        r: ref str = xs[i]
+        j = i
+        xs[j] = "z"
+        print(r)

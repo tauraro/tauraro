@@ -1,0 +1,9 @@
+# EXPECT: [B-1]
+# Roadmap 2.3 (G-23): `range(i, n)` starts AT i, so j can equal i: the places overlap.
+def main():
+    mut xs: List[str] = ["a", "b", "c"]
+    for i in range(3):
+        r: ref str = xs[i]
+        for j in range(i, 3):
+            xs[j] = "z"
+        print(r)

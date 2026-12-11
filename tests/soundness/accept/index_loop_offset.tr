@@ -1,0 +1,10 @@
+# EXPECT: pass
+# Roadmap 2.3 (G-23): `j = i + 1` (an annotated, immutable local; a nonzero constant) inside a loop names a different element than
+# xs[i] in the same iteration.
+def main():
+    mut xs: List[str] = ["a", "b", "c", "d"]
+    for i in range(3):
+        j: int = i + 1
+        r: ref str = xs[i]
+        xs[j] = "z"
+        print(r)

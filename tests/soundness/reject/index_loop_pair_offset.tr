@@ -1,0 +1,9 @@
+# EXPECT: [B-1]
+# Roadmap 2.3 (G-23): j >= i + 1 does not separate xs[i + 1] from xs[j] (j can be i + 1).
+def main():
+    mut xs: List[str] = ["a", "b", "c", "d"]
+    for i in range(3):
+        r: ref str = xs[i + 1]
+        for j in range(i + 1, 4):
+            xs[j] = "z"
+        print(r)
