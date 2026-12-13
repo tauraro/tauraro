@@ -2711,6 +2711,20 @@ extend Sema:
 
     # Arity + argument-family check of a call to `fd` (free function or method). `sk` is the number
     # of leading `self` parameters to skip.
+    # `cn` names `iface` in its `implements` list, or a base class does.
+    pub def _class_implements(self, cn: str, iface: str, depth: int) -> bool:
+        if depth > 8 or not self.classes.contains(cn): return false
+        mut cd = self.classes.get(cn)
+        mut i = 0
+        while i < cd.iface_names.len:
+            if cd.iface_names.get(i) == iface: return true
+            i = i + 1
+        i = 0
+        while i < cd.base_classes.len:
+            if self._class_implements(cd.base_classes.get(i), iface, depth + 1): return true
+            i = i + 1
+        return false
+
     pub def check_call_args(self, fd: FunctionDef, args: Vec[Pointer[HirExpr]], sk: int, what: str):
         # (checked inside unsafe: too - these are plain type / arity facts)
         mut pi = sk
@@ -2728,6 +2742,10 @@ extend Sema:
         mut ai = 0
         while ai < args.len:
             mut pty = fd.params.get(sk + ai).ty
+            if pty as usize != 0 as usize and self.interfaces.contains(pty.read().name) and not self.classes.contains(pty.read().name):
+                mut _ic = self.firm_class(args.get(ai))
+                if _ic != "" and self.classes.contains(_ic) and not self.ambiguous_classes.contains(_ic) and not self._class_implements(_ic, pty.read().name, 0):
+                    self.error("[G-1] Class '" + _ic + "' is passed as interface '" + pty.read().name + "' (argument " + (ai + 1).to_str() + " of " + what + "), but it does not say `implements " + pty.read().name + "`: an interface value needs the class's vtable wrapper.\n      FIX: write `class " + _ic + " implements " + pty.read().name + ":`, or make the parameter a bounded type parameter (`[T: " + pty.read().name + "]`), which accepts any class with the methods.")
             if fd.generics.len > 0:
                 # generic function: only parameters of a concrete scalar type (`key: str`) are checked here
                 if pty as usize != 0 as usize and pty.read().args.len == 0 and not fd.generics.contains(pty.read().name):
@@ -9830,6 +9848,13 @@ extend Sema:
     pub def check_class_bounds(self, cls_name: str, arg_tys: Vec[Pointer[AstType]]):
         if not self.classes.contains(cls_name): return
         mut cd = self.classes.get(cls_name)
+        if not self.infer_mode and not self.is_builtin_dispatch_class(cls_name) and not self.is_rt_builtin_class(cls_name) and cd.generics.len > 0:
+            mut _na = 0
+            while _na < arg_tys.len:
+                if arg_tys.get(_na).read().args.len > 0:
+                    self.error("[G-1] '" + cls_name + "' is instantiated with the generic type argument '" + arg_tys.get(_na).read().name + "[...]', which monomorphization does not support (it would fail late in the C compiler).\n      FIX: name the nested type with a wrapper class (`class Names: pub v: " + arg_tys.get(_na).read().name + "[...]`) and use `" + cls_name + "[Names]`, or hold the collection as a field of a non-generic class.")
+                    break
+                _na = _na + 1
         if not self.infer_mode and self.gen_reqs.contains("cls:" + cls_name):
             mut _gi = 0
             while _gi < cd.generics.len and _gi < arg_tys.len:

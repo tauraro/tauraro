@@ -1,0 +1,14 @@
+# EXPECT: [G-1]
+class P:
+    pub v: int
+class Box[T]:
+    pub v: T
+extend Box[T]:
+    pub def first_sum(self) -> int:
+        return self.v[0].frob()
+def mk[U](x: U) -> int:
+    mut b = Box[List[U]]()
+    b.v = [x]
+    return b.first_sum()
+def main():
+    print(mk(P()))
