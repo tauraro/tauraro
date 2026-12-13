@@ -1,0 +1,6 @@
+# EXPECT: [E-5]
+# G-43: `print(x)()` calls the result of print, which is nothing; it reached the C compiler.
+def main():
+    st = set()
+    st.add(5)
+    print(st.len)()

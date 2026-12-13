@@ -13024,9 +13024,10 @@ extend Sema:
                     fty = subj_ty.args.get(0).read()
                 elif type_name == "Result" and variant_name == "Err" and subj_ty.args.len > 1:
                     fty = subj_ty.args.get(1).read()
+                mut fty_known = fty.name != "void"
                 if fty.name == "void": fty = AstType.init("int")
                 self.declare(field, SymbolKind.SVariable, box_asttype(fty), false)
-                self._firm_payload_bind(field, fty)
+                if fty_known: self._firm_payload_bind(field, fty)
                 # A collection payload binding aliases the payload the matched value still owns:
                 # never dropped through the binding (a Dict payload was Dict_free'd at the arm's
                 # return, then released again by its owner).
@@ -13037,9 +13038,10 @@ extend Sema:
                     mut _pf = fields.get(_pi)
                     if _pf != "_":
                         mut fty = self.variant_field_ty(type_name, variant_name, _pi)
+                        mut fty_known2 = fty.name != "void"
                         if fty.name == "void": fty = AstType.init("int")
                         self.declare(_pf, SymbolKind.SVariable, box_asttype(fty), false)
-                        self._firm_payload_bind(_pf, fty)
+                        if fty_known2: self._firm_payload_bind(_pf, fty)
                         if self._pat_bind_is_coll(fty): self.set_borrows_region(_pf, "@borrowed")
                     _pi = _pi + 1
             case Pattern.PTuple(first, second):
@@ -14974,6 +14976,12 @@ extend Sema:
                         case Expr.ELitFloat(_lc2): self.error("[E-5] Type mismatch: a number is not callable.\n      FIX: put an operator between the number and the parenthesised value, or call a function by name.")
                         case Expr.ELitStr(_lc3, _lc3b): self.error("[E-5] Type mismatch: a string is not callable.\n      FIX: put an operator between the string and the parenthesised value, or call a function by name.")
                         case Expr.ELitBool(_lc4): self.error("[E-5] Type mismatch: a bool is not callable.\n      FIX: put an operator between the value and the parenthesised value, or call a function by name.")
+                        case Expr.ECall(_lc5, _lc5a):
+                            match _lc5.read():
+                                case Expr.EIdent(_lc5n):
+                                    if (_lc5n == "print" or _lc5n == "println") and not self.fn_defs.contains(_lc5n):
+                                        self.error("[E-5] Type mismatch: the result of '" + _lc5n + "(...)' is nothing, so it is not callable.\n      FIX: remove the extra parenthesised argument list after the call, or put an operator before it.")
+                                case _: pass
                         case _: pass
                 if callee as usize != 0 as usize and self.priv_on:
                     match callee.read():
