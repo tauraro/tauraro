@@ -85,3 +85,10 @@ tests/regression/generic_2param_class_get_return_ty.tr
 tests/regression/generic_autodrop_early_return.tr
 tests/regression/generic_freefn_dual_mono_decl.tr
 tests/regression/generic_param_cast_to_pointer.tr
+tests/regression/generic_arc.tr
+tests/regression/generic_global_del.tr
+tests/regression/free_class_read_fields.tr
+tests/regression/match_scrutinee_call_arg.tr
+tests/regression/list_alias_grow_no_m6.tr
+tests/regression/span_bounds_checked.tr
+tests/regression/trstr_utility_methods.tr

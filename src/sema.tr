@@ -1647,6 +1647,40 @@ extend Sema:
         blk.push(box_astestmt(Stmt.SExpr(box_astexpr(Expr.EMethodCall(obj, "unlock", Vec[Pointer[Expr]].init(0))))))
         return self.lower_stmt(box_astestmt(Stmt.SIf(box_astexpr(Expr.ELitBool(true)), blk, Vec[ElifClause].init(0), Block.init())))
 
+    # `match f(..):` on an Option / Result / tuple call -> `mut _trms = f(..)` + `match _trms:`, so the
+    # scrutinee is an ordinary local: its payload is released at the block end (and on early exits)
+    # by the same rules as `mut r = f(..)` (a bare temporary of an owned Result / Option / tuple leaked).
+    pub def _hoist_match_call(self, b: Block, i: int):
+        mut sp = b.stmts.get(i)
+        if sp as usize == 0 as usize: return
+        match sp.read():
+            case Stmt.SMatch(subj, arms):
+                if subj as usize == 0 as usize: return
+                mut is_call = false
+                match subj.read():
+                    case Expr.ECall(_, _): is_call = true
+                    case Expr.EMethodCall(_, _, _): is_call = true
+                    case _: pass
+                if not is_call: return
+                mut pe0 = self.errors.len
+                mut ph = self.lower_expr(subj)
+                while self.errors.len > pe0: self.errors.pop()
+                mut tn = hir_expr_type(ph).name
+                if tn != "Option" and tn != "Result" and tn != "Tuple": return
+                self.do_temp_ctr = self.do_temp_ctr + 1
+                mut mn = "_trms" + self.do_temp_ctr.to_str()
+                mut tail = Vec[Pointer[Stmt]].init(4)
+                while b.stmts.len > i:
+                    tail.push(b.stmts.get(i))
+                    b.stmts.remove(i)
+                b.stmts.push(box_astestmt(Stmt.SLet(mn, Ownership.Own, true, false, false, Pointer[AstType](0), subj)))
+                b.stmts.push(box_astestmt(Stmt.SMatch(box_astexpr(Expr.EIdent(mn)), arms)))
+                mut ti = 1
+                while ti < tail.len:
+                    b.stmts.push(tail.get(ti))
+                    ti = ti + 1
+            case _: pass
+
     # True when the error type name is concrete enough to compare (not inferred/generic).
     pub def _err_ty_concrete(self, t: AstType) -> bool:
         mut n = t.name
@@ -9171,6 +9205,8 @@ extend Sema:
                 # aliases the param. Actual consumption elsewhere in the body
                 # (free/store/consuming-call) is still caught by the other cases.
                 if not self._pc_owns_return(e): return self._param_consumed_in_expr(pname, e)   # a scalar result, but the expression itself may hand `pname` on (`return self.q.on(f)`)
+                # a `str` result cannot carry a collection reference: the collection was only read
+                if self.pc_coll_mode and hir_expr_type(e).name == "str": return self._param_consumed_in_expr(pname, e)
                 if self.pc_coll_mode and self._pc_is_call_of(e, pname): return self._pc_call_args_ref(e, pname)
                 if self.pc_strict: return self._pc_bare_refs(e, pname) or self._param_consumed_in_expr(pname, e)
                 return self._pc_refs(e, pname)
@@ -11372,6 +11408,7 @@ extend Sema:
         mut hb = HirBlock.init()
         mut i = 0
         while i < b.stmts.len:
+            if not self.infer_mode: self._hoist_match_call(b, i)
             mut orig_ptr = b.stmts.get(i)
             mut _hs = self.lower_stmt(orig_ptr)
             self.apply_escape_marks(_hs)

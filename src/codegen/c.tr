@@ -356,6 +356,7 @@ pub class CGenerator:
     pub value_list_elems: Vec[str]       # monomorphized value-type element names (Box_i64) needing a List_<name> type; emitted by emit_list_fwd_decls (post buffer-redirect) since the mono scan runs before it
     pub value_dict_elems: Vec[str]       # "kc|vname" pairs: Dict/Map with a value-type VALUE stored inline (typed Dict_<kc>_<vname>); recorded by scan, emitted by emit_list_fwd_decls
     pub value_set_elems:  Vec[str]       # value-type names for Set elements stored inline (typed Set_<vname>); recorded by scan, emitted by emit_list_fwd_decls
+    pub main_globals:    Map[str, bool]  # the entry module's top-level variables (a generic mono body in the shared header reads them)
     pub global_vars:     Map[str, bool]  # top-level var names hoisted to C file scope (visible in all functions)
     pub closure_cap_set: Map[str, bool]  # captured var names for the current closure being generated
     pub closure_env_var: str             # env var name inside a closure body (empty = not in closure body)
@@ -466,6 +467,7 @@ pub class CGenerator:
         g.value_dict_elems = Vec[str].init(8)
         g.value_set_elems  = Vec[str].init(8)
         g.global_vars    = Map[str, bool].init(32)
+        g.main_globals   = Map[str, bool].init(16)
         g.closure_cap_set = Map[str, bool].init(0)
         g.closure_env_var = ""
         g.closure_buf = StringBuilder.init(2048)
@@ -1503,6 +1505,9 @@ pub class CGenerator:
         mut _mono_vt = self.value_types.contains(cls.name)
         if not _mono_vt:
             self.w("    size_t __rc;\n")
+            # its drop glue (`_trdrop_<mono>`, or NULL for a user-free() class): _tr_gen_drop
+            # releases an instance known only by its template name through it
+            self.w("    void (*__drop)(void*);\n")
         mut fi = 0
         while fi < cls.fields.len:
             mut f = cls.fields.get(fi)
@@ -2650,6 +2655,102 @@ pub class CGenerator:
             i = i + 1
         return true
 
+    # Does the class's `free()` free `self.<fname>` or hand it on (`self.f.free()`, an argument, an
+    # alias, a return)? Reads (`len(self.f)`, `self.f[i]`, `for x in self.f`, `self.f.m(..)` other
+    # than free) are not: the field still owns its reference after free() and is released then.
+    pub def _free_hands_off_field(self, cn: str, fname: str) -> bool:
+        if not self.classes.contains(cn): return true
+        mut c = self.classes.get(cn)
+        mut i = 0
+        while i < c.methods.len:
+            if c.methods.get(i).name == "free": return self._fh_block(c.methods.get(i).body, fname)
+            i = i + 1
+        return true
+
+    pub def _fh_is_field(self, e: Pointer[HirExpr], f: str) -> bool:
+        if e as usize == 0 as usize or _is_invalid_ptr(e as usize): return false
+        match e.read():
+            case HirExpr.EPropAccess(o, p, _):
+                if p != f: return false
+                match o.read():
+                    case HirExpr.EIdent(on, _, _): return on == "self"
+                    case _: return false
+            case _: return false
+
+    pub def _fh_block(self, b: HirBlock, f: str) -> bool:
+        if _is_invalid_ptr(b as usize): return false
+        mut i = 0
+        while i < b.stmts.len:
+            mut sp = b.stmts.get(i)
+            if _is_invalid_ptr(sp as usize): return true
+            match sp.read():
+                case HirStmt.SFor(_, it, fb):
+                    if not self._fh_is_field(it, f) and self._fh_expr(it, f): return true
+                    if self._fh_block(fb, f): return true
+                case HirStmt.SIf(c, tb, eb):
+                    if self._fh_expr(c, f) or self._fh_block(tb, f) or self._fh_block(eb, f): return true
+                case HirStmt.SWhile(c2, wb):
+                    if self._fh_expr(c2, f) or self._fh_block(wb, f): return true
+                case HirStmt.SUnsafe(ub):
+                    if self._fh_block(ub, f): return true
+                case HirStmt.SExpr(e): 
+                    if self._fh_expr(e, f): return true
+                case HirStmt.SAssign(t, v):
+                    if not self._fh_is_field(t, f) and self._fh_expr(t, f): return true
+                    if self._fh_expr(v, f): return true
+                case HirStmt.SLet(_, _, _, _, _, _, v2):
+                    if self._fh_expr(v2, f): return true
+                case _:
+                    if self._fm_stmt(sp, f): return true
+            i = i + 1
+        return false
+
+    # true = `self.f` is used in a way that may free or take it
+    pub def _fh_expr(self, e: Pointer[HirExpr], f: str) -> bool:
+        if e as usize == 0 as usize: return false
+        if _is_invalid_ptr(e as usize): return true
+        if self._fh_is_field(e, f): return true
+        match e.read():
+            case HirExpr.EIdent(n, _, _): return n == "self"
+            case HirExpr.ELitInt(_, _): return false
+            case HirExpr.ELitStr(_, _, _): return false
+            case HirExpr.ELitBool(_, _): return false
+            case HirExpr.EPropAccess(o, _, _):
+                if self._fh_is_field(o, f): return false
+                match o.read():
+                    case HirExpr.EIdent(on, _, _):
+                        if on == "self": return false
+                    case _: pass
+                return self._fh_expr(o, f)
+            case HirExpr.EMethodCall(o, m, args, _):
+                if self._fh_is_field(o, f):
+                    if m == "free" or m == "drop": return true
+                elif self._fh_expr(o, f): return true
+                mut i = 0
+                while i < args.len:
+                    if self._fh_expr(args.get(i), f): return true
+                    i = i + 1
+                return false
+            case HirExpr.ECall(c, args2, _):
+                mut is_len = false
+                match c.read():
+                    case HirExpr.EIdent(cn, _, _): is_len = cn == "len"
+                    case _: pass
+                if self._fh_expr(c, f): return true
+                mut j = 0
+                while j < args2.len:
+                    if not (is_len and self._fh_is_field(args2.get(j), f)):
+                        if self._fh_expr(args2.get(j), f): return true
+                    j = j + 1
+                return false
+            case HirExpr.EBinOp(_, l, r, _): return self._fh_expr(l, f) or self._fh_expr(r, f)
+            case HirExpr.EUnaryOp(_, x, _): return self._fh_expr(x, f)
+            case HirExpr.ECast(x2, _): return self._fh_expr(x2, f)
+            case HirExpr.EIndex(o2, ix, _):
+                if not self._fh_is_field(o2, f) and self._fh_expr(o2, f): return true
+                return self._fh_expr(ix, f)
+            case _: return self._fm_expr(e, f)
+
     pub def _fm_block(self, b: HirBlock, f: str) -> bool:
         if _is_invalid_ptr(b as usize): return false
         mut i = 0
@@ -3046,8 +3147,7 @@ pub class CGenerator:
 
     # `_trdrop_<mono>` for a monomorphised heap class (type_subst active): runs `__del__`, then releases
     # the fields whose stores are refcount-balanced (str, collections, Weak / Shared handles, non-generic
-    # heap-class and Option[heap class] fields). A generic-class-typed field is never retained on store,
-    # so it is left alone (a leak, never a double free).
+    # heap-class -- generic instances included -- and Option[heap class] fields).
     pub def gen_mono_drop(self, c: HirClass, mono: str):
         self.w("static void _trdrop_" + mono + "(void* vp) {\n")
         self.w("    " + mono + "* self = (" + mono + "*)vp; (void)self;\n")
@@ -3067,10 +3167,11 @@ pub class CGenerator:
                 self.w("    if (self->" + fcn + ") _tr_weak_drop(self->" + fcn + ");\n")
             elif fty.name == "Shared":
                 self.w("    if (self->" + fcn + ") _tr_shared_drop(self->" + fcn + ");\n")
-            elif fty.name == "Option" and fty.args.len > 0 and fty.args.get(0).read().args.len == 0 and self.is_heap_class_tn(self.resolve_generic_tyname(fty.args.get(0).read().name)):
+            elif fty.name == "Option" and fty.args.len > 0 and self.is_heap_class_tn(self.resolve_generic_tyname(fty.args.get(0).read().name)):
                 mut on = self.resolve_generic_tyname(fty.args.get(0).read().name)
                 self.w("    if (self->" + fcn + ".tag == Option_Some && self->" + fcn + ".data.Some.val) _tr_obj_release(self->" + fcn + ".data.Some.val, " + self.obj_drop_fn(on) + ");\n")
-            elif fty.args.len == 0 and self.is_heap_class_tn(rn):
+            elif self.is_heap_class_tn(rn):
+                # a heap-class field (a generic instance `Box[T]` included) owns one reference
                 self.w("    _tr_obj_release(self->" + fcn + ", " + self.obj_drop_fn(rn) + ");\n")
             elif self._is_builtin_coll_tn(fty.name):
                 mut cf = self.coll_release_stmt("self->" + fcn, fty)
@@ -3322,7 +3423,7 @@ pub class CGenerator:
                 # A top-level function used as a value (not a call target) is a
                 # zero-cost TrFnVal: its address as .fn, NULL .env (bare function,
                 # not a closure -- see gen_call's dispatch on .env).
-                if self.functions.contains(n) and not self.decl_vars.contains(n): return "((TrFnVal){(void*)" + self.fn_cname(n) + ", NULL})"
+                if self.functions.contains(n) and not self.decl_vars.contains(n) and not ((_ei_ty.name != "def" or self.type_subst.len > 0) and self.main_globals.contains(n)): return "((TrFnVal){(void*)" + self.fn_cname(n) + ", NULL})"
                 # A STATIC CLASS METHOD referenced as a bare value (`Foo.make`, no
                 # call) lowers in sema to an EIdent naming the qualified C function
                 # ("Foo_make") with a `def(...)->R` HIR type -- but it isn't in
@@ -3679,7 +3780,7 @@ pub class CGenerator:
                 return "TrStr " + bind_c + " = _tr_str_unbox(" + slot + ");   // a borrow of the box\n"
             # A heap-class payload is a (borrowed) object pointer: type the binding so field /
             # method access on it compiles (a bare `__auto_type` over the void* slot is `void*`).
-            if self.is_heap_class_tn(self.resolve_generic_tyname(pay_n)):
+            if self.is_heap_class_tn(self.resolve_generic_tyname(pay_n)) and not self._is_generic_tmpl(self.resolve_generic_tyname(pay_n)):
                 return self.resolve_generic_tyname(pay_n) + "* " + bind_c + " = (" + self.resolve_generic_tyname(pay_n) + "*)(" + slot + ");\n"
             # a boxed value-struct payload (nested Option / Result / user enum, see wrap_voidp_arg)
             if pay_n == "Option" or pay_n == "Result" or (self.enums.contains(pay_n) and not self.classes.contains(pay_n)):
@@ -4148,7 +4249,8 @@ pub class CGenerator:
         # In a generic monomorph the expression's type is the parameter (`T`): resolve it, so
         # `return self.v` in `Box[str].get()` retains exactly like the non-generic body does
         # (else the caller over-releases the field's buffer: use-after-free).
-        if ety.name != "str" and not (is_return and _is_str_type(self.resolve_generic_prim(ety.name))): return s
+        # (a match binder of a user-enum payload may carry no precise type: the `-> str` signature decides)
+        if ety.name != "str" and not (is_return and _is_str_type(self.resolve_generic_prim(ety.name))) and not (is_return and self.cur_ret_ty.name == "str"): return s
         match e.read():
             case HirExpr.EIdent(nm, _, _):
                 if is_return and self.str_local_names.contains(nm): return s
@@ -4908,7 +5010,8 @@ pub class CGenerator:
         # #26: a GENERIC template name (Pairq) is not a concrete heap class — its
         # instances are monos (Pairq_int); dropping by the template name emitted an
         # undefined _trdrop_<Template> reference.
-        if self.classes.get(tn).generics.len > 0: return false
+        # A GENERIC template (`Box` of a `Box[int]` value) is a heap class too: every heap mono
+        # records its drop glue in the instance (`__drop`), released through _tr_gen_drop.
         # Pointer-aliased types (e.g. AstType, HIR nodes) are shared via raw
         # Pointer[T] that bypasses the refcount — never auto-drop them.
         if self.raw_aliased.contains(tn): return false
@@ -5378,7 +5481,18 @@ pub class CGenerator:
     # Name of the per-class field-drop function (releases owned str/class fields).
     pub def obj_drop_fn(self, tn: str) -> str:
         # Inside a generic monomorph a class-typed parameter (`T`) names its concrete class.
-        return "_trdrop_" + self.resolve_generic_tyname(tn)
+        mut rn = self.resolve_generic_tyname(tn)
+        # A generic template (`Box` of a `Box[int]` value): the instance carries its mono's glue.
+        if self.classes.contains(rn) and self.classes.get(rn).generics.len > 0: return "_tr_gen_drop"
+        return "_trdrop_" + rn
+
+    pub def _is_generic_tmpl(self, tn: str) -> bool:
+        return self.classes.contains(tn) and self.classes.get(tn).generics.len > 0
+
+    # The drop glue an allocated mono records in its `__drop` slot (NULL: a user-free() class).
+    pub def _gen_drop_ref(self, c: HirClass, mn: str) -> str:
+        if self._cls_has_method(c, "free"): return "NULL"
+        return "_trdrop_" + mn
 
     # F-4: build a stable SPEC string "kind|keykind|typename" for a Mutex collection
     # payload type (or "" if we can't free it here — conservative, a leak not a
@@ -6063,7 +6177,7 @@ pub class CGenerator:
                 if self.interfaces.contains(_lie.name):
                     return "(*(" + self.type_to_c(_lie) + "*)" + idx_r + ")"
                 if self.is_heap_class_tn(_lie.name):
-                    return "((" + _lie.name + "*)" + idx_r + ")"
+                    return "((" + self.type_to_c(_lie) + ")" + idx_r + ")"
                 # List[List[T]] / List[Dict[..]]: the slot is a void*; cast to the
                 # element's own handle type so `.len` / `->data` / methods compile.
                 if _lie.name == "List" or _lie.name == "Vec":
@@ -6734,13 +6848,13 @@ pub class CGenerator:
                         mut sfx = self.type_args_suffix(ident_ty.args)
                         self.ensure_mono(ucls, ident_ty.args)
                         mut mn = n + "_" + sfx
-                        return "((" + mn + "*)_tr_obj_alloc(sizeof(" + mn + ")))"
+                        return "((" + mn + "*)_tr_gobj_alloc(sizeof(" + mn + "), " + self._gen_drop_ref(ucls, mn) + "))"
                     # Synthesize mono name from active type_subst when args absent in HIR
                     if ucls.generics.len > 0:
                         mut sfx2 = self.synth_class_suffix(ucls)
                         if sfx2 != "":
                             mut mn2 = n + "_" + sfx2
-                            return "((" + mn2 + "*)_tr_obj_alloc(sizeof(" + mn2 + ")))"
+                            return "((" + mn2 + "*)_tr_gobj_alloc(sizeof(" + mn2 + "), " + self._gen_drop_ref(ucls, mn2) + "))"
                     if self.debug_leaks and self.debug_meta.contains(n):
                         return "((" + n + "*)_tr_obj_alloc_reg(sizeof(" + n + "), &_trmeta_" + n + "))"
                     return "((" + n + "*)_tr_obj_alloc(sizeof(" + n + ")))"
@@ -7465,6 +7579,20 @@ pub class CGenerator:
             case HirExpr.EIndex(_, _, _): return true
             case _: return false
 
+    # A str method receiver that is a fresh call result (`p.get().len()`): bind it to a statement
+    # temporary that flush_wraps releases after the call (the bare temporary leaked).
+    pub def _fresh_recv_str(self, obj: Pointer[HirExpr], obj_s: str) -> str:
+        if obj_s.starts_with("_tr_str_wrap("): return obj_s
+        match obj.read():
+            case HirExpr.ECall(_, _, _): pass
+            case HirExpr.EMethodCall(_, _, _, _): pass
+            case _: return obj_s
+        if not _is_str_type(self.resolve_generic_prim(hir_expr_type(obj).name)) or not self._is_fresh_str_expr(obj): return obj_s
+        mut tmp = "_rt" + self.next_temp()
+        self.wrap_temp_decls.push("TrStr " + tmp + " = (" + obj_s + ")")
+        self.wrap_temp_names.push(tmp)
+        return tmp
+
     pub def _is_fresh_str_expr(self, e: Pointer[HirExpr]) -> bool:
         match e.read():
             case HirExpr.ECall(_, _, ce_fty):
@@ -7877,6 +8005,7 @@ pub class CGenerator:
                 return "_tr_ptr_to_f64((void*)(uintptr_t)" + _tslot + ")"
             mut _tcn = self.resolve_generic_tyname(call_ty.name)
             if self.is_heap_class_tn(_tcn):
+                if self._is_generic_tmpl(_tcn): return "((" + self.type_to_c(call_ty) + ")(uintptr_t)" + _tslot + ")"
                 return "((" + _tcn + "*)(uintptr_t)" + _tslot + ")"
             return _tslot
 
@@ -8043,7 +8172,7 @@ pub class CGenerator:
             # `.data` view from those temps rather than a separate strz()
             # call, which would hoist (and evaluate, and allocate) a second
             # time.
-            mut ov: str = self.strv(obj_s)
+            mut ov: str = self.strv(self._fresh_recv_str(obj, obj_s))
             mut os: str = ov + ".data"
             mut str_arg0 = ""
             if args.len > 0: str_arg0 = self.gen_expr(args.get(0))
@@ -8674,7 +8803,7 @@ pub class CGenerator:
             # derives its `.data` view from THAT temp rather than calling
             # strz()/strv() separately, which would hoist (and so evaluate,
             # and so allocate) the same fresh value a second time.
-            mut ov: str = self.strv(obj_s)
+            mut ov: str = self.strv(self._fresh_recv_str(obj, obj_s))
             mut os: str = ov + ".data"
             if method == "is_empty": return "(_tr_str_lenv(" + ov + ") == 0)"
             if method == "upper" or method == "to_upper": return "_tr_str_upperv(" + ov + ")"
@@ -12568,7 +12697,7 @@ pub class CGenerator:
                             mut _ei_obj_s = self.gen_expr(_ei_obj)
                             mut _ei_key_s = self.gen_expr(_ei_key)
                             mut _ei_slot = _ei_obj_s + "->data[(_tr_bounds_check(" + _ei_key_s + ", " + _ei_obj_s + "->len), " + _ei_key_s + ")]"
-                            mut _ei_old = "((" + _ctn + "*)" + _ei_slot + ")"
+                            mut _ei_old = "((void*)" + _ei_slot + ")"
                             mut _ei_tmp = "_eitmp" + self.next_temp()
                             mut _ei_rhs = _crhs
                             if (not self._expr_is_borrow_call(v)) and self._obj_store_needs_retain(v):
@@ -13054,7 +13183,7 @@ pub class CGenerator:
                                 mut _uf_fi = 0
                                 while _uf_fi < _uf_cls.fields.len:
                                     mut _uf_fld = _uf_cls.fields.get(_uf_fi)
-                                    if self._is_builtin_coll_tn(_uf_fld.ty.name) and not _uf_fld.ty.is_borrow and not self._free_mentions_field(adc, _uf_fld.name):
+                                    if self._is_builtin_coll_tn(_uf_fld.ty.name) and not _uf_fld.ty.is_borrow and not self._free_hands_off_field(adc, _uf_fld.name):
                                         mut _uf_rel = self.coll_release_stmt(_adn_safe + "->" + _c_field(_uf_fld.name), _uf_fld.ty)
                                         if _uf_rel != "": self.w(pad + _uf_rel + "\n")
                                     _uf_fi = _uf_fi + 1
@@ -14239,6 +14368,16 @@ pub class CGenerator:
             gi = gi + 1
 
     pub def scan_mono_prog(self, prog: HirProgram):
+        # The entry module's globals: a generic class's mono methods (emitted into this header,
+        # see fn_mono_body) may read or assign them (`cnt = cnt + 1` in a `__del__`).
+        mut _mgi = 0
+        if not _is_invalid_ptr(prog.top_level_stmts as usize):
+            while _mgi < prog.top_level_stmts.len:
+                match prog.top_level_stmts.get(_mgi).read():
+                    case HirStmt.SLet(_mgn, _, _, _, _, _, _): self.main_globals.insert(_mgn, true)
+                    case _: pass
+                _mgi = _mgi + 1
+
         self.register_global_names(prog)
         # Scan field and method types in concrete (non-generic) classes only.
         # Generic classes use unresolved type params (T, V, ...) in their signatures;
@@ -15004,6 +15143,24 @@ pub class CGenerator:
         # -- Monomorphized generic FREE-function bodies (after all prototypes, so their
         # calls to other user functions resolve; static, so shared-header inclusion in
         # every TU is duplicate-safe). Their prototypes were emitted early in mono_buf.
+        # -- Module-level `mut`/`let` globals: extern declarations -------------
+        # Definitions (with initializers, run in main()) are emitted by
+        # the global-variable hoisting only into the entry module's C file.
+        # Every other module's C file needs an `extern` declaration to
+        # reference these globals, so declare them here in the shared header (before the
+        # generic mono bodies, which may read them).
+        mut hgi = 0
+        while hgi < prog.top_level_stmts.len:
+            match prog.top_level_stmts.get(hgi).read():
+                case HirStmt.SLet(hgn, _, _, _, _, hgty, hgval):
+                    mut hg_cty = self.type_to_c(hgty)
+                    if hg_cty == "void" or hg_cty == "__auto_type":
+                        if hgval as usize != 0 as usize: hg_cty = self.type_to_c(hir_expr_type(hgval))
+                    if hg_cty == "void" or hg_cty == "__auto_type": hg_cty = "long long"
+                    out.append("extern " + hg_cty + " " + hgn + ";\n")
+                case _: pass
+            hgi = hgi + 1
+
         mut fn_mono_out = self.fn_mono_body.to_string().as_str()
         if fn_mono_out != "": out.append(fn_mono_out + "\n")
 
@@ -15016,23 +15173,6 @@ pub class CGenerator:
         if sw_out != "":
             out.append(sw_out)
             out.append("\n")
-
-        # -- Module-level `mut`/`let` globals: extern declarations -------------
-        # Definitions (with initializers, run in main()) are emitted by
-        # the global-variable hoisting only into the entry module's C file.
-        # Every other module's C file needs an `extern` declaration to
-        # reference these globals, so declare them here in the shared header.
-        mut hgi = 0
-        while hgi < prog.top_level_stmts.len:
-            match prog.top_level_stmts.get(hgi).read():
-                case HirStmt.SLet(hgn, _, _, _, _, hgty, hgval):
-                    mut hg_cty = self.type_to_c(hgty)
-                    if hg_cty == "void" or hg_cty == "__auto_type":
-                        if hgval as usize != 0 as usize: hg_cty = self.type_to_c(hir_expr_type(hgval))
-                    if hg_cty == "void" or hg_cty == "__auto_type": hg_cty = "long long"
-                    out.append("extern " + hg_cty + " " + hgn + ";\n")
-                case _: pass
-            hgi = hgi + 1
 
         # Restore all temporary buffers
         self.buf           = old_buf

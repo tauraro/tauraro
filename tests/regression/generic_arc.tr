@@ -1,0 +1,96 @@
+# tests/regression/generic_arc.tr
+# Generic class instances follow the ARC protocol of plain heap classes: a store into a field, a
+# collection or another local retains, an overwrite and the scope exit release, a return hands the
+# reference over. Every instance below is released exactly once (`dels` counts the __del__ runs;
+# LSan checks nothing is left). Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+mut dels = 0
+
+pub class Cell[T]:
+    pub v: T
+    pub tag: str
+
+extend Cell[T]:
+    pub def init(v: T) -> Cell[T]:
+        mut c = Cell[T]()
+        c.v = v
+        c.tag = "cell" + str(1)
+        return c
+    pub def __del__(self):
+        dels = dels + 1
+
+pub class Node[T]:
+    pub v: T
+    pub next: Option[Node[T]]
+
+pub class Holder:
+    pub c: Cell[int]
+    pub cs: List[Cell[int]]
+
+def peek(c: Cell[int]) -> int:
+    return c.v
+
+def keep(h: Holder, c: Cell[int]):
+    h.c = c
+
+def make(n: int) -> Cell[int]:
+    return Cell[int].init(n)
+
+def pass_on() -> int:
+    mut c = Cell[int].init(4)
+    return peek(c) + peek(c)
+
+def store_field() -> int:
+    mut h = Holder()
+    h.cs = []
+    mut c = make(2)
+    keep(h, c)
+    keep(h, make(3))
+    h.cs.append(c)
+    h.cs.append(make(5))
+    mut s = h.c.v
+    for e in h.cs:
+        s = s + e.v
+    return s
+
+def rebind() -> int:
+    mut c = make(1)
+    mut d = c
+    c = make(7)
+    return c.v + d.v
+
+def chain() -> int:
+    mut a = Node[int]()
+    a.v = 1
+    a.next = Option.None
+    mut b = Node[int]()
+    b.v = 2
+    b.next = Option.Some(a)
+    mut s = 0
+    match b.next:
+        case Option.Some(x): s = x.v
+        case Option.None: s = 0
+    return s + b.v
+
+def strs() -> int:
+    mut xs: List[Cell[str]] = []
+    xs.append(Cell[str].init("a" + str(1)))
+    xs.append(Cell[str].init("b" + str(2)))
+    mut n = 0
+    for e in xs:
+        n = n + e.v.len()
+    return n
+
+def main():
+    mut t = TestRunner.init("generic_arc")
+    t.assert_eq_int(pass_on(), 8, "passed to a borrowing function")
+    t.assert_eq_int(dels, 1, "the passed instance is released")
+    t.assert_eq_int(store_field(), 10, "stored into a field and a list")
+    t.assert_eq_int(dels, 4, "field and list instances are released with their owner")
+    t.assert_eq_int(rebind(), 8, "rebound local")
+    t.assert_eq_int(dels, 6, "both rebound instances are released")
+    t.assert_eq_int(chain(), 3, "generic node chain")
+    t.assert_eq_int(strs(), 4, "list of Cell[str]")
+    t.assert_eq_int(dels, 8, "list elements are released")
+    t.summary()

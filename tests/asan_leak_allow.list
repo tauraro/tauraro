@@ -5,6 +5,8 @@
 # proves a local never escapes), str/StringBuilder temporaries inside std parsers, class instances
 # held by structures that are never torn down (std error objects, parsers), `str` boxes in
 # Dict/Option/Result payloads, and tuples stored in collections or holding collections.
+# 175_user_free_drops: a user-free() class element moved into a Vec is user-managed (nothing frees it).
+# 330/333/334 KAT: `return r.ok` of a Result local skips that local's drop (the boxed str leaks), plus std crypto buffers.
 # A test must NOT be added here to hide a regression in a clean test: the clean set is
 # tests/asan_clean.list and is gated in CI.  Remove a line when its test becomes leak-free.
 02_collections
@@ -27,7 +29,6 @@
 115_audio
 116_mail_dns
 117_pdf
-118_dylib_plugin
 119_sandbox
 120_subprocess
 121_tz
@@ -51,7 +52,6 @@
 141_http2_server
 142_grpc
 143_mqtt
-144_acme
 145_ogg_audio
 146_geo
 147_kv
@@ -73,7 +73,6 @@
 41_bigint
 42_aes
 43_serialize
-44_crypto2
 46_gzip_tar
 47_text
 49_dotenv
@@ -91,7 +90,6 @@
 71_http_client
 72_base32_cbor
 73_protobuf_cron
-75_zstd
 81_try_field_assign
 83_closure_capture_str
 84_free_class_move
@@ -107,8 +105,10 @@ mutex_inferred_str_payload
 phase4_escape_walkers
 runtime_mt_init_once
 shared_str_rc_threads
-span_bounds_checked
 thread_spawn_multiarg_shared
-trstr_utility_methods
 zlib_out_len_c_int_abi
 126_compress2
+175_user_free_drops
+330_kat_hashes
+333_kat_wycheproof_curves
+334_kat_nist_rfc_ciphers
