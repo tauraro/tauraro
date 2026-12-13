@@ -52,7 +52,8 @@ if [ "${SELFCOMPILE:-0}" = "1" ]; then
     else
         for job in "$ROOT/src/main.tr --emit c -o $d/main.c" "$ROOT/tests/lang/139_xlsx.tr -o $d/xlsx"; do
             s0=$(date +%s)
-            (cd "$d" && TAURARO_PATH="$ROOT/std" timeout "$T" "$d/dbgc" $job >"$d/run.txt" 2>&1); rc=$?
+            # ASan frames are several times larger: give the recursive front end a deep stack
+            (ulimit -s 1048576 2>/dev/null || ulimit -s unlimited 2>/dev/null; cd "$d" && TAURARO_PATH="$ROOT/std" timeout "$T" "$d/dbgc" $job >"$d/run.txt" 2>&1); rc=$?
             if [ $rc -ne 0 ]; then echo "FAIL self-compile: dbgc $job (exit $rc after $(( $(date +%s) - s0 )) s)"; grep -m5 -E "AddressSanitizer|runtime error|UB oracle|raw pointer|dealloc of|error" "$d/run.txt" | sed 's/^/    /'; fail=1
             else echo "ok   self-compile: dbgc $job ($(( $(date +%s) - s0 )) s)"; fi
         done
