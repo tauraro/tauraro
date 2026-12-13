@@ -5191,6 +5191,7 @@ __attribute__((hot)) bool Sema_is_nonnull_handle_type(Sema* self, AstType* ty);
 __attribute__((hot)) void Sema_check_none_into_class(Sema* self, AstType* exp_ty, HirExpr* e, TrStr what);
 __attribute__((hot)) bool Sema__is_ident_or_user_call(Sema* self, HirExpr* e);
 __attribute__((hot)) void Sema_check_expr_assignable(Sema* self, AstType* exp_ty, HirExpr* e, TrStr what);
+__attribute__((hot)) bool Sema__class_implements(Sema* self, TrStr cn, TrStr iface, long long depth);
 __attribute__((hot)) void Sema_check_call_args(Sema* self, FunctionDef* fd, List_ptr* args, long long sk, TrStr what);
 __attribute__((hot)) void Sema_check_callable_value_args(Sema* self, TrStr name, AstType* fty, List_ptr* hl);
 __attribute__((hot)) void Sema_check_env_method(Sema* self, TrStr cls, TrStr method);
