@@ -12,7 +12,7 @@
 # and method/index/.len/len() to the _tr_rt_{list,str}_* runtime. Anything else sets
 # LModule.ok = false so the native driver falls back to C.
 
-from hir import HirProgram, HirFunction, HirStmt, HirExpr, HirBlock, HirMatchArm, hir_expr_type
+from hir import HirProgram, HirFunction, HirStmt, HirExpr, HirBlock, HirMatchArm, hir_expr_type, box_hirstmt
 from taumir.ir import LModule, LFunc, LInst, LTerm, ClassLayout, EnumLayout, VariantLayout
 from ast import AstType, Pattern
 from core.alloc import alloc
@@ -2358,7 +2358,34 @@ def _mo_ident(e: Pointer[HirExpr]) -> str:
         case HirExpr.EIdent(n, _, _): return n
         case _: return ""
 
+# sema's per-monomorph return retain (`_tr_gen_ret_retain(x)`, a generic function returning `T`): the result type
+# under the active substitution is a builtin collection.
+def _gen_ret_is_coll(m: LModule, ty: AstType) -> bool:
+    mut t = ty
+    mut sbi = 0
+    while sbi < m.subst_names.len:
+        if t.args.len == 0 and m.subst_names.get(sbi) == t.name:
+            t = m.subst_tys.get(sbi).read()
+            break
+        sbi = sbi + 1
+    return t.name == "List" or t.name == "Vec" or t.name == "Dict" or t.name == "Map" or t.name == "Set"
+
+# `_tr_gen_ret_retain(x)` -> `x` when the result is not a collection here; anything else unchanged (a collection
+# result keeps the intrinsic, which this backend does not lower, so the module falls back to C).
+def _gen_ret_unwrap(m: LModule, e: Pointer[HirExpr]) -> Pointer[HirExpr]:
+    if e as usize == 0 as usize: return e
+    match e.read():
+        case HirExpr.ECall(gc, gargs, gty):
+            if _ident_name(gc) == "_tr_gen_ret_retain" and gargs.len == 1 and not _gen_ret_is_coll(m, gty): return gargs.get(0)
+        case _: pass
+    return e
+
 def _lower_stmt_impl(m: LModule, lf: LFunc, s: Pointer[HirStmt]) -> bool:
+    match s.read():
+        case HirStmt.SReturn(grv):
+            mut _gru = _gen_ret_unwrap(m, grv)
+            if _gru as usize != grv as usize: return _lower_stmt_impl(m, lf, box_hirstmt(HirStmt.SReturn(_gru)))
+        case _: pass
     match s.read():
         case HirStmt.SLineMarker(_): return true
         case HirStmt.SPass: return true
@@ -7462,6 +7489,8 @@ def _lower_expr_impl(m: LModule, lf: LFunc, e: Pointer[HirExpr]) -> int:
             return -1
 
 pub def lower_expr(m: LModule, lf: LFunc, e: Pointer[HirExpr]) -> int:
+    mut gu = _gen_ret_unwrap(m, e)
+    if gu as usize != e as usize: return lower_expr(m, lf, gu)
     mut r = _lower_expr_impl(m, lf, e)
     if r < 0 and m.fail_note == "":
         m.fail_note = "unsupported expression: " + _expr_kind(e)

@@ -1,0 +1,48 @@
+# A generic function returning an element of its collection argument (`first[T](xs) -> T: return xs[0]`) with a
+# nested type argument: the element is inferred with its full type (`List[int]`, not the argument's type), and the
+# caller's release of the result is balanced by a per-monomorph return retain, so the container still owns its
+# element afterwards (was a heap use-after-free). The non-generic, pass-through and `__getitem__` temporary
+# (`g[0][1]`) variants are leak-free too.
+class Holder:
+    ll: List[List[int]]
+
+class Grid:
+    rows: List[List[int]]
+extend Grid:
+    pub def __getitem__(self, i: int) -> List[int]:
+        return self.rows[i]
+
+def first[T](xs: List[T]) -> T:
+    return xs[0]
+
+def pass_on[T](x: T) -> T:
+    return x
+
+def first2(xs: List[List[int]]) -> List[int]:
+    return xs[0]
+
+def show(ll: List[List[int]], k: int) -> int:
+    if k > 0:
+        mut r = first[List[int]](ll)
+        assert r[0] == 1
+        mut r2 = first(ll)
+        assert r2[1] == 2
+    return ll[0][1]
+
+def main():
+    mut h = Holder()
+    h.ll = [[1, 2], [3]]
+    assert show(h.ll, 1) == 2
+    assert h.ll[0][0] == 1
+    mut mm = [[4], [5]]
+    if true:
+        mut r3 = first2(mm)
+        assert r3[0] == 4
+    assert mm[0][0] == 4
+    mut c: List[int] = [6, 7]
+    mut d = pass_on(c)
+    assert d.len() == 2 and c.len() == 2
+    mut g = Grid()
+    g.rows = [[8, 9]]
+    assert g[0][1] == 9
+    print("ok")

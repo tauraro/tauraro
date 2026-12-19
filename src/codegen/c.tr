@@ -4999,7 +4999,11 @@ pub class CGenerator:
             case HirExpr.ECall(callee, _, _):
                 match callee.read():
                     case HirExpr.EIdent(cn, _, _):
-                        if self.functions.contains(cn) or self.decl_vars.contains(cn): return self.coll_fresh.contains(cn) and self.coll_fresh.get(cn)
+                        if self.functions.contains(cn) or self.decl_vars.contains(cn):
+                            if self.coll_fresh.contains(cn): return self.coll_fresh.get(cn)
+                        # an explicit / inferred generic call names its mono (`f__MONO_T`): the template's verdict
+                        mut _cfm = cn.find("__MONO_")
+                        if _cfm > 0 and self.coll_fresh.contains(cn.slice(0, _cfm)): return self.coll_fresh.get(cn.slice(0, _cfm))
                         return false
                     case _: return false
             case HirExpr.EMethodCall(recv, m, _, _):
@@ -5013,6 +5017,8 @@ pub class CGenerator:
                         if self.classes.contains(rn): rt = rn
                     case _: pass
                 mut k = rt + "." + m
+                # `obj[i]` on a class is lowered to `obj.get_index(i)`: its verdict is `__getitem__`'s
+                if m == "get_index" and not self.coll_fresh.contains(k): k = rt + ".__getitem__"
                 return self.coll_fresh.contains(k) and self.coll_fresh.get(k)
             case _: return false
 
@@ -6442,6 +6448,13 @@ pub class CGenerator:
                 if _kl_n == "_tr_moved_out" and args.len == 1:
                     mut _mo_v = self.gen_expr(args.get(0))
                     return "memset(&(" + _mo_v + "), 0, sizeof(" + _mo_v + "))"
+                # sema's per-monomorph return retain (generic function returning `T` / a collection): a collection
+                # result carries its own reference; any other type is returned as it is.
+                if _kl_n == "_tr_gen_ret_retain" and args.len == 1:
+                    mut _gr_v = self.gen_expr(args.get(0))
+                    if self._gen_ret_is_coll(call_ty):
+                        return "((" + self.type_to_c(call_ty) + ")_tr_coll_retain(" + _gr_v + "))"
+                    return _gr_v
                 if _kl_n == "_tr_coll_retain" and args.len == 1:
                     return "((" + self.type_to_c(call_ty) + ")_tr_coll_retain(" + self.gen_expr(args.get(0)) + "))"
                 # A rebound collection local: its value is parked on the frame's autorelease stack.
@@ -11561,8 +11574,38 @@ pub class CGenerator:
 
     # -- Statement generation --------------------------------------------------
 
+    # The concrete type of a `_tr_gen_ret_retain` result under the active monomorph is a builtin collection.
+    pub def _gen_ret_is_coll(self, ty: AstType) -> bool:
+        mut t = ty
+        if t.args.len == 0 and self.type_subst.contains(t.name):
+            mut c = self.type_subst.get(t.name)
+            if self.cty_ast.contains(c): t = self.cty_ast.get(c)
+            else: t = AstType.init(self.resolve_generic_tyname(t.name))
+        return self._is_builtin_coll_tn(t.name) and self.coll_desc(t) != ""
+
+    # `_tr_gen_ret_retain(x)` -> `x` when the result is not a collection here; any other expression unchanged.
+    pub def _gen_ret_unwrap(self, e: Pointer[HirExpr]) -> Pointer[HirExpr]:
+        if e as usize == 0 as usize or _is_invalid_ptr(e as usize): return e
+        match e.read():
+            case HirExpr.ECall(gc, gargs, gty):
+                match gc.read():
+                    case HirExpr.EIdent(gn, _, _):
+                        if gn == "_tr_gen_ret_retain" and gargs.len == 1 and not self._gen_ret_is_coll(gty): return gargs.get(0)
+                    case _: pass
+            case _: pass
+        return e
+
     pub def gen_stmt(self, s_ptr: Pointer[HirStmt], indent: int):
         if _is_invalid_ptr(s_ptr as usize): return
+        # `return _tr_gen_ret_retain(x)` in a monomorph whose type is not a collection: plain `return x`, so every
+        # existing return rule (the str / class field retain, tuple and Result returns) sees the expression itself.
+        match s_ptr.read():
+            case HirStmt.SReturn(grv):
+                mut _gru = self._gen_ret_unwrap(grv)
+                if _gru as usize != grv as usize:
+                    self.gen_stmt(box_hirstmt(HirStmt.SReturn(_gru)), indent)
+                    return
+            case _: pass
         pad = _indent_str(indent)
         # UB oracle: assigning an elided borrow does not read its old value (no check of the target),
         # and the new value is snapshotted afresh.

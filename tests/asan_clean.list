@@ -99,3 +99,4 @@ tests/regression/str_fresh_recv_once.tr
 tests/regression/borrow_summary_generics.tr
 tests/regression/borrow_summary_consumers.tr
 tests/regression/generic_call_only_in_stmt.tr
+tests/regression/generic_elem_return.tr

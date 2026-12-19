@@ -763,6 +763,8 @@ pub class Sema:
     pub fn_tuple_fresh:  Map[str, bool] # tuple-ownership inference: fn/method key -> every return path builds a fresh tuple (see compute_tuple_fresh)
     pub fn_ret_owned:    Map[str, bool] # return-ownership inference: fn/method key -> true if it returns an OWNED heap-class ref (see compute_return_ownership)
     pub fn_clo_fresh: Map[str, bool]       # free function returning a def-typed value whose every return builds a FRESH heap closure env (or calls such a function): a caller binding the result owns that env
+    pub ret_retain_fn: str                # intrinsic apply_coll_return_retain wraps a returned value in (_tr_coll_retain, or _tr_gen_ret_retain in a generic function)
+    pub pc_cur_tparams: Vec[str]          # type parameters of the generic function being summarised (empty otherwise)
     pub pc_ret_retained: bool             # the function being summarised gets apply_coll_return_retain (a returned collection parameter is retained, so not consumed); true outside the summary fixpoint
     pub fn_param_consumes_c: Map[str, bool] # same fixpoint computed in collection mode (a bare alias `q = p` consumes p, builtins other than the read-only ones consume): consulted by the borrow-drop pass for List/Dict/Set locals
     pub pc_coll_mode: bool                  # _param_consumed_* is evaluating a collection local / the collection-mode fixpoint
@@ -979,6 +981,8 @@ extend Sema:
         s.fn_param_consumes      = Map[str, bool].init(64)
         s.fn_param_consumes_c    = Map[str, bool].init(64)
         s.pc_ret_retained        = true
+        s.pc_cur_tparams         = Vec[str].init(0)
+        s.ret_retain_fn          = "_tr_coll_retain"
         s.fn_clo_fresh           = Map[str, bool].init(16)
         s.pc_coll_mode           = false
         s.ptr_aliased            = Map[str, bool].init(32)
@@ -7346,6 +7350,28 @@ extend Sema:
             mut hf2 = fns.get(pi)
             hf2.returns_fresh_coll = self.fn_coll_fresh.get(keys.get(pi))
             pi = pi + 1
+        # A generic function / generic-class method that gets `_tr_gen_ret_retain` (apply_coll_return_retain): every
+        # return carries a reference of its own where the result is a collection, so the caller owns it (and releases
+        # a temporary result) exactly like a fresh non-generic one.
+        mut gfi = 0
+        while gfi < hp.functions.len:
+            mut gf = hp.functions.get(gfi)
+            if self._gen_ret_retain_ok(gf):
+                gf.returns_fresh_coll = true
+                if gf.class_name == "": self.fn_coll_fresh.insert(gf.name, true)
+                else: self.fn_coll_fresh.insert(gf.class_name + "." + gf.name, true)
+            gfi = gfi + 1
+        mut gci = 0
+        while gci < hp.classes.len:
+            mut gcl = hp.classes.get(gci)
+            mut gmi = 0
+            while gmi < gcl.methods.len:
+                mut gm = gcl.methods.get(gmi)
+                if self._gen_ret_retain_ok(gm):
+                    gm.returns_fresh_coll = true
+                    self.fn_coll_fresh.insert(gcl.name + "." + gm.name, true)
+                gmi = gmi + 1
+            gci = gci + 1
         # `-> Option[List[..]]` (any builtin collection payload): when every return is `None` or
         # `Option.Some(<fresh collection>)`, a call hands the caller the payload's only reference,
         # so a local bound to the call owns it like `mut o = Option.Some([..])` (key "@opt:<fn>").
@@ -7672,9 +7698,12 @@ extend Sema:
                     mut pk = keys.get(xi) + "#" + pi.to_str()
                     if pn != "self" and self.fn_param_consumes.contains(pk):
                         if not self.fn_param_consumes.get(pk):
-                            self.pc_ret_retained = self._coll_fresh_fn_ok(f)
+                            self.pc_ret_retained = self._coll_fresh_fn_ok(f) or self._gen_ret_retain_ok(f)
+                            self.pc_cur_tparams = Vec[str].init(0)
+                            if self._gen_ret_retain_ok(f): self.pc_cur_tparams = self._fn_tparams(f)
                             mut _pcb = self._param_consumed_in_block(pn, f.body)
                             self.pc_ret_retained = true
+                            self.pc_cur_tparams = Vec[str].init(0)
                             if _pcb:
                                 self.fn_param_consumes.insert(pk, true)
                                 changed = true
@@ -8598,8 +8627,47 @@ extend Sema:
 
     pub def _coll_ret_retain_fn(self, f: HirFunction):
         if f.body as usize == 0 as usize: return
-        if not self._coll_fresh_fn_ok(f): return
-        self._coll_ret_retain_block(f, f.body, f.ret_ty)
+        if self._coll_fresh_fn_ok(f):
+            self._coll_ret_retain_block(f, f.body, f.ret_ty)
+            return
+        # A generic function (or a method of a generic class) returning a type parameter or a collection: the
+        # caller releases a collection result like any other, so a returned element / parameter / alias must
+        # carry its own reference. Whether `T` is a collection is known only per monomorph, so the return is
+        # wrapped in `_tr_gen_ret_retain`, which codegen expands to a collection retain or to the value itself.
+        if self._gen_ret_retain_ok(f):
+            self.ret_retain_fn = "_tr_gen_ret_retain"
+            self._coll_ret_retain_block(f, f.body, f.ret_ty)
+            self.ret_retain_fn = "_tr_coll_retain"
+
+    # The type parameters in scope in `f`: its own and its generic class's.
+    pub def _fn_tparams(self, f: HirFunction) -> Vec[str]:
+        mut tps = Vec[str].init(4)
+        mut gi = 0
+        while gi < f.generics.len:
+            tps.push(f.generics.get(gi))
+            gi = gi + 1
+        if f.class_name != "" and self.classes.contains(f.class_name):
+            mut cg = self.classes.get(f.class_name).generics
+            mut cgi = 0
+            while cgi < cg.len:
+                tps.push(cg.get(cgi))
+                cgi = cgi + 1
+        return tps
+
+    # `e` is `pname[idx]` where `idx` does not mention `pname`.
+    pub def _pc_index_of(self, e: Pointer[HirExpr], pname: str) -> bool:
+        if e as usize == 0 as usize: return false
+        match e.read():
+            case HirExpr.EIndex(b, ix, _): return self._pc_is_ident(b, pname) and not self._pc_refs(ix, pname)
+            case _: return false
+
+    pub def _gen_ret_retain_ok(self, f: HirFunction) -> bool:
+        mut rt = f.ret_ty
+        if (rt as usize) == 0 as usize or rt.is_borrow or f.is_extern or f.is_async: return false
+        mut tps = self._fn_tparams(f)
+        if tps.len == 0: return false
+        if rt.args.len == 0 and tps.contains(rt.name): return true
+        return f.generics.len > 0 and (rt.name == "List" or rt.name == "Vec" or rt.name == "Dict" or rt.name == "Map" or (rt.name == "Set" and not self.classes.contains("Set")))
 
     pub def _coll_ret_retain_block(self, f: HirFunction, b: HirBlock, ty: AstType):
         if b as usize == 0 as usize: return
@@ -8612,7 +8680,7 @@ extend Sema:
                         mut rargs = Vec[Pointer[HirExpr]].init(1)
                         rargs.push(box_hirexpr(rv.read()))
                         unsafe:
-                            rv.write(HirExpr.ECall(box_hirexpr(HirExpr.EIdent("_tr_coll_retain", ty, false)), rargs, ty))
+                            rv.write(HirExpr.ECall(box_hirexpr(HirExpr.EIdent(self.ret_retain_fn, ty, false)), rargs, ty))
                 case HirStmt.SIf(_, tb, eb):
                     self._coll_ret_retain_block(f, tb, ty)
                     self._coll_ret_retain_block(f, eb, ty)
@@ -8644,7 +8712,7 @@ extend Sema:
             case HirExpr.ELitNone(_): return true
             case HirExpr.ECall(cal, _, _):
                 match cal.read():
-                    case HirExpr.EIdent(cn, _, _): return cn == "_tr_coll_retain" or cn == "_tr_coll_park" or cn == "_tr_coll_park_retain"
+                    case HirExpr.EIdent(cn, _, _): return cn == "_tr_coll_retain" or cn == "_tr_gen_ret_retain" or cn == "_tr_coll_park" or cn == "_tr_coll_park_retain"
                     case _: return false
             case HirExpr.EIdent(nm, _, _):
                 mut pi = 0
@@ -8703,7 +8771,7 @@ extend Sema:
         match v.read():
             case HirExpr.ECall(cal, _, _):
                 match cal.read():
-                    case HirExpr.EIdent(cn, _, _): return cn == "_tr_coll_retain" or cn == "_tr_coll_park" or cn == "_tr_coll_park_retain"
+                    case HirExpr.EIdent(cn, _, _): return cn == "_tr_coll_retain" or cn == "_tr_gen_ret_retain" or cn == "_tr_coll_park" or cn == "_tr_coll_park_retain"
                     case _: return false
             case _: return false
 
@@ -9248,6 +9316,12 @@ extend Sema:
                 # that path), so the value is not consumed.
                 # Only where that retain is actually inserted (`_coll_fresh_fn_ok`: not in a generic function).
                 if self.pc_coll_mode and self.pc_ret_retained and self._pc_is_ident(e, pname) and self._is_builtin_coll_ty(hir_expr_type(e)): return false
+                # In a generic function `return x` of a type-parameter value gets `_tr_gen_ret_retain`: when the caller's
+                # local is a collection, `T` is a collection there and the caller receives its own reference.
+                if self.pc_coll_mode and self.pc_ret_retained and self._pc_is_ident(e, pname) and hir_expr_type(e).args.len == 0 and self.pc_cur_tparams.contains(hir_expr_type(e).name): return false
+                # `return xs[i]` of a concrete collection element: the returned element is retained, so the caller keeps
+                # its reference to the container (`i` itself must not hand `xs` on).
+                if self.pc_coll_mode and self.pc_ret_retained and self._is_builtin_coll_ty(hir_expr_type(e)) and self._pc_index_of(e, pname): return false
                 # A PURE-SCALAR return value (int/float/bool/…) cannot own or alias a
                 # heap param, so the param was only BORROWED to compute it (e.g.
                 # `return x.score()` returns an int — x is not transferred). Only a
@@ -9328,7 +9402,7 @@ extend Sema:
         match ep.read():
             case HirExpr.ECall(callee, args, _):
                 mut gname = self._pc_callee_name(callee)
-                if gname == "_tr_coll_retain" or gname == "_tr_coll_park" or gname == "_tr_coll_park_retain": return false
+                if gname == "_tr_coll_retain" or gname == "_tr_gen_ret_retain" or gname == "_tr_coll_park" or gname == "_tr_coll_park_retain": return false
                 if self.pc_coll_mode and self._res_ctor_of(ep, pname): return false     # the Result retains it (wrap_res_arg)
                 mut j = 0
                 while j < args.len:
@@ -15527,9 +15601,11 @@ extend Sema:
                                         elif _gpty as usize != 0 as usize and _gpty.read().args.len > 0:
                                             mut _gaidx2 = _gpi - _gsk
                                             if _gaidx2 >= 0 and _gaidx2 < hl.len:
-                                                mut _gut = unify_generic(_gpty.read(), hir_expr_type(hl.get(_gaidx2)), ret_ty.name)
-                                                if _gut != "":
-                                                    ret_ty = AstType.init(_gut)
+                                                # the whole bound type, nested arguments included (`List[int]` from
+                                                # `xs: List[T]` given a `List[List[int]]`), not just its name
+                                                mut _gut = unify_generic_ty(_gpty.read(), hir_expr_type(hl.get(_gaidx2)), ret_ty.name)
+                                                if _gut.name != "":
+                                                    ret_ty = _gut
                                                     break
                                         _gpi = _gpi + 1
                                 elif _gfd.generics.len > 0 and ret_ty.args.len > 0:
