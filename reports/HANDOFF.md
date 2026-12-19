@@ -64,16 +64,19 @@ means no runner was free: `gh run rerun <id> --failed`.
    `src/sema.tr` near `hp.borrow_params.push`), and a call chained on a generic-instance result
    (`c.get().val()`, `c: Box[Box[int]]`) leaks the retained temporary.
 2. **Nested generics**: DONE (1501c71, seed da2aba2). `wip/nested-generics` is superseded; it can be deleted.
-2b. **Red nightly fuzz** -- fixed on `agent/fuzz` (run2 seeds 1610005/1610011 were already fixed by 0778185).
+2b. **Red nightly fuzz** -- DONE (merged as 75a93b2) (run2 seeds 1610005/1610011 were already fixed by 0778185).
    The remaining nightly failures were not heap corruption but invalid-program ICEs (a late `[C-1]`/link error where a
    diagnostic belongs); the generic-class test names in the CI log were just the corpus bases that got mutated. Root causes
    and fixes are in the CHANGELOG [Unreleased]/Fixed entry "Nightly fuzz ICEs" (all in src/sema.tr). Seeds that
    reproduced locally: badprog 208060228/230/241/347/625, tokfuzz 208560225/396/453. Note nightly seeds depend on the
    whole-tree corpus, so a seed only reproduces on the commit that CI ran. After merging, re-check the next scheduled run.
-3. **Constant-time crypto** — branch `wip/constant-time-crypto` (2 commits: bitsliced AES
-   S-box, masked GHASH, branch-free NIST point add, `scripts/ct_check.sh` MSan taint harness,
-   `scripts/o2_diff.sh` + manual macOS workflow). Only partly tested: run the full test suite
-   and ASan soundness, rebase on master, then merge to master.
+3. **Constant-time crypto** -- DONE (merged to master): bitsliced AES S-box, masked GHASH, branch-free NIST
+   point add, `scripts/ct_check.sh` taint harness, `scripts/o2_diff.sh` + manual macOS workflow. Reviewed and gated
+   (KATs 330-335, suite, ASan soundness, leaks, doc claims, strict metric). The sandbox clang has no MemorySanitizer
+   runtime, so the taint check was run under valgrind memcheck instead (the same harness with `__msan_poison` mapped
+   to `VALGRIND_MAKE_MEM_UNDEFINED`): all 11 primitives report 0 secret-dependent branches/indexes, while master's
+   table-based code reported 82 (aes_gcm), 9 (aes_ctr) and 9 (ecdh_p256). Still worth one `ct_check.sh` run where
+   clang ships MSan.
 4. **Sema recursion depth**: make `Sema.lower_expr` less recursive so the ASan build does not
    need a 1 GB stack.
 5. **Roadmap 1.1 / 1.4**: MIR as the single source of drops; Perceus-style RC (after leaks).
