@@ -794,6 +794,32 @@ def _expr_has_cf(e: Pointer[HirExpr]) -> bool:
             return false
         case _: return false
 
+# Declare all pattern bindings in total_mode so liveness/RC sees every match binder.
+def _lower_pat_bindings(b: MirBuilder, pat: Pattern, subj: Pointer[HirExpr]):
+    if not b.total_mode: return
+    match pat:
+        case Pattern.PBind(nm):
+            if nm != "" and nm != "_": b.push_stmt(MirStmt.MDeclare(nm, subj))
+        case Pattern.PVariantBind(_, _, fld):
+            if fld != "" and fld != "_": b.push_stmt(MirStmt.MDeclare(fld, subj))
+        case Pattern.PVariantBindMany(_, _, flds):
+            mut fi = 0
+            while fi < flds.len:
+                mut fnm = flds.get(fi)
+                if fnm != "" and fnm != "_": b.push_stmt(MirStmt.MDeclare(fnm, subj))
+                fi = fi + 1
+        case Pattern.PTuple(fa, fb):
+            if fa != "" and fa != "_": b.push_stmt(MirStmt.MDeclare(fa, subj))
+            if fb != "" and fb != "_": b.push_stmt(MirStmt.MDeclare(fb, subj))
+        case Pattern.POr(pats):
+            if pats.len > 0: _lower_pat_bindings(b, pats.get(0), subj)
+        case Pattern.PVariantNested(_, _, subs):
+            mut si = 0
+            while si < subs.len:
+                _lower_pat_bindings(b, subs.get(si), subj)
+                si = si + 1
+        case _: pass
+
 # Lower try/catch/finally in total_mode with explicit unwind/catch/finally edges.
 def lower_try_total(b: MirBuilder, try_body: HirBlock, catches: Vec[Pointer[HirCatchClause]], finally_b: HirBlock):
     mut try_entry = b.new_block()
@@ -871,6 +897,7 @@ def lower_expr_effects(b: MirBuilder, e: Pointer[HirExpr]):
                 mut arm_next = b.new_block()
                 b.set_term(MirTerm.TBranch(subj, arm_body, arm_next))
                 b.cur = arm_body
+                _lower_pat_bindings(b, marm.pat, subj)
                 if marm.guard as usize != 0 as usize:
                     lower_expr_effects(b, marm.guard)
                     b.push_stmt(MirStmt.MEval(marm.guard))
@@ -1194,8 +1221,10 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                 mut for_exit = b.new_block()
                 b.set_term(MirTerm.TGoto(for_hdr))
                 b.cur = for_hdr
+                lower_expr_effects(b, fiter)
                 b.set_term(MirTerm.TBranch(fiter, for_body, for_exit))
                 b.cur = for_body
+                if b.total_mode and for_var != "" and for_var != "_": b.push_stmt(MirStmt.MDeclare(for_var, fiter))
                 b.loop_continue.push(for_hdr)
                 b.loop_break.push(for_exit)
                 mut for_facts = b.ix_facts.len
@@ -1209,14 +1238,21 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                 b.loop_break.pop()
                 if not b.terminated(): b.set_term(MirTerm.TGoto(for_hdr))
                 b.cur = for_exit
-            case HirStmt.SForUnpack(_, fuiter, fubody):
+            case HirStmt.SForUnpack(fuvars, fuiter, fubody):
                 mut fu_hdr  = b.new_block()
                 mut fu_body = b.new_block()
                 mut fu_exit = b.new_block()
                 b.set_term(MirTerm.TGoto(fu_hdr))
                 b.cur = fu_hdr
+                lower_expr_effects(b, fuiter)
                 b.set_term(MirTerm.TBranch(fuiter, fu_body, fu_exit))
                 b.cur = fu_body
+                if b.total_mode:
+                    mut fui = 0
+                    while fui < fuvars.len:
+                        mut fvn = fuvars.get(fui)
+                        if fvn != "" and fvn != "_": b.push_stmt(MirStmt.MDeclare(fvn, fuiter))
+                        fui = fui + 1
                 b.loop_continue.push(fu_hdr)
                 b.loop_break.push(fu_exit)
                 lower_stmts(b, fubody)
@@ -1258,6 +1294,7 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                 if not b.terminated(): b.set_term(MirTerm.TGoto(try_after))
                 b.cur = try_after
             case HirStmt.SMatch(msubj, marms):
+                lower_expr_effects(b, msubj)
                 # N-way match -> chain of 2-way branches, all arm bodies joining a
                 # common exit. The subject drives each branch cond (stays live +
                 # captures its uses). Pattern BINDINGS are left undeclared in the
@@ -1271,7 +1308,9 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                     mut arm_next = b.new_block()
                     b.set_term(MirTerm.TBranch(msubj, arm_body, arm_next))
                     b.cur = arm_body
+                    _lower_pat_bindings(b, marm.pat, msubj)
                     if marm.guard as usize != 0 as usize:
+                        lower_expr_effects(b, marm.guard)
                         b.push_stmt(MirStmt.MEval(marm.guard))
                     if b.in_unsafe == 0: b.if_bodies.push(marm.body)
                     b.ix_off = b.ix_off + 1   # pattern bindings may shadow a stable name
@@ -1325,18 +1364,26 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                 else:
                     if rval as usize != 0 as usize:
                         b.push_stmt(MirStmt.MEval(rval))
-            case HirStmt.SWith(witems, _, wbody):
-                # `with items as aliases: body` — evaluate the context exprs
-                # (captures their uses), then inline the body transparently. The
-                # aliases are non-owned (HIR codegen runs __enter__/__exit__).
+            case HirStmt.SWith(witems, waliases, wbody):
                 mut wi = 0
                 while wi < witems.len:
-                    b.push_stmt(MirStmt.MEval(witems.get(wi)))
+                    mut witem = witems.get(wi)
+                    lower_expr_effects(b, witem)
+                    if b.total_mode and wi < waliases.len and waliases.get(wi) != "" and waliases.get(wi) != "_":
+                        b.push_stmt(MirStmt.MDeclare(waliases.get(wi), witem))
+                    else:
+                        b.push_stmt(MirStmt.MEval(witem))
                     wi = wi + 1
                 lower_stmts(b, wbody)
-            case HirStmt.SMultiLet(_, _, mlval):
+            case HirStmt.SMultiLet(mlnames, _, mlval):
                 lower_expr_effects(b, mlval)
                 b.push_stmt(MirStmt.MEval(mlval))
+                if b.total_mode:
+                    mut mli = 0
+                    while mli < mlnames.len:
+                        mut mln = mlnames.get(mli)
+                        if mln != "" and mln != "_": b.push_stmt(MirStmt.MDeclare(mln, 0 as Pointer[HirExpr]))
+                        mli = mli + 1
             case HirStmt.SLineMarker(_):
                 pass    # source-line marker: semantically a no-op, keeps completeness
             case HirStmt.SAutoDrop(_, _):
@@ -1411,9 +1458,17 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                     else:
                         b.set_term(MirTerm.TGoto(sel_arm))
                     b.cur = sel_arm
-                    if sarm.chan_expr as usize != 0 as usize: b.push_stmt(MirStmt.MEval(sarm.chan_expr))
-                    if sarm.val_expr as usize != 0 as usize: b.push_stmt(MirStmt.MEval(sarm.val_expr))
-                    if sarm.timeout_ms as usize != 0 as usize: b.push_stmt(MirStmt.MEval(sarm.timeout_ms))
+                    if sarm.chan_expr as usize != 0 as usize:
+                        lower_expr_effects(b, sarm.chan_expr)
+                        b.push_stmt(MirStmt.MEval(sarm.chan_expr))
+                    if sarm.val_expr as usize != 0 as usize:
+                        lower_expr_effects(b, sarm.val_expr)
+                        b.push_stmt(MirStmt.MEval(sarm.val_expr))
+                    if sarm.timeout_ms as usize != 0 as usize:
+                        lower_expr_effects(b, sarm.timeout_ms)
+                        b.push_stmt(MirStmt.MEval(sarm.timeout_ms))
+                    if b.total_mode and sarm.var_name != "" and sarm.var_name != "_":
+                        b.push_stmt(MirStmt.MDeclare(sarm.var_name, sarm.chan_expr))
                     lower_stmts(b, sarm.body)
                     if not b.terminated(): b.set_term(MirTerm.TGoto(sel_exit))
                     sai = sai + 1
@@ -1607,35 +1662,133 @@ def set_add(v: Vec[str], s: str) -> bool:
 
 # Collect every identifier read anywhere in `e` into `out` (a use set).
 def collect_uses(e: Pointer[HirExpr], out: Vec[str]):
+    collect_uses_ex(e, out, false)
+
+def collect_uses_ex(e: Pointer[HirExpr], out: Vec[str], total_mode: bool):
     if e as usize == 0 as usize: return
     match e.read():
         case HirExpr.EIdent(nm, _, _): set_add(out, nm)
         case HirExpr.EBinOp(_, l, r, _):
-            collect_uses(l, out)
-            collect_uses(r, out)
-        case HirExpr.EUnaryOp(_, x, _): collect_uses(x, out)
+            collect_uses_ex(l, out, total_mode)
+            collect_uses_ex(r, out, total_mode)
+        case HirExpr.EUnaryOp(_, x, _): collect_uses_ex(x, out, total_mode)
         case HirExpr.ECall(callee, args, _):
-            collect_uses(callee, out)
+            collect_uses_ex(callee, out, total_mode)
             mut i = 0
             while i < args.len:
-                collect_uses(args.get(i), out)
+                collect_uses_ex(args.get(i), out, total_mode)
                 i = i + 1
         case HirExpr.EMethodCall(obj, _, args, _):
-            collect_uses(obj, out)
+            collect_uses_ex(obj, out, total_mode)
             mut i = 0
             while i < args.len:
-                collect_uses(args.get(i), out)
+                collect_uses_ex(args.get(i), out, total_mode)
                 i = i + 1
-        case HirExpr.EPropAccess(obj, _, _): collect_uses(obj, out)
+        case HirExpr.EPropAccess(obj, _, _): collect_uses_ex(obj, out, total_mode)
         case HirExpr.EIndex(obj, idx, _):
-            collect_uses(obj, out)
-            collect_uses(idx, out)
-        case HirExpr.ECast(x, _): collect_uses(x, out)
-        case HirExpr.EAwait(x, _): collect_uses(x, out)
+            collect_uses_ex(obj, out, total_mode)
+            collect_uses_ex(idx, out, total_mode)
+        case HirExpr.ECast(x, _): collect_uses_ex(x, out, total_mode)
+        case HirExpr.EAwait(x, _): collect_uses_ex(x, out, total_mode)
         case HirExpr.EIfElse(c, t, f, _):
-            collect_uses(c, out)
-            collect_uses(t, out)
-            collect_uses(f, out)
+            collect_uses_ex(c, out, total_mode)
+            collect_uses_ex(t, out, total_mode)
+            collect_uses_ex(f, out, total_mode)
+        case HirExpr.EFString(parts, _):
+            if total_mode:
+                mut i = 0
+                while i < parts.len:
+                    mut p = parts.get(i)
+                    if p.is_expr: collect_uses_ex(p.expr, out, true)
+                    mut si = 0
+                    while si < p.spec_args.len:
+                        collect_uses_ex(p.spec_args.get(si), out, true)
+                        si = si + 1
+                    i = i + 1
+        case HirExpr.ETryExpr(inner, _):
+            if total_mode: collect_uses_ex(inner, out, true)
+        case HirExpr.EClosure(_, _, _, _, captures):
+            if total_mode:
+                mut i = 0
+                while i < captures.len:
+                    set_add(out, captures.get(i).name)
+                    i = i + 1
+        case HirExpr.ESuperMethodCall(_, _, args, _):
+            if total_mode:
+                set_add(out, "self")
+                mut i = 0
+                while i < args.len:
+                    collect_uses_ex(args.get(i), out, true)
+                    i = i + 1
+        case HirExpr.ESuperPropAccess(_, _, _):
+            if total_mode: set_add(out, "self")
+        case HirExpr.EList(items, _):
+            if total_mode:
+                mut i = 0
+                while i < items.len:
+                    collect_uses_ex(items.get(i), out, true)
+                    i = i + 1
+        case HirExpr.ESet(items, _):
+            if total_mode:
+                mut i = 0
+                while i < items.len:
+                    collect_uses_ex(items.get(i), out, true)
+                    i = i + 1
+        case HirExpr.ETuple(items, _):
+            if total_mode:
+                mut i = 0
+                while i < items.len:
+                    collect_uses_ex(items.get(i), out, true)
+                    i = i + 1
+        case HirExpr.EDict(ks, vs, _):
+            if total_mode:
+                mut i = 0
+                while i < ks.len:
+                    collect_uses_ex(ks.get(i), out, true)
+                    i = i + 1
+                mut j = 0
+                while j < vs.len:
+                    collect_uses_ex(vs.get(j), out, true)
+                    j = j + 1
+        case HirExpr.EListComp(el, gens, _):
+            if total_mode:
+                collect_uses_ex(el, out, true)
+                mut i = 0
+                while i < gens.len:
+                    mut g = gens.get(i).read()
+                    collect_uses_ex(g.iter, out, true)
+                    mut ji = 0
+                    while ji < g.ifs.len:
+                        collect_uses_ex(g.ifs.get(ji), out, true)
+                        ji = ji + 1
+                    i = i + 1
+        case HirExpr.EGeneratorExpr(el, gens, _):
+            if total_mode:
+                collect_uses_ex(el, out, true)
+                mut i = 0
+                while i < gens.len:
+                    mut g = gens.get(i).read()
+                    collect_uses_ex(g.iter, out, true)
+                    mut ji = 0
+                    while ji < g.ifs.len:
+                        collect_uses_ex(g.ifs.get(ji), out, true)
+                        ji = ji + 1
+                    i = i + 1
+        case HirExpr.ESlice(s, e2, st, _):
+            if total_mode:
+                collect_uses_ex(s, out, true)
+                collect_uses_ex(e2, out, true)
+                collect_uses_ex(st, out, true)
+        case HirExpr.ERange(s, e2, _, _):
+            if total_mode:
+                collect_uses_ex(s, out, true)
+                collect_uses_ex(e2, out, true)
+        case HirExpr.EAwaitTimeout(x, t, _):
+            if total_mode:
+                collect_uses_ex(x, out, true)
+                collect_uses_ex(t, out, true)
+        case HirExpr.EYield(x, _):
+            if total_mode: collect_uses_ex(x, out, true)
         case _: pass
 
 # Collect names whose RAW POINTER is taken anywhere in `e`: a bare local cast to
@@ -1694,33 +1847,31 @@ def collect_raw_borrows(e: Pointer[HirExpr], out: LiveSet):
 # it is read before being defined earlier in the same block (i.e. not in `kill`).
 # This is what makes liveness precise enough to drop at TRUE last use rather than
 # at scope exit; over-approximating here would only delay drops (still sound).
-def add_exposed(e: Pointer[HirExpr], gen: Vec[str], kill: Vec[str]):
+def add_exposed_ex(e: Pointer[HirExpr], gen: Vec[str], kill: Vec[str], total_mode: bool):
     mut tmp = Vec[str].init(4)
-    collect_uses(e, tmp)
+    collect_uses_ex(e, tmp, total_mode)
     mut i = 0
     while i < tmp.len:
         if not set_contains(kill, tmp.get(i)): set_add(gen, tmp.get(i))
         i = i + 1
 
-# Compute a block's gen (upward-exposed uses) and kill (defs) sets, walking
-# statements in order so a def kills later uses of the same name in this block.
-def block_use_def(blk: MirBlock, gen: Vec[str], kill: Vec[str]):
+def block_use_def_ex(blk: MirBlock, gen: Vec[str], kill: Vec[str], total_mode: bool):
     mut i = 0
     while i < blk.stmts.len:
         match blk.stmts.get(i).read():
             case MirStmt.MDeclare(p, val):
-                add_exposed(val, gen, kill)
+                add_exposed_ex(val, gen, kill, total_mode)
                 set_add(kill, p)
             case MirStmt.MAssign(p, val):
-                add_exposed(val, gen, kill)
+                add_exposed_ex(val, gen, kill, total_mode)
                 set_add(kill, p)
-            case MirStmt.MEval(val): add_exposed(val, gen, kill)
+            case MirStmt.MEval(val): add_exposed_ex(val, gen, kill, total_mode)
         i = i + 1
     match blk.term.read():
-        case MirTerm.TBranch(cond, _, _): add_exposed(cond, gen, kill)
-        case MirTerm.TReturn(val): add_exposed(val, gen, kill)
-        case MirTerm.TRaise(val): add_exposed(val, gen, kill)
-        case MirTerm.TUnwindBranch(expr, _, _): add_exposed(expr, gen, kill)
+        case MirTerm.TBranch(cond, _, _): add_exposed_ex(cond, gen, kill, total_mode)
+        case MirTerm.TReturn(val): add_exposed_ex(val, gen, kill, total_mode)
+        case MirTerm.TRaise(val): add_exposed_ex(val, gen, kill, total_mode)
+        case MirTerm.TUnwindBranch(expr, _, _): add_exposed_ex(expr, gen, kill, total_mode)
         case _: pass
 
 def block_succs(blk: MirBlock, out: Vec[int]):
@@ -1840,7 +1991,7 @@ pub def compute_liveness(mf: MirFunction) -> Vec[LiveSet]:
     while i < n:
         mut u = LiveSet.init()
         mut d = LiveSet.init()
-        block_use_def(mf.blocks.get(i), u.items, d.items)
+        block_use_def_ex(mf.blocks.get(i), u.items, d.items, mf.total_mode)
         uses.push(u)
         defs.push(d)
         live_in.push(LiveSet.init())
@@ -1882,36 +2033,97 @@ pub def compute_liveness(mf: MirFunction) -> Vec[LiveSet]:
 
 # Collect names used in MOVE position (is_move) within `e`.
 def collect_moves(e: Pointer[HirExpr], out: Vec[str]):
+    collect_moves_ex(e, out, false)
+
+def collect_moves_ex(e: Pointer[HirExpr], out: Vec[str], total_mode: bool):
     if e as usize == 0 as usize: return
     match e.read():
         case HirExpr.EIdent(nm, _, ismv):
             if ismv: set_add(out, nm)
         case HirExpr.EBinOp(_, l, r, _):
-            collect_moves(l, out)
-            collect_moves(r, out)
-        case HirExpr.EUnaryOp(_, x, _): collect_moves(x, out)
+            collect_moves_ex(l, out, total_mode)
+            collect_moves_ex(r, out, total_mode)
+        case HirExpr.EUnaryOp(_, x, _): collect_moves_ex(x, out, total_mode)
         case HirExpr.ECall(callee, args, _):
-            collect_moves(callee, out)
+            collect_moves_ex(callee, out, total_mode)
             mut i = 0
             while i < args.len:
-                collect_moves(args.get(i), out)
+                collect_moves_ex(args.get(i), out, total_mode)
                 i = i + 1
         case HirExpr.EMethodCall(obj, _, args, _):
-            collect_moves(obj, out)
+            collect_moves_ex(obj, out, total_mode)
             mut i = 0
             while i < args.len:
-                collect_moves(args.get(i), out)
+                collect_moves_ex(args.get(i), out, total_mode)
                 i = i + 1
-        case HirExpr.EPropAccess(obj, _, _): collect_moves(obj, out)
+        case HirExpr.EPropAccess(obj, _, _): collect_moves_ex(obj, out, total_mode)
         case HirExpr.EIndex(obj, idx, _):
-            collect_moves(obj, out)
-            collect_moves(idx, out)
-        case HirExpr.ECast(x, _): collect_moves(x, out)
-        case HirExpr.EAwait(x, _): collect_moves(x, out)
+            collect_moves_ex(obj, out, total_mode)
+            collect_moves_ex(idx, out, total_mode)
+        case HirExpr.ECast(x, _): collect_moves_ex(x, out, total_mode)
+        case HirExpr.EAwait(x, _): collect_moves_ex(x, out, total_mode)
         case HirExpr.EIfElse(c, t, f, _):
-            collect_moves(c, out)
-            collect_moves(t, out)
-            collect_moves(f, out)
+            collect_moves_ex(c, out, total_mode)
+            collect_moves_ex(t, out, total_mode)
+            collect_moves_ex(f, out, total_mode)
+        case HirExpr.ETryExpr(inner, _):
+            if total_mode: collect_moves_ex(inner, out, true)
+        case HirExpr.EFString(parts, _):
+            if total_mode:
+                mut i = 0
+                while i < parts.len:
+                    mut p = parts.get(i)
+                    if p.is_expr: collect_moves_ex(p.expr, out, true)
+                    i = i + 1
+        case HirExpr.EList(items, _):
+            if total_mode:
+                mut i = 0
+                while i < items.len:
+                    collect_moves_ex(items.get(i), out, true)
+                    i = i + 1
+        case HirExpr.ESet(items, _):
+            if total_mode:
+                mut i = 0
+                while i < items.len:
+                    collect_moves_ex(items.get(i), out, true)
+                    i = i + 1
+        case HirExpr.ETuple(items, _):
+            if total_mode:
+                mut i = 0
+                while i < items.len:
+                    collect_moves_ex(items.get(i), out, true)
+                    i = i + 1
+        case HirExpr.EDict(ks, vs, _):
+            if total_mode:
+                mut i = 0
+                while i < ks.len:
+                    collect_moves_ex(ks.get(i), out, true)
+                    i = i + 1
+                mut j = 0
+                while j < vs.len:
+                    collect_moves_ex(vs.get(j), out, true)
+                    j = j + 1
+        case HirExpr.ESuperMethodCall(_, _, args, _):
+            if total_mode:
+                mut i = 0
+                while i < args.len:
+                    collect_moves_ex(args.get(i), out, true)
+                    i = i + 1
+        case HirExpr.EAwaitTimeout(x, t, _):
+            if total_mode:
+                collect_moves_ex(x, out, true)
+                collect_moves_ex(t, out, true)
+        case HirExpr.EYield(x, _):
+            if total_mode: collect_moves_ex(x, out, true)
+        case HirExpr.ESlice(s, e2, st, _):
+            if total_mode:
+                collect_moves_ex(s, out, true)
+                collect_moves_ex(e2, out, true)
+                collect_moves_ex(st, out, true)
+        case HirExpr.ERange(s, e2, _, _):
+            if total_mode:
+                collect_moves_ex(s, out, true)
+                collect_moves_ex(e2, out, true)
         case _: pass
 
 # A function name that manually releases its first argument's memory.
@@ -1984,23 +2196,26 @@ def block_gen_own(blk: MirBlock, out: Vec[str]):
 
 # kill[b]: places moved out of this block (ownership transferred away).
 def block_moves(blk: MirBlock, out: Vec[str]):
+    block_moves_ex(blk, out, false)
+
+def block_moves_ex(blk: MirBlock, out: Vec[str], total_mode: bool):
     mut i = 0
     while i < blk.stmts.len:
         match blk.stmts.get(i).read():
             case MirStmt.MDeclare(_, val):
-                collect_moves(val, out)
+                collect_moves_ex(val, out, total_mode)
                 collect_frees(val, out)
             case MirStmt.MAssign(_, val):
-                collect_moves(val, out)
+                collect_moves_ex(val, out, total_mode)
                 collect_frees(val, out)
             case MirStmt.MEval(val):
-                collect_moves(val, out)
+                collect_moves_ex(val, out, total_mode)
                 collect_frees(val, out)
         i = i + 1
     match blk.term.read():
-        case MirTerm.TBranch(cond, _, _): collect_moves(cond, out)
+        case MirTerm.TBranch(cond, _, _): collect_moves_ex(cond, out, total_mode)
         case MirTerm.TReturn(val):
-            collect_moves(val, out)
+            collect_moves_ex(val, out, total_mode)
             # `return <local>` (a bare ident) MOVES that local out — the codegen
             # transfers ownership to the caller with no retain. (A computed
             # return like `return a + b` only borrows a,b; the result is fresh.)
@@ -2009,12 +2224,12 @@ def block_moves(blk: MirBlock, out: Vec[str]):
                     case HirExpr.EIdent(rnm, _, _): set_add(out, rnm)
                     case _: pass
         case MirTerm.TRaise(val):
-            collect_moves(val, out)
+            collect_moves_ex(val, out, total_mode)
             if val as usize != 0 as usize:
                 match val.read():
                     case HirExpr.EIdent(rnm, _, _): set_add(out, rnm)
                     case _: pass
-        case MirTerm.TUnwindBranch(expr, _, _): collect_moves(expr, out)
+        case MirTerm.TUnwindBranch(expr, _, _): collect_moves_ex(expr, out, total_mode)
         case _: pass
 
 # Predecessors of block `b`: every block whose successors include b.
@@ -2041,7 +2256,7 @@ pub def compute_drops(mf: MirFunction, live_out: Vec[LiveSet]) -> Vec[LiveSet]:
         mut g = LiveSet.init()
         mut k = LiveSet.init()
         block_gen_own(mf.blocks.get(i), g.items)
-        block_moves(mf.blocks.get(i), k.items)
+        block_moves_ex(mf.blocks.get(i), k.items, mf.total_mode)
         gen.push(g)
         kill.push(k)
         mut _u = universe.union_in(g)

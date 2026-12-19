@@ -79,7 +79,7 @@ means no runner was free: `gh run rerun <id> --failed`.
    clang ships MSan.
 4. **Sema recursion depth**: make `Sema.lower_expr` less recursive so the ASan build does not
    need a 1 GB stack.
-5. **Roadmap 1.1 / 1.4**: MIR as the single source of drops; Perceus-style RC (after leaks).
+5. **OC-MIR Stage 1 (Total MIR in shadow mode)** -- DONE: split `MirFunction.complete` (elision gate) from `total` / `non_total_reason`, added `lower_function_total` shadow mode, explicit `TRaise` / `TUnwindBranch` (`?`) terminators, `try/except/finally` and `defer` exit edges, block-expression CFG lowering, all missing binders, and exhaustive `HirExpr` visitors; `scripts/mir_total_check.sh` + `tests/mir_total_stage1.tr` (0 non-total on `src/main.tr` [3297/3297, down from 583] and test corpus; 170/170 byte-identical C). Next: OC-MIR Stage 2 (split `sema.analyze()` into phases) / Stage 3 (`TrHdr` + Perceus RC).
 6. **G-50**: a mechanized proof of the core calculus (needs Lean/Coq) — ask the user first.
 7. Possibly make the `ub-oracle` Verify job blocking (ask the user).
 
