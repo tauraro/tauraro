@@ -18,19 +18,19 @@ __attribute__((malloc,returns_nonnull,hot)) MacroCtx* MacroCtx_init() {
 #line 229 "src/macros.tr"
     MacroCtx* c = ((MacroCtx*)_tr_obj_alloc(sizeof(MacroCtx)));
 #line 230 "src/macros.tr"
-    { void* _cfn_t15066 = (void*)(_tr_dict_new(16LL)); void* _cfo_t15066 = (void*)(c->env); c->env = (TrMap*)_cfn_t15066; _tr_ar_coll(_cfo_t15066, ({ static const _TrDropDesc _tdd_t15065 = {_TR_DK_DICT, 0, 0}; &_tdd_t15065; })); }
+    { void* _cfn_t15081 = (void*)(_tr_dict_new(16LL)); void* _cfo_t15081 = (void*)(c->env); c->env = (TrMap*)_cfn_t15081; _tr_ar_coll(_cfo_t15081, ({ static const _TrDropDesc _tdd_t15080 = {_TR_DK_DICT, 0, 0}; &_tdd_t15080; })); }
 #line 231 "src/macros.tr"
     c->returned = false;
 #line 232 "src/macros.tr"
-    TrStr _sfo_t15067 = c->result;
+    TrStr _sfo_t15082 = c->result;
     c->result = _tr_str_lit_len("", 0LL);
-    _tr_str_release(_sfo_t15067);
+    _tr_str_release(_sfo_t15082);
 #line 233 "src/macros.tr"
     c->has_error = false;
 #line 234 "src/macros.tr"
-    TrStr _sfo_t15068 = c->error_msg;
+    TrStr _sfo_t15083 = c->error_msg;
     c->error_msg = _tr_str_lit_len("", 0LL);
-    _tr_str_release(_sfo_t15068);
+    _tr_str_release(_sfo_t15083);
 #line 235 "src/macros.tr"
     c->gensym_ctr = 0LL;
 #line 236 "src/macros.tr"
@@ -43,9 +43,9 @@ __attribute__((hot)) void MacroCtx_fail(MacroCtx* self, TrStr msg) {
 #line 240 "src/macros.tr"
         self->has_error = true;
 #line 241 "src/macros.tr"
-        TrStr _sfo_t15069 = self->error_msg;
+        TrStr _sfo_t15084 = self->error_msg;
         self->error_msg = _tr_str_retain(msg);
-        _tr_str_release(_sfo_t15069);
+        _tr_str_release(_sfo_t15084);
     }
 }
 
@@ -53,21 +53,21 @@ __attribute__((hot)) MacroVal* MacroCtx_eval_binop(MacroCtx* self, TrStr op, Mac
 #line 244 "src/macros.tr"
     if (_tr_str_eqv((op), (_tr_str_lit_len("+", 1LL)))) {
 #line 245 "src/macros.tr"
-        __auto_type _t15070 = _TR_PTR_DEREF(lv);
-        if (_t15070.tag == MacroVal_MInt) {
-            __auto_type a = _t15070.data.MInt.n;
+        __auto_type _t15085 = _TR_PTR_DEREF(lv);
+        if (_t15085.tag == MacroVal_MInt) {
+            __auto_type a = _t15085.data.MInt.n;
 #line 247 "src/macros.tr"
-            __auto_type _t15071 = _TR_PTR_DEREF(rv);
-            if (_t15071.tag == MacroVal_MInt) {
-                __auto_type b = _t15071.data.MInt.n;
+            __auto_type _t15086 = _TR_PTR_DEREF(rv);
+            if (_t15086.tag == MacroVal_MInt) {
+                __auto_type b = _t15086.data.MInt.n;
                 return box_mv(MacroVal_ctor_MInt((a + b)));
             } else if (1) {
-                __auto_type _ = _t15071;
-                return ({ __auto_type _ord_t15072 = (mv_to_str(lv)); TrStr _at_t15073 = (({ TrStr _tr_cl = (_ord_t15072); TrStr _tr_cr = (mv_to_str(rv)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); __auto_type _wr = (box_mv(MacroVal_ctor_MStr(_at_t15073))); _tr_str_release(_at_t15073); _wr; });
+                __auto_type _ = _t15086;
+                return ({ __auto_type _ord_t15087 = (mv_to_str(lv)); TrStr _at_t15088 = (({ TrStr _tr_cl = (_ord_t15087); TrStr _tr_cr = (mv_to_str(rv)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); __auto_type _wr = (box_mv(MacroVal_ctor_MStr(_at_t15088))); _tr_str_release(_at_t15088); _wr; });
             }
         } else if (1) {
-            __auto_type _ = _t15070;
-            return ({ __auto_type _ord_t15074 = (mv_to_str(lv)); TrStr _at_t15075 = (({ TrStr _tr_cl = (_ord_t15074); TrStr _tr_cr = (mv_to_str(rv)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); __auto_type _wr = (box_mv(MacroVal_ctor_MStr(_at_t15075))); _tr_str_release(_at_t15075); _wr; });
+            __auto_type _ = _t15085;
+            return ({ __auto_type _ord_t15089 = (mv_to_str(lv)); TrStr _at_t15090 = (({ TrStr _tr_cl = (_ord_t15089); TrStr _tr_cr = (mv_to_str(rv)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); __auto_type _wr = (box_mv(MacroVal_ctor_MStr(_at_t15090))); _tr_str_release(_at_t15090); _wr; });
         }
     }
 #line 251 "src/macros.tr"
@@ -91,13 +91,13 @@ __attribute__((hot)) MacroVal* MacroCtx_eval_binop(MacroCtx* self, TrStr op, Mac
         return box_mv(MacroVal_ctor_MBool((mv_truthy(lv) || mv_truthy(rv))));
     }
 #line 255 "src/macros.tr"
-    __auto_type _t15076 = _TR_PTR_DEREF(lv);
-    if (_t15076.tag == MacroVal_MInt) {
-        __auto_type a = _t15076.data.MInt.n;
+    __auto_type _t15091 = _TR_PTR_DEREF(lv);
+    if (_t15091.tag == MacroVal_MInt) {
+        __auto_type a = _t15091.data.MInt.n;
 #line 257 "src/macros.tr"
-        __auto_type _t15077 = _TR_PTR_DEREF(rv);
-        if (_t15077.tag == MacroVal_MInt) {
-            __auto_type b = _t15077.data.MInt.n;
+        __auto_type _t15092 = _TR_PTR_DEREF(rv);
+        if (_t15092.tag == MacroVal_MInt) {
+            __auto_type b = _t15092.data.MInt.n;
 #line 259 "src/macros.tr"
             if (_tr_str_eqv((op), (_tr_str_lit_len("<", 1LL)))) {
 #line 259 "src/macros.tr"
@@ -129,15 +129,15 @@ __attribute__((hot)) MacroVal* MacroCtx_eval_binop(MacroCtx* self, TrStr op, Mac
                 return box_mv(MacroVal_ctor_MInt((a * b)));
             }
         } else if (1) {
-            __auto_type _ = _t15077;
+            __auto_type _ = _t15092;
             /* pass */
         }
     } else if (1) {
-        __auto_type _ = _t15076;
+        __auto_type _ = _t15091;
         /* pass */
     }
 #line 267 "src/macros.tr"
-    ({ TrStr _at_t15078 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("macro: unsupported operator '", 29LL)), (op))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("' in macro body", 15LL))); _tr_str_release(_tr_cl); _tr_cres; })); MacroCtx_fail(self, _at_t15078); _tr_str_release(_at_t15078); });
+    ({ TrStr _at_t15093 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("macro: unsupported operator '", 29LL)), (op))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("' in macro body", 15LL))); _tr_str_release(_tr_cl); _tr_cres; })); MacroCtx_fail(self, _at_t15093); _tr_str_release(_at_t15093); });
 #line 268 "src/macros.tr"
     return box_mv(MacroVal_make_MNil());
 }
@@ -149,72 +149,72 @@ __attribute__((hot)) MacroVal* MacroCtx_eval_mexpr(MacroCtx* self, Expr* eptr) {
         return box_mv(MacroVal_make_MNil());
     }
 #line 272 "src/macros.tr"
-    __auto_type _t15079 = _TR_PTR_DEREF(eptr);
-    if (_t15079.tag == Expr_ELitStr) {
-        __auto_type s = _t15079.data.ELitStr.val;
+    __auto_type _t15094 = _TR_PTR_DEREF(eptr);
+    if (_t15094.tag == Expr_ELitStr) {
+        __auto_type s = _t15094.data.ELitStr.val;
+        MacroVal* _trret2539 = box_mv(MacroVal_ctor_MStr(s));
+        return _trret2539;
+    } else if (_t15094.tag == Expr_ERawStr) {
+        __auto_type s = _t15094.data.ERawStr.val;
         MacroVal* _trret2540 = box_mv(MacroVal_ctor_MStr(s));
         return _trret2540;
-    } else if (_t15079.tag == Expr_ERawStr) {
-        __auto_type s = _t15079.data.ERawStr.val;
-        MacroVal* _trret2541 = box_mv(MacroVal_ctor_MStr(s));
-        return _trret2541;
-    } else if (_t15079.tag == Expr_ELitInt) {
-        __auto_type n = _t15079.data.ELitInt.val;
+    } else if (_t15094.tag == Expr_ELitInt) {
+        __auto_type n = _t15094.data.ELitInt.val;
         return box_mv(MacroVal_ctor_MInt(n));
-    } else if (_t15079.tag == Expr_ELitBool) {
-        __auto_type b = _t15079.data.ELitBool.val;
+    } else if (_t15094.tag == Expr_ELitBool) {
+        __auto_type b = _t15094.data.ELitBool.val;
         return box_mv(MacroVal_ctor_MBool(b));
-    } else if (_t15079.tag == Expr_EIdent) {
-        __auto_type name = _t15079.data.EIdent.name;
+    } else if (_t15094.tag == Expr_EIdent) {
+        __auto_type name = _t15094.data.EIdent.name;
 #line 278 "src/macros.tr"
         if (_tr_dict_contains(self->env, _tr_strz(name))) {
 #line 278 "src/macros.tr"
-            MacroVal* _trret2542 = ((MacroVal*)(uintptr_t)_tr_dict_get(self->env, _tr_strz(name)));
-            return _trret2542;
+            MacroVal* _trret2541 = ((MacroVal*)(uintptr_t)_tr_dict_get(self->env, _tr_strz(name)));
+            return _trret2541;
         }
 #line 279 "src/macros.tr"
-        ({ TrStr _at_t15080 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("macro: unknown name '", 21LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("'", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); MacroCtx_fail(self, _at_t15080); _tr_str_release(_at_t15080); });
+        ({ TrStr _at_t15095 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("macro: unknown name '", 21LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("'", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); MacroCtx_fail(self, _at_t15095); _tr_str_release(_at_t15095); });
 #line 280 "src/macros.tr"
-        MacroVal* _trret2543 = box_mv(MacroVal_make_MNil());
-        return _trret2543;
-    } else if (_t15079.tag == Expr_EBinOp) {
-        __auto_type op = _t15079.data.EBinOp.op;
-__auto_type l = _t15079.data.EBinOp.left;
-__auto_type r = _t15079.data.EBinOp.right;
+        MacroVal* _trret2542 = box_mv(MacroVal_make_MNil());
+        return _trret2542;
+    } else if (_t15094.tag == Expr_EBinOp) {
+        __auto_type op = _t15094.data.EBinOp.op;
+__auto_type l = _t15094.data.EBinOp.left;
+__auto_type r = _t15094.data.EBinOp.right;
 #line 282 "src/macros.tr"
-        MacroVal* _trret2544 = ({ __auto_type _ord_t15081 = (MacroCtx_eval_mexpr(self, l)); __auto_type _ord_t15082 = (MacroCtx_eval_mexpr(self, r)); __auto_type _wr = (MacroCtx_eval_binop(self, op, _ord_t15081, _ord_t15082)); _wr; });
-        return _trret2544;
-    } else if (_t15079.tag == Expr_EUnaryOp) {
-        __auto_type op = _t15079.data.EUnaryOp.op;
-__auto_type x = _t15079.data.EUnaryOp.expr;
+        MacroVal* _trret2543 = ({ __auto_type _ord_t15096 = (MacroCtx_eval_mexpr(self, l)); __auto_type _ord_t15097 = (MacroCtx_eval_mexpr(self, r)); __auto_type _wr = (MacroCtx_eval_binop(self, op, _ord_t15096, _ord_t15097)); _wr; });
+        return _trret2543;
+    } else if (_t15094.tag == Expr_EUnaryOp) {
+        __auto_type op = _t15094.data.EUnaryOp.op;
+__auto_type x = _t15094.data.EUnaryOp.expr;
 #line 284 "src/macros.tr"
         MacroVal* xv = MacroCtx_eval_mexpr(self, x);
 #line 285 "src/macros.tr"
         if (_tr_str_eqv((op), (_tr_str_lit_len("not", 3LL)))) {
 #line 285 "src/macros.tr"
-            MacroVal* _trret2545 = box_mv(MacroVal_ctor_MBool((!mv_truthy(xv))));
-            return _trret2545;
+            MacroVal* _trret2544 = box_mv(MacroVal_ctor_MBool((!mv_truthy(xv))));
+            return _trret2544;
         }
 #line 286 "src/macros.tr"
         if (_tr_str_eqv((op), (_tr_str_lit_len("-", 1LL)))) {
 #line 287 "src/macros.tr"
-            __auto_type _t15083 = _TR_PTR_DEREF(xv);
-            if (_t15083.tag == MacroVal_MInt) {
-                __auto_type n = _t15083.data.MInt.n;
-                MacroVal* _trret2546 = box_mv(MacroVal_ctor_MInt((0LL - n)));
-                return _trret2546;
+            __auto_type _t15098 = _TR_PTR_DEREF(xv);
+            if (_t15098.tag == MacroVal_MInt) {
+                __auto_type n = _t15098.data.MInt.n;
+                MacroVal* _trret2545 = box_mv(MacroVal_ctor_MInt((0LL - n)));
+                return _trret2545;
             } else if (1) {
-                __auto_type _ = _t15083;
+                __auto_type _ = _t15098;
                 /* pass */
             }
         }
 #line 290 "src/macros.tr"
-        ({ TrStr _at_t15084 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("macro: unsupported unary operator '", 35LL)), (op))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("' in macro body", 15LL))); _tr_str_release(_tr_cl); _tr_cres; })); MacroCtx_fail(self, _at_t15084); _tr_str_release(_at_t15084); });
+        ({ TrStr _at_t15099 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("macro: unsupported unary operator '", 35LL)), (op))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("' in macro body", 15LL))); _tr_str_release(_tr_cl); _tr_cres; })); MacroCtx_fail(self, _at_t15099); _tr_str_release(_at_t15099); });
 #line 291 "src/macros.tr"
-        MacroVal* _trret2547 = box_mv(MacroVal_make_MNil());
-        return _trret2547;
-    } else if (_t15079.tag == Expr_EFString) {
-        __auto_type parts = _t15079.data.EFString.parts;
+        MacroVal* _trret2546 = box_mv(MacroVal_make_MNil());
+        return _trret2546;
+    } else if (_t15094.tag == Expr_EFString) {
+        __auto_type parts = _t15094.data.EFString.parts;
 #line 293 "src/macros.tr"
         TrStr out = _tr_str_lit_len("", 0LL);
 #line 294 "src/macros.tr"
@@ -226,33 +226,33 @@ __auto_type x = _t15079.data.EUnaryOp.expr;
 #line 297 "src/macros.tr"
             if (part->is_expr) {
 #line 298 "src/macros.tr"
-                ({ TrStr _ap_t15085 = (mv_to_str(MacroCtx_eval_mexpr(self, part->expr))); _tr_str_append(&out, _ap_t15085); _tr_str_release(_ap_t15085); });
+                ({ TrStr _ap_t15100 = (mv_to_str(MacroCtx_eval_mexpr(self, part->expr))); _tr_str_append(&out, _ap_t15100); _tr_str_release(_ap_t15100); });
             } else {
 #line 300 "src/macros.tr"
-                ({ TrStr _ap_t15086 = (part->text); _tr_str_append(&out, _ap_t15086); });
+                ({ TrStr _ap_t15101 = (part->text); _tr_str_append(&out, _ap_t15101); });
             }
 #line 301 "src/macros.tr"
             i = (i + 1LL);
         }
 #line 302 "src/macros.tr"
-        MacroVal* _trret2548 = box_mv(MacroVal_ctor_MStr(out));
+        MacroVal* _trret2547 = box_mv(MacroVal_ctor_MStr(out));
         _tr_str_release(out);
-        return _trret2548;
-    } else if (_t15079.tag == Expr_EIndex) {
-        __auto_type obj = _t15079.data.EIndex.obj;
-__auto_type idx = _t15079.data.EIndex._tr_v_index;
+        return _trret2547;
+    } else if (_t15094.tag == Expr_EIndex) {
+        __auto_type obj = _t15094.data.EIndex.obj;
+__auto_type idx = _t15094.data.EIndex._tr_v_index;
 #line 304 "src/macros.tr"
         MacroVal* ov = MacroCtx_eval_mexpr(self, obj);
 #line 305 "src/macros.tr"
         MacroVal* iv = MacroCtx_eval_mexpr(self, idx);
 #line 306 "src/macros.tr"
-        __auto_type _t15087 = _TR_PTR_DEREF(ov);
-        if (_t15087.tag == MacroVal_MList) {
-            __auto_type items = _t15087.data.MList.items;
+        __auto_type _t15102 = _TR_PTR_DEREF(ov);
+        if (_t15102.tag == MacroVal_MList) {
+            __auto_type items = _t15102.data.MList.items;
 #line 308 "src/macros.tr"
-            __auto_type _t15088 = _TR_PTR_DEREF(iv);
-            if (_t15088.tag == MacroVal_MInt) {
-                __auto_type n = _t15088.data.MInt.n;
+            __auto_type _t15103 = _TR_PTR_DEREF(iv);
+            if (_t15103.tag == MacroVal_MInt) {
+                __auto_type n = _t15103.data.MInt.n;
 #line 310 "src/macros.tr"
                 if (((n >= 0LL) && (n < items->len))) {
 #line 310 "src/macros.tr"
@@ -261,61 +261,61 @@ __auto_type idx = _t15079.data.EIndex._tr_v_index;
 #line 311 "src/macros.tr"
                 MacroCtx_fail(self, _tr_str_lit_len("macro: list index out of range", 30LL));
             } else if (1) {
-                __auto_type _ = _t15088;
+                __auto_type _ = _t15103;
                 MacroCtx_fail(self, _tr_str_lit_len("macro: list index must be an int", 32LL));
             }
         } else if (1) {
-            __auto_type _ = _t15087;
+            __auto_type _ = _t15102;
             MacroCtx_fail(self, _tr_str_lit_len("macro: indexing requires a list", 31LL));
         }
 #line 314 "src/macros.tr"
         return box_mv(MacroVal_make_MNil());
-    } else if (_t15079.tag == Expr_EPropAccess) {
-        __auto_type obj = _t15079.data.EPropAccess.obj;
-__auto_type prop = _t15079.data.EPropAccess.prop;
+    } else if (_t15094.tag == Expr_EPropAccess) {
+        __auto_type obj = _t15094.data.EPropAccess.obj;
+__auto_type prop = _t15094.data.EPropAccess.prop;
 #line 316 "src/macros.tr"
-        MacroVal* _trret2549 = mrec_get(MacroCtx_eval_mexpr(self, obj), prop);
-        return _trret2549;
-    } else if (_t15079.tag == Expr_EMethodCall) {
-        __auto_type obj = _t15079.data.EMethodCall.obj;
-__auto_type method = _t15079.data.EMethodCall.method;
-__auto_type margs = _t15079.data.EMethodCall.args;
+        MacroVal* _trret2548 = mrec_get(MacroCtx_eval_mexpr(self, obj), prop);
+        return _trret2548;
+    } else if (_t15094.tag == Expr_EMethodCall) {
+        __auto_type obj = _t15094.data.EMethodCall.obj;
+__auto_type method = _t15094.data.EMethodCall.method;
+__auto_type margs = _t15094.data.EMethodCall.args;
 #line 318 "src/macros.tr"
         MacroVal* ov = MacroCtx_eval_mexpr(self, obj);
 #line 319 "src/macros.tr"
         if (_tr_str_eqv((method), (_tr_str_lit_len("len", 3LL)))) {
 #line 320 "src/macros.tr"
-            __auto_type _t15089 = _TR_PTR_DEREF(ov);
-            if (_t15089.tag == MacroVal_MList) {
-                __auto_type items = _t15089.data.MList.items;
-                MacroVal* _trret2550 = box_mv(MacroVal_ctor_MInt(items->len));
-                return _trret2550;
+            __auto_type _t15104 = _TR_PTR_DEREF(ov);
+            if (_t15104.tag == MacroVal_MList) {
+                __auto_type items = _t15104.data.MList.items;
+                MacroVal* _trret2549 = box_mv(MacroVal_ctor_MInt(items->len));
+                return _trret2549;
             } else if (1) {
-                __auto_type _ = _t15089;
+                __auto_type _ = _t15104;
                 /* pass */
             }
 #line 323 "src/macros.tr"
-            MacroVal* _trret2551 = box_mv(MacroVal_ctor_MInt(0LL));
-            return _trret2551;
+            MacroVal* _trret2550 = box_mv(MacroVal_ctor_MInt(0LL));
+            return _trret2550;
         }
 #line 324 "src/macros.tr"
         if ((_tr_str_eqv((method), (_tr_str_lit_len("to_str", 6LL))) || _tr_str_eqv((method), (_tr_str_lit_len("to_string", 9LL))))) {
 #line 325 "src/macros.tr"
-            MacroVal* _trret2552 = ({ TrStr _at_t15090 = (mv_to_str(ov)); __auto_type _wr = (box_mv(MacroVal_ctor_MStr(_at_t15090))); _tr_str_release(_at_t15090); _wr; });
-            return _trret2552;
+            MacroVal* _trret2551 = ({ TrStr _at_t15105 = (mv_to_str(ov)); __auto_type _wr = (box_mv(MacroVal_ctor_MStr(_at_t15105))); _tr_str_release(_at_t15105); _wr; });
+            return _trret2551;
         }
 #line 326 "src/macros.tr"
-        ({ TrStr _at_t15091 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("macro: unsupported method '", 27LL)), (method))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("' in macro body", 15LL))); _tr_str_release(_tr_cl); _tr_cres; })); MacroCtx_fail(self, _at_t15091); _tr_str_release(_at_t15091); });
+        ({ TrStr _at_t15106 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("macro: unsupported method '", 27LL)), (method))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("' in macro body", 15LL))); _tr_str_release(_tr_cl); _tr_cres; })); MacroCtx_fail(self, _at_t15106); _tr_str_release(_at_t15106); });
 #line 327 "src/macros.tr"
-        MacroVal* _trret2553 = box_mv(MacroVal_make_MNil());
-        return _trret2553;
-    } else if (_t15079.tag == Expr_ECall) {
-        __auto_type callee = _t15079.data.ECall.callee;
-__auto_type cargs = _t15079.data.ECall.args;
+        MacroVal* _trret2552 = box_mv(MacroVal_make_MNil());
+        return _trret2552;
+    } else if (_t15094.tag == Expr_ECall) {
+        __auto_type callee = _t15094.data.ECall.callee;
+__auto_type cargs = _t15094.data.ECall.args;
 #line 329 "src/macros.tr"
-        __auto_type _t15092 = _TR_PTR_DEREF(callee);
-        if (_t15092.tag == Expr_EIdent) {
-            __auto_type cn = _t15092.data.EIdent.name;
+        __auto_type _t15107 = _TR_PTR_DEREF(callee);
+        if (_t15107.tag == Expr_EIdent) {
+            __auto_type cn = _t15107.data.EIdent.name;
 #line 331 "src/macros.tr"
             if (_tr_str_eqv((cn), (_tr_str_lit_len("macro_error", 11LL)))) {
 #line 332 "src/macros.tr"
@@ -323,16 +323,16 @@ __auto_type cargs = _t15079.data.ECall.args;
 #line 333 "src/macros.tr"
                 if ((cargs->len > 0LL)) {
 #line 333 "src/macros.tr"
-                    TrStr _strtmp_t15093 = mv_to_str(MacroCtx_eval_mexpr(self, ((Expr*)List_ptr_get(cargs, 0LL))));
+                    TrStr _strtmp_t15108 = mv_to_str(MacroCtx_eval_mexpr(self, ((Expr*)List_ptr_get(cargs, 0LL))));
                     _tr_str_release(msg);
-                    msg = _strtmp_t15093;
+                    msg = _strtmp_t15108;
                 }
 #line 334 "src/macros.tr"
                 MacroCtx_fail(self, msg);
 #line 335 "src/macros.tr"
-                MacroVal* _trret2554 = box_mv(MacroVal_make_MNil());
+                MacroVal* _trret2553 = box_mv(MacroVal_make_MNil());
                 _tr_str_release(msg);
-                return _trret2554;
+                return _trret2553;
             }
 #line 339 "src/macros.tr"
             if (_tr_str_eqv((cn), (_tr_str_lit_len("gensym", 6LL)))) {
@@ -343,37 +343,37 @@ __auto_type cargs = _t15079.data.ECall.args;
 #line 342 "src/macros.tr"
                 if ((cargs->len > 0LL)) {
 #line 342 "src/macros.tr"
-                    TrStr _strtmp_t15094 = mv_to_str(MacroCtx_eval_mexpr(self, ((Expr*)List_ptr_get(cargs, 0LL))));
+                    TrStr _strtmp_t15109 = mv_to_str(MacroCtx_eval_mexpr(self, ((Expr*)List_ptr_get(cargs, 0LL))));
                     _tr_str_release(pfx);
-                    pfx = _strtmp_t15094;
+                    pfx = _strtmp_t15109;
                 }
 #line 343 "src/macros.tr"
-                MacroVal* _trret2555 = ({ TrStr _at_t15095 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("__hyg_", 6LL)), (pfx))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("_", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(self->gensym_ctr)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); __auto_type _wr = (box_mv(MacroVal_ctor_MStr(_at_t15095))); _tr_str_release(_at_t15095); _wr; });
+                MacroVal* _trret2554 = ({ TrStr _at_t15110 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("__hyg_", 6LL)), (pfx))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("_", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(self->gensym_ctr)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); __auto_type _wr = (box_mv(MacroVal_ctor_MStr(_at_t15110))); _tr_str_release(_at_t15110); _wr; });
                 _tr_str_release(pfx);
-                return _trret2555;
+                return _trret2554;
             }
 #line 345 "src/macros.tr"
             if (_tr_str_eqv((cn), (_tr_str_lit_len("str", 3LL)))) {
 #line 346 "src/macros.tr"
                 if ((cargs->len > 0LL)) {
 #line 346 "src/macros.tr"
-                    MacroVal* _trret2556 = ({ TrStr _at_t15096 = (mv_to_str(MacroCtx_eval_mexpr(self, ((Expr*)List_ptr_get(cargs, 0LL))))); __auto_type _wr = (box_mv(MacroVal_ctor_MStr(_at_t15096))); _tr_str_release(_at_t15096); _wr; });
-                    return _trret2556;
+                    MacroVal* _trret2555 = ({ TrStr _at_t15111 = (mv_to_str(MacroCtx_eval_mexpr(self, ((Expr*)List_ptr_get(cargs, 0LL))))); __auto_type _wr = (box_mv(MacroVal_ctor_MStr(_at_t15111))); _tr_str_release(_at_t15111); _wr; });
+                    return _trret2555;
                 }
 #line 347 "src/macros.tr"
-                MacroVal* _trret2557 = box_mv(MacroVal_ctor_MStr(_tr_str_lit_len("", 0LL)));
-                return _trret2557;
+                MacroVal* _trret2556 = box_mv(MacroVal_ctor_MStr(_tr_str_lit_len("", 0LL)));
+                return _trret2556;
             }
         } else if (1) {
-            __auto_type _ = _t15092;
+            __auto_type _ = _t15107;
             /* pass */
         }
 #line 349 "src/macros.tr"
         MacroCtx_fail(self, _tr_str_lit_len("macro: unsupported call in macro body", 37LL));
 #line 350 "src/macros.tr"
         return box_mv(MacroVal_make_MNil());
-    } else if (_t15079.tag == Expr_EList) {
-        __auto_type items = _t15079.data.EList.items;
+    } else if (_t15094.tag == Expr_EList) {
+        __auto_type items = _t15094.data.EList.items;
 #line 352 "src/macros.tr"
         List_ptr* l = (void*)List_ptr_new();
 #line 353 "src/macros.tr"
@@ -388,7 +388,7 @@ __auto_type cargs = _t15079.data.ECall.args;
 #line 357 "src/macros.tr"
         return box_mv(MacroVal_ctor_MList(l));
     } else if (1) {
-        __auto_type _ = _t15079;
+        __auto_type _ = _t15094;
 #line 359 "src/macros.tr"
         MacroCtx_fail(self, _tr_str_lit_len("macro: unsupported expression in macro body", 43LL));
 #line 360 "src/macros.tr"
@@ -420,46 +420,46 @@ __attribute__((hot)) void MacroCtx_eval_mstmt(MacroCtx* self, Stmt* sptr) {
         return;
     }
 #line 371 "src/macros.tr"
-    __auto_type _t15097 = _TR_PTR_DEREF(sptr);
-    if (_t15097.tag == Stmt_SLet) {
-        __auto_type name = _t15097.data.SLet.name;
-__auto_type val = _t15097.data.SLet.val;
+    __auto_type _t15112 = _TR_PTR_DEREF(sptr);
+    if (_t15112.tag == Stmt_SLet) {
+        __auto_type name = _t15112.data.SLet.name;
+__auto_type val = _t15112.data.SLet.val;
 #line 373 "src/macros.tr"
-        ({ __auto_type _ord_t15098 = (MacroCtx_eval_mexpr(self, val)); _tr_dict_set(self->env, _tr_strz(name), _ord_t15098); });
-    } else if (_t15097.tag == Stmt_SAssign) {
-        __auto_type target = _t15097.data.SAssign.target;
-__auto_type val = _t15097.data.SAssign.val;
+        ({ __auto_type _ord_t15113 = (MacroCtx_eval_mexpr(self, val)); _tr_dict_set(self->env, _tr_strz(name), _ord_t15113); });
+    } else if (_t15112.tag == Stmt_SAssign) {
+        __auto_type target = _t15112.data.SAssign.target;
+__auto_type val = _t15112.data.SAssign.val;
 #line 375 "src/macros.tr"
-        __auto_type _t15099 = _TR_PTR_DEREF(target);
-        if (_t15099.tag == Expr_EIdent) {
-            __auto_type nm = _t15099.data.EIdent.name;
-            ({ __auto_type _ord_t15100 = (MacroCtx_eval_mexpr(self, val)); _tr_dict_set(self->env, _tr_strz(nm), _ord_t15100); });
+        __auto_type _t15114 = _TR_PTR_DEREF(target);
+        if (_t15114.tag == Expr_EIdent) {
+            __auto_type nm = _t15114.data.EIdent.name;
+            ({ __auto_type _ord_t15115 = (MacroCtx_eval_mexpr(self, val)); _tr_dict_set(self->env, _tr_strz(nm), _ord_t15115); });
         } else if (1) {
-            __auto_type _ = _t15099;
+            __auto_type _ = _t15114;
             MacroCtx_fail(self, _tr_str_lit_len("macro: assignment target must be a simple variable", 50LL));
         }
-    } else if (_t15097.tag == Stmt_SReturn) {
-        __auto_type val = _t15097.data.SReturn.val;
+    } else if (_t15112.tag == Stmt_SReturn) {
+        __auto_type val = _t15112.data.SReturn.val;
 #line 379 "src/macros.tr"
-        TrStr _sfo_t15101 = self->result;
+        TrStr _sfo_t15116 = self->result;
         self->result = mv_to_str(MacroCtx_eval_mexpr(self, val));
-        _tr_str_release(_sfo_t15101);
+        _tr_str_release(_sfo_t15116);
 #line 380 "src/macros.tr"
         self->returned = true;
-    } else if (_t15097.tag == Stmt_SExpr) {
-        __auto_type e = _t15097.data.SExpr.expr;
+    } else if (_t15112.tag == Stmt_SExpr) {
+        __auto_type e = _t15112.data.SExpr.expr;
 #line 382 "src/macros.tr"
         MacroVal* _r = MacroCtx_eval_mexpr(self, e);
-    } else if (_t15097.tag == Stmt_SFor) {
-        __auto_type var = _t15097.data.SFor.var;
-__auto_type iter = _t15097.data.SFor.iter;
-__auto_type body = _t15097.data.SFor.body;
+    } else if (_t15112.tag == Stmt_SFor) {
+        __auto_type var = _t15112.data.SFor.var;
+__auto_type iter = _t15112.data.SFor.iter;
+__auto_type body = _t15112.data.SFor.body;
 #line 384 "src/macros.tr"
         MacroVal* iv = MacroCtx_eval_mexpr(self, iter);
 #line 385 "src/macros.tr"
-        __auto_type _t15102 = _TR_PTR_DEREF(iv);
-        if (_t15102.tag == MacroVal_MList) {
-            __auto_type items = _t15102.data.MList.items;
+        __auto_type _t15117 = _TR_PTR_DEREF(iv);
+        if (_t15117.tag == MacroVal_MList) {
+            __auto_type items = _t15117.data.MList.items;
 #line 387 "src/macros.tr"
             long long i = 0LL;
 #line 388 "src/macros.tr"
@@ -470,21 +470,21 @@ __auto_type body = _t15097.data.SFor.body;
                     return;
                 }
 #line 390 "src/macros.tr"
-                ({ __auto_type _ord_t15103 = (((MacroVal*)List_ptr_get(items, i))); _tr_dict_set(self->env, _tr_strz(var), _ord_t15103); });
+                ({ __auto_type _ord_t15118 = (((MacroVal*)List_ptr_get(items, i))); _tr_dict_set(self->env, _tr_strz(var), _ord_t15118); });
 #line 391 "src/macros.tr"
                 MacroCtx_eval_mblock(self, body);
 #line 392 "src/macros.tr"
                 i = (i + 1LL);
             }
         } else if (1) {
-            __auto_type _ = _t15102;
+            __auto_type _ = _t15117;
             MacroCtx_fail(self, _tr_str_lit_len("macro: 'for' needs a list (e.g. item.fields)", 44LL));
         }
-    } else if (_t15097.tag == Stmt_SIf) {
-        __auto_type cond = _t15097.data.SIf.cond;
-__auto_type then_b = _t15097.data.SIf.then_b;
-__auto_type elifs = _t15097.data.SIf.elifs;
-__auto_type else_b = _t15097.data.SIf.else_b;
+    } else if (_t15112.tag == Stmt_SIf) {
+        __auto_type cond = _t15112.data.SIf.cond;
+__auto_type then_b = _t15112.data.SIf.then_b;
+__auto_type elifs = _t15112.data.SIf.elifs;
+__auto_type else_b = _t15112.data.SIf.else_b;
 #line 395 "src/macros.tr"
         if (mv_truthy(MacroCtx_eval_mexpr(self, cond))) {
 #line 396 "src/macros.tr"
@@ -514,13 +514,13 @@ __auto_type else_b = _t15097.data.SIf.else_b;
                 MacroCtx_eval_mblock(self, else_b);
             }
         }
-    } else if (_t15097.tag == Stmt_SPass) {
+    } else if (_t15112.tag == Stmt_SPass) {
         /* pass */
-    } else if (_t15097.tag == Stmt_SLine) {
-        __auto_type _ = _t15097.data.SLine.n;
+    } else if (_t15112.tag == Stmt_SLine) {
+        __auto_type _ = _t15112.data.SLine.n;
         /* pass */
     } else if (1) {
-        __auto_type _ = _t15097;
+        __auto_type _ = _t15112;
 #line 411 "src/macros.tr"
         MacroCtx_fail(self, _tr_str_lit_len("macro: unsupported statement in macro body", 42LL));
     }
@@ -531,7 +531,7 @@ __attribute__((malloc,returns_nonnull,hot)) FnMacroExpander* FnMacroExpander_ini
 #line 512 "src/macros.tr"
     FnMacroExpander* e = ((FnMacroExpander*)_tr_obj_alloc(sizeof(FnMacroExpander)));
 #line 513 "src/macros.tr"
-    { void* _cfn_t15105 = (void*)(((TrMap*)_tr_coll_retain(m))); void* _cfo_t15105 = (void*)(e->macros); e->macros = (TrMap*)_cfn_t15105; _tr_ar_coll(_cfo_t15105, ({ static const _TrDropDesc _tdd_t15104 = {_TR_DK_DICT, 0, 0}; &_tdd_t15104; })); }
+    { void* _cfn_t15120 = (void*)(((TrMap*)_tr_coll_retain(m))); void* _cfo_t15120 = (void*)(e->macros); e->macros = (TrMap*)_cfn_t15120; _tr_ar_coll(_cfo_t15120, ({ static const _TrDropDesc _tdd_t15119 = {_TR_DK_DICT, 0, 0}; &_tdd_t15119; })); }
 #line 514 "src/macros.tr"
     e->errors = 0LL;
 #line 515 "src/macros.tr"
@@ -549,10 +549,10 @@ __attribute__((hot)) void FnMacroExpander_visit_expr(FnMacroExpander* self, Expr
         return;
     }
 #line 521 "src/macros.tr"
-    __auto_type _t15106 = _TR_PTR_DEREF(eptr);
-    if (_t15106.tag == Expr_EMacroCall) {
-        __auto_type name = _t15106.data.EMacroCall.name;
-__auto_type args = _t15106.data.EMacroCall.args;
+    __auto_type _t15121 = _TR_PTR_DEREF(eptr);
+    if (_t15121.tag == Expr_EMacroCall) {
+        __auto_type name = _t15121.data.EMacroCall.name;
+__auto_type args = _t15121.data.EMacroCall.args;
 #line 523 "src/macros.tr"
         long long i = 0LL;
 #line 524 "src/macros.tr"
@@ -586,7 +586,7 @@ __auto_type args = _t15106.data.EMacroCall.args;
             return;
         }
 #line 537 "src/macros.tr"
-        Expr* newe = ({ TrStr _apt_t15107 = _tr_str_retain(ctx->result); __auto_type _wr = (parse_expr_src(_apt_t15107)); _tr_str_release(_apt_t15107); _wr; });
+        Expr* newe = ({ TrStr _apt_t15122 = _tr_str_retain(ctx->result); __auto_type _wr = (parse_expr_src(_apt_t15122)); _tr_str_release(_apt_t15122); _wr; });
 #line 538 "src/macros.tr"
         if ((((unsigned long long)(newe)) != ((unsigned long long)(0LL)))) {
 #line 539 "src/macros.tr"
@@ -605,19 +605,19 @@ __auto_type args = _t15106.data.EMacroCall.args;
             }
         }
         _tr_obj_release(ctx, _trdrop_MacroCtx);
-    } else if (_t15106.tag == Expr_EBinOp) {
-        __auto_type l = _t15106.data.EBinOp.left;
-__auto_type r = _t15106.data.EBinOp.right;
+    } else if (_t15121.tag == Expr_EBinOp) {
+        __auto_type l = _t15121.data.EBinOp.left;
+__auto_type r = _t15121.data.EBinOp.right;
 #line 547 "src/macros.tr"
         FnMacroExpander_visit_expr(self, l);
 #line 548 "src/macros.tr"
         FnMacroExpander_visit_expr(self, r);
-    } else if (_t15106.tag == Expr_EUnaryOp) {
-        __auto_type x = _t15106.data.EUnaryOp.expr;
+    } else if (_t15121.tag == Expr_EUnaryOp) {
+        __auto_type x = _t15121.data.EUnaryOp.expr;
         FnMacroExpander_visit_expr(self, x);
-    } else if (_t15106.tag == Expr_ECall) {
-        __auto_type callee = _t15106.data.ECall.callee;
-__auto_type cargs = _t15106.data.ECall.args;
+    } else if (_t15121.tag == Expr_ECall) {
+        __auto_type callee = _t15121.data.ECall.callee;
+__auto_type cargs = _t15121.data.ECall.args;
 #line 551 "src/macros.tr"
         FnMacroExpander_visit_expr(self, callee);
 #line 552 "src/macros.tr"
@@ -629,9 +629,9 @@ __auto_type cargs = _t15106.data.ECall.args;
 #line 555 "src/macros.tr"
             i = (i + 1LL);
         }
-    } else if (_t15106.tag == Expr_EMethodCall) {
-        __auto_type obj = _t15106.data.EMethodCall.obj;
-__auto_type margs = _t15106.data.EMethodCall.args;
+    } else if (_t15121.tag == Expr_EMethodCall) {
+        __auto_type obj = _t15121.data.EMethodCall.obj;
+__auto_type margs = _t15121.data.EMethodCall.args;
 #line 557 "src/macros.tr"
         FnMacroExpander_visit_expr(self, obj);
 #line 558 "src/macros.tr"
@@ -643,34 +643,34 @@ __auto_type margs = _t15106.data.EMethodCall.args;
 #line 561 "src/macros.tr"
             i = (i + 1LL);
         }
-    } else if (_t15106.tag == Expr_EPropAccess) {
-        __auto_type obj = _t15106.data.EPropAccess.obj;
+    } else if (_t15121.tag == Expr_EPropAccess) {
+        __auto_type obj = _t15121.data.EPropAccess.obj;
         FnMacroExpander_visit_expr(self, obj);
-    } else if (_t15106.tag == Expr_EIndex) {
-        __auto_type obj = _t15106.data.EIndex.obj;
-__auto_type idx = _t15106.data.EIndex._tr_v_index;
+    } else if (_t15121.tag == Expr_EIndex) {
+        __auto_type obj = _t15121.data.EIndex.obj;
+__auto_type idx = _t15121.data.EIndex._tr_v_index;
 #line 564 "src/macros.tr"
         FnMacroExpander_visit_expr(self, obj);
 #line 565 "src/macros.tr"
         FnMacroExpander_visit_expr(self, idx);
-    } else if (_t15106.tag == Expr_ECast) {
-        __auto_type x = _t15106.data.ECast.expr;
+    } else if (_t15121.tag == Expr_ECast) {
+        __auto_type x = _t15121.data.ECast.expr;
         FnMacroExpander_visit_expr(self, x);
-    } else if (_t15106.tag == Expr_ETryExpr) {
-        __auto_type x = _t15106.data.ETryExpr.expr;
+    } else if (_t15121.tag == Expr_ETryExpr) {
+        __auto_type x = _t15121.data.ETryExpr.expr;
         FnMacroExpander_visit_expr(self, x);
-    } else if (_t15106.tag == Expr_EIfElse) {
-        __auto_type c = _t15106.data.EIfElse.cond;
-__auto_type t = _t15106.data.EIfElse.then_expr;
-__auto_type e2 = _t15106.data.EIfElse.else_expr;
+    } else if (_t15121.tag == Expr_EIfElse) {
+        __auto_type c = _t15121.data.EIfElse.cond;
+__auto_type t = _t15121.data.EIfElse.then_expr;
+__auto_type e2 = _t15121.data.EIfElse.else_expr;
 #line 569 "src/macros.tr"
         FnMacroExpander_visit_expr(self, c);
 #line 570 "src/macros.tr"
         FnMacroExpander_visit_expr(self, t);
 #line 571 "src/macros.tr"
         FnMacroExpander_visit_expr(self, e2);
-    } else if (_t15106.tag == Expr_EList) {
-        __auto_type items = _t15106.data.EList.items;
+    } else if (_t15121.tag == Expr_EList) {
+        __auto_type items = _t15121.data.EList.items;
 #line 573 "src/macros.tr"
         long long i = 0LL;
 #line 574 "src/macros.tr"
@@ -680,8 +680,8 @@ __auto_type e2 = _t15106.data.EIfElse.else_expr;
 #line 576 "src/macros.tr"
             i = (i + 1LL);
         }
-    } else if (_t15106.tag == Expr_ETuple) {
-        __auto_type items = _t15106.data.ETuple.items;
+    } else if (_t15121.tag == Expr_ETuple) {
+        __auto_type items = _t15121.data.ETuple.items;
 #line 578 "src/macros.tr"
         long long i = 0LL;
 #line 579 "src/macros.tr"
@@ -691,8 +691,8 @@ __auto_type e2 = _t15106.data.EIfElse.else_expr;
 #line 581 "src/macros.tr"
             i = (i + 1LL);
         }
-    } else if (_t15106.tag == Expr_EFString) {
-        __auto_type parts = _t15106.data.EFString.parts;
+    } else if (_t15121.tag == Expr_EFString) {
+        __auto_type parts = _t15121.data.EFString.parts;
 #line 583 "src/macros.tr"
         long long i = 0LL;
 #line 584 "src/macros.tr"
@@ -707,25 +707,25 @@ __auto_type e2 = _t15106.data.EIfElse.else_expr;
 #line 587 "src/macros.tr"
             i = (i + 1LL);
         }
-    } else if (_t15106.tag == Expr_EDo) {
-        __auto_type body = _t15106.data.EDo.body;
+    } else if (_t15121.tag == Expr_EDo) {
+        __auto_type body = _t15121.data.EDo.body;
         FnMacroExpander_visit_block(self, body);
-    } else if (_t15106.tag == Expr_ELoop) {
-        __auto_type body = _t15106.data.ELoop.body;
+    } else if (_t15121.tag == Expr_ELoop) {
+        __auto_type body = _t15121.data.ELoop.body;
         FnMacroExpander_visit_block(self, body);
-    } else if (_t15106.tag == Expr_EWhileExpr) {
-        __auto_type c = _t15106.data.EWhileExpr.cond;
-__auto_type body = _t15106.data.EWhileExpr.body;
-__auto_type eb = _t15106.data.EWhileExpr.else_body;
+    } else if (_t15121.tag == Expr_EWhileExpr) {
+        __auto_type c = _t15121.data.EWhileExpr.cond;
+__auto_type body = _t15121.data.EWhileExpr.body;
+__auto_type eb = _t15121.data.EWhileExpr.else_body;
 #line 591 "src/macros.tr"
         FnMacroExpander_visit_expr(self, c);
 #line 592 "src/macros.tr"
         FnMacroExpander_visit_block(self, body);
 #line 593 "src/macros.tr"
         FnMacroExpander_visit_block(self, eb);
-    } else if (_t15106.tag == Expr_EMatch) {
-        __auto_type subj = _t15106.data.EMatch.subj;
-__auto_type arms = _t15106.data.EMatch.arms;
+    } else if (_t15121.tag == Expr_EMatch) {
+        __auto_type subj = _t15121.data.EMatch.subj;
+__auto_type arms = _t15121.data.EMatch.arms;
 #line 595 "src/macros.tr"
         FnMacroExpander_visit_expr(self, subj);
 #line 596 "src/macros.tr"
@@ -738,7 +738,7 @@ __auto_type arms = _t15106.data.EMatch.arms;
             i = (i + 1LL);
         }
     } else if (1) {
-        __auto_type _ = _t15106;
+        __auto_type _ = _t15121;
         /* pass */
     }
 }
@@ -762,47 +762,47 @@ __attribute__((hot)) void FnMacroExpander_visit_stmt(FnMacroExpander* self, Stmt
         return;
     }
 #line 610 "src/macros.tr"
-    __auto_type _t15108 = _TR_PTR_DEREF(sptr);
-    if (_t15108.tag == Stmt_SExpr) {
-        __auto_type e = _t15108.data.SExpr.expr;
+    __auto_type _t15123 = _TR_PTR_DEREF(sptr);
+    if (_t15123.tag == Stmt_SExpr) {
+        __auto_type e = _t15123.data.SExpr.expr;
         FnMacroExpander_visit_expr(self, e);
-    } else if (_t15108.tag == Stmt_SLet) {
-        __auto_type v = _t15108.data.SLet.val;
+    } else if (_t15123.tag == Stmt_SLet) {
+        __auto_type v = _t15123.data.SLet.val;
         FnMacroExpander_visit_expr(self, v);
-    } else if (_t15108.tag == Stmt_SMultiLet) {
-        __auto_type v = _t15108.data.SMultiLet.val;
+    } else if (_t15123.tag == Stmt_SMultiLet) {
+        __auto_type v = _t15123.data.SMultiLet.val;
         FnMacroExpander_visit_expr(self, v);
-    } else if (_t15108.tag == Stmt_SAssign) {
-        __auto_type t = _t15108.data.SAssign.target;
-__auto_type v = _t15108.data.SAssign.val;
+    } else if (_t15123.tag == Stmt_SAssign) {
+        __auto_type t = _t15123.data.SAssign.target;
+__auto_type v = _t15123.data.SAssign.val;
 #line 615 "src/macros.tr"
         FnMacroExpander_visit_expr(self, t);
 #line 616 "src/macros.tr"
         FnMacroExpander_visit_expr(self, v);
-    } else if (_t15108.tag == Stmt_SReturn) {
-        __auto_type v = _t15108.data.SReturn.val;
+    } else if (_t15123.tag == Stmt_SReturn) {
+        __auto_type v = _t15123.data.SReturn.val;
         FnMacroExpander_visit_expr(self, v);
-    } else if (_t15108.tag == Stmt_SBreak) {
-        __auto_type v = _t15108.data.SBreak.val;
+    } else if (_t15123.tag == Stmt_SBreak) {
+        __auto_type v = _t15123.data.SBreak.val;
         FnMacroExpander_visit_expr(self, v);
-    } else if (_t15108.tag == Stmt_SRaise) {
-        __auto_type v = _t15108.data.SRaise.val;
+    } else if (_t15123.tag == Stmt_SRaise) {
+        __auto_type v = _t15123.data.SRaise.val;
         FnMacroExpander_visit_expr(self, v);
-    } else if (_t15108.tag == Stmt_SSpawn) {
-        __auto_type v = _t15108.data.SSpawn.expr;
+    } else if (_t15123.tag == Stmt_SSpawn) {
+        __auto_type v = _t15123.data.SSpawn.expr;
         FnMacroExpander_visit_expr(self, v);
-    } else if (_t15108.tag == Stmt_SAssert) {
-        __auto_type c = _t15108.data.SAssert.cond;
-__auto_type m = _t15108.data.SAssert.msg;
+    } else if (_t15123.tag == Stmt_SAssert) {
+        __auto_type c = _t15123.data.SAssert.cond;
+__auto_type m = _t15123.data.SAssert.msg;
 #line 622 "src/macros.tr"
         FnMacroExpander_visit_expr(self, c);
 #line 623 "src/macros.tr"
         FnMacroExpander_visit_expr(self, m);
-    } else if (_t15108.tag == Stmt_SIf) {
-        __auto_type c = _t15108.data.SIf.cond;
-__auto_type tb = _t15108.data.SIf.then_b;
-__auto_type elifs = _t15108.data.SIf.elifs;
-__auto_type eb = _t15108.data.SIf.else_b;
+    } else if (_t15123.tag == Stmt_SIf) {
+        __auto_type c = _t15123.data.SIf.cond;
+__auto_type tb = _t15123.data.SIf.then_b;
+__auto_type elifs = _t15123.data.SIf.elifs;
+__auto_type eb = _t15123.data.SIf.else_b;
 #line 625 "src/macros.tr"
         FnMacroExpander_visit_expr(self, c);
 #line 626 "src/macros.tr"
@@ -822,30 +822,30 @@ __auto_type eb = _t15108.data.SIf.else_b;
         }
 #line 633 "src/macros.tr"
         FnMacroExpander_visit_block(self, eb);
-    } else if (_t15108.tag == Stmt_SWhile) {
-        __auto_type c = _t15108.data.SWhile.cond;
-__auto_type b = _t15108.data.SWhile.body;
+    } else if (_t15123.tag == Stmt_SWhile) {
+        __auto_type c = _t15123.data.SWhile.cond;
+__auto_type b = _t15123.data.SWhile.body;
 #line 635 "src/macros.tr"
         FnMacroExpander_visit_expr(self, c);
 #line 636 "src/macros.tr"
         FnMacroExpander_visit_block(self, b);
-    } else if (_t15108.tag == Stmt_SFor) {
-        __auto_type it = _t15108.data.SFor.iter;
-__auto_type b = _t15108.data.SFor.body;
+    } else if (_t15123.tag == Stmt_SFor) {
+        __auto_type it = _t15123.data.SFor.iter;
+__auto_type b = _t15123.data.SFor.body;
 #line 638 "src/macros.tr"
         FnMacroExpander_visit_expr(self, it);
 #line 639 "src/macros.tr"
         FnMacroExpander_visit_block(self, b);
-    } else if (_t15108.tag == Stmt_SForUnpack) {
-        __auto_type it = _t15108.data.SForUnpack.iter;
-__auto_type b = _t15108.data.SForUnpack.body;
+    } else if (_t15123.tag == Stmt_SForUnpack) {
+        __auto_type it = _t15123.data.SForUnpack.iter;
+__auto_type b = _t15123.data.SForUnpack.body;
 #line 641 "src/macros.tr"
         FnMacroExpander_visit_expr(self, it);
 #line 642 "src/macros.tr"
         FnMacroExpander_visit_block(self, b);
-    } else if (_t15108.tag == Stmt_SMatch) {
-        __auto_type subj = _t15108.data.SMatch.expr;
-__auto_type arms = _t15108.data.SMatch.arms;
+    } else if (_t15123.tag == Stmt_SMatch) {
+        __auto_type subj = _t15123.data.SMatch.expr;
+__auto_type arms = _t15123.data.SMatch.arms;
 #line 644 "src/macros.tr"
         FnMacroExpander_visit_expr(self, subj);
 #line 645 "src/macros.tr"
@@ -857,9 +857,9 @@ __auto_type arms = _t15108.data.SMatch.arms;
 #line 648 "src/macros.tr"
             i = (i + 1LL);
         }
-    } else if (_t15108.tag == Stmt_SWith) {
-        __auto_type items = _t15108.data.SWith.items;
-__auto_type b = _t15108.data.SWith.body;
+    } else if (_t15123.tag == Stmt_SWith) {
+        __auto_type items = _t15123.data.SWith.items;
+__auto_type b = _t15123.data.SWith.body;
 #line 650 "src/macros.tr"
         long long i = 0LL;
 #line 651 "src/macros.tr"
@@ -871,10 +871,10 @@ __auto_type b = _t15108.data.SWith.body;
         }
 #line 654 "src/macros.tr"
         FnMacroExpander_visit_block(self, b);
-    } else if (_t15108.tag == Stmt_STry) {
-        __auto_type tb = _t15108.data.STry.try_body;
-__auto_type catches = _t15108.data.STry.catches;
-__auto_type fb = _t15108.data.STry.finally_b;
+    } else if (_t15123.tag == Stmt_STry) {
+        __auto_type tb = _t15123.data.STry.try_body;
+__auto_type catches = _t15123.data.STry.catches;
+__auto_type fb = _t15123.data.STry.finally_b;
 #line 656 "src/macros.tr"
         FnMacroExpander_visit_block(self, tb);
 #line 657 "src/macros.tr"
@@ -888,32 +888,32 @@ __auto_type fb = _t15108.data.STry.finally_b;
 #line 661 "src/macros.tr"
             i = (i + 1LL);
         }
-    } else if (_t15108.tag == Stmt_SUnsafe) {
-        __auto_type b = _t15108.data.SUnsafe.body;
+    } else if (_t15123.tag == Stmt_SUnsafe) {
+        __auto_type b = _t15123.data.SUnsafe.body;
         FnMacroExpander_visit_block(self, b);
-    } else if (_t15108.tag == Stmt_STaskGroup) {
-        __auto_type b = _t15108.data.STaskGroup.body;
+    } else if (_t15123.tag == Stmt_STaskGroup) {
+        __auto_type b = _t15123.data.STaskGroup.body;
         FnMacroExpander_visit_block(self, b);
-    } else if (_t15108.tag == Stmt_SGpuBlock) {
-        __auto_type b = _t15108.data.SGpuBlock.body;
+    } else if (_t15123.tag == Stmt_SGpuBlock) {
+        __auto_type b = _t15123.data.SGpuBlock.body;
         FnMacroExpander_visit_block(self, b);
-    } else if (_t15108.tag == Stmt_SDefer) {
-        __auto_type s = _t15108.data.SDefer.stmt;
+    } else if (_t15123.tag == Stmt_SDefer) {
+        __auto_type s = _t15123.data.SDefer.stmt;
         FnMacroExpander_visit_stmt(self, s);
     } else if (1) {
-        __auto_type _ = _t15108;
+        __auto_type _ = _t15123;
         /* pass */
     }
 }
 
 __attribute__((hot)) void FnMacroExpander_expand_decl(FnMacroExpander* self, Decl* dptr) {
 #line 669 "src/macros.tr"
-    __auto_type _t15109 = _TR_PTR_DEREF(dptr);
-    if (_t15109.tag == Decl_DFunction) {
-        __auto_type f = _t15109.data.DFunction.func;
+    __auto_type _t15124 = _TR_PTR_DEREF(dptr);
+    if (_t15124.tag == Decl_DFunction) {
+        __auto_type f = _t15124.data.DFunction.func;
         FnMacroExpander_visit_block(self, f->body);
-    } else if (_t15109.tag == Decl_DClass) {
-        __auto_type c = _t15109.data.DClass.cls;
+    } else if (_t15124.tag == Decl_DClass) {
+        __auto_type c = _t15124.data.DClass.cls;
 #line 672 "src/macros.tr"
         long long i = 0LL;
 #line 673 "src/macros.tr"
@@ -924,7 +924,7 @@ __attribute__((hot)) void FnMacroExpander_expand_decl(FnMacroExpander* self, Dec
             i = (i + 1LL);
         }
     } else if (1) {
-        __auto_type _ = _t15109;
+        __auto_type _ = _t15124;
         /* pass */
     }
 }
@@ -953,16 +953,16 @@ __attribute__((hot)) MacroVal* mrec_get(MacroVal* recptr, TrStr key) {
         return box_mv(MacroVal_make_MNil());
     }
 #line 44 "src/macros.tr"
-    __auto_type _t15110 = _TR_PTR_DEREF(recptr);
-    if (_t15110.tag == MacroVal_MRec) {
-        __auto_type keys = _t15110.data.MRec.keys;
-__auto_type vals = _t15110.data.MRec.vals;
+    __auto_type _t15125 = _TR_PTR_DEREF(recptr);
+    if (_t15125.tag == MacroVal_MRec) {
+        __auto_type keys = _t15125.data.MRec.keys;
+__auto_type vals = _t15125.data.MRec.vals;
 #line 46 "src/macros.tr"
         long long i = 0LL;
 #line 47 "src/macros.tr"
         while ((i < keys->len)) {
 #line 48 "src/macros.tr"
-            if (({ TrStr _cmpa_t15111 = (List_TrStr_get(keys, i)); TrStr _cmpb_t15112 = (key); _Bool _cmpr_t15113 = _tr_str_eqv(_cmpa_t15111, _cmpb_t15112); _tr_str_release(_cmpa_t15111); _cmpr_t15113; })) {
+            if (({ TrStr _cmpa_t15126 = (List_TrStr_get(keys, i)); TrStr _cmpb_t15127 = (key); _Bool _cmpr_t15128 = _tr_str_eqv(_cmpa_t15126, _cmpb_t15127); _tr_str_release(_cmpa_t15126); _cmpr_t15128; })) {
 #line 48 "src/macros.tr"
                 return ((MacroVal*)List_ptr_get(vals, i));
             }
@@ -970,7 +970,7 @@ __auto_type vals = _t15110.data.MRec.vals;
             i = (i + 1LL);
         }
     } else if (1) {
-        __auto_type _ = _t15110;
+        __auto_type _ = _t15125;
         /* pass */
     }
 #line 51 "src/macros.tr"
@@ -984,16 +984,16 @@ __attribute__((hot)) TrStr mv_to_str(MacroVal* vptr) {
         return _tr_str_lit_len("", 0LL);
     }
 #line 55 "src/macros.tr"
-    __auto_type _t15114 = _TR_PTR_DEREF(vptr);
-    if (_t15114.tag == MacroVal_MStr) {
-        __auto_type s = _t15114.data.MStr.s;
-        TrStr _trret2530 = _tr_str_retain(s);
-        return _trret2530;
-    } else if (_t15114.tag == MacroVal_MInt) {
-        __auto_type n = _t15114.data.MInt.n;
+    __auto_type _t15129 = _TR_PTR_DEREF(vptr);
+    if (_t15129.tag == MacroVal_MStr) {
+        __auto_type s = _t15129.data.MStr.s;
+        TrStr _trret2529 = _tr_str_retain(s);
+        return _trret2529;
+    } else if (_t15129.tag == MacroVal_MInt) {
+        __auto_type n = _t15129.data.MInt.n;
         return _tr_str_wrap(_tr_int_to_str((long long)(n)));
-    } else if (_t15114.tag == MacroVal_MBool) {
-        __auto_type b = _t15114.data.MBool.b;
+    } else if (_t15129.tag == MacroVal_MBool) {
+        __auto_type b = _t15129.data.MBool.b;
 #line 59 "src/macros.tr"
         if (b) {
 #line 59 "src/macros.tr"
@@ -1001,10 +1001,10 @@ __attribute__((hot)) TrStr mv_to_str(MacroVal* vptr) {
         }
 #line 60 "src/macros.tr"
         return _tr_str_lit_len("false", 5LL);
-    } else if (_t15114.tag == MacroVal_MRec) {
+    } else if (_t15129.tag == MacroVal_MRec) {
         return mv_to_str(mrec_get(vptr, _tr_str_lit_len("src", 3LL)));
     } else if (1) {
-        __auto_type _ = _t15114;
+        __auto_type _ = _t15129;
         return _tr_str_lit_len("", 0LL);
     }
 }
@@ -1016,26 +1016,26 @@ __attribute__((hot)) bool mv_truthy(MacroVal* vptr) {
         return false;
     }
 #line 69 "src/macros.tr"
-    __auto_type _t15115 = _TR_PTR_DEREF(vptr);
-    if (_t15115.tag == MacroVal_MBool) {
-        __auto_type b = _t15115.data.MBool.b;
+    __auto_type _t15130 = _TR_PTR_DEREF(vptr);
+    if (_t15130.tag == MacroVal_MBool) {
+        __auto_type b = _t15130.data.MBool.b;
         return b;
-    } else if (_t15115.tag == MacroVal_MInt) {
-        __auto_type n = _t15115.data.MInt.n;
+    } else if (_t15130.tag == MacroVal_MInt) {
+        __auto_type n = _t15130.data.MInt.n;
         return (n != 0LL);
-    } else if (_t15115.tag == MacroVal_MStr) {
-        __auto_type s = _t15115.data.MStr.s;
-        bool _trret2531 = (!_tr_str_eqv((s), (_tr_str_lit_len("", 0LL))));
-        return _trret2531;
+    } else if (_t15130.tag == MacroVal_MStr) {
+        __auto_type s = _t15130.data.MStr.s;
+        bool _trret2530 = (!_tr_str_eqv((s), (_tr_str_lit_len("", 0LL))));
+        return _trret2530;
     } else if (1) {
-        __auto_type _ = _t15115;
+        __auto_type _ = _t15130;
         return false;
     }
 }
 
 __attribute__((hot)) bool mv_eq(MacroVal* a, MacroVal* b) {
 #line 79 "src/macros.tr"
-    return ({ __auto_type _ord_t15116 = (mv_to_str(a)); __auto_type _wr = (({ TrStr _cmpa_t15117 = (_ord_t15116); TrStr _cmpb_t15118 = (mv_to_str(b)); _Bool _cmpr_t15119 = _tr_str_eqv(_cmpa_t15117, _cmpb_t15118); _tr_str_release(_cmpa_t15117); _tr_str_release(_cmpb_t15118); _cmpr_t15119; })); _wr; });
+    return ({ __auto_type _ord_t15131 = (mv_to_str(a)); __auto_type _wr = (({ TrStr _cmpa_t15132 = (_ord_t15131); TrStr _cmpb_t15133 = (mv_to_str(b)); _Bool _cmpr_t15134 = _tr_str_eqv(_cmpa_t15132, _cmpb_t15133); _tr_str_release(_cmpa_t15132); _tr_str_release(_cmpb_t15133); _cmpr_t15134; })); _wr; });
 }
 
 __attribute__((hot)) TrStr render_type(AstType** typtr) {
@@ -1059,41 +1059,41 @@ __attribute__((hot)) TrStr render_type(AstType** typtr) {
 #line 90 "src/macros.tr"
             if ((i > 0LL)) {
 #line 90 "src/macros.tr"
-                TrStr _strtmp_t15121 = _tr_strx_concatv((s), (_tr_str_lit_len(", ", 2LL)));
+                TrStr _strtmp_t15136 = _tr_strx_concatv((s), (_tr_str_lit_len(", ", 2LL)));
                 _tr_str_release(s);
-                s = _strtmp_t15121;
+                s = _strtmp_t15136;
             }
 #line 91 "src/macros.tr"
-            TrStr _strtmp_t15123 = ({ TrStr _tr_cr = (render_type(((AstType**)List_ptr_get(t->args, i)))); TrStr _tr_cres = _tr_strx_concatv((s), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; });
+            TrStr _strtmp_t15138 = ({ TrStr _tr_cr = (render_type(((AstType**)List_ptr_get(t->args, i)))); TrStr _tr_cres = _tr_strx_concatv((s), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; });
             _tr_str_release(s);
-            s = _strtmp_t15123;
+            s = _strtmp_t15138;
 #line 92 "src/macros.tr"
             i = (i + 1LL);
         }
 #line 93 "src/macros.tr"
-        TrStr _strtmp_t15124 = _tr_strx_concatv((s), (_tr_str_lit_len("]", 1LL)));
+        TrStr _strtmp_t15139 = _tr_strx_concatv((s), (_tr_str_lit_len("]", 1LL)));
         _tr_str_release(base);
-        base = _strtmp_t15124;
+        base = _strtmp_t15139;
         _tr_str_release(s);
     }
 #line 94 "src/macros.tr"
     if (t->is_mut_borrow) {
 #line 94 "src/macros.tr"
-        TrStr _trret2532 = _tr_strx_concatv((_tr_str_lit_len("mut ref ", 8LL)), (base));
+        TrStr _trret2531 = _tr_strx_concatv((_tr_str_lit_len("mut ref ", 8LL)), (base));
         _tr_str_release(base);
-        return _trret2532;
+        return _trret2531;
     }
 #line 95 "src/macros.tr"
     if (t->is_borrow) {
 #line 95 "src/macros.tr"
-        TrStr _trret2533 = _tr_strx_concatv((_tr_str_lit_len("ref ", 4LL)), (base));
+        TrStr _trret2532 = _tr_strx_concatv((_tr_str_lit_len("ref ", 4LL)), (base));
         _tr_str_release(base);
-        return _trret2533;
+        return _trret2532;
     }
 #line 96 "src/macros.tr"
-    TrStr _trret2534 = _tr_str_retain(base);
+    TrStr _trret2533 = _tr_str_retain(base);
     _tr_str_release(base);
-    return _trret2534;
+    return _trret2533;
 }
 
 __attribute__((hot)) MacroVal* str_list(List_TrStr* items) {
@@ -1104,7 +1104,7 @@ __attribute__((hot)) MacroVal* str_list(List_TrStr* items) {
 #line 102 "src/macros.tr"
     while ((i < items->len)) {
 #line 103 "src/macros.tr"
-        ({ TrStr _at_t15125 = (List_TrStr_get(items, i)); List_ptr_append(l, box_mv(MacroVal_ctor_MStr(_at_t15125))); _tr_str_release(_at_t15125); });
+        ({ TrStr _at_t15140 = (List_TrStr_get(items, i)); List_ptr_append(l, box_mv(MacroVal_ctor_MStr(_at_t15140))); _tr_str_release(_at_t15140); });
 #line 104 "src/macros.tr"
         i = (i + 1LL);
     }
@@ -1120,11 +1120,11 @@ __attribute__((hot)) MacroVal* param_rec(Param* p) {
 #line 110 "src/macros.tr"
     List_TrStr_append(ks, _tr_str_lit_len("name", 4LL));
 #line 110 "src/macros.tr"
-    ({ TrStr _apt_t15126 = _tr_str_retain(p->name); List_ptr_append(vs, box_mv(MacroVal_ctor_MStr(_apt_t15126))); _tr_str_release(_apt_t15126); });
+    ({ TrStr _apt_t15141 = _tr_str_retain(p->name); List_ptr_append(vs, box_mv(MacroVal_ctor_MStr(_apt_t15141))); _tr_str_release(_apt_t15141); });
 #line 111 "src/macros.tr"
     List_TrStr_append(ks, _tr_str_lit_len("type", 4LL));
 #line 111 "src/macros.tr"
-    ({ TrStr _at_t15127 = (render_type(p->ty)); List_ptr_append(vs, box_mv(MacroVal_ctor_MStr(_at_t15127))); _tr_str_release(_at_t15127); });
+    ({ TrStr _at_t15142 = (render_type(p->ty)); List_ptr_append(vs, box_mv(MacroVal_ctor_MStr(_at_t15142))); _tr_str_release(_at_t15142); });
 #line 112 "src/macros.tr"
     List_TrStr_append(ks, _tr_str_lit_len("is_ref", 6LL));
 #line 112 "src/macros.tr"
@@ -1171,10 +1171,10 @@ __attribute__((hot)) MacroVal* fn_rec(FunctionDef* f) {
 #line 131 "src/macros.tr"
         if ((ai > 0LL)) {
 #line 132 "src/macros.tr"
-            ({ TrStr _ap_t15128 = (_tr_str_lit_len(", ", 2LL)); _tr_str_append(&arglist, _ap_t15128); });
+            ({ TrStr _ap_t15143 = (_tr_str_lit_len(", ", 2LL)); _tr_str_append(&arglist, _ap_t15143); });
         }
 #line 133 "src/macros.tr"
-        ({ TrStr _ap_t15129 = (((Param*)List_ptr_get(f->params, ai))->name); _tr_str_append(&arglist, _ap_t15129); });
+        ({ TrStr _ap_t15144 = (((Param*)List_ptr_get(f->params, ai))->name); _tr_str_append(&arglist, _ap_t15144); });
 #line 134 "src/macros.tr"
         ai = (ai + 1LL);
     }
@@ -1183,9 +1183,9 @@ __attribute__((hot)) MacroVal* fn_rec(FunctionDef* f) {
 #line 136 "src/macros.tr"
     if ((((unsigned long long)(f->throws_ty)) != ((unsigned long long)(0LL)))) {
 #line 137 "src/macros.tr"
-        TrStr _strtmp_t15130 = render_type(f->throws_ty);
+        TrStr _strtmp_t15145 = render_type(f->throws_ty);
         _tr_str_release(thr);
-        thr = _strtmp_t15130;
+        thr = _strtmp_t15145;
     }
 #line 138 "src/macros.tr"
     List_TrStr_append(ks, _tr_str_lit_len("kind", 4LL));
@@ -1194,7 +1194,7 @@ __attribute__((hot)) MacroVal* fn_rec(FunctionDef* f) {
 #line 139 "src/macros.tr"
     List_TrStr_append(ks, _tr_str_lit_len("name", 4LL));
 #line 139 "src/macros.tr"
-    ({ TrStr _apt_t15131 = _tr_str_retain(f->name); List_ptr_append(vs, box_mv(MacroVal_ctor_MStr(_apt_t15131))); _tr_str_release(_apt_t15131); });
+    ({ TrStr _apt_t15146 = _tr_str_retain(f->name); List_ptr_append(vs, box_mv(MacroVal_ctor_MStr(_apt_t15146))); _tr_str_release(_apt_t15146); });
 #line 140 "src/macros.tr"
     List_TrStr_append(ks, _tr_str_lit_len("params", 6LL));
 #line 140 "src/macros.tr"
@@ -1202,7 +1202,7 @@ __attribute__((hot)) MacroVal* fn_rec(FunctionDef* f) {
 #line 141 "src/macros.tr"
     List_TrStr_append(ks, _tr_str_lit_len("ret", 3LL));
 #line 141 "src/macros.tr"
-    ({ TrStr _at_t15132 = (render_type(f->ret_ty)); List_ptr_append(vs, box_mv(MacroVal_ctor_MStr(_at_t15132))); _tr_str_release(_at_t15132); });
+    ({ TrStr _at_t15147 = (render_type(f->ret_ty)); List_ptr_append(vs, box_mv(MacroVal_ctor_MStr(_at_t15147))); _tr_str_release(_at_t15147); });
 #line 142 "src/macros.tr"
     List_TrStr_append(ks, _tr_str_lit_len("arglist", 7LL));
 #line 142 "src/macros.tr"
@@ -1224,10 +1224,10 @@ __attribute__((hot)) MacroVal* fn_rec(FunctionDef* f) {
 #line 146 "src/macros.tr"
     List_ptr_append(vs, str_list(f->generics));
 #line 147 "src/macros.tr"
-    MacroVal* _trret2535 = mrec(ks, vs);
+    MacroVal* _trret2534 = mrec(ks, vs);
     _tr_str_release(arglist);
     _tr_str_release(thr);
-    return _trret2535;
+    return _trret2534;
 }
 
 __attribute__((hot)) MacroVal* method_list(List_ptr* ms) {
@@ -1253,9 +1253,9 @@ __attribute__((hot)) MacroVal* build_item(Decl* declptr) {
         return box_mv(MacroVal_make_MNil());
     }
 #line 159 "src/macros.tr"
-    __auto_type _t15133 = _TR_PTR_DEREF(declptr);
-    if (_t15133.tag == Decl_DClass) {
-        __auto_type c = _t15133.data.DClass.cls;
+    __auto_type _t15148 = _TR_PTR_DEREF(declptr);
+    if (_t15148.tag == Decl_DClass) {
+        __auto_type c = _t15148.data.DClass.cls;
 #line 161 "src/macros.tr"
         List_TrStr* ks = (void*)List_TrStr_new();
 #line 162 "src/macros.tr"
@@ -1275,11 +1275,11 @@ __attribute__((hot)) MacroVal* build_item(Decl* declptr) {
 #line 170 "src/macros.tr"
             List_TrStr_append(fks, _tr_str_lit_len("name", 4LL));
 #line 170 "src/macros.tr"
-            ({ TrStr _apt_t15134 = _tr_str_retain(fd->name); List_ptr_append(fvs, box_mv(MacroVal_ctor_MStr(_apt_t15134))); _tr_str_release(_apt_t15134); });
+            ({ TrStr _apt_t15149 = _tr_str_retain(fd->name); List_ptr_append(fvs, box_mv(MacroVal_ctor_MStr(_apt_t15149))); _tr_str_release(_apt_t15149); });
 #line 171 "src/macros.tr"
             List_TrStr_append(fks, _tr_str_lit_len("type", 4LL));
 #line 171 "src/macros.tr"
-            ({ TrStr _at_t15135 = (render_type(fd->ty)); List_ptr_append(fvs, box_mv(MacroVal_ctor_MStr(_at_t15135))); _tr_str_release(_at_t15135); });
+            ({ TrStr _at_t15150 = (render_type(fd->ty)); List_ptr_append(fvs, box_mv(MacroVal_ctor_MStr(_at_t15150))); _tr_str_release(_at_t15150); });
 #line 172 "src/macros.tr"
             List_ptr_append(fl, mrec(fks, fvs));
 #line 173 "src/macros.tr"
@@ -1292,7 +1292,7 @@ __attribute__((hot)) MacroVal* build_item(Decl* declptr) {
 #line 175 "src/macros.tr"
         List_TrStr_append(ks, _tr_str_lit_len("name", 4LL));
 #line 175 "src/macros.tr"
-        ({ TrStr _apt_t15136 = _tr_str_retain(c->name); List_ptr_append(vs, box_mv(MacroVal_ctor_MStr(_apt_t15136))); _tr_str_release(_apt_t15136); });
+        ({ TrStr _apt_t15151 = _tr_str_retain(c->name); List_ptr_append(vs, box_mv(MacroVal_ctor_MStr(_apt_t15151))); _tr_str_release(_apt_t15151); });
 #line 176 "src/macros.tr"
         List_TrStr_append(ks, _tr_str_lit_len("fields", 6LL));
 #line 176 "src/macros.tr"
@@ -1322,16 +1322,16 @@ __attribute__((hot)) MacroVal* build_item(Decl* declptr) {
 #line 182 "src/macros.tr"
         List_ptr_append(vs, box_mv(MacroVal_ctor_MBool(c->is_public)));
 #line 183 "src/macros.tr"
-        MacroVal* _trret2536 = mrec(ks, vs);
+        MacroVal* _trret2535 = mrec(ks, vs);
         List_ptr_free(fl);
-        return _trret2536;
-    } else if (_t15133.tag == Decl_DFunction) {
-        __auto_type f = _t15133.data.DFunction.func;
+        return _trret2535;
+    } else if (_t15148.tag == Decl_DFunction) {
+        __auto_type f = _t15148.data.DFunction.func;
 #line 185 "src/macros.tr"
-        MacroVal* _trret2537 = fn_rec(f);
-        return _trret2537;
-    } else if (_t15133.tag == Decl_DEnum) {
-        __auto_type e = _t15133.data.DEnum.enm;
+        MacroVal* _trret2536 = fn_rec(f);
+        return _trret2536;
+    } else if (_t15148.tag == Decl_DEnum) {
+        __auto_type e = _t15148.data.DEnum.enm;
 #line 187 "src/macros.tr"
         List_TrStr* ks2 = (void*)List_TrStr_new();
 #line 188 "src/macros.tr"
@@ -1355,14 +1355,14 @@ __attribute__((hot)) MacroVal* build_item(Decl* declptr) {
 #line 197 "src/macros.tr"
             while ((j < vd->fields->len)) {
 #line 198 "src/macros.tr"
-                ({ TrStr _at_t15137 = (render_type(((Param*)List_ptr_get(vd->fields, j))->ty)); List_TrStr_append(tys, _at_t15137); _tr_str_release(_at_t15137); });
+                ({ TrStr _at_t15152 = (render_type(((Param*)List_ptr_get(vd->fields, j))->ty)); List_TrStr_append(tys, _at_t15152); _tr_str_release(_at_t15152); });
 #line 199 "src/macros.tr"
                 j = (j + 1LL);
             }
 #line 200 "src/macros.tr"
             List_TrStr_append(vks, _tr_str_lit_len("name", 4LL));
 #line 200 "src/macros.tr"
-            ({ TrStr _apt_t15138 = _tr_str_retain(vd->name); List_ptr_append(vvs, box_mv(MacroVal_ctor_MStr(_apt_t15138))); _tr_str_release(_apt_t15138); });
+            ({ TrStr _apt_t15153 = _tr_str_retain(vd->name); List_ptr_append(vvs, box_mv(MacroVal_ctor_MStr(_apt_t15153))); _tr_str_release(_apt_t15153); });
 #line 201 "src/macros.tr"
             List_TrStr_append(vks, _tr_str_lit_len("fields", 6LL));
 #line 201 "src/macros.tr"
@@ -1380,7 +1380,7 @@ __attribute__((hot)) MacroVal* build_item(Decl* declptr) {
 #line 205 "src/macros.tr"
         List_TrStr_append(ks2, _tr_str_lit_len("name", 4LL));
 #line 205 "src/macros.tr"
-        ({ TrStr _apt_t15139 = _tr_str_retain(e->name); List_ptr_append(vs2, box_mv(MacroVal_ctor_MStr(_apt_t15139))); _tr_str_release(_apt_t15139); });
+        ({ TrStr _apt_t15154 = _tr_str_retain(e->name); List_ptr_append(vs2, box_mv(MacroVal_ctor_MStr(_apt_t15154))); _tr_str_release(_apt_t15154); });
 #line 206 "src/macros.tr"
         List_TrStr_append(ks2, _tr_str_lit_len("variants", 8LL));
 #line 206 "src/macros.tr"
@@ -1390,11 +1390,11 @@ __attribute__((hot)) MacroVal* build_item(Decl* declptr) {
 #line 207 "src/macros.tr"
         List_ptr_append(vs2, str_list(e->generics));
 #line 208 "src/macros.tr"
-        MacroVal* _trret2538 = mrec(ks2, vs2);
+        MacroVal* _trret2537 = mrec(ks2, vs2);
         List_ptr_free(vl);
-        return _trret2538;
-    } else if (_t15133.tag == Decl_DInterface) {
-        __auto_type ifc = _t15133.data.DInterface.iface;
+        return _trret2537;
+    } else if (_t15148.tag == Decl_DInterface) {
+        __auto_type ifc = _t15148.data.DInterface.iface;
 #line 210 "src/macros.tr"
         List_TrStr* ks3 = (void*)List_TrStr_new();
 #line 211 "src/macros.tr"
@@ -1406,16 +1406,16 @@ __attribute__((hot)) MacroVal* build_item(Decl* declptr) {
 #line 213 "src/macros.tr"
         List_TrStr_append(ks3, _tr_str_lit_len("name", 4LL));
 #line 213 "src/macros.tr"
-        ({ TrStr _apt_t15140 = _tr_str_retain(ifc->name); List_ptr_append(vs3, box_mv(MacroVal_ctor_MStr(_apt_t15140))); _tr_str_release(_apt_t15140); });
+        ({ TrStr _apt_t15155 = _tr_str_retain(ifc->name); List_ptr_append(vs3, box_mv(MacroVal_ctor_MStr(_apt_t15155))); _tr_str_release(_apt_t15155); });
 #line 214 "src/macros.tr"
         List_TrStr_append(ks3, _tr_str_lit_len("methods", 7LL));
 #line 214 "src/macros.tr"
         List_ptr_append(vs3, method_list(ifc->methods));
 #line 215 "src/macros.tr"
-        MacroVal* _trret2539 = mrec(ks3, vs3);
-        return _trret2539;
+        MacroVal* _trret2538 = mrec(ks3, vs3);
+        return _trret2538;
     } else if (1) {
-        __auto_type _ = _t15133;
+        __auto_type _ = _t15148;
         return box_mv(MacroVal_make_MNil());
     }
 }
@@ -1446,32 +1446,32 @@ __attribute__((hot)) void parse_into(TrStr src, List_ptr* gen) {
 
 __attribute__((hot)) List_ptr* decl_decorators(Decl* declptr) {
 #line 425 "src/macros.tr"
-    __auto_type _t15141 = _TR_PTR_DEREF(declptr);
-    if (_t15141.tag == Decl_DClass) {
-        __auto_type c = _t15141.data.DClass.cls;
+    __auto_type _t15156 = _TR_PTR_DEREF(declptr);
+    if (_t15156.tag == Decl_DClass) {
+        __auto_type c = _t15156.data.DClass.cls;
         return ((List_ptr*)_tr_coll_retain(c->decorators));
-    } else if (_t15141.tag == Decl_DFunction) {
-        __auto_type f = _t15141.data.DFunction.func;
+    } else if (_t15156.tag == Decl_DFunction) {
+        __auto_type f = _t15156.data.DFunction.func;
         return ((List_ptr*)_tr_coll_retain(f->decorators));
-    } else if (_t15141.tag == Decl_DEnum) {
-        __auto_type e = _t15141.data.DEnum.enm;
+    } else if (_t15156.tag == Decl_DEnum) {
+        __auto_type e = _t15156.data.DEnum.enm;
         return ((List_ptr*)_tr_coll_retain(e->decorators));
-    } else if (_t15141.tag == Decl_DInterface) {
-        __auto_type ifc = _t15141.data.DInterface.iface;
+    } else if (_t15156.tag == Decl_DInterface) {
+        __auto_type ifc = _t15156.data.DInterface.iface;
         return ((List_ptr*)_tr_coll_retain(ifc->decorators));
     } else if (1) {
-        __auto_type _ = _t15141;
+        __auto_type _ = _t15156;
         return (void*)List_ptr_new();
     }
 }
 
 __attribute__((hot)) TrStr render_arg(Expr* e) {
 #line 443 "src/macros.tr"
-    Formatter* fm = ({ __auto_type _ordc_t15143 = ((void*)List_i64_new()); __auto_type _ordc_t15145 = ((void*)List_TrStr_new()); __auto_type _ordc_t15147 = ((void*)List_bool_new()); __auto_type _wr = (Formatter_init(_ordc_t15143, _ordc_t15145, _ordc_t15147)); _wr; });
+    Formatter* fm = ({ __auto_type _ordc_t15158 = ((void*)List_i64_new()); __auto_type _ordc_t15160 = ((void*)List_TrStr_new()); __auto_type _ordc_t15162 = ((void*)List_bool_new()); __auto_type _wr = (Formatter_init(_ordc_t15158, _ordc_t15160, _ordc_t15162)); _wr; });
 #line 444 "src/macros.tr"
-    TrStr _trret2576 = Formatter_expr_str(fm, e);
+    TrStr _trret2575 = Formatter_expr_str(fm, e);
     _tr_obj_release(fm, _trdrop_Formatter);
-    return _trret2576;
+    return _trret2575;
 }
 
 __attribute__((hot)) Expr* parse_expr_src(TrStr src) {
@@ -1482,11 +1482,11 @@ __attribute__((hot)) Expr* parse_expr_src(TrStr src) {
 #line 450 "src/macros.tr"
     Parser* ps = Parser_init(toks, lx->token_lines);
 #line 451 "src/macros.tr"
-    Expr* _trret2577 = Parser_parse_expr(ps);
+    Expr* _trret2576 = Parser_parse_expr(ps);
     _tr_obj_release(lx, _trdrop_Lexer);
     _tr_obj_release(ps, _trdrop_Parser);
     List_Token_free(toks);
-    return _trret2577;
+    return _trret2576;
 }
 
 __attribute__((hot)) TrStr kind_of(Expr* e) {
@@ -1496,49 +1496,49 @@ __attribute__((hot)) TrStr kind_of(Expr* e) {
         return _tr_str_lit_len("nil", 3LL);
     }
 #line 456 "src/macros.tr"
-    __auto_type _t15148 = _TR_PTR_DEREF(e);
-    if (_t15148.tag == Expr_ELitInt) {
-        __auto_type _ = _t15148.data.ELitInt.val;
+    __auto_type _t15163 = _TR_PTR_DEREF(e);
+    if (_t15163.tag == Expr_ELitInt) {
+        __auto_type _ = _t15163.data.ELitInt.val;
         return _tr_str_lit_len("int", 3LL);
-    } else if (_t15148.tag == Expr_ELitFloat) {
-        __auto_type _ = _t15148.data.ELitFloat.val;
+    } else if (_t15163.tag == Expr_ELitFloat) {
+        __auto_type _ = _t15163.data.ELitFloat.val;
         return _tr_str_lit_len("float", 5LL);
-    } else if (_t15148.tag == Expr_ELitStr) {
+    } else if (_t15163.tag == Expr_ELitStr) {
         return _tr_str_lit_len("str", 3LL);
-    } else if (_t15148.tag == Expr_ERawStr) {
+    } else if (_t15163.tag == Expr_ERawStr) {
         return _tr_str_lit_len("str", 3LL);
-    } else if (_t15148.tag == Expr_ELitBool) {
-        __auto_type _ = _t15148.data.ELitBool.val;
+    } else if (_t15163.tag == Expr_ELitBool) {
+        __auto_type _ = _t15163.data.ELitBool.val;
         return _tr_str_lit_len("bool", 4LL);
-    } else if (_t15148.tag == Expr_ELitChar) {
-        __auto_type _ = _t15148.data.ELitChar.val;
+    } else if (_t15163.tag == Expr_ELitChar) {
+        __auto_type _ = _t15163.data.ELitChar.val;
         return _tr_str_lit_len("char", 4LL);
-    } else if (_t15148.tag == Expr_EIdent) {
-        __auto_type _ = _t15148.data.EIdent.name;
+    } else if (_t15163.tag == Expr_EIdent) {
+        __auto_type _ = _t15163.data.EIdent.name;
         return _tr_str_lit_len("ident", 5LL);
-    } else if (_t15148.tag == Expr_ECall) {
+    } else if (_t15163.tag == Expr_ECall) {
         return _tr_str_lit_len("call", 4LL);
-    } else if (_t15148.tag == Expr_EMethodCall) {
+    } else if (_t15163.tag == Expr_EMethodCall) {
         return _tr_str_lit_len("call", 4LL);
-    } else if (_t15148.tag == Expr_EBinOp) {
+    } else if (_t15163.tag == Expr_EBinOp) {
         return _tr_str_lit_len("binop", 5LL);
-    } else if (_t15148.tag == Expr_EUnaryOp) {
+    } else if (_t15163.tag == Expr_EUnaryOp) {
         return _tr_str_lit_len("unop", 4LL);
-    } else if (_t15148.tag == Expr_EList) {
-        __auto_type _ = _t15148.data.EList.items;
+    } else if (_t15163.tag == Expr_EList) {
+        __auto_type _ = _t15163.data.EList.items;
         return _tr_str_lit_len("list", 4LL);
-    } else if (_t15148.tag == Expr_ETuple) {
-        __auto_type _ = _t15148.data.ETuple.items;
+    } else if (_t15163.tag == Expr_ETuple) {
+        __auto_type _ = _t15163.data.ETuple.items;
         return _tr_str_lit_len("tuple", 5LL);
-    } else if (_t15148.tag == Expr_EIndex) {
+    } else if (_t15163.tag == Expr_EIndex) {
         return _tr_str_lit_len("index", 5LL);
-    } else if (_t15148.tag == Expr_EPropAccess) {
+    } else if (_t15163.tag == Expr_EPropAccess) {
         return _tr_str_lit_len("field", 5LL);
-    } else if (_t15148.tag == Expr_EFString) {
-        __auto_type _ = _t15148.data.EFString.parts;
+    } else if (_t15163.tag == Expr_EFString) {
+        __auto_type _ = _t15163.data.EFString.parts;
         return _tr_str_lit_len("fstring", 7LL);
     } else if (1) {
-        __auto_type _ = _t15148;
+        __auto_type _ = _t15163;
         return _tr_str_lit_len("expr", 4LL);
     }
 }
@@ -1551,11 +1551,11 @@ __attribute__((hot)) MacroVal* arg_rec(Expr* e) {
 #line 481 "src/macros.tr"
     List_TrStr_append(ks, _tr_str_lit_len("src", 3LL));
 #line 481 "src/macros.tr"
-    ({ TrStr _at_t15149 = (render_arg(e)); List_ptr_append(vs, box_mv(MacroVal_ctor_MStr(_at_t15149))); _tr_str_release(_at_t15149); });
+    ({ TrStr _at_t15164 = (render_arg(e)); List_ptr_append(vs, box_mv(MacroVal_ctor_MStr(_at_t15164))); _tr_str_release(_at_t15164); });
 #line 482 "src/macros.tr"
     List_TrStr_append(ks, _tr_str_lit_len("kind", 4LL));
 #line 482 "src/macros.tr"
-    ({ TrStr _at_t15150 = (kind_of(e)); List_ptr_append(vs, box_mv(MacroVal_ctor_MStr(_at_t15150))); _tr_str_release(_at_t15150); });
+    ({ TrStr _at_t15165 = (kind_of(e)); List_ptr_append(vs, box_mv(MacroVal_ctor_MStr(_at_t15165))); _tr_str_release(_at_t15165); });
 #line 483 "src/macros.tr"
     return mrec(ks, vs);
 }
@@ -1579,7 +1579,7 @@ __attribute__((hot)) MacroCtx* run_fn_macro(FunctionDef* mdef, List_ptr* args, l
 #line 495 "src/macros.tr"
     if ((mdef->params->len > 0LL)) {
 #line 496 "src/macros.tr"
-        ({ __auto_type _ord_t15151 = (((Param*)List_ptr_get(mdef->params, 0LL))->name); __auto_type _ord_t15152 = (box_mv(MacroVal_ctor_MList(argvals))); _tr_dict_set(ctx->env, _tr_strz(_ord_t15151), _ord_t15152); });
+        ({ __auto_type _ord_t15166 = (((Param*)List_ptr_get(mdef->params, 0LL))->name); __auto_type _ord_t15167 = (box_mv(MacroVal_ctor_MList(argvals))); _tr_dict_set(ctx->env, _tr_strz(_ord_t15166), _ord_t15167); });
     }
 #line 497 "src/macros.tr"
     MacroCtx_eval_mblock(ctx, mdef->body);
@@ -1590,7 +1590,7 @@ __attribute__((hot)) MacroCtx* run_fn_macro(FunctionDef* mdef, List_ptr* args, l
 
 __attribute__((hot)) long long expand_macros(Program* prog) {
 #line 680 "src/macros.tr"
-    return ({ List_ptr* _act_t15154 = ((void*)List_ptr_new()); List_TrStr* _act_t15157 = ((void*)List_TrStr_new()); __auto_type _wr = (expand_macros_tracked(prog, _act_t15154, _act_t15157)); _tr_drop_val((void*)_act_t15154, ({ static const _TrDropDesc _tdd_t15155 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t15155; })); _tr_drop_val((void*)_act_t15157, ({ static const _TrDropDesc _tdd_t15158 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t15158; })); _wr; });
+    return ({ List_ptr* _act_t15169 = ((void*)List_ptr_new()); List_TrStr* _act_t15172 = ((void*)List_TrStr_new()); __auto_type _wr = (expand_macros_tracked(prog, _act_t15169, _act_t15172)); _tr_drop_val((void*)_act_t15169, ({ static const _TrDropDesc _tdd_t15170 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t15170; })); _tr_drop_val((void*)_act_t15172, ({ static const _TrDropDesc _tdd_t15173 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t15173; })); _wr; });
 }
 
 __attribute__((hot)) long long expand_macros_tracked(Program* prog, List_ptr* all_decls, List_TrStr* all_decl_modules) {
@@ -1604,9 +1604,9 @@ __attribute__((hot)) long long expand_macros_tracked(Program* prog, List_ptr* al
 #line 707 "src/macros.tr"
     while ((i < prog->decls->len)) {
 #line 708 "src/macros.tr"
-        __auto_type _t15159 = _TR_PTR_DEREF(((Decl*)List_ptr_get(prog->decls, i)));
-        if (_t15159.tag == Decl_DDecoratorDef) {
-            __auto_type f = _t15159.data.DDecoratorDef.func;
+        __auto_type _t15174 = _TR_PTR_DEREF(((Decl*)List_ptr_get(prog->decls, i)));
+        if (_t15174.tag == Decl_DDecoratorDef) {
+            __auto_type f = _t15174.data.DDecoratorDef.func;
 #line 710 "src/macros.tr"
             if (f->is_macro) {
 #line 711 "src/macros.tr"
@@ -1615,7 +1615,7 @@ __attribute__((hot)) long long expand_macros_tracked(Program* prog, List_ptr* al
                 nmac = (nmac + 1LL);
             }
         } else if (1) {
-            __auto_type _ = _t15159;
+            __auto_type _ = _t15174;
             /* pass */
         }
 #line 714 "src/macros.tr"
@@ -1648,16 +1648,16 @@ __attribute__((hot)) long long expand_macros_tracked(Program* prog, List_ptr* al
 #line 726 "src/macros.tr"
         bool is_macro_def = false;
 #line 727 "src/macros.tr"
-        __auto_type _t15160 = _TR_PTR_DEREF(dptr);
-        if (_t15160.tag == Decl_DDecoratorDef) {
-            __auto_type f = _t15160.data.DDecoratorDef.func;
+        __auto_type _t15175 = _TR_PTR_DEREF(dptr);
+        if (_t15175.tag == Decl_DDecoratorDef) {
+            __auto_type f = _t15175.data.DDecoratorDef.func;
 #line 729 "src/macros.tr"
             if (f->is_macro) {
 #line 729 "src/macros.tr"
                 is_macro_def = true;
             }
         } else if (1) {
-            __auto_type _ = _t15160;
+            __auto_type _ = _t15175;
             /* pass */
         }
 #line 731 "src/macros.tr"
@@ -1681,7 +1681,7 @@ __attribute__((hot)) long long expand_macros_tracked(Program* prog, List_ptr* al
 #line 740 "src/macros.tr"
                     if ((mdef->params->len > 0LL)) {
 #line 741 "src/macros.tr"
-                        ({ __auto_type _ord_t15161 = (((Param*)List_ptr_get(mdef->params, 0LL))->name); __auto_type _ord_t15162 = (build_item(dptr)); _tr_dict_set(ctx->env, _tr_strz(_ord_t15161), _ord_t15162); });
+                        ({ __auto_type _ord_t15176 = (((Param*)List_ptr_get(mdef->params, 0LL))->name); __auto_type _ord_t15177 = (build_item(dptr)); _tr_dict_set(ctx->env, _tr_strz(_ord_t15176), _ord_t15177); });
                     }
 #line 742 "src/macros.tr"
                     MacroCtx_eval_mblock(ctx, mdef->body);
@@ -1697,7 +1697,7 @@ __attribute__((hot)) long long expand_macros_tracked(Program* prog, List_ptr* al
 #line 748 "src/macros.tr"
                         long long gen_before = gen->len;
 #line 749 "src/macros.tr"
-                        ({ TrStr _apt_t15163 = _tr_str_retain(ctx->result); parse_into(_apt_t15163, gen); _tr_str_release(_apt_t15163); });
+                        ({ TrStr _apt_t15178 = _tr_str_retain(ctx->result); parse_into(_apt_t15178, gen); _tr_str_release(_apt_t15178); });
 #line 750 "src/macros.tr"
                         if (have_module_info) {
 #line 751 "src/macros.tr"
@@ -1738,7 +1738,7 @@ __attribute__((hot)) long long expand_macros_tracked(Program* prog, List_ptr* al
 #line 763 "src/macros.tr"
             List_ptr_append(all_decls, ((Decl*)List_ptr_get(gen, gi)));
 #line 764 "src/macros.tr"
-            ({ TrStr _at_t15164 = (List_TrStr_get(gen_modules, gi)); List_TrStr_append(all_decl_modules, _at_t15164); _tr_str_release(_at_t15164); });
+            ({ TrStr _at_t15179 = (List_TrStr_get(gen_modules, gi)); List_TrStr_append(all_decl_modules, _at_t15179); _tr_str_release(_at_t15179); });
         }
 #line 765 "src/macros.tr"
         gi = (gi + 1LL);
@@ -1759,14 +1759,14 @@ __attribute__((hot)) long long expand_macros_tracked(Program* prog, List_ptr* al
 #line 774 "src/macros.tr"
     errors = (errors + fexp->errors);
 #line 775 "src/macros.tr"
-    { void* _cfn_t15166 = (void*)(((List_ptr*)_tr_coll_retain(out))); void* _cfo_t15166 = (void*)(prog->decls); prog->decls = (List_ptr*)_cfn_t15166; _tr_ar_coll(_cfo_t15166, ({ static const _TrDropDesc _tdd_t15165 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t15165; })); }
+    { void* _cfn_t15181 = (void*)(((List_ptr*)_tr_coll_retain(out))); void* _cfo_t15181 = (void*)(prog->decls); prog->decls = (List_ptr*)_cfn_t15181; _tr_ar_coll(_cfo_t15181, ({ static const _TrDropDesc _tdd_t15180 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t15180; })); }
 #line 776 "src/macros.tr"
-    long long _trret2578 = errors;
+    long long _trret2577 = errors;
     Dict_free(macros);
     List_TrStr_free(gen_modules);
     _tr_obj_release(fexp, _trdrop_FnMacroExpander);
     List_ptr_free(out);
     List_ptr_free(gen);
-    return _trret2578;
+    return _trret2577;
 }
 
