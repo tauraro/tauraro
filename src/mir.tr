@@ -318,6 +318,8 @@ pub enum MirStmt:
     MDeclare(place: str, value: Pointer[HirExpr])   # `let place = value`
     MAssign(place: str, value: Pointer[HirExpr])    # `place = value`
     MEval(value: Pointer[HirExpr])                  # evaluate for side effects
+    MDup(place: str)                                # OC-MIR Stage 4 (Perceus): retain owned ref
+    MDrop(place: str)                               # OC-MIR Stage 4 (Perceus): release owned ref
 
 # A basic block terminator: exactly one per block, defines the out-edges.
 pub enum MirTerm:
@@ -412,6 +414,8 @@ pub class MirFunction:
     pub total: bool
     pub non_total_reason: str
     pub total_mode: bool
+    pub place_rc: Map[str, bool]       # OC-MIR Stage 4: place name -> true iff RC-managed heap type
+    pub raii_pinned: LiveSet           # OC-MIR Stage 4: places with RAII scope-exit drop timing
 
 pub class MirProgram:
     pub functions: Vec[MirFunction]
@@ -442,6 +446,8 @@ pub class MirBuilder:
     pub total: bool                     # OC-MIR Stage 1: see MirFunction.total
     pub non_total_reason: str           # first reason total was cleared
     pub total_mode: bool                # true when lowering in shadow total-MIR mode
+    pub place_rc: Map[str, bool]        # OC-MIR Stage 4: place name -> true iff RC-managed
+    pub raii_pinned: LiveSet            # OC-MIR Stage 4: RAII-pinned locals
     pub ix_canon: Map[str, str]         # stable int local -> canonical "base@off" (symbolic indices)
     pub ix_stable: Map[str, int]        # name -> declarations seen in the function (pre-scan)
     pub ix_facts: Vec[str]              # "k1!k2": known-distinct keys at the current point
@@ -474,6 +480,8 @@ extend MirBuilder:
         b.total         = true
         b.non_total_reason = ""
         b.total_mode    = false
+        b.place_rc      = Map[str, bool].init(8)
+        b.raii_pinned   = LiveSet.init()
         b.ix_canon      = Map[str, str].init(8)
         b.ix_stable     = Map[str, int].init(8)
         b.ix_facts      = Vec[str].init(0)
@@ -1180,6 +1188,12 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
             case HirStmt.SLet(nm, _, slet_m, _, _, slet_ty, val):
                 lower_expr_effects(b, val)
                 anf_lower_children(b, val)
+                if b.total_mode:
+                    mut _sty = slet_ty
+                    if (_sty.name == "" or _sty.name == "auto" or _sty.name == "any") and val as usize != 0 as usize:
+                        _sty = hir_expr_type(val)
+                    b.place_rc.set(nm, _is_rc_ty(_sty))
+                    if _is_raii_ty(_sty): mut _rp = b.raii_pinned.add(nm)
                 b.push_stmt(MirStmt.MDeclare(nm, val))
                 # Symbolic indices: an immutable let declared once, outside every loop, holds
                 # one value for the whole call.
@@ -1642,6 +1656,13 @@ def lower_function_ex(hf: HirFunction, total_mode: bool) -> MirFunction:
         pi = pi + 1
     mut b  = MirBuilder.init()
     b.total_mode = total_mode
+    if total_mode:
+        mut pti = 0
+        while pti < hf.params.len:
+            mut hp = hf.params.get(pti)
+            b.place_rc.set(hp.name, _is_rc_ty(hp.ty))
+            if _is_raii_ty(hp.ty): mut _rp2 = b.raii_pinned.add(hp.name)
+            pti = pti + 1
     b.cur  = b.new_block()           # entry block bb0
     if hf.is_unsafe: b.in_unsafe = 1 # `unsafe def`: the body is an `unsafe:` context
     mut ixp = 0
@@ -1674,6 +1695,7 @@ def lower_function_ex(hf: HirFunction, total_mode: bool) -> MirFunction:
                 case MirStmt.MDeclare(_, rv): collect_raw_borrows(rv, b.unsafe_pinned)
                 case MirStmt.MAssign(_, rv): collect_raw_borrows(rv, b.unsafe_pinned)
                 case MirStmt.MEval(rv): collect_raw_borrows(rv, b.unsafe_pinned)
+                case _: pass
             rsi = rsi + 1
         match rblk.term.read():
             case MirTerm.TBranch(rc, _, _): collect_raw_borrows(rc, b.unsafe_pinned)
@@ -1688,6 +1710,8 @@ def lower_function_ex(hf: HirFunction, total_mode: bool) -> MirFunction:
     mf.total = b.total
     mf.non_total_reason = b.non_total_reason
     mf.total_mode = total_mode
+    mf.place_rc = b.place_rc
+    mf.raii_pinned = b.raii_pinned
     mf.if_bodies = b.if_bodies
     mf.unsafe_pinned = b.unsafe_pinned
     mf.borrows = b.borrows
@@ -1986,6 +2010,7 @@ def block_use_def_ex(blk: MirBlock, gen: Vec[str], kill: Vec[str], total_mode: b
                 add_exposed_ex(val, gen, kill, total_mode)
                 set_add(kill, p)
             case MirStmt.MEval(val): add_exposed_ex(val, gen, kill, total_mode)
+            case _: pass
         i = i + 1
     match blk.term.read():
         case MirTerm.TBranch(cond, _, _): add_exposed_ex(cond, gen, kill, total_mode)
@@ -2087,6 +2112,14 @@ extend LiveSet:
             fresh.push(other.items.get(i))
             i = i + 1
         self.items = fresh
+
+    pub def remove(self, s: str):
+        mut keep = Vec[str].init(self.items.len)
+        mut i = 0
+        while i < self.items.len:
+            if self.items.get(i) != s: keep.push(self.items.get(i))
+            i = i + 1
+        self.items = keep
 
     # Return a new set = self - other.
     pub def minus(self, other: LiveSet) -> LiveSet:
@@ -2313,6 +2346,7 @@ def block_gen_own(blk: MirBlock, out: Vec[str]):
                 if not p.starts_with("_anf"): set_add(out, p)
             case MirStmt.MAssign(p, _): set_add(out, p)
             case MirStmt.MEval(_): pass
+            case _: pass
         i = i + 1
 
 # kill[b]: places moved out of this block (ownership transferred away).
@@ -2332,6 +2366,7 @@ def block_moves_ex(blk: MirBlock, out: Vec[str], total_mode: bool):
             case MirStmt.MEval(val):
                 collect_moves_ex(val, out, total_mode)
                 collect_frees(val, out)
+            case _: pass
         i = i + 1
     match blk.term.read():
         case MirTerm.TBranch(cond, _, _): collect_moves_ex(cond, out, total_mode)
@@ -2455,6 +2490,7 @@ def last_use_in_block(blk: MirBlock, name: str) -> int:
             case MirStmt.MDeclare(_, val): collect_uses(val, tmp)
             case MirStmt.MAssign(_, val): collect_uses(val, tmp)
             case MirStmt.MEval(val): collect_uses(val, tmp)
+            case _: pass
         if set_contains(tmp, name): last = si
         si = si + 1
     mut tt = Vec[str].init(4)
@@ -2570,6 +2606,7 @@ pub def mir_proven_borrows(hf: HirFunction) -> Vec[str]:
                                 collect_uses(val, uses)
                                 if ap == edge.source: set_add(uses, edge.source)
                             case MirStmt.MEval(val): collect_uses(val, uses)
+                            case _: pass
                         if _pwrite_hits(mf.pwrites, bn, si, edge.source, edge.path): set_add(uses, edge.source)
                         if set_contains(uses, edge.source) and borrower_live_after(blk, si, edge.borrower, lo):
                             proven = false
@@ -2644,6 +2681,7 @@ def borrower_live_after(blk: MirBlock, after_idx: int, name: str, lo: LiveSet) -
             case MirStmt.MDeclare(_, val): collect_uses(val, uses)
             case MirStmt.MAssign(_, val): collect_uses(val, uses)
             case MirStmt.MEval(val): collect_uses(val, uses)
+            case _: pass
         if set_contains(uses, name): return true
         si = si + 1
     mut tu = Vec[str].init(4)
@@ -2672,6 +2710,7 @@ def borrower_live_after_k(blk: MirBlock, after_idx: int, name: str, lo: LiveSet)
                 collect_uses(val, uses)
                 defd = ap
             case MirStmt.MEval(val): collect_uses(val, uses)
+            case _: pass
         if set_contains(uses, name): return true
         if defd == name: return false
         si = si + 1
@@ -2822,6 +2861,7 @@ pub def mir_borrow_conflicts(hf: HirFunction, mutating_methods: Map[str, bool]) 
                         if wp == be.source: invalid_desc = "assign to"
                     case MirStmt.MDeclare(_, dv): sval = dv
                     case MirStmt.MEval(ev): sval = ev
+                    case _: pass
                 if invalid_desc == "" and _is_mutating_call_on(sval, be.source, mutating_methods, be.path):
                     invalid_desc = "call a mutating method on"
                 mut be_cp = be.path
@@ -2845,6 +2885,7 @@ pub def mir_borrow_conflicts(hf: HirFunction, mutating_methods: Map[str, bool]) 
                             case MirStmt.MDeclare(_, val): collect_uses(val, uses)
                             case MirStmt.MAssign(_, val): collect_uses(val, uses)
                             case MirStmt.MEval(val): collect_uses(val, uses)
+                            case _: pass
                         if set_contains(uses, be.source) and borrower_live_after_k(blk, si, be.borrower, lo):
                             out.push("cannot use '" + be.source + "' while it is exclusively (mut) borrowed by '" + be.borrower + "'")
                 si = si + 1
@@ -2924,6 +2965,7 @@ pub def mir_shared_ref_param_violations(hf: HirFunction, mutating_methods: Map[s
                         if wp == pn: desc = "reassign"
                     case MirStmt.MDeclare(_, dv): sval = dv
                     case MirStmt.MEval(ev): sval = ev
+                    case _: pass
                 if desc == "" and _is_mutating_call_on(sval, pn, mutating_methods, ""):
                     desc = "call a mutating method on"
                 if desc != "":
@@ -3195,6 +3237,8 @@ def stmt_str(s: Pointer[MirStmt]) -> str:
         case MirStmt.MDeclare(p, _): return "let " + p + " = <expr>"
         case MirStmt.MAssign(p, _):  return p + " = <expr>"
         case MirStmt.MEval(_):       return "eval <expr>"
+        case MirStmt.MDup(p):        return "dup " + p
+        case MirStmt.MDrop(p):       return "drop " + p
     return "<?>"
 
 # ── OC-MIR Stage 2: Whole-program ownership summaries on Total MIR ──────────
@@ -3318,6 +3362,7 @@ def _mir_fn_consumes_param(f: MirFunction, pname: str, consumes: Map[str, bool])
                 case MirStmt.MDeclare(_, v): ev = v
                 case MirStmt.MAssign(_, v):  ev = v
                 case MirStmt.MEval(v):       ev = v
+                case _: pass
             if ev as usize != 0 as usize:
                 if _mir_expr_consumes_name(ev, pname, consumes): return true
                 mut fr = Vec[str].init(2)
@@ -3518,4 +3563,955 @@ pub def dump_mir(mp: MirProgram) -> str:
     sb.append("/")
     sb.append(mp.functions.len.to_str())
     sb.append(" returns-owned\n")
+    return sb.to_string().as_str()
+
+# ── OC-MIR Stage 4 (Milestone 4A): Perceus insertion & ownership verifier ─────
+# Shadow-mode Perceus pass over Total MIR:
+#   - Computes exact backward liveness (live_in / live_out) and forward
+#     must-ownership (must_own_in) over reachable blocks for RC-managed places.
+#   - Inserts MDup (before non-last-use / borrowed-param consumes) and MDrop
+#     (at last-use, dead declarations, overwrites, and CFG edges including
+#     branch joins, loop backedges, and ? error-unwind edges).
+#   - Verifies 5 invariants on every function:
+#       1. Totality (mf.total == true)
+#       2. No use-after-drop (every read/dup/drop sees OWNED or borrowed param)
+#       3. No double-drop (MDrop requires OWNED -> DROPPED)
+#       4. No leak at exit (OWNED is empty at every TReturn / TReturnVoid / TRaise)
+#       5. Balanced ownership across every CFG join edge
+
+def _is_scalar_tyname(tn: str) -> bool:
+    if tn == "" or tn == "int" or tn == "i8" or tn == "i16" or tn == "i32" or tn == "i64": return true
+    if tn == "uint" or tn == "u8" or tn == "u16" or tn == "u32" or tn == "u64": return true
+    if tn == "usize" or tn == "isize" or tn == "float" or tn == "f32" or tn == "f64": return true
+    if tn == "bool" or tn == "char" or tn == "void" or tn == "none" or tn == "None": return true
+    if tn == "Pointer" or tn == "Ptr" or tn == "FnPtr" or tn == "auto" or tn == "any": return true
+    return false
+
+def _is_rc_ty(ty: AstType) -> bool:
+    if ty.is_borrow or ty.is_mut_borrow: return false
+    return not _is_scalar_tyname(ty.name)
+
+def _is_raii_ty(ty: AstType) -> bool:
+    mut tn = ty.name
+    return tn == "MutexGuard" or tn == "RwLockReadGuard" or tn == "RwLockWriteGuard" or tn == "Shared" or tn == "Thread" or tn == "JoinHandle" or tn == "File"
+
+pub class PerceusEdgeDrop:
+    pub from_bb: int
+    pub to_bb: int
+    pub is_err_edge: bool
+    pub places: Vec[str]
+
+pub class PerceusBlock:
+    pub id: int
+    pub stmts: Vec[Pointer[MirStmt]]
+    pub term: Pointer[MirTerm]
+
+pub class PerceusFunction:
+    pub name: str
+    pub total: bool
+    pub non_total_reason: str
+    pub params: Vec[str]
+    pub borrowed_params: LiveSet
+    pub consumed_params: LiveSet
+    pub rc_places: LiveSet
+    pub raii_pinned: LiveSet
+    pub blocks: Vec[PerceusBlock]
+    pub edge_drops: Vec[PerceusEdgeDrop]
+    pub n_dups: int
+    pub n_drops: int
+    pub n_edge_drops: int
+    pub n_err_edge_drops: int
+    pub n_last_use_moves: int
+    pub violations: Vec[str]
+
+pub class PerceusProgram:
+    pub functions: Vec[PerceusFunction]
+    pub total_fns: int
+    pub non_total_fns: int
+    pub total_dups: int
+    pub total_drops: int
+    pub total_edge_drops: int
+    pub total_err_edge_drops: int
+    pub total_last_use_moves: int
+    pub total_violations: int
+
+def _perceus_reachable(mf: MirFunction) -> Vec[bool]:
+    mut n = mf.blocks.len
+    mut reach = Vec[bool].init(n)
+    mut i = 0
+    while i < n:
+        reach.push(false)
+        i = i + 1
+    if n == 0: return reach
+    reach.set(0, true)
+    mut work = Vec[int].init(8)
+    work.push(0)
+    while work.len > 0:
+        mut b = work.get(work.len - 1)
+        work.pop()
+        mut sl = Vec[int].init(2)
+        block_succs(mf.blocks.get(b), sl)
+        mut si = 0
+        while si < sl.len:
+            mut nx = sl.get(si)
+            if nx >= 0 and nx < n and not reach.get(nx):
+                reach.set(nx, true)
+                work.push(nx)
+            si = si + 1
+    return reach
+
+def _is_storing_method(m: str) -> bool:
+    return m == "push" or m == "append" or m == "insert" or m == "set" or m == "put" or m == "add" or m == "send"
+
+# Collect RC-place uses inside expression e, split into consumed (moving/storing)
+# vs borrowed (reading) occurrences. Preserves left-to-right order in consumed
+# so duplicate consuming uses like foo(x, x) dup all but the last occurrence.
+def _perceus_expr_uses(e: Pointer[HirExpr], sum: MirSummary, rc_places: LiveSet, consumed: Vec[str], borrowed: Vec[str]):
+    if e as usize == 0 as usize: return
+    match e.read():
+        case HirExpr.EIdent(nm, _, _):
+            if rc_places.has(nm): set_add(borrowed, nm)
+        case HirExpr.EBinOp(_, l, r, _):
+            _perceus_expr_uses(l, sum, rc_places, consumed, borrowed)
+            _perceus_expr_uses(r, sum, rc_places, consumed, borrowed)
+        case HirExpr.EUnaryOp(_, x, _):
+            _perceus_expr_uses(x, sum, rc_places, consumed, borrowed)
+        case HirExpr.ECall(callee, args, _):
+            mut cname = ""
+            if callee as usize != 0 as usize:
+                match callee.read():
+                    case HirExpr.EIdent(cn, _, _): cname = cn
+                    case _: _perceus_expr_uses(callee, sum, rc_places, consumed, borrowed)
+            mut ai = 0
+            while ai < args.len:
+                mut a = args.get(ai)
+                mut is_cons = false
+                if cname != "":
+                    mut ck = cname + "#" + ai.to_str()
+                    if sum.consumes.contains(ck) and sum.consumes.get(ck): is_cons = true
+                if is_cons and a as usize != 0 as usize:
+                    match a.read():
+                        case HirExpr.EIdent(anm, _, _):
+                            if rc_places.has(anm): consumed.push(anm)
+                        case _: _perceus_expr_uses(a, sum, rc_places, consumed, borrowed)
+                else:
+                    _perceus_expr_uses(a, sum, rc_places, consumed, borrowed)
+                ai = ai + 1
+        case HirExpr.EMethodCall(obj, m, args, _):
+            _perceus_expr_uses(obj, sum, rc_places, consumed, borrowed)
+            mut stores = _is_storing_method(m)
+            mut ai = 0
+            while ai < args.len:
+                mut a = args.get(ai)
+                if stores and a as usize != 0 as usize:
+                    match a.read():
+                        case HirExpr.EIdent(anm, _, _):
+                            if rc_places.has(anm): consumed.push(anm)
+                        case _: _perceus_expr_uses(a, sum, rc_places, consumed, borrowed)
+                else:
+                    _perceus_expr_uses(a, sum, rc_places, consumed, borrowed)
+                ai = ai + 1
+        case HirExpr.ESuperMethodCall(_, _, args, _):
+            mut ai = 0
+            while ai < args.len:
+                _perceus_expr_uses(args.get(ai), sum, rc_places, consumed, borrowed)
+                ai = ai + 1
+        case HirExpr.EPropAccess(obj, _, _):
+            _perceus_expr_uses(obj, sum, rc_places, consumed, borrowed)
+        case HirExpr.EIndex(obj, idx, _):
+            _perceus_expr_uses(obj, sum, rc_places, consumed, borrowed)
+            _perceus_expr_uses(idx, sum, rc_places, consumed, borrowed)
+        case HirExpr.ECast(x, _):
+            _perceus_expr_uses(x, sum, rc_places, consumed, borrowed)
+        case HirExpr.EAwait(x, _):
+            _perceus_expr_uses(x, sum, rc_places, consumed, borrowed)
+        case HirExpr.EAwaitTimeout(x, t, _):
+            _perceus_expr_uses(x, sum, rc_places, consumed, borrowed)
+            _perceus_expr_uses(t, sum, rc_places, consumed, borrowed)
+        case HirExpr.ETryExpr(x, _):
+            _perceus_expr_uses(x, sum, rc_places, consumed, borrowed)
+        case HirExpr.EYield(x, _):
+            _perceus_expr_uses(x, sum, rc_places, consumed, borrowed)
+        case HirExpr.EIfElse(c, t, f, _):
+            _perceus_expr_uses(c, sum, rc_places, consumed, borrowed)
+            _perceus_expr_uses(t, sum, rc_places, consumed, borrowed)
+            _perceus_expr_uses(f, sum, rc_places, consumed, borrowed)
+        case HirExpr.EFString(parts, _):
+            mut i = 0
+            while i < parts.len:
+                mut p = parts.get(i)
+                if p.is_expr: _perceus_expr_uses(p.expr, sum, rc_places, consumed, borrowed)
+                i = i + 1
+        case HirExpr.EList(items, _):
+            mut i = 0
+            while i < items.len:
+                mut it = items.get(i)
+                if it as usize != 0 as usize:
+                    match it.read():
+                        case HirExpr.EIdent(inm, _, _):
+                            if rc_places.has(inm): consumed.push(inm)
+                        case _: _perceus_expr_uses(it, sum, rc_places, consumed, borrowed)
+                i = i + 1
+        case HirExpr.ESet(items, _):
+            mut i = 0
+            while i < items.len:
+                mut it = items.get(i)
+                if it as usize != 0 as usize:
+                    match it.read():
+                        case HirExpr.EIdent(inm, _, _):
+                            if rc_places.has(inm): consumed.push(inm)
+                        case _: _perceus_expr_uses(it, sum, rc_places, consumed, borrowed)
+                i = i + 1
+        case HirExpr.ETuple(items, _):
+            mut i = 0
+            while i < items.len:
+                mut it = items.get(i)
+                if it as usize != 0 as usize:
+                    match it.read():
+                        case HirExpr.EIdent(inm, _, _):
+                            if rc_places.has(inm): consumed.push(inm)
+                        case _: _perceus_expr_uses(it, sum, rc_places, consumed, borrowed)
+                i = i + 1
+        case HirExpr.EDict(ks, vs, _):
+            mut i = 0
+            while i < ks.len:
+                mut k = ks.get(i)
+                if k as usize != 0 as usize:
+                    match k.read():
+                        case HirExpr.EIdent(knm, _, _):
+                            if rc_places.has(knm): consumed.push(knm)
+                        case _: _perceus_expr_uses(k, sum, rc_places, consumed, borrowed)
+                i = i + 1
+            mut j = 0
+            while j < vs.len:
+                mut v = vs.get(j)
+                if v as usize != 0 as usize:
+                    match v.read():
+                        case HirExpr.EIdent(vnm, _, _):
+                            if rc_places.has(vnm): consumed.push(vnm)
+                        case _: _perceus_expr_uses(v, sum, rc_places, consumed, borrowed)
+                j = j + 1
+        case HirExpr.EClosure(_, _, _, _, ccaps):
+            mut i = 0
+            while i < ccaps.len:
+                mut cap = ccaps.get(i)
+                if rc_places.has(cap.name):
+                    if cap.by_val: consumed.push(cap.name)
+                    else: set_add(borrowed, cap.name)
+                i = i + 1
+        case HirExpr.ESlice(s, e2, st, _):
+            _perceus_expr_uses(s, sum, rc_places, consumed, borrowed)
+            _perceus_expr_uses(e2, sum, rc_places, consumed, borrowed)
+            _perceus_expr_uses(st, sum, rc_places, consumed, borrowed)
+        case HirExpr.ERange(s, e2, _, _):
+            _perceus_expr_uses(s, sum, rc_places, consumed, borrowed)
+            _perceus_expr_uses(e2, sum, rc_places, consumed, borrowed)
+        case _: pass
+
+# Collect uses for a top-level value expression (MDeclare/MAssign/TReturn/TRaise):
+# a bare EIdent(x) is a consuming move/copy; complex expressions delegate.
+def _perceus_val_uses(e: Pointer[HirExpr], sum: MirSummary, rc_places: LiveSet, consumed: Vec[str], borrowed: Vec[str]):
+    if e as usize == 0 as usize: return
+    match e.read():
+        case HirExpr.EIdent(nm, _, _):
+            if rc_places.has(nm): consumed.push(nm)
+        case _:
+            _perceus_expr_uses(e, sum, rc_places, consumed, borrowed)
+
+def _perceus_find_edge_drop(pf: PerceusFunction, from_bb: int, to_bb: int) -> int:
+    mut i = 0
+    while i < pf.edge_drops.len:
+        mut ed = pf.edge_drops.get(i)
+        if ed.from_bb == from_bb and ed.to_bb == to_bb: return i
+        i = i + 1
+    return -1
+
+def _perceus_add_edge_drop(pf: PerceusFunction, from_bb: int, to_bb: int, is_err: bool, place: str):
+    mut idx = _perceus_find_edge_drop(pf, from_bb, to_bb)
+    if idx < 0:
+        mut ed = PerceusEdgeDrop()
+        ed.from_bb = from_bb
+        ed.to_bb = to_bb
+        ed.is_err_edge = is_err
+        ed.places = Vec[str].init(2)
+        ed.places.push(place)
+        pf.edge_drops.push(ed)
+        pf.n_edge_drops = pf.n_edge_drops + 1
+        if is_err: pf.n_err_edge_drops = pf.n_err_edge_drops + 1
+    else:
+        mut ed2 = pf.edge_drops.get(idx)
+        if not set_contains(ed2.places, place):
+            ed2.places.push(place)
+            pf.n_edge_drops = pf.n_edge_drops + 1
+            if ed2.is_err_edge: pf.n_err_edge_drops = pf.n_err_edge_drops + 1
+
+# Run Perceus dup/drop insertion on one Total-MIR function.
+pub def perceus_insert_fn(mf: MirFunction, sum: MirSummary) -> PerceusFunction:
+    mut pf = PerceusFunction()
+    pf.name = mf.name
+    pf.total = mf.total
+    pf.non_total_reason = mf.non_total_reason
+    pf.params = mf.params
+    pf.borrowed_params = LiveSet.init()
+    pf.consumed_params = LiveSet.init()
+    pf.rc_places = LiveSet.init()
+    pf.raii_pinned = mf.raii_pinned.clone()
+    mut _up = pf.raii_pinned.union_in(mf.unsafe_pinned)
+    pf.blocks = Vec[PerceusBlock].init(mf.blocks.len)
+    pf.edge_drops = Vec[PerceusEdgeDrop].init(4)
+    pf.n_dups = 0
+    pf.n_drops = 0
+    pf.n_edge_drops = 0
+    pf.n_err_edge_drops = 0
+    pf.n_last_use_moves = 0
+    pf.violations = Vec[str].init(0)
+
+    mut n = mf.blocks.len
+    mut reach = _perceus_reachable(mf)
+
+    # 1. Classify RC-managed places (params + declared locals in reachable blocks).
+    mut pi = 0
+    while pi < mf.params.len:
+        mut pn = mf.params.get(pi)
+        mut is_rc = false
+        if mf.place_rc.contains(pn): is_rc = mf.place_rc.get(pn)
+        if is_rc:
+            mut _a = pf.rc_places.add(pn)
+            mut ck = mf.name + "#" + pi.to_str()
+            if pn != "self" and sum.consumes.contains(ck) and sum.consumes.get(ck):
+                mut _c = pf.consumed_params.add(pn)
+            else:
+                mut _b = pf.borrowed_params.add(pn)
+        pi = pi + 1
+
+    mut bi = 0
+    while bi < n:
+        if reach.get(bi):
+            mut blk = mf.blocks.get(bi)
+            mut si = 0
+            while si < blk.stmts.len:
+                match blk.stmts.get(si).read():
+                    case MirStmt.MDeclare(dn, dv):
+                        mut drc = false
+                        if mf.place_rc.contains(dn):
+                            drc = mf.place_rc.get(dn)
+                        elif dv as usize != 0 as usize:
+                            drc = _is_rc_ty(hir_expr_type(dv))
+                        if drc:
+                            mut _da = pf.rc_places.add(dn)
+                    case _: pass
+                si = si + 1
+        bi = bi + 1
+
+    # Owned RC places = rc_places - borrowed_params.
+    mut owned_rc = pf.rc_places.minus(pf.borrowed_params)
+
+    # 2. Compute backward liveness (live_in, live_out) restricted to owned_rc over reachable blocks.
+    mut uses     = Vec[LiveSet].init(n)
+    mut defs     = Vec[LiveSet].init(n)
+    mut live_in  = Vec[LiveSet].init(n)
+    mut live_out = Vec[LiveSet].init(n)
+    bi = 0
+    while bi < n:
+        mut u = LiveSet.init()
+        mut d = LiveSet.init()
+        if reach.get(bi):
+            block_use_def_ex(mf.blocks.get(bi), u.items, d.items, true)
+            u.retain_common(owned_rc)
+            d.retain_common(owned_rc)
+        uses.push(u)
+        defs.push(d)
+        live_in.push(LiveSet.init())
+        live_out.push(LiveSet.init())
+        bi = bi + 1
+    mut lchanged = true
+    while lchanged:
+        lchanged = false
+        mut b = n - 1
+        while b >= 0:
+            if reach.get(b):
+                mut sl = Vec[int].init(2)
+                block_succs(mf.blocks.get(b), sl)
+                mut si = 0
+                while si < sl.len:
+                    mut s = sl.get(si)
+                    if s >= 0 and s < n and reach.get(s):
+                        if live_out.get(b).union_in(live_in.get(s)): lchanged = true
+                    si = si + 1
+                if live_in.get(b).union_in(uses.get(b)): lchanged = true
+                if live_in.get(b).union_except(live_out.get(b), defs.get(b)): lchanged = true
+            b = b - 1
+
+    # 3. Compute forward must-available (must_in, must_out) over reachable blocks.
+    mut decls_in_blk = Vec[LiveSet].init(n)
+    bi = 0
+    while bi < n:
+        mut dd = LiveSet.init()
+        if reach.get(bi):
+            mut blk = mf.blocks.get(bi)
+            mut si = 0
+            while si < blk.stmts.len:
+                match blk.stmts.get(si).read():
+                    case MirStmt.MDeclare(dn, _):
+                        if owned_rc.has(dn): mut _x = dd.add(dn)
+                    case MirStmt.MAssign(an, _):
+                        if owned_rc.has(an): mut _y = dd.add(an)
+                    case _: pass
+                si = si + 1
+        decls_in_blk.push(dd)
+        bi = bi + 1
+
+    mut must_in  = Vec[LiveSet].init(n)
+    mut has_in   = Vec[bool].init(n)
+    mut in_work  = Vec[bool].init(n)
+    bi = 0
+    while bi < n:
+        must_in.push(LiveSet.init())
+        has_in.push(false)
+        in_work.push(false)
+        bi = bi + 1
+    mut mwork = Vec[int].init(n + 4)
+    if n > 0:
+        must_in.get(0).set_to(pf.consumed_params)
+        has_in.set(0, true)
+        in_work.set(0, true)
+        mwork.push(0)
+    mut mw_head = 0
+    while mw_head < mwork.len:
+        mut b = mwork.get(mw_head)
+        mw_head = mw_head + 1
+        in_work.set(b, false)
+        mut cur_out = must_in.get(b).clone()
+        mut _uo = cur_out.union_in(decls_in_blk.get(b))
+        mut sl = Vec[int].init(2)
+        block_succs(mf.blocks.get(b), sl)
+        mut si = 0
+        while si < sl.len:
+            mut sc = sl.get(si)
+            if sc >= 0 and sc < n and reach.get(sc):
+                mut s_changed = false
+                if not has_in.get(sc):
+                    must_in.get(sc).set_to(cur_out)
+                    has_in.set(sc, true)
+                    s_changed = true
+                else:
+                    mut before_len = must_in.get(sc).items.len
+                    must_in.get(sc).retain_common(cur_out)
+                    if must_in.get(sc).items.len != before_len: s_changed = true
+                if s_changed and not in_work.get(sc):
+                    in_work.set(sc, true)
+                    mwork.push(sc)
+            si = si + 1
+
+    # 4. Exact required owned set on entry to each block:
+    #    req_in[0] = consumed_params
+    #    req_in[b] = live_in[b] intersect must_in[b]  (for b > 0)
+    mut req_in = Vec[LiveSet].init(n)
+    bi = 0
+    while bi < n:
+        if bi == 0:
+            req_in.push(pf.consumed_params.clone())
+        elif reach.get(bi):
+            mut rq = live_in.get(bi).clone()
+            rq.retain_common(must_in.get(bi))
+            req_in.push(rq)
+        else:
+            req_in.push(LiveSet.init())
+        bi = bi + 1
+
+    # 5. Backward Perceus insertion for every block.
+    bi = 0
+    while bi < n:
+        mut blk = mf.blocks.get(bi)
+        mut pblk = PerceusBlock()
+        pblk.id = blk.id
+        pblk.stmts = Vec[Pointer[MirStmt]].init(blk.stmts.len + 4)
+        pblk.term = blk.term
+
+        if not reach.get(bi):
+            pf.blocks.push(pblk)
+            bi = bi + 1
+            continue
+
+        # Forward pre-scan of which owned_rc places are already initialized before each stmt i.
+        mut avail_before = Vec[LiveSet].init(blk.stmts.len + 1)
+        mut cur_av = req_in.get(bi).clone()
+        mut fsi = 0
+        while fsi < blk.stmts.len:
+            avail_before.push(cur_av.clone())
+            match blk.stmts.get(fsi).read():
+                case MirStmt.MDeclare(dn, _):
+                    if owned_rc.has(dn): mut _da2 = cur_av.add(dn)
+                case MirStmt.MAssign(an, _):
+                    if owned_rc.has(an): mut _aa2 = cur_av.add(an)
+                case _: pass
+            fsi = fsi + 1
+        avail_before.push(cur_av.clone())
+
+        # Union of successor req_in sets (= owned places needed across outgoing edges).
+        mut succs = Vec[int].init(2)
+        block_succs(blk, succs)
+        mut out_needed = LiveSet.init()
+        mut sci = 0
+        while sci < succs.len:
+            mut sc = succs.get(sci)
+            if sc >= 0 and sc < n and reach.get(sc):
+                mut _uo2 = out_needed.union_in(req_in.get(sc))
+            sci = sci + 1
+
+        # Edge drops for places in out_needed that a specific successor does NOT need.
+        mut term_is_unwind = false
+        mut unwind_err_bb = -1
+        match blk.term.read():
+            case MirTerm.TUnwindBranch(_, _, eb):
+                term_is_unwind = true
+                unwind_err_bb = eb
+            case _: pass
+
+        sci = 0
+        while sci < succs.len:
+            mut sc = succs.get(sci)
+            if sc >= 0 and sc < n and reach.get(sc):
+                mut diff = out_needed.minus(req_in.get(sc))
+                mut is_err = term_is_unwind and sc == unwind_err_bb
+                mut di = 0
+                while di < diff.items.len:
+                    _perceus_add_edge_drop(pf, bi, sc, is_err, diff.items.get(di))
+                    di = di + 1
+            sci = sci + 1
+
+        mut live = out_needed.clone()
+        mut rev = Vec[Pointer[MirStmt]].init(blk.stmts.len + 8)
+
+        # Process terminator uses.
+        mut t_cons = Vec[str].init(2)
+        mut t_borr = Vec[str].init(4)
+        match blk.term.read():
+            case MirTerm.TReturn(rv):
+                _perceus_val_uses(rv, sum, pf.rc_places, t_cons, t_borr)
+            case MirTerm.TRaise(rv):
+                _perceus_val_uses(rv, sum, pf.rc_places, t_cons, t_borr)
+            case MirTerm.TBranch(cond, _, _):
+                _perceus_expr_uses(cond, sum, pf.rc_places, t_cons, t_borr)
+            case MirTerm.TUnwindBranch(expr, _, _):
+                _perceus_expr_uses(expr, sum, pf.rc_places, t_cons, t_borr)
+            case _: pass
+
+        mut tbi = 0
+        while tbi < t_borr.len:
+            mut tb = t_borr.get(tbi)
+            if owned_rc.has(tb) and cur_av.has(tb) and not live.has(tb):
+                if succs.len > 0:
+                    mut esci = 0
+                    while esci < succs.len:
+                        mut esc = succs.get(esci)
+                        if esc >= 0 and esc < n and reach.get(esc):
+                            _perceus_add_edge_drop(pf, bi, esc, term_is_unwind and esc == unwind_err_bb, tb)
+                        esci = esci + 1
+                    mut _tl = live.add(tb)
+                elif not set_contains(t_cons, tb):
+                    rev.push(box_mirstmt(MirStmt.MDrop(tb)))
+                    pf.n_drops = pf.n_drops + 1
+                    mut _tl = live.add(tb)
+            tbi = tbi + 1
+
+        mut tci = t_cons.len - 1
+        while tci >= 0:
+            mut tc = t_cons.get(tci)
+            if pf.borrowed_params.has(tc):
+                rev.push(box_mirstmt(MirStmt.MDup(tc)))
+                pf.n_dups = pf.n_dups + 1
+            elif owned_rc.has(tc) and cur_av.has(tc):
+                if live.has(tc) or (succs.len > 0 and set_contains(t_borr, tc)):
+                    rev.push(box_mirstmt(MirStmt.MDup(tc)))
+                    pf.n_dups = pf.n_dups + 1
+                else:
+                    pf.n_last_use_moves = pf.n_last_use_moves + 1
+                    mut _tl2 = live.add(tc)
+            tci = tci - 1
+
+        # Walk statements backward from blk.stmts.len - 1 down to 0.
+        mut si = blk.stmts.len - 1
+        while si >= 0:
+            mut sp = blk.stmts.get(si)
+            mut av_pre = avail_before.get(si)
+            mut s_cons = Vec[str].init(2)
+            mut s_borr = Vec[str].init(4)
+            mut def_place = ""
+            mut is_assign_or_decl = false
+            match sp.read():
+                case MirStmt.MDeclare(p, val):
+                    def_place = p
+                    is_assign_or_decl = true
+                    _perceus_val_uses(val, sum, pf.rc_places, s_cons, s_borr)
+                case MirStmt.MAssign(p, val):
+                    def_place = p
+                    is_assign_or_decl = true
+                    _perceus_val_uses(val, sum, pf.rc_places, s_cons, s_borr)
+                case MirStmt.MEval(val):
+                    _perceus_expr_uses(val, sum, pf.rc_places, s_cons, s_borr)
+                case _: pass
+
+            if is_assign_or_decl and owned_rc.has(def_place):
+                if not live.has(def_place):
+                    rev.push(box_mirstmt(MirStmt.MDrop(def_place)))
+                    pf.n_drops = pf.n_drops + 1
+                else:
+                    live.remove(def_place)
+
+            mut after_borr_drops = Vec[str].init(2)
+            mut bbi = 0
+            while bbi < s_borr.len:
+                mut bn = s_borr.get(bbi)
+                if owned_rc.has(bn) and av_pre.has(bn) and not live.has(bn):
+                    if not (is_assign_or_decl and bn == def_place):
+                        set_add(after_borr_drops, bn)
+                        rev.push(box_mirstmt(MirStmt.MDrop(bn)))
+                        pf.n_drops = pf.n_drops + 1
+                bbi = bbi + 1
+
+            rev.push(sp)
+
+            if is_assign_or_decl and owned_rc.has(def_place) and av_pre.has(def_place):
+                if not set_contains(s_cons, def_place):
+                    if not set_contains(s_borr, def_place):
+                        rev.push(box_mirstmt(MirStmt.MDrop(def_place)))
+                        pf.n_drops = pf.n_drops + 1
+                        mut _la = live.add(def_place)
+                    else:
+                        mut _la2 = live.add(def_place)
+
+            mut adi = 0
+            while adi < after_borr_drops.len:
+                mut _la3 = live.add(after_borr_drops.get(adi))
+                adi = adi + 1
+
+            mut sci2 = s_cons.len - 1
+            while sci2 >= 0:
+                mut cn = s_cons.get(sci2)
+                if pf.borrowed_params.has(cn):
+                    rev.push(box_mirstmt(MirStmt.MDup(cn)))
+                    pf.n_dups = pf.n_dups + 1
+                elif owned_rc.has(cn) and av_pre.has(cn):
+                    if live.has(cn) or set_contains(s_borr, cn):
+                        rev.push(box_mirstmt(MirStmt.MDup(cn)))
+                        pf.n_dups = pf.n_dups + 1
+                    else:
+                        pf.n_last_use_moves = pf.n_last_use_moves + 1
+                        mut _lc = live.add(cn)
+                sci2 = sci2 - 1
+
+            si = si - 1
+
+        mut entry_dead = req_in.get(bi).minus(live)
+        mut edi = 0
+        while edi < entry_dead.items.len:
+            rev.push(box_mirstmt(MirStmt.MDrop(entry_dead.items.get(edi))))
+            pf.n_drops = pf.n_drops + 1
+            edi = edi + 1
+
+        mut ri = rev.len - 1
+        while ri >= 0:
+            pblk.stmts.push(rev.get(ri))
+            ri = ri - 1
+        pf.blocks.push(pblk)
+        bi = bi + 1
+
+    return pf
+
+def _take_one_dup(buf: Vec[str], name: str) -> bool:
+    mut i = 0
+    while i < buf.len:
+        if buf.get(i) == name:
+            buf.set(i, "")
+            return true
+        i = i + 1
+    return false
+
+# Abstract ownership verifier over PerceusFunction (5 invariants).
+pub def verify_perceus_fn(pf: PerceusFunction, sum: MirSummary) -> Vec[str]:
+    mut errs = Vec[str].init(0)
+    if not pf.total:
+        errs.push("non-total: " + pf.non_total_reason)
+    mut n = pf.blocks.len
+    if n == 0: return errs
+
+    mut owned_rc = pf.rc_places.minus(pf.borrowed_params)
+    mut entry_seen = Vec[bool].init(n)
+    mut entry_state = Vec[LiveSet].init(n)
+    mut i = 0
+    while i < n:
+        entry_seen.push(false)
+        entry_state.push(LiveSet.init())
+        i = i + 1
+
+    entry_seen.set(0, true)
+    entry_state.get(0).set_to(pf.consumed_params)
+    mut work = Vec[int].init(8)
+    work.push(0)
+
+    while work.len > 0:
+        mut bi = work.get(work.len - 1)
+        work.pop()
+        mut blk = pf.blocks.get(bi)
+        mut st = entry_state.get(bi).clone()
+        mut dup_buf = Vec[str].init(4)
+
+        mut si = 0
+        while si < blk.stmts.len:
+            match blk.stmts.get(si).read():
+                case MirStmt.MDup(p):
+                    if owned_rc.has(p) and not st.has(p):
+                        errs.push("bb" + bi.to_str() + ": dup-after-drop of '" + p + "'")
+                    dup_buf.push(p)
+                case MirStmt.MDrop(p):
+                    if not owned_rc.has(p):
+                        errs.push("bb" + bi.to_str() + ": drop of non-owned '" + p + "'")
+                    elif not st.has(p):
+                        errs.push("bb" + bi.to_str() + ": double-drop or drop-before-init of '" + p + "'")
+                    else:
+                        st.remove(p)
+                case MirStmt.MDeclare(p, val):
+                    mut cons = Vec[str].init(2)
+                    mut borr = Vec[str].init(4)
+                    _perceus_val_uses(val, sum, pf.rc_places, cons, borr)
+                    mut bbi = 0
+                    while bbi < borr.len:
+                        mut bn = borr.get(bbi)
+                        if owned_rc.has(bn) and not st.has(bn):
+                            errs.push("bb" + bi.to_str() + ": use-after-drop (borrow) of '" + bn + "'")
+                        bbi = bbi + 1
+                    mut cci = 0
+                    while cci < cons.len:
+                        mut cn = cons.get(cci)
+                        if owned_rc.has(cn):
+                            if not st.has(cn):
+                                errs.push("bb" + bi.to_str() + ": use-after-drop (consume) of '" + cn + "'")
+                            elif not _take_one_dup(dup_buf, cn):
+                                st.remove(cn)
+                        cci = cci + 1
+                    dup_buf = Vec[str].init(4)
+                    if owned_rc.has(p):
+                        mut _pa = st.add(p)
+                case MirStmt.MAssign(p, val):
+                    mut cons = Vec[str].init(2)
+                    mut borr = Vec[str].init(4)
+                    _perceus_val_uses(val, sum, pf.rc_places, cons, borr)
+                    mut bbi = 0
+                    while bbi < borr.len:
+                        mut bn = borr.get(bbi)
+                        if owned_rc.has(bn) and not st.has(bn):
+                            errs.push("bb" + bi.to_str() + ": use-after-drop (borrow) of '" + bn + "'")
+                        bbi = bbi + 1
+                    mut cci = 0
+                    while cci < cons.len:
+                        mut cn = cons.get(cci)
+                        if owned_rc.has(cn):
+                            if not st.has(cn):
+                                errs.push("bb" + bi.to_str() + ": use-after-drop (consume) of '" + cn + "'")
+                            elif not _take_one_dup(dup_buf, cn):
+                                st.remove(cn)
+                        cci = cci + 1
+                    dup_buf = Vec[str].init(4)
+                    if owned_rc.has(p):
+                        mut _pa2 = st.add(p)
+                case MirStmt.MEval(val):
+                    mut cons = Vec[str].init(2)
+                    mut borr = Vec[str].init(4)
+                    _perceus_expr_uses(val, sum, pf.rc_places, cons, borr)
+                    mut bbi = 0
+                    while bbi < borr.len:
+                        mut bn = borr.get(bbi)
+                        if owned_rc.has(bn) and not st.has(bn):
+                            errs.push("bb" + bi.to_str() + ": use-after-drop (borrow) of '" + bn + "'")
+                        bbi = bbi + 1
+                    mut cci = 0
+                    while cci < cons.len:
+                        mut cn = cons.get(cci)
+                        if owned_rc.has(cn):
+                            if not st.has(cn):
+                                errs.push("bb" + bi.to_str() + ": use-after-drop (consume) of '" + cn + "'")
+                            elif not _take_one_dup(dup_buf, cn):
+                                st.remove(cn)
+                        cci = cci + 1
+                    dup_buf = Vec[str].init(4)
+            si = si + 1
+
+        mut tcons = Vec[str].init(2)
+        mut tborr = Vec[str].init(4)
+        mut is_exit = false
+        match blk.term.read():
+            case MirTerm.TReturn(rv):
+                is_exit = true
+                _perceus_val_uses(rv, sum, pf.rc_places, tcons, tborr)
+            case MirTerm.TRaise(rv):
+                is_exit = true
+                _perceus_val_uses(rv, sum, pf.rc_places, tcons, tborr)
+            case MirTerm.TReturnVoid():
+                is_exit = true
+            case MirTerm.TBranch(cond, _, _):
+                _perceus_expr_uses(cond, sum, pf.rc_places, tcons, tborr)
+            case MirTerm.TUnwindBranch(expr, _, _):
+                _perceus_expr_uses(expr, sum, pf.rc_places, tcons, tborr)
+            case _: pass
+
+        mut tbi = 0
+        while tbi < tborr.len:
+            mut tb = tborr.get(tbi)
+            if owned_rc.has(tb) and not st.has(tb):
+                if not is_exit:
+                    errs.push("bb" + bi.to_str() + ": term use-after-drop (borrow) of '" + tb + "'")
+            tbi = tbi + 1
+        mut tci = 0
+        while tci < tcons.len:
+            mut tc = tcons.get(tci)
+            if owned_rc.has(tc):
+                if not st.has(tc):
+                    errs.push("bb" + bi.to_str() + ": term use-after-drop (consume) of '" + tc + "'")
+                elif not _take_one_dup(dup_buf, tc):
+                    st.remove(tc)
+            tci = tci + 1
+
+        if is_exit:
+            if st.items.len > 0:
+                errs.push("bb" + bi.to_str() + ": leak at exit " + set_str(st.items))
+        else:
+            mut sl = Vec[int].init(2)
+            match blk.term.read():
+                case MirTerm.TGoto(t): sl.push(t)
+                case MirTerm.TBranch(_, t, e):
+                    sl.push(t)
+                    sl.push(e)
+                case MirTerm.TUnwindBranch(_, ok_b, err_b):
+                    sl.push(ok_b)
+                    sl.push(err_b)
+                case _: pass
+            mut sci = 0
+            while sci < sl.len:
+                mut sc = sl.get(sci)
+                if sc >= 0 and sc < n:
+                    mut edge_st = st.clone()
+                    mut eidx = _perceus_find_edge_drop(pf, bi, sc)
+                    if eidx >= 0:
+                        mut ed = pf.edge_drops.get(eidx)
+                        mut edi = 0
+                        while edi < ed.places.len:
+                            mut ep = ed.places.get(edi)
+                            if not edge_st.has(ep):
+                                errs.push("edge bb" + bi.to_str() + "->bb" + sc.to_str() + ": double-drop of '" + ep + "'")
+                            else:
+                                edge_st.remove(ep)
+                            edi = edi + 1
+                    if not entry_seen.get(sc):
+                        entry_seen.set(sc, true)
+                        entry_state.get(sc).set_to(edge_st)
+                        work.push(sc)
+                    elif not entry_state.get(sc).equals(edge_st):
+                        errs.push("edge bb" + bi.to_str() + "->bb" + sc.to_str() + ": unbalanced join (got " + set_str(edge_st.items) + ", expected " + set_str(entry_state.get(sc).items) + ")")
+                sci = sci + 1
+
+    return errs
+
+pub def perceus_program(mp: MirProgram, sum: MirSummary) -> PerceusProgram:
+    mut pp = PerceusProgram()
+    pp.functions = Vec[PerceusFunction].init(mp.functions.len)
+    pp.total_fns = 0
+    pp.non_total_fns = 0
+    pp.total_dups = 0
+    pp.total_drops = 0
+    pp.total_edge_drops = 0
+    pp.total_err_edge_drops = 0
+    pp.total_last_use_moves = 0
+    pp.total_violations = 0
+    mut i = 0
+    while i < mp.functions.len:
+        mut mf = mp.functions.get(i)
+        mut pf = perceus_insert_fn(mf, sum)
+        pf.violations = verify_perceus_fn(pf, sum)
+        if pf.total: pp.total_fns = pp.total_fns + 1
+        else: pp.non_total_fns = pp.non_total_fns + 1
+        pp.total_dups = pp.total_dups + pf.n_dups
+        pp.total_drops = pp.total_drops + pf.n_drops
+        pp.total_edge_drops = pp.total_edge_drops + pf.n_edge_drops
+        pp.total_err_edge_drops = pp.total_err_edge_drops + pf.n_err_edge_drops
+        pp.total_last_use_moves = pp.total_last_use_moves + pf.n_last_use_moves
+        pp.total_violations = pp.total_violations + pf.violations.len
+        pp.functions.push(pf)
+        i = i + 1
+    return pp
+
+pub def dump_perceus(pp: PerceusProgram) -> str:
+    mut sb = StringBuilder.init(65536)
+    mut fi = 0
+    while fi < pp.functions.len:
+        mut pf = pp.functions.get(fi)
+        sb.append("fn ")
+        sb.append(pf.name)
+        sb.append(" [rc=")
+        sb.append(pf.rc_places.items.len.to_str())
+        sb.append(" dups=")
+        sb.append(pf.n_dups.to_str())
+        sb.append(" drops=")
+        sb.append(pf.n_drops.to_str())
+        sb.append(" edge_drops=")
+        sb.append(pf.n_edge_drops.to_str())
+        sb.append(" err_drops=")
+        sb.append(pf.n_err_edge_drops.to_str())
+        sb.append(" moves=")
+        sb.append(pf.n_last_use_moves.to_str())
+        sb.append("]:\n")
+        mut bi = 0
+        while bi < pf.blocks.len:
+            mut blk = pf.blocks.get(bi)
+            sb.append("  bb")
+            sb.append(blk.id.to_str())
+            sb.append(":\n")
+            mut si = 0
+            while si < blk.stmts.len:
+                sb.append("    ")
+                sb.append(stmt_str(blk.stmts.get(si)))
+                sb.append("\n")
+                si = si + 1
+            sb.append("    ")
+            sb.append(term_str(blk.term))
+            sb.append("\n")
+            bi = bi + 1
+        mut ei = 0
+        while ei < pf.edge_drops.len:
+            mut ed = pf.edge_drops.get(ei)
+            sb.append("  ; edge bb")
+            sb.append(ed.from_bb.to_str())
+            sb.append("->bb")
+            sb.append(ed.to_bb.to_str())
+            if ed.is_err_edge: sb.append(" [err]")
+            sb.append(" drop ")
+            sb.append(set_str(ed.places))
+            sb.append("\n")
+            ei = ei + 1
+        mut vi = 0
+        while vi < pf.violations.len:
+            sb.append("  ; [VIOLATION] ")
+            sb.append(pf.violations.get(vi))
+            sb.append("\n")
+            vi = vi + 1
+        fi = fi + 1
+    sb.append("; Perceus summary: ")
+    sb.append(pp.functions.len.to_str())
+    sb.append(" functions, ")
+    sb.append(pp.total_fns.to_str())
+    sb.append(" total, ")
+    sb.append(pp.non_total_fns.to_str())
+    sb.append(" non-total, ")
+    sb.append(pp.total_dups.to_str())
+    sb.append(" dups, ")
+    sb.append(pp.total_drops.to_str())
+    sb.append(" drops, ")
+    sb.append(pp.total_edge_drops.to_str())
+    sb.append(" edge_drops (")
+    sb.append(pp.total_err_edge_drops.to_str())
+    sb.append(" err), ")
+    sb.append(pp.total_last_use_moves.to_str())
+    sb.append(" moves, ")
+    sb.append(pp.total_violations.to_str())
+    sb.append(" violations\n")
     return sb.to_string().as_str()

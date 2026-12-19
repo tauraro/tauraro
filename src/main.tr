@@ -27,7 +27,7 @@ from codegen.cpp_export import CppExporter
 from codegen.llvm import LlvmGenerator
 from codegen.native import NativeGenerator
 from codegen.gpu import GpuGenerator
-from mir import lower_program, dump_mir
+from mir import lower_program, dump_mir, compute_mir_summaries, perceus_program, dump_perceus
 from macros import expand_macros_tracked
 from hir import HirProgram
 
@@ -99,6 +99,7 @@ pub def print_usage():
     print("  --emit c          Emit generated C code to build/")
     print("  --emit ast        Emit AST representation and stop")
     print("  --emit mir        Emit MIR basic blocks and stop")
+    print("  --emit perceus    Emit Perceus dup/drop MIR + verify ownership invariants")
     print("  --run             Compile and immediately execute")
     print("  --check           Run semantic analysis only (no codegen)")
     print("  --verbose         Show all pipeline stages")
@@ -2728,6 +2729,13 @@ pub def main(args: Vec[str]):
     if emit_mode == "mir":
         mut mir_prog = lower_program(hir)
         print(dump_mir(mir_prog))
+        return
+
+    if emit_mode == "perceus":
+        mut mir_prog = lower_program(hir)
+        mut msum = compute_mir_summaries(mir_prog)
+        mut pprog = perceus_program(mir_prog, msum)
+        print(dump_perceus(pprog))
         return
 
     if emit_mode == "gpu":
