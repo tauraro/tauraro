@@ -239,6 +239,34 @@ The standard library ships these generic types that you can use directly:
 
 ---
 
+## Nested Type Arguments
+
+A type argument can itself carry type arguments: `Box[List[int]]`, `Box[Option[int]]`,
+`Box[Box[int]]`, `Pair[Dict[str, List[int]], int]`, or `Box[Box[Box[List[str]]]]`. Every
+distinct argument gets its own instance, and the instance owns its value like any other
+field: a nested instance stored in a field is retained, and released when the outer
+instance is dropped (its `__del__` runs too).
+
+```python
+class Box[T]:
+    pub v: T
+
+def wrap[T](x: T) -> Box[T]:
+    mut b = Box[T]()
+    b.v = x
+    return b
+
+def main():
+    mut b = Box[List[int]]()
+    b.v = [1, 2, 3]
+    mut c = wrap(wrap(4))      # Box[Box[int]], inferred
+    assert c.v.v == 4
+```
+
+The requirements of a body follow the nested argument: if a method of `Box[T]` calls
+`self.v[0].show()`, then `Box[List[Item]]` needs `Item.show()` and `Box[List[int]]` is
+`[G-1]`.
+
 ## Function-Pointer Type Arguments
 
 ### When to Use

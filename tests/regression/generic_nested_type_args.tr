@@ -1,0 +1,65 @@
+# User generic classes / generic functions instantiated with NESTED generic type arguments
+# (Box[List[int]], Box[Box[int]], Pair[Dict[str, List[int]], int], f[List[int]](..), 3 levels).
+class Box[T]:
+    pub v: T
+extend Box[T]:
+    pub def get(self) -> T:
+        return self.v
+    pub def set(self, x: T):
+        self.v = x
+
+class Pair[A, B]:
+    pub a: A
+    pub b: B
+
+class Stack[T]:
+    pub items: List[T]
+extend Stack[T]:
+    pub def push(self, x: T):
+        self.items.append(x)
+    pub def top(self) -> T:
+        return self.items[0]
+    pub def __getitem__(self, i: int) -> T:
+        return self.items[i]
+
+def main():
+    mut b = Box[List[int]]()
+    b.v = [1, 2, 3]
+    b.v.append(4)
+    assert len(b.v) == 4
+    assert b.get()[2] == 3
+    mut total = 0
+    for x in b.v:
+        total = total + x
+    assert total == 10
+
+    mut c = Box[Box[int]]()
+    c.v = Box[int]()
+    c.v.v = 7
+    mut cg = c.get()
+    assert cg.get() == 7
+
+    mut o = Box[Option[int]]()
+    o.v = Some(5)
+    assert o.v.unwrap() == 5
+
+    mut p = Pair[Dict[str, List[int]], int]()
+    p.a = {"k": [1, 2]}
+    p.b = 3
+    assert p.a["k"][1] + p.b == 5
+
+    mut t = Box[Box[Box[List[str]]]]()
+    t.v = Box[Box[List[str]]]()
+    t.v.v = Box[List[str]]()
+    t.v.v.v = ["a", "b"]
+    assert len(t.v.v.v) == 2
+    mut t1 = t.get()
+    mut t2 = t1.get()
+    assert t2.get()[1] == "b"
+
+    mut s = Stack[List[int]]()
+    s.items = [[1, 2], [3]]
+    assert s.top()[1] == 2
+    assert s[1][0] == 3
+
+    print("ok")

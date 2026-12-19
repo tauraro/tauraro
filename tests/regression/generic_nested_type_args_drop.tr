@@ -1,0 +1,39 @@
+# Drop glue of nested-generic monomorphs: __del__ runs and nested collections / Options / classes are released.
+class Cat:
+    pub n: int
+extend Cat:
+    pub def __del__(self):
+        print("del cat")
+class Box[T]:
+    pub v: T
+    pub name: str
+extend Box[T]:
+    pub def __del__(self):
+        print("del " + self.name)
+class Pair[A, B]:
+    pub a: A
+    pub b: B
+
+def main():
+    mut c = Box[Box[Cat]]()
+    c.name = "outer"
+    c.v = Box[Cat]()
+    c.v.name = "inner"
+    c.v.v = Cat()
+    mut b = Box[List[int]]()
+    b.name = "list"
+    b.v = [1, 2]
+    mut p = Pair[Dict[str, List[int]], int]()
+    p.a = {"k": [1]}
+    p.b = 2
+    mut o = Box[Option[Cat]]()
+    o.name = "opt"
+    o.v = Some(Cat())
+    mut t = Box[Box[Box[List[str]]]]()
+    t.name = "t1"
+    t.v = Box[Box[List[str]]]()
+    t.v.name = "t2"
+    t.v.v = Box[List[str]]()
+    t.v.v.name = "t3"
+    t.v.v.v = ["a", "b"]
+    print("end")

@@ -8,7 +8,7 @@ from core.string import StringBuilder
 from core.alloc import alloc
 from core.io import write_file
 from hir import HirProgram, HirFunction, HirClass, HirEnum, HirInterface, HirStmt, HirExpr, HirBlock, HirParam, HirField, HirVariant, HirFStringPart, HirComprehension, HirCatchClause, HirMatchArm, HirChanSelectArm, _tr_str_len, hir_expr_type
-from ast import AstType, Decorator, Pattern, Ownership, Decl, unify_generic
+from ast import AstType, Decorator, Pattern, Ownership, Decl, unify_generic, unify_generic_ty, type_mentions, subst_type_param, mangle_targ, split_targs, decode_targ
 from codegen.libc_names import libc_fn_names
 
 extern "C":
@@ -337,6 +337,9 @@ pub class CGenerator:
     pub coll_local_vtcoll: Map[str, str] # Dict/Map/Set local name -> typed-collection struct (e.g. "Dict_str_Point"/"Set_Point") for SAutoDrop's <name>_free
     pub type_subst:     Map[str, str]   # T -> "long long" during mono gen
     pub mono_done:      Map[str, bool]  # "Vec_i64" -> true (prevents duplicate gen)
+    pub cty_ast:        Map[str, AstType]  # C type string of a nested-generic type argument ("List_TrStr*") -> its type (List[str])
+    pub mono_targ_tys:  Vec[AstType]    # the nested-generic type arguments of the mono class being emitted (drop glue)
+    pub mono_tmpl:      Map[str, str]   # mono class name ("Cell_i64") -> its generic template ("Cell")
     pub emit_fn_name:   str             # override the emitted C name of a free fn (mono: id -> id_i64)
     pub list_type_done: Map[str, bool]  # "Token" -> true (prevents duplicate list gen)
     pub list_fwd_done:  Map[str, bool]  # "Token" -> true (prevents duplicate fwd decl)
@@ -447,6 +450,9 @@ pub class CGenerator:
         g.coll_local_vtcoll = Map[str, str].init(16)
         g.type_subst    = Map[str, str].init(8)
         g.mono_done     = Map[str, bool].init(32)
+        g.mono_targ_tys = Vec[AstType].init(2)
+        g.cty_ast       = Map[str, AstType].init(16)
+        g.mono_tmpl     = Map[str, str].init(16)
         g.emit_fn_name  = ""
         g.list_type_done = Map[str, bool].init(16)
         g.list_fwd_done  = Map[str, bool].init(16)
@@ -1039,7 +1045,18 @@ pub class CGenerator:
                 sfx = sfx + arg_name + "_" + self.type_args_suffix(arg_ty.args)
                 i = i + 1
                 continue
+            # Nested builtin generic arg (List[int], Option[int], Dict[str, List[int]]): mangle the
+            # inner args too so Box[List[int]] and Box[List[str]] get distinct C identifiers.
+            if (not self.type_subst.contains(arg_name)) and arg_ty.args.len > 0:
+                sfx = sfx + self.type_suffix(arg_name) + "_" + self.type_args_suffix(arg_ty.args)
+                i = i + 1
+                continue
             # Apply active type substitution (e.g., T -> long long during mono gen)
+            if self.type_subst.contains(arg_name) and self.cty_ast.contains(self.type_subst.get(arg_name)):
+                mut _ct = self.cty_ast.get(self.type_subst.get(arg_name))
+                sfx = sfx + self.type_suffix(_ct.name) + "_" + self.type_args_suffix(_ct.args)
+                i = i + 1
+                continue
             if self.type_subst.contains(arg_name):
                 mut concrete = self.type_subst.get(arg_name)
                 # Map C type back to a type_suffix-friendly name
@@ -1079,6 +1096,11 @@ pub class CGenerator:
             if not self.type_subst.contains(gp): return ""
             if gi > 0: sfx = sfx + "_"
             mut cv = self.type_subst.get(gp)
+            if self.cty_ast.contains(cv):
+                mut _sct = self.cty_ast.get(cv)
+                sfx = sfx + self.type_suffix(_sct.name) + "_" + self.type_args_suffix(_sct.args)
+                gi = gi + 1
+                continue
             mut tn = cv
             if cv == "long long": tn = "int"
             elif cv == "double": tn = "float"
@@ -1444,6 +1466,7 @@ pub class CGenerator:
         self.mono_done.insert(mono_key, true)
 
         mut mono_name = cls.name + "_" + sfx
+        self.mono_tmpl.insert(mono_name, cls.name)
         # Generic VALUE type: the monomorphized instance (`Box_i64`) is also a
         # value type — register it so every value-type codegen site (construction,
         # field access via `.`, by-value self, no-drop, inline list storage)
@@ -1456,6 +1479,14 @@ pub class CGenerator:
         mut i = 0
         while i < type_args.len:
             resolved_args.push(self.type_to_c(type_args.get(i).read()))
+            if type_args.get(i).read().args.len > 0: self.cty_ast.insert(resolved_args.get(i), self.resolve_ty_names(type_args.get(i).read()))
+            i = i + 1
+
+        # The type arguments as types (outer substitution applied), for the drop glue of nested ones
+        mut _gd_tys = Vec[AstType].init(type_args.len)
+        i = 0
+        while i < type_args.len:
+            _gd_tys.push(self.resolve_ty_names(type_args.get(i).read()))
             i = i + 1
 
         # Set up type substitution: generic param -> concrete C type
@@ -1628,7 +1659,9 @@ pub class CGenerator:
             self.buf        = _gd_sb
             self.struct_buf = _gd_sb
             self.proto_buf  = _gd_sb
+            self.mono_targ_tys = _gd_tys
             self.gen_mono_drop(cls, mono_name)
+            self.mono_targ_tys = Vec[AstType].init(2)
             self.fn_mono_body.append(_gd_sb.to_string().as_str())
             self.buf        = _cmb_obuf
             self.struct_buf = _cmb_osbuf
@@ -1717,6 +1750,53 @@ pub class CGenerator:
     # can't be inferred / isn't an eligible single-generic free function. Under an
     # active substitution (a call inside another mono body) the arg type resolves
     # through it, so _map_hash(key,..) inside Map_str picks up "str".
+    # Mono-name text of a type argument: the (substitution-resolved) name, with the type's own
+    # type arguments encoded reversibly (ast.mangle_targ) when it has any.
+    # Element type of `base[i]` when `base` is typed as a type parameter bound to a nested
+    # collection type (`T` = `List[Item]`); an AstType named "" otherwise.
+    pub def subst_index_elem_ty(self, e: Pointer[HirExpr]) -> AstType:
+        mut base: Pointer[HirExpr] = 0 as Pointer[HirExpr]
+        match e.read():
+            case HirExpr.EMethodCall(b, m, _, _):
+                if m == "get_index": base = b
+            case HirExpr.EIndex(b2, _, _):
+                base = b2
+            case _: pass
+        if base as usize == 0 as usize: return AstType.init("")
+        mut bt = hir_expr_type(base)
+        if bt.args.len == 0 and self.type_subst.contains(bt.name) and self.cty_ast.contains(self.type_subst.get(bt.name)):
+            mut full = self.cty_ast.get(self.type_subst.get(bt.name))
+            if full.args.len > 0:
+                if (full.name == "Dict" or full.name == "Map") and full.args.len > 1: return full.args.get(1).read()
+                return full.args.get(0).read()
+        return AstType.init("")
+
+    pub def resolve_ty_names(self, ty: AstType) -> AstType:
+        if ty.args.len == 0 and self.type_subst.contains(ty.name) and self.cty_ast.contains(self.type_subst.get(ty.name)):
+            return self.cty_ast.get(self.type_subst.get(ty.name))
+        if ty.args.len == 0: return AstType.init(self.resolve_generic_tyname(ty.name))
+        mut r = AstType.init(ty.name)
+        mut i = 0
+        while i < ty.args.len:
+            r.args.push(box_asttype(self.resolve_ty_names(ty.args.get(i).read())))
+            i = i + 1
+        return r
+
+    pub def targ_enc(self, ty: AstType) -> str:
+        return self.targ_enc_rec(ty)
+
+    pub def targ_enc_rec(self, ty: AstType) -> str:
+        if ty.args.len == 0 and self.type_subst.contains(ty.name) and self.cty_ast.contains(self.type_subst.get(ty.name)):
+            return self.targ_enc_rec(self.cty_ast.get(self.type_subst.get(ty.name)))
+        if ty.args.len == 0: return self.resolve_generic_tyname(ty.name)
+        mut res = ty.name + "_I_"
+        mut i = 0
+        while i < ty.args.len:
+            if i > 0: res = res + "_J_"
+            res = res + self.targ_enc_rec(ty.args.get(i).read())
+            i = i + 1
+        return res + "_E_"
+
     pub def infer_generic_targ(self, fname: str, args: Vec[Pointer[HirExpr]]) -> str:
         if not self.functions.contains(fname): return ""
         mut fd = self.functions.get(fname)
@@ -1732,13 +1812,13 @@ pub class CGenerator:
             if pp.name != "self" and pp.ty.name == gp:
                 mut aidx = pi - sk
                 if aidx >= 0 and aidx < args.len:
-                    targ = self.resolve_generic_tyname(hir_expr_type(args.get(aidx)).name)
+                    targ = self.targ_enc(hir_expr_type(args.get(aidx)))
             elif pp.name != "self" and targ == "" and pp.ty.args.len > 0:
                 # `xs: List[T]` and the like: take T from the argument's own type arguments
                 mut aidx2 = pi - sk
                 if aidx2 >= 0 and aidx2 < args.len:
-                    mut _ut = unify_generic(pp.ty, hir_expr_type(args.get(aidx2)), gp)
-                    if _ut != "": targ = self.resolve_generic_tyname(_ut)
+                    mut _ut = unify_generic_ty(pp.ty, hir_expr_type(args.get(aidx2)), gp)
+                    if _ut.name != "": targ = self.targ_enc(_ut)
             pi = pi + 1
         if targ == "void" or targ == gp or targ == "": return ""
         return targ
@@ -1762,6 +1842,7 @@ pub class CGenerator:
         if fd.params as usize == 0 as usize: return empty
         mut sk = 0
         if fd.params.len > 0 and fd.params.get(0).name == "self": sk = 1
+        mut resolved_full = Map[str, str].init(4)
         mut resolved = Map[str, str].init(8)
         mut pi = 0
         while pi < fd.params.len:
@@ -1770,7 +1851,9 @@ pub class CGenerator:
                 mut aidx = pi - sk
                 if aidx >= 0 and aidx < args.len and fd.generics.contains(pp.ty.name) and not resolved.contains(pp.ty.name):
                     mut _rtn = self.resolve_generic_tyname(hir_expr_type(args.get(aidx)).name)
-                    if _rtn != "" and _rtn != "void": resolved.insert(pp.ty.name, _rtn)
+                    if _rtn != "" and _rtn != "void":
+                        resolved.insert(pp.ty.name, _rtn)
+                        if hir_expr_type(args.get(aidx)).args.len > 0: resolved_full.insert(pp.ty.name, self.targ_enc(hir_expr_type(args.get(aidx))))
             pi = pi + 1
         mut progress = true
         while progress:
@@ -1808,7 +1891,8 @@ pub class CGenerator:
         while gi2 < fd.generics.len:
             mut gn2 = fd.generics.get(gi2)
             if not resolved.contains(gn2): return empty
-            result.push(resolved.get(gn2))
+            if resolved_full.contains(gn2): result.push(resolved_full.get(gn2))
+            else: result.push(resolved.get(gn2))
             gi2 = gi2 + 1
         return result
 
@@ -1845,7 +1929,10 @@ pub class CGenerator:
         self.type_subst = Map[str, str].init(4)
         mut tsi = 0
         while tsi < f.generics.len:
-            self.type_subst.insert(f.generics.get(tsi), self.type_to_c(AstType.init(targs.get(tsi))))
+            mut _tsd = decode_targ(targs.get(tsi))
+            mut _tsc = self.type_to_c(_tsd)
+            if _tsd.args.len > 0: self.cty_ast.insert(_tsc, _tsd)
+            self.type_subst.insert(f.generics.get(tsi), _tsc)
             tsi = tsi + 1
         mut old_buf = self.buf
         mut old_sbuf = self.struct_buf
@@ -3157,6 +3244,11 @@ pub class CGenerator:
         while i < c.fields.len:
             mut f = c.fields.get(i)
             mut fty = f.ty
+            mut _gti = 0
+            while _gti < c.generics.len and _gti < self.mono_targ_tys.len:
+                if self.mono_targ_tys.get(_gti).args.len > 0 and type_mentions(fty, c.generics.get(_gti)):
+                    fty = subst_type_param(fty, c.generics.get(_gti), self.mono_targ_tys.get(_gti))
+                _gti = _gti + 1
             mut fcn = _c_field(f.name)
             mut rn = self.resolve_generic_tyname(fty.name)
             if fty.is_borrow and self._class_is_trusted(c.name):
@@ -3173,6 +3265,9 @@ pub class CGenerator:
             elif self.is_heap_class_tn(rn):
                 # a heap-class field (a generic instance `Box[T]` included) owns one reference
                 self.w("    _tr_obj_release(self->" + fcn + ", " + self.obj_drop_fn(rn) + ");\n")
+            elif fty.args.len > 0 and self.classes.contains(fty.name) and self.classes.get(fty.name).generics.len > 0 and not self.value_types.contains(fty.name) and not self._is_builtin_coll_tn(fty.name) and self.mono_done.contains(fty.name + "_" + self.type_args_suffix(fty.args)):
+                # field of a monomorphised generic heap class (`Box[Box[int]]`'s inner Box): release it through its glue.
+                self.w("    _tr_obj_release(self->" + fcn + ", _trdrop_" + fty.name + "_" + self.type_args_suffix(fty.args) + ");\n")
             elif self._is_builtin_coll_tn(fty.name):
                 mut cf = self.coll_release_stmt("self->" + fcn, fty)
                 if cf != "": self.w("    " + cf + "\n")
@@ -5004,7 +5099,11 @@ pub class CGenerator:
         if sfx == "i64" or sfx == "f64": return sfx
         return ""
 
-    pub def is_heap_class_tn(self, tn: str) -> bool:
+    pub def is_heap_class_tn(self, tn0: str) -> bool:
+        # A monomorphised instance named as a type argument (`T` = `Cell[int]` resolves to `Cell_i64`)
+        # is a heap class exactly when its generic template is.
+        mut tn = tn0
+        if not self.classes.contains(tn) and self.mono_tmpl.contains(tn): tn = self.mono_tmpl.get(tn)
         if not self.classes.contains(tn): return false
         if self.value_types.contains(tn): return false
         # #26: a GENERIC template name (Pairq) is not a concrete heap class — its
@@ -5150,6 +5249,9 @@ pub class CGenerator:
         mut scoped = self.cur_func + "|" + key
         if self.fn_owned.contains(scoped): return self.fn_owned.get(scoped)
         if self.fn_owned.contains(key): return self.fn_owned.get(key)
+        # An explicit generic call `f[int](..)` names its mono (`f__MONO_int`): the ownership is the template's.
+        mut _mi = key.find("__MONO_")
+        if _mi > 0 and self.fn_owned.contains(key.slice(0, _mi)): return self.fn_owned.get(key.slice(0, _mi))
         return false
 
     # Register a fn/method's return-ownership; on key collision (overloads) the
@@ -7960,6 +8062,11 @@ pub class CGenerator:
         # dispatch to the concrete type's method (x.show() -> Cat_show, not T_show).
         if self.type_subst.contains(t_n):
             t_n = self.resolve_generic_tyname(t_n)
+        # `self.v[0].m()` with `v: T` bound to a collection type (`T = List[Item]`): the receiver is
+        # an element of that collection, so dispatch on the element type.
+        if (t_n == "void" or t_n == ""):
+            mut _et = self.subst_index_elem_ty(obj)
+            if _et.name != "": t_n = self.resolve_generic_tyname(_et.name)
 
         # Resolve a scalar type-alias to its underlying primitive so `.to_str()`/`.to_float()`
         # etc. work on FFI typedefs (`type uLong = c_ulong`; `compressBound() -> uLong`). Only
@@ -14230,7 +14337,7 @@ pub class CGenerator:
                                 if self.functions.contains(gfunc_n):
                                     mut _gf = self.functions.get(gfunc_n)
                                     if _gf.generics.len > 1:
-                                        self.ensure_mono_func_n(gfunc_n, gfunc_t.split("_"))
+                                        self.ensure_mono_func_n(gfunc_n, split_targs(gfunc_t))
                                     else:
                                         self.ensure_mono_func(gfunc_n, gfunc_t)
                         else:

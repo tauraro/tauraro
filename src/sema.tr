@@ -5,7 +5,7 @@ from core.vec import Vec
 from core.map import Map
 from core.alloc import alloc, dealloc
 from std.core.io import _tr_exit, write_file, append_file, read_file
-from ast import Program, Decl, Expr, Stmt, AstType, Block, MatchArm, Pattern, FunctionDef, ClassDef, EnumDef, InterfaceDef, Param, Decorator, FStringPart, Ownership, CatchClause, Comprehension, ChanSelectArm, GenericConstraint, ElifClause, unify_generic, type_mentions
+from ast import Program, Decl, Expr, Stmt, AstType, Block, MatchArm, Pattern, FunctionDef, ClassDef, EnumDef, InterfaceDef, Param, Decorator, FStringPart, Ownership, CatchClause, Comprehension, ChanSelectArm, GenericConstraint, ElifClause, unify_generic, unify_generic_ty, type_mentions, mangle_targ, subst_type_param, decode_targ
 from hir import HirProgram, HirFunction, HirClass, HirEnum, HirInterface, HirStmt, HirExpr, HirBlock, HirParam, HirField, HirVariant, HirFStringPart, HirComprehension, HirCatchClause, HirMatchArm, box_hirexpr, box_hirstmt, hir_expr_type, HirChanSelectArm
 from mir import mir_if_drop_plan, DropSite, mir_proven_borrows, mir_borrow_conflicts, mir_unchecked_kind, mir_shared_ref_param_violations, mir_shared_ref_param_field_writes
 from ptrflow import ptrflow_check
@@ -823,6 +823,12 @@ extend Sema:
                     case _: pass
             case _: pass
         return box_asttype(AstType.init("void"))
+
+    pub def _push_tuple_targs(self, ty: AstType, es: Vec[Pointer[Expr]]):
+        mut _pi = 0
+        while _pi < es.len:
+            ty.args.push(self.build_ast_type(es.get(_pi)))
+            _pi = _pi + 1
 
     # Convert a single type-argument expression (as parsed inside `Name[...]`)
     # to its AstType, mirroring the per-case logic in the EIndex type lowering.
@@ -9884,13 +9890,6 @@ extend Sema:
     pub def check_class_bounds(self, cls_name: str, arg_tys: Vec[Pointer[AstType]]):
         if not self.classes.contains(cls_name): return
         mut cd = self.classes.get(cls_name)
-        if not self.infer_mode and not self.is_builtin_dispatch_class(cls_name) and not self.is_rt_builtin_class(cls_name) and cd.generics.len > 0:
-            mut _na = 0
-            while _na < arg_tys.len:
-                if arg_tys.get(_na).read().args.len > 0:
-                    self.error("[G-1] '" + cls_name + "' is instantiated with the generic type argument '" + arg_tys.get(_na).read().name + "[...]', which monomorphization does not support (it would fail late in the C compiler).\n      FIX: name the nested type with a wrapper class (`class Names: pub v: " + arg_tys.get(_na).read().name + "[...]`) and use `" + cls_name + "[Names]`, or hold the collection as a field of a non-generic class.")
-                    break
-                _na = _na + 1
         if not self.infer_mode and self.gen_reqs.contains("cls:" + cls_name):
             mut _gi = 0
             while _gi < cd.generics.len and _gi < arg_tys.len:
@@ -9898,6 +9897,14 @@ extend Sema:
                 if _cn != "" and _cn != "void" and not self.current_func_generics.contains(_cn) and not cd.generics.contains(_cn) and _tr_strlen(_cn) > 0:
                     self.gen_insts.push("cls:" + cls_name + "|" + cd.generics.get(_gi) + "|" + _cn + "|" + self.current_file + "|" + self.current_line.to_str())
                 if _cn != "" and _cn != "void" and not self.infer_mode and self._gen_caller_key(_cn) != "" and "cls:" + cls_name != self._gen_caller_key(_cn): self.gen_edge_add("cls:" + cls_name, cd.generics.get(_gi), _cn)
+                # a collection type argument (`Box[List[U]]`): the element's own requirements (`T[e]`)
+                mut _ta = arg_tys.get(_gi).read()
+                if _ta.args.len > 0:
+                    mut _en = _ta.args.get(0).read().name
+                    if (_ta.name == "Dict" or _ta.name == "Map") and _ta.args.len > 1: _en = _ta.args.get(1).read().name
+                    if _en != "" and _en != "void" and not self.current_func_generics.contains(_en) and not cd.generics.contains(_en):
+                        self.gen_insts.push("cls:" + cls_name + "|" + cd.generics.get(_gi) + "[e]|" + _en + "|" + self.current_file + "|" + self.current_line.to_str())
+                    if _en != "" and _en != "void" and not self.infer_mode and self._gen_caller_key(_en) != "" and "cls:" + cls_name != self._gen_caller_key(_en): self.gen_edge_add("cls:" + cls_name, cd.generics.get(_gi) + "[e]", _en)
                 _gi = _gi + 1
         if cd.constraints.len == 0: return
         mut ci = 0
@@ -13232,13 +13239,16 @@ extend Sema:
     # could provide is rejected at the definition itself.
     pub def gen_req_add(self, ty_n: str, kind: str, name: str):
         if self.current_func_name == "" or ty_n == "": return
+        # `T[e]` is the element type of a type parameter bound to a collection (`self.v[0].m()` with v: T).
+        mut ty_n_base = ty_n
+        if ty_n.len() > 3 and ty_n.slice(ty_n.len() - 3, ty_n.len()) == "[e]": ty_n_base = ty_n.slice(0, ty_n.len() - 3)
         # A generic CLASS's method records its uses of the class's type parameters under
         # "cls:Name"; check_class_bounds binds them to the concrete type arguments.
         mut cls_tp = false
-        if self.current_class_name != "" and self.classes.contains(self.current_class_name) and not self.current_func_generics.contains(ty_n):
-            cls_tp = self.classes.get(self.current_class_name).generics.contains(ty_n)
+        if self.current_class_name != "" and self.classes.contains(self.current_class_name) and not self.current_func_generics.contains(ty_n_base):
+            cls_tp = self.classes.get(self.current_class_name).generics.contains(ty_n_base)
             if not cls_tp: return
-        elif self.current_class_name != "" or not self.current_func_generics.contains(ty_n): return
+        elif self.current_class_name != "" or not self.current_func_generics.contains(ty_n_base): return
         if self.infer_mode: return
         mut key = self.current_func_name
         if cls_tp: key = "cls:" + self.current_class_name
@@ -13251,11 +13261,11 @@ extend Sema:
         self.gen_reqs.insert(key, cur)
         # [G-1] definition-site check: an operator or a field on a BOUNDED type parameter must come
         # from its bound interfaces (an interface declares operators as dunders, never fields).
-        if kind == "o" and self._is_declared_type_param(ty_n):
+        if kind == "o" and ty_n == ty_n_base and self._is_declared_type_param(ty_n):
             mut _od = _op_dunder_name(name)
             if _od != "" and self._bound_declares_method(ty_n, _od) == 0:
                 self.error("[G-1] Operator '" + name + "' is used on a value of type parameter '" + ty_n + "', but its bounds (" + self._bounds_text(ty_n) + ") declare no '" + _od + "' method, so a generic body cannot apply it.\n      FIX: declare `def " + _od + "(self, other: " + ty_n + ") -> ...` in a bound interface, or add another bound that does (`" + ty_n + ": A + B`).")
-        if kind == "f" and name != "len" and self._is_declared_type_param(ty_n) and self._bound_declares_method(ty_n, name) == 0:
+        if kind == "f" and name != "len" and ty_n == ty_n_base and self._is_declared_type_param(ty_n) and self._bound_declares_method(ty_n, name) == 0:
             self.error("[G-1] Field '" + name + "' is read on a value of type parameter '" + ty_n + "', but an interface bound (" + self._bounds_text(ty_n) + ") cannot declare fields, so a generic body cannot read it.\n      FIX: expose it through a method of the bound interface (`def " + name + "(self) -> ...`) and call that.")
         if kind == "m" and self._is_declared_type_param(ty_n) and not self._tp_has_bound(ty_n) and not self.any_type_has_method(name):
             self.error("[G-1] '" + name + "()' is called on a value of type parameter '" + ty_n + "', but no type in the program has a method '" + name + "', so no call of '" + self.current_func_name + "' could compile.\n      FIX: check the spelling, or bound the parameter with an interface that declares it (`" + ty_n + ": HasMethod`).")
@@ -13486,7 +13496,7 @@ extend Sema:
                 mut use_s = "calls '." + rq.get(2) + "()' on"
                 if rq.get(1) == "o": use_s = "applies '" + rq.get(2) + "' to"
                 elif rq.get(1) == "f": use_s = "reads the field '." + rq.get(2) + "' of"
-                self.error("[G-1] '" + parts.get(2) + "' cannot be used as type parameter '" + rq.get(0) + "' of '" + fname.replace("cls:", "class ") + "': its body " + use_s + " a '" + rq.get(0) + "' value, but '" + parts.get(2) + "' " + miss + ".\n      FIX: pass a type that provides it, add it to '" + parts.get(2) + "' (a method / operator dunder / field), or bound '" + rq.get(0) + "' with an interface so the requirement is checked where it is declared.")
+                self.error("[G-1] '" + parts.get(2) + "' cannot be used as type parameter '" + rq.get(0).replace("[e]", " (element)") + "' of '" + fname.replace("cls:", "class ") + "': its body " + use_s + " a '" + rq.get(0) + "' value, but '" + parts.get(2) + "' " + miss + ".\n      FIX: pass a type that provides it, add it to '" + parts.get(2) + "' (a method / operator dunder / field), or bound '" + rq.get(0) + "' with an interface so the requirement is checked where it is declared.")
         self.current_file = saved_f
         self.current_line = saved_l
 
@@ -15472,6 +15482,27 @@ extend Sema:
                                                     ret_ty = AstType.init(_gut)
                                                     break
                                         _gpi = _gpi + 1
+                                elif _gfd.generics.len > 0 and ret_ty.args.len > 0:
+                                    # `-> Cell[T]` / `-> List[T]`: substitute every type parameter the arguments pin
+                                    # down (a nested argument `List[int]` included) into the declared return type.
+                                    mut _rt2 = ret_ty
+                                    mut _rsk = 0
+                                    if _gfd.params.len > 0 and _gfd.params.get(0).name == "self": _rsk = 1
+                                    mut _rgi = 0
+                                    while _rgi < _gfd.generics.len:
+                                        mut _rgp = _gfd.generics.get(_rgi)
+                                        if type_mentions(_rt2, _rgp):
+                                            mut _rbound = AstType.init("")
+                                            mut _rpi = _rsk
+                                            while _rpi < _gfd.params.len and _rbound.name == "":
+                                                mut _rpty = _gfd.params.get(_rpi).ty
+                                                mut _raidx = _rpi - _rsk
+                                                if _rpty as usize != 0 as usize and _raidx < hl.len and type_mentions(_rpty.read(), _rgp):
+                                                    _rbound = unify_generic_ty(_rpty.read(), hir_expr_type(hl.get(_raidx)), _rgp)
+                                                _rpi = _rpi + 1
+                                            if _rbound.name != "": _rt2 = subst_type_param(_rt2, _rgp, _rbound)
+                                        _rgi = _rgi + 1
+                                    ret_ty = _rt2
                     case Expr.EIndex(base, idx):
                         match base.read():
                             case Expr.EIdent(gn):
@@ -15502,6 +15533,8 @@ extend Sema:
                                     ret_ty = AstType.init(gn)
                                     match idx.read():
                                         case Expr.EIdent(targ_ca): ret_ty.args.push(box_asttype(AstType.init(targ_ca)))
+                                        case Expr.EIndex(_, _): ret_ty.args.push(self.build_ast_type(idx))
+                                        case Expr.ETuple(_tca): self._push_tuple_targs(ret_ty, _tca)
                                         case _: pass
                                 elif self.enums.contains(gn):
                                     ret_ty = AstType.init(gn)
@@ -15538,6 +15571,8 @@ extend Sema:
                                                 if _sf_fd.ret_ty as usize != 0 as usize: fret = _sf_fd.ret_ty.read()
                                                 if _sf_fd.generics.len > 0 and _sf_fd.generics.get(0) == fret.name:
                                                     fret = AstType.init(farg_c)
+                                                elif _sf_fd.generics.len > 0 and fret.args.len > 0:
+                                                    fret = subst_type_param(fret, _sf_fd.generics.get(0), AstType.init(farg_c))
                                                 # A `throws`-declared function's call-site type is
                                                 # Result[V, Err] (mirrors register_decl's identical
                                                 # wrapping for the ordinary, non-generic-explicit-call
@@ -15559,6 +15594,22 @@ extend Sema:
                                                         fret = _sf_result
                                             ret_ty = fret
                                             hcallee = box_hirexpr(HirExpr.EIdent(gn + "__MONO_" + farg_c, fret, false))
+                                        case Expr.EIndex(_, _):
+                                            # Nested type argument `f[List[int]](..)`: mangle it reversibly.
+                                            mut _nt_ty = self.build_ast_type(idx).read()
+                                            mut fret3 = _nt_ty
+                                            if self.fn_defs.contains(gn):
+                                                mut _nt_fd = self.fn_defs.get(gn)
+                                                if _nt_fd.ret_ty as usize != 0 as usize and _nt_fd.generics.len > 0:
+                                                    fret3 = subst_type_param(_nt_fd.ret_ty.read(), _nt_fd.generics.get(0), _nt_ty)
+                                                if _nt_fd.throws_ty as usize != 0 as usize:
+                                                    if _nt_fd.throws_ty.read().name != "":
+                                                        mut _nt_result = AstType.init("Result")
+                                                        _nt_result.args.push(box_asttype(fret3))
+                                                        _nt_result.args.push(_nt_fd.throws_ty)
+                                                        fret3 = _nt_result
+                                            ret_ty = fret3
+                                            hcallee = box_hirexpr(HirExpr.EIdent(gn + "__MONO_" + mangle_targ(_nt_ty), fret3, false))
                                         case Expr.ETuple(ftargs):
                                             # Multi-param explicit generic call: fname[T1, T2](args).
                                             # Mangle ALL type args (joined by "_", matching the single
@@ -15571,6 +15622,7 @@ extend Sema:
                                                 mut _mf_nm = ""
                                                 match ftargs.get(_mfi).read():
                                                     case Expr.EIdent(_mfn): _mf_nm = _mfn
+                                                    case Expr.EIndex(_, _): _mf_nm = mangle_targ(self.build_ast_type(ftargs.get(_mfi)).read())
                                                     case _: pass
                                                 _mf_names.push(_mf_nm)
                                                 _mfi = _mfi + 1
@@ -15587,7 +15639,7 @@ extend Sema:
                                                 mut _mf_gi = 0
                                                 while _mf_gi < _mf_fd.generics.len:
                                                     if _mf_fd.generics.get(_mf_gi) == fret2.name and _mf_gi < _mf_names.len:
-                                                        fret2 = AstType.init(_mf_names.get(_mf_gi))
+                                                        fret2 = decode_targ(_mf_names.get(_mf_gi))
                                                     _mf_gi = _mf_gi + 1
                                                 # See the single-type-arg EIdent case just above for
                                                 # the full account -- identical throws-Result-wrapping
@@ -15666,6 +15718,8 @@ extend Sema:
                                                 ret_ty = AstType.init(gn2)
                                                 match idx2.read():
                                                     case Expr.EIdent(targ_cb): ret_ty.args.push(box_asttype(AstType.init(targ_cb)))
+                                                    case Expr.EIndex(_, _): ret_ty.args.push(self.build_ast_type(idx2))
+                                                    case Expr.ETuple(_tcb): self._push_tuple_targs(ret_ty, _tcb)
                                                     case _: pass
                                         case _: pass
                             case _: pass
@@ -16005,6 +16059,12 @@ extend Sema:
                 # since `C` itself is neither a registered interface nor class name.
                 mut _gpb_ret = 0 as Pointer[AstType]
                 self.gen_req_add(hobj_ty.name, "m", method)
+                match hobj.read():
+                    case HirExpr.EMethodCall(_eb, _em, _, _):
+                        if _em == "get_index": self.gen_req_add(hir_expr_type(_eb).name + "[e]", "m", method)
+                    case HirExpr.EIndex(_eb2, _, _):
+                        self.gen_req_add(hir_expr_type(_eb2).name + "[e]", "m", method)
+                    case _: pass
                 if self._iface_lacks(hobj_ty.name, method) and not self.is_universal_method(method):
                     self.error("[G-1] '" + method + "()' is called on a value of interface type '" + hobj_ty.name + "', but the interface declares no such method.\n      FIX: declare it in interface '" + hobj_ty.name + "', or check the spelling.")
                 if self.current_func_constraints.len > 0 and self._is_type_param_in_scope(hobj_ty.name):
@@ -17002,7 +17062,24 @@ extend Sema:
                 if not self.is_primitive_name(obj_ty_n) and obj_ty_n != "str" and obj_ty_n != "Pointer" and obj_ty_n != "List" and obj_ty_n != "Vec":
                     mut call_args = Vec[Pointer[HirExpr]].init(1)
                     call_args.push(self.lower_index_operand(idx_inner, hexpr_obj))
-                    return box_hirexpr(HirExpr.EMethodCall(hexpr_obj, "get_index", call_args, AstType.init("void")))
+                    mut gi_rt = AstType.init("void")
+                    if self.classes.contains(obj_ty_n):
+                        # `bag[i]` on a user class with `__getitem__`: a collection-shaped result type
+                        # (`-> T` with T = List[int]) types the read so a chained index/call resolves.
+                        mut gi_cd = self.classes.get(obj_ty_n)
+                        mut gi_oty = hir_expr_type(hexpr_obj)
+                        mut gi_mi = 0
+                        while gi_mi < gi_cd.methods.len:
+                            mut gi_m = gi_cd.methods.get(gi_mi)
+                            if gi_m.name == "__getitem__" and gi_m.ret_ty as usize != 0 as usize and gi_cd.generics.len == gi_oty.args.len:
+                                mut gi_t = gi_m.ret_ty.read()
+                                mut gi_gi = 0
+                                while gi_gi < gi_cd.generics.len:
+                                    gi_t = subst_type_param(gi_t, gi_cd.generics.get(gi_gi), gi_oty.args.get(gi_gi).read())
+                                    gi_gi = gi_gi + 1
+                                if gi_t.args.len > 0 and (gi_t.name == "List" or gi_t.name == "Dict" or gi_t.name == "Map" or gi_t.name == "Vec"): gi_rt = gi_t
+                            gi_mi = gi_mi + 1
+                    return box_hirexpr(HirExpr.EMethodCall(hexpr_obj, "get_index", call_args, gi_rt))
                 # EIndex type is the element type, not the container type
                 mut elem_ty = AstType.init("void")
                 if obj_ty_n == "List" or obj_ty_n == "Vec":

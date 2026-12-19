@@ -1,0 +1,67 @@
+# Inferred and explicit calls of generic functions that RETURN a generic instance (`-> Cell[T]`), with
+# plain and nested type arguments; a generic instance stored in a field of a generic instance
+# (Cell[Cell[int]]) keeps its own reference (the store retains, the drop releases: ASan/LSan-clean);
+# dunders and a lazy iterator reached through a nested type argument.
+class Counter:
+    cur: int
+    stop: int
+extend Counter:
+    pub def make(a: int, b: int) -> Counter:
+        mut c = Counter()
+        c.cur = a
+        c.stop = b
+        return c
+    def __iter__(self) -> Counter:
+        return self
+    def __next__(self) -> Option[int]:
+        if self.cur < self.stop:
+            mut v = self.cur
+            self.cur = self.cur + 1
+            return Option.Some(v)
+        return Option.None
+
+class Bag[T]:
+    pub items: List[T]
+extend Bag[T]:
+    pub def __len__(self) -> int:
+        return len(self.items)
+    pub def __getitem__(self, i: int) -> T:
+        return self.items[i]
+
+class Cell[T]:
+    pub v: T
+extend Cell[T]:
+    pub def init(x: T) -> Cell[T]:
+        mut c = Cell[T]()
+        c.v = x
+        return c
+
+def wrap[T](x: T) -> Cell[T]:
+    return Cell[T].init(x)
+
+def main():
+    mut a = wrap(4)
+    assert a.v == 4
+    mut e = wrap[int](5)
+    assert e.v == 5
+    mut cc = wrap(wrap(4))
+    assert cc.v.v == 4
+    mut c3 = wrap(wrap(wrap(9)))
+    assert c3.v.v.v == 9
+    mut o = wrap(Option.Some(3))
+    assert o.v.unwrap() == 3
+    mut b = Bag[List[int]]()
+    b.items = [[1, 2], [3]]
+    assert len(b) == 2
+    assert b[0][1] == 2
+    mut cb = Cell[Counter].init(Counter.make(0, 4))
+    mut total = 0
+    for x in cb.v:
+        total = total + x
+    assert total == 6
+    mut ci = Cell[Cell[Counter]].init(Cell[Counter].init(Counter.make(1, 4)))
+    mut t2 = 0
+    for y in ci.v.v:
+        t2 = t2 + y
+    assert t2 == 6
+    print("ok")

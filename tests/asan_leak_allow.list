@@ -112,3 +112,4 @@ zlib_out_len_c_int_abi
 330_kat_hashes
 333_kat_wycheproof_curves
 334_kat_nist_rfc_ciphers
+generic_nested_type_args_fn

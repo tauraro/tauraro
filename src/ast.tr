@@ -574,6 +574,105 @@ pub def unify_generic(pty: AstType, aty: AstType, gp: str) -> str:
         i = i + 1
     return ""
 
+pub def _aty_box(t: AstType) -> Pointer[AstType]:
+    unsafe:
+        mut p = alloc[AstType](1)
+        p.write(t)
+        return p
+
+# Like unify_generic, but yields the whole bound type (with its own type arguments), or an
+# AstType named "" when `gp` does not occur in `pty` or the argument type does not match.
+pub def unify_generic_ty(pty: AstType, aty: AstType, gp: str) -> AstType:
+    if pty.name == gp:
+        if aty.name == "" or aty.name == "void" or aty.name == gp: return AstType.init("")
+        return aty
+    if pty.args.len == 0 or pty.name != aty.name: return AstType.init("")
+    mut i = 0
+    while i < pty.args.len and i < aty.args.len:
+        mut r = unify_generic_ty(pty.args.get(i).read(), aty.args.get(i).read(), gp)
+        if r.name != "": return r
+        i = i + 1
+    return AstType.init("")
+
+# `ty` with every occurrence of the type parameter `gp` replaced by `repl`.
+pub def subst_type_param(ty: AstType, gp: str, repl: AstType) -> AstType:
+    if ty.name == gp and ty.args.len == 0: return repl
+    if ty.args.len == 0: return ty
+    mut r = AstType.init(ty.name)
+    mut i = 0
+    while i < ty.args.len:
+        r.args.push(_aty_box(subst_type_param(ty.args.get(i).read(), gp, repl)))
+        i = i + 1
+    return r
+
+# Reversible text form of a type argument for a generic-function mono name: a plain name stays
+# as is; a type with type arguments becomes `Name_I_arg_J_arg_E_` (decoded by decode_targ).
+pub def mangle_targ(ty: AstType) -> str:
+    if ty.args.len == 0: return ty.name
+    mut r = ty.name + "_I_"
+    mut i = 0
+    while i < ty.args.len:
+        if i > 0: r = r + "_J_"
+        r = r + mangle_targ(ty.args.get(i).read())
+        i = i + 1
+    return r + "_E_"
+
+# Splits a mono-name suffix `A_B_C` (or with nested `X_I_a_J_b_E_` groups) into its type arguments.
+pub def split_targs(s: str) -> Vec[str]:
+    mut out = Vec[str].init(2)
+    mut depth = 0
+    mut start = 0
+    mut i = 0
+    mut n = s.len()
+    while i < n:
+        if i + 3 <= n and s.slice(i, i + 3) == "_I_":
+            depth = depth + 1
+            i = i + 3
+        elif i + 3 <= n and s.slice(i, i + 3) == "_E_":
+            depth = depth - 1
+            i = i + 3
+        elif i + 3 <= n and depth > 0 and s.slice(i, i + 3) == "_J_":
+            i = i + 3
+        elif depth == 0 and s.slice(i, i + 1) == "_":
+            out.push(s.slice(start, i))
+            i = i + 1
+            start = i
+        else:
+            i = i + 1
+    out.push(s.slice(start, n))
+    return out
+
+# Inverse of mangle_targ.
+pub def decode_targ(s: str) -> AstType:
+    mut n = s.len()
+    mut p = 0
+    mut found = false
+    while p + 3 <= n and not found:
+        if s.slice(p, p + 3) == "_I_": found = true
+        else: p = p + 1
+    if not found or n < p + 6: return AstType.init(s)
+    mut r = AstType.init(s.slice(0, p))
+    mut inner = s.slice(p + 3, n - 3)
+    mut depth = 0
+    mut start = 0
+    mut i = 0
+    mut m = inner.len()
+    while i < m:
+        if i + 3 <= m and inner.slice(i, i + 3) == "_I_":
+            depth = depth + 1
+            i = i + 3
+        elif i + 3 <= m and inner.slice(i, i + 3) == "_E_":
+            depth = depth - 1
+            i = i + 3
+        elif depth == 0 and i + 3 <= m and inner.slice(i, i + 3) == "_J_":
+            r.args.push(_aty_box(decode_targ(inner.slice(start, i))))
+            i = i + 3
+            start = i
+        else:
+            i = i + 1
+    r.args.push(_aty_box(decode_targ(inner.slice(start, m))))
+    return r
+
 # True when the type name `gp` occurs anywhere inside `ty` (its own name or any nested type argument).
 pub def type_mentions(ty: AstType, gp: str) -> bool:
     if ty.name == gp: return true
