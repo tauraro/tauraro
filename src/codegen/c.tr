@@ -5703,6 +5703,43 @@ pub class CGenerator:
         return _safe_c_varname(n)
 
     # Name of the per-class field-drop function (releases owned str/class fields).
+    # OC-MIR Stage 3 (Milestone C): uniform const TrTypeInfo* expression for any Tauraro type.
+    # Unwraps Box[T] to T; returns &_trti_<builtin> for str/List/Dict/Set/Shared/Weak,
+    # &_trti_<Class> / &_trti_<mono> for heap classes and monomorphs, and NULL for scalars.
+    pub def typeinfo_ref(self, ty: AstType) -> str:
+        mut tn = self.resolve_generic_tyname(ty.name)
+        if tn == "Box" and ty.args.len > 0 and not self.classes.contains("Box"):
+            return self.typeinfo_ref(ty.args.get(0).read())
+        if _is_str_type(self.resolve_generic_prim(tn)):
+            return "&_trti_str"
+        if tn == "Shared": return "&_trti_shared"
+        if tn == "Weak": return "&_trti_weak"
+        if tn == "List" or tn == "Vec":
+            if ty.args.len > 0:
+                mut lsfx = self.type_suffix(self.resolve_generic_prim(ty.args.get(0).read().name))
+                if lsfx == "TrStr": return "&_trti_list_str"
+                if lsfx == "TrFnVal": return "&_trti_list_fnval"
+                if lsfx == "ptr": return "&_trti_list_ptr"
+            return "&_trti_list_flat"
+        if tn == "Dict" or tn == "Map":
+            if ty.args.len > 0 and _is_int_type(self.resolve_generic_prim(ty.args.get(0).read().name)):
+                return "&_trti_idict"
+            return "&_trti_dict"
+        if tn == "Set":
+            if ty.args.len > 0:
+                mut es = self.resolve_generic_prim(ty.args.get(0).read().name)
+                if _is_str_type(es): return "&_trti_set_str"
+                if _is_int_type(es): return "&_trti_set_i64"
+                return "&_trti_pset"
+            return "&_trti_set_i64"
+        if self.classes.contains(tn):
+            mut cd = self.classes.get(tn)
+            if cd.is_class and not self.has_method(tn, "free"):
+                if cd.generics.len > 0 and ty.args.len > 0:
+                    return "&_trti_" + tn + "_" + self.type_args_suffix(ty.args)
+                return "&_trti_" + tn
+        return "NULL"
+
     pub def obj_drop_fn(self, tn: str) -> str:
         # Inside a generic monomorph a class-typed parameter (`T`) names its concrete class.
         mut rn = self.resolve_generic_tyname(tn)

@@ -1138,6 +1138,9 @@ static inline void* _tr_ti_dup(void* p, const TrTypeInfo* ti) {
 static inline void _tr_ti_drop(void* p, const TrTypeInfo* ti) {
     if (p && ti && ti->drop) ti->drop(p);
 }
+static inline void _tr_ti_trace(void* p, const TrTypeInfo* ti, _TrTraceVisit visit, void* ctx) {
+    if (p && ti && ti->trace && visit) ti->trace(p, visit, ctx);
+}
 #if defined(TAURARO_DEBUG) && (defined(__GNUC__) || defined(__clang__)) && !defined(TAURARO_BARE) && !defined(TAURARO_KERNEL)
 #  define _TR_OBJREG 1
 /* One registry per PROGRAM: every module's TU allocates and releases instances, so the
@@ -11212,6 +11215,110 @@ static void _tr_drop_val(void* p, const _TrDropDesc* d) {
         if (d->e) for (size_t i = 0; i < s->cap; i++) for (_TrPSetNode* n = s->buckets[i]; n; n = n->next) _tr_drop_val(n->elem, d->e);
         s->__rc = 0; _tr_pset_free(s); return; }
     default: return;
+    }
+}
+
+/* ── OC-MIR Stage 3 (Milestone C): TrTypeInfo for builtin heap types ─────────
+ * Uniform dup/drop/trace descriptors for str, List, Dict, Set, Shared, and Weak
+ * (Box[T] erases to T and uses T's own TrTypeInfo). Preserves existing C-interop
+ * struct layouts intact so FFI and bootstrap code remain untouched. */
+static void* _tr_ti_strbox_dup(void* p) {
+    if (!p) return NULL;
+    return _tr_str_box(_tr_str_retain(*(TrStr*)p));
+}
+static void _tr_ti_strbox_drop(void* p) {
+    if (!p) return;
+    _tr_str_release(*(TrStr*)p);
+    _tr_free(p);
+}
+static void _tr_ti_list_flat_drop(void* p) {
+    if (!p) return;
+    _TrListHdr* l = (_TrListHdr*)p;
+    if (_tr_coll_last_ref(&l->__rc)) { _tr_free(l->data); _tr_free(l); }
+}
+static void _tr_ti_list_str_drop(void* p) { if (p) List_TrStr_free((List_TrStr*)p); }
+static void _tr_ti_list_fnval_drop(void* p) { if (p) List_TrFnVal_free((List_TrFnVal*)p); }
+static void _tr_ti_list_fnval_trace(void* p, _TrTraceVisit visit, void* ctx) {
+    if (!p || !visit) return;
+    List_TrFnVal* l = (List_TrFnVal*)p;
+    for (size_t i = 0; i < l->len; i++) {
+        if (l->data[i].env) {
+            TrClosureHdr* h = (TrClosureHdr*)l->data[i].env;
+            if (h->__ti) visit(ctx, l->data[i].env, (int)TR_TI_CLOSURE);
+        }
+    }
+}
+static void _tr_ti_list_ptr_drop(void* p) { if (p) List_ptr_free((List_ptr*)p); }
+static void _tr_ti_list_ptr_trace(void* p, _TrTraceVisit visit, void* ctx) {
+    if (!p || !visit) return;
+    List_ptr* l = (List_ptr*)p;
+    for (size_t i = 0; i < l->len; i++) if (l->data[i]) visit(ctx, l->data[i], 0);
+}
+static void _tr_ti_dict_drop(void* p) { if (p) Dict_free((Dict*)p); }
+static void _tr_ti_dict_trace(void* p, _TrTraceVisit visit, void* ctx) {
+    if (!p || !visit) return;
+    Dict* m = (Dict*)p;
+    for (size_t i = 0; i < m->cap; i++)
+        for (_DictNode* n = m->buckets[i]; n; n = n->next)
+            if (n->value) visit(ctx, n->value, 0);
+}
+static void _tr_ti_idict_drop(void* p) { if (p) _tr_idict_free((TrIDict*)p); }
+static void _tr_ti_idict_trace(void* p, _TrTraceVisit visit, void* ctx) {
+    if (!p || !visit) return;
+    TrIDict* m = (TrIDict*)p;
+    for (size_t i = 0; i < m->cap; i++)
+        for (_TrIDictNode* n = m->buckets[i]; n; n = n->next)
+            if (n->value) visit(ctx, n->value, 0);
+}
+static void _tr_ti_set_i64_drop(void* p) { if (p) Set_i64_free((Set_i64*)p); }
+static void _tr_ti_set_str_drop(void* p) { if (p) Set_str_free((Set_str*)p); }
+static void _tr_ti_set_ptr_drop(void* p) { if (p) Set_ptr_free((Set_ptr*)p); }
+static void _tr_ti_set_ptr_trace(void* p, _TrTraceVisit visit, void* ctx) {
+    if (!p || !visit) return;
+    Set_ptr* s = (Set_ptr*)p;
+    for (size_t i = 0; i < s->len; i++) if (s->data[i]) visit(ctx, s->data[i], 0);
+}
+static void _tr_ti_pset_drop(void* p) { if (p) _tr_pset_free((_TrPtrSet*)p); }
+static void _tr_ti_pset_trace(void* p, _TrTraceVisit visit, void* ctx) {
+    if (!p || !visit) return;
+    _TrPtrSet* s = (_TrPtrSet*)p;
+    for (size_t i = 0; i < s->cap; i++)
+        for (_TrPSetNode* n = s->buckets[i]; n; n = n->next)
+            if (n->elem) visit(ctx, n->elem, 0);
+}
+static void* _tr_ti_shared_dup(void* p) { return p ? (void*)_tr_shared_clone((_TrSharedBox*)p) : NULL; }
+static void  _tr_ti_shared_drop(void* p) { if (p) _tr_shared_drop((_TrSharedBox*)p); }
+static void* _tr_ti_weak_dup(void* p) { return p ? (void*)_tr_weak_clone((_TrWeakBox*)p) : NULL; }
+static void  _tr_ti_weak_drop(void* p) { if (p) _tr_weak_drop((_TrWeakBox*)p); }
+
+static const TrTypeInfo _trti_str        = { "str",          _tr_ti_strbox_dup, _tr_ti_strbox_drop,     NULL, NULL,                    TR_TI_BUILTIN,               (uint32_t)sizeof(TrStr) };
+static const TrTypeInfo _trti_list_flat  = { "List_flat",    _tr_coll_retain,   _tr_ti_list_flat_drop,  NULL, NULL,                    TR_TI_BUILTIN,               (uint32_t)sizeof(_TrListHdr) };
+static const TrTypeInfo _trti_list_str   = { "List_TrStr",   _tr_coll_retain,   _tr_ti_list_str_drop,   NULL, NULL,                    TR_TI_BUILTIN,               (uint32_t)sizeof(List_TrStr) };
+static const TrTypeInfo _trti_list_fnval = { "List_TrFnVal", _tr_coll_retain,   _tr_ti_list_fnval_drop, NULL, _tr_ti_list_fnval_trace, TR_TI_BUILTIN | TR_TI_CYCLIC, (uint32_t)sizeof(List_TrFnVal) };
+static const TrTypeInfo _trti_list_ptr   = { "List_ptr",     _tr_coll_retain,   _tr_ti_list_ptr_drop,   NULL, _tr_ti_list_ptr_trace,   TR_TI_BUILTIN | TR_TI_CYCLIC, (uint32_t)sizeof(List_ptr) };
+static const TrTypeInfo _trti_dict       = { "Dict",         _tr_coll_retain,   _tr_ti_dict_drop,       NULL, _tr_ti_dict_trace,       TR_TI_BUILTIN | TR_TI_CYCLIC, (uint32_t)sizeof(Dict) };
+static const TrTypeInfo _trti_idict      = { "TrIDict",      _tr_coll_retain,   _tr_ti_idict_drop,      NULL, _tr_ti_idict_trace,      TR_TI_BUILTIN | TR_TI_CYCLIC, (uint32_t)sizeof(TrIDict) };
+static const TrTypeInfo _trti_set_i64    = { "Set_i64",      _tr_coll_retain,   _tr_ti_set_i64_drop,    NULL, NULL,                    TR_TI_BUILTIN,               (uint32_t)sizeof(Set_i64) };
+static const TrTypeInfo _trti_set_str    = { "Set_str",      _tr_coll_retain,   _tr_ti_set_str_drop,    NULL, NULL,                    TR_TI_BUILTIN,               (uint32_t)sizeof(Set_str) };
+static const TrTypeInfo _trti_set_ptr    = { "Set_ptr",      _tr_coll_retain,   _tr_ti_set_ptr_drop,    NULL, _tr_ti_set_ptr_trace,    TR_TI_BUILTIN | TR_TI_CYCLIC, (uint32_t)sizeof(Set_ptr) };
+static const TrTypeInfo _trti_pset       = { "_TrPtrSet",    _tr_coll_retain,   _tr_ti_pset_drop,       NULL, _tr_ti_pset_trace,       TR_TI_BUILTIN | TR_TI_CYCLIC, (uint32_t)sizeof(_TrPtrSet) };
+static const TrTypeInfo _trti_shared     = { "Shared",       _tr_ti_shared_dup, _tr_ti_shared_drop,     NULL, NULL,                    TR_TI_BUILTIN | TR_TI_CYCLIC, (uint32_t)sizeof(_TrSharedBox) };
+static const TrTypeInfo _trti_weak       = { "Weak",         _tr_ti_weak_dup,   _tr_ti_weak_drop,       NULL, NULL,                    TR_TI_BUILTIN,               (uint32_t)sizeof(_TrWeakBox) };
+
+static inline const TrTypeInfo* _tr_ti_for_drop_desc(const _TrDropDesc* d) {
+    if (!d) return NULL;
+    switch (d->k) {
+    case _TR_DK_STRBOX:     return &_trti_str;
+    case _TR_DK_LIST_FLAT:  return &_trti_list_flat;
+    case _TR_DK_LIST_STR:   return &_trti_list_str;
+    case _TR_DK_LIST_FNVAL: return &_trti_list_fnval;
+    case _TR_DK_LIST_PTR:   return &_trti_list_ptr;
+    case _TR_DK_DICT:       return &_trti_dict;
+    case _TR_DK_IDICT:      return &_trti_idict;
+    case _TR_DK_PSET:       return &_trti_pset;
+    case _TR_DK_SHARED:     return &_trti_shared;
+    case _TR_DK_WEAK:       return &_trti_weak;
+    default:                return NULL;
     }
 }
 

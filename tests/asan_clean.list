@@ -104,3 +104,4 @@ tests/regression/trstr_len_field.tr
 tests/regression/trstr_utility_methods.tr
 tests/regression/tuple_class_slots.tr
 tests/regression/tuple_reassign_existing_locals.tr
+tests/regression/typeinfo_builtins.tr
