@@ -1,0 +1,85 @@
+# Tauraro hardening: handoff (2026-12-19)
+
+Read this first, then `reports/Tauraro Rust parity roadmap.md` and
+`docs/lang/advanced/10_known_soundness_gaps.md` (the gap table is the source of truth).
+
+## Goal
+Close every remaining gap with Rust while keeping Tauraro's philosophy:
+- Python-like ergonomics; no lifetime annotations or borrow errors in default mode.
+- Always-on ARC floor; every proof fails closed.
+- Rust-style checks are opt-in via `--strict`.
+- Default-mode errors reject only programs that would crash, race or mislead.
+- `unsafe:` / `unsafe def` is the only escape hatch.
+- C output; self-hosting with a byte-identical fixpoint.
+
+## Rules
+- Commit directly to `master` (WIP that is not gated goes on a `wip/*` branch).
+- NEVER add `Co-Authored-By` or any AI attribution line to commits.
+- Do not create tags or releases.
+- Do not touch `~/tauProjects` (external libraries) and do not add ecosystem CI for them.
+- New `.py` / `.c` files are gitignored (`*.py`, `*.c`): add them with `git add -f`.
+- Two test runners in the same directory corrupt each other (shared `./build`).
+
+## Build
+```
+cc -O1 -w -Ibootstrap/c -o s0 $(find bootstrap/c -name '*.c') -lm -lpthread
+rm -rf build && ./s0 src/main.tr -o tauraroc --link runtime/tauraro_llvm.c
+```
+After ANY compiler/runtime change: `bash scripts/regen-bootstrap.sh ./tauraroc`, confirm
+stage2 == stage3 (`scripts/fixpoint.sh`), and commit the seed (`Regenerate seed`).
+Regenerate the seed AFTER rebasing, never before.
+
+## Gates (run the relevant ones before pushing)
+`scripts/run_tests.sh`, `ASAN=1 scripts/run_soundness.sh`, `scripts/run_examples.sh`,
+`scripts/leak_check.sh`, the asan clean-list sweep, `scripts/run_runtime_san.sh`,
+`scripts/run_strict_subset.sh`, `scripts/std_strict_metric.sh` (must stay 296/296),
+native_diff / llvm_diff, concurrency under TSAN/ASAN, `scripts/fmt_check.sh`,
+`scripts/gen_explain.py --check`, `scripts/check_doc_claims.sh`,
+`tests/fuzz/ci_fuzz.sh ci`, `SELFCOMPILE=1 bash scripts/ub_oracle_check.sh`.
+The `--debug` (ASan) self-compile needs `ulimit -s 1048576` (deep `Sema.lower_expr` recursion).
+
+## CI
+Workflows: "Tauraro Self-Hosted Build" (linux-x64, linux-arm64, macos-15, windows, termux)
+and "Verify" (docs, bootstrap-fixpoint, fuzz-and-fmt, std-strict, ub-oracle, compile-speed,
+nightly fuzz). Check with `gh run list --branch master`. A macOS job cancelled with 0 steps
+means no runner was free: `gh run rerun <id> --failed`.
+
+## Gap status on master
+| Gap | Status |
+|---|---|
+| G-04 / G-07 leaks (`__del__` not run) | partial. Allow-list `tests/asan_leak_allow.list` ~105 (fewer once C3 lands) |
+| G-19 `UnsafeSendable` trusted | by design |
+| G-23 strict borrow precision | fixed (Polonius-style loan sets out of scope) |
+| G-24 std strict | fixed, 296/296 |
+| G-40 generics | fixed (a98f3782); nested type args like `Box[List[int]]` are rejected with [G-1] |
+| G-43 fuzz `[C-1]` escapes | fixed by measurement (0 in 7,000 fresh programs); nightly fuzz guards it |
+| G-50 nothing formally proven | partial: paper spec `docs/lang/advanced/12_formal_core.md` + `tests/spec/core_model.py`; no mechanized proof (no Lean installed) |
+
+## Open work, in priority order
+1. **Leaks (C3)**: "generic class instances follow the plain-class ARC protocol" — pushed to
+   master with its seed if CI is green; otherwise see the newest commits. Remaining: burn down
+   `tests/asan_leak_allow.list`; tests that leak but are in neither list:
+   175_user_free_drops, list_alias_grow_no_m6, match_scrutinee_call_arg, KAT 330/333/334.
+2. **Nested generics** — branch `wip/nested-generics` (unfinished, not gated): support
+   `Box[List[int]]`, `Box[Option[int]]`, `Box[Box[int]]` in monomorphisation (mangling,
+   recursive substitution, drop glue, methods/dunders/iteration), then drop the [G-1]
+   restriction and propagate requirements through nested args.
+3. **Constant-time crypto** — branch `wip/constant-time-crypto` (2 commits: bitsliced AES
+   S-box, masked GHASH, branch-free NIST point add, `scripts/ct_check.sh` MSan taint harness,
+   `scripts/o2_diff.sh` + manual macOS workflow). Only partly tested: run the full test suite
+   and ASan soundness, rebase on master, then merge to master.
+4. **Sema recursion depth**: make `Sema.lower_expr` less recursive so the ASan build does not
+   need a 1 GB stack.
+5. **Roadmap 1.1 / 1.4**: MIR as the single source of drops; Perceus-style RC (after leaks).
+6. **G-50**: a mechanized proof of the core calculus (needs Lean/Coq) — ask the user first.
+7. Possibly make the `ub-oracle` Verify job blocking (ask the user).
+
+## How the previous session worked
+- One coordinator, background worker agents each in its own git worktree
+  (`/home/yusee/tauraro-work/<agent>/wt` locally); never build in the main checkout.
+- Workers on Sonnet by default; Opus only for drop/ownership and UB-oracle work.
+- Each worker: fix → tests (accept/reject under `tests/soundness`, LSan-clean regressions
+  added to `tests/asan_clean.list`) → gates → rebase → regen seed → fixpoint → push →
+  update the gap row + CHANGELOG. The coordinator watches CI on every push and fixes or
+  reassigns any red job.
+- Agent reports overstate sometimes: check the gap rows match what was really done.
