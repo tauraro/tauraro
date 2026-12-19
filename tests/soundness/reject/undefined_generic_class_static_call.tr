@@ -1,0 +1,5 @@
+# EXPECT: [N-4]
+# `Nope[str, int].init(..)` on a class that does not exist (fuzz-found: a deleted import was a late [C-1]).
+def main():
+    mut c = LruCache[str, int].init(2)
+    print(c.len())

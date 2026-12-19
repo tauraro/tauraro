@@ -2598,6 +2598,14 @@ extend Sema:
             case _: return false
 
     pub def check_expr_assignable(self, exp_ty: AstType, e: Pointer[HirExpr], what: str):
+        # a plain function name where a scalar / str is declared (`want(rebind)` for `want(x: int)`):
+        # the function was meant to be called
+        if (exp_ty.name == "int" or exp_ty.name == "float" or exp_ty.name == "bool" or exp_ty.name == "str") and not _is_invalid_ptr(e as usize):
+            match e.read():
+                case HirExpr.EIdent(_fn_n, _, _):
+                    if not self.is_local_var(_fn_n) and self.resolve(_fn_n).name != "" and self.resolve(_fn_n).kind == SymbolKind.SFunction and self.fn_defs.contains(_fn_n):
+                        self.error("[E-5] Type mismatch: " + what + " expects '" + exp_ty.name + "' but is given the function '" + _fn_n + "'.\n      FIX: call it (`" + _fn_n + "(...)`) to pass its result.")
+                case _: pass
         # `Option.Some(x)` / `Result.Ok(x)` / `Result.Err(x)` into a declared Option[T] / Result[T, E]:
         # the payload must fit T / E (checked through the same rules, so it nests).
         if (exp_ty.name == "Option" or exp_ty.name == "Result") and exp_ty.args.len > 0 and not _is_invalid_ptr(e as usize) and not self.classes.contains(exp_ty.name):
@@ -2849,7 +2857,10 @@ extend Sema:
                 match bo.read():
                     case Expr.EIdent(bn):
                         if self.resolve(bn).kind == SymbolKind.SVariable and self.resolve(bn).name != "": return
-                        if not (bn == "Vec" or bn == "List" or bn == "Map" or bn == "Dict" or bn == "Set" or self.classes.contains(bn)): return
+                        if bn.len() > 0 and bn >= "A" and bn <= "Z" and self.resolve(bn).name == "" and not self.type_name_known(bn):
+                            self.error("[N-4] Unknown type '" + bn + "' (in a constructor call).\n      FIX: check the spelling, or import it (e.g. `from std.x import " + bn + "`).")
+                            return
+                        if not (bn == "Vec" or bn == "List" or bn == "Map" or bn == "Dict" or bn == "Set" or bn == "Shared" or bn == "Weak" or bn == "Mutex" or bn == "RwLock" or bn == "Atomic" or bn == "Chan" or bn == "Channel" or self.classes.contains(bn)): return
                         self.check_type_arg_expr(idx)
                     case _: pass
             case _: pass
@@ -2957,7 +2968,7 @@ extend Sema:
         if fam == "str":
             if method == "len" or method == "upper" or method == "lower" or method == "to_upper" or method == "to_lower" or method == "strip" or method == "trim" or method == "trim_left" or method == "trim_right" or method == "capitalize" or method == "title" or method == "reverse": return 0
             if method == "eq" or method == "ne" or method == "find" or method == "index_of" or method == "contains" or method == "starts_with" or method == "ends_with" or method == "split" or method == "split_exact" or method == "repeat" or method == "strip_prefix" or method == "strip_suffix" or method == "join": return 101
-            if method == "replace": return 202
+            if method == "replace" or method == "slice": return 202
         elif fam == "List":
             if method == "len" or method == "length" or method == "reverse" or method == "clear" or method == "copy" or method == "clone" or method == "first" or method == "last" or method == "free" or method == "is_empty" or method == "max" or method == "min" or method == "max_val" or method == "min_val" or method == "sum" or method == "reversed" or method == "reversed_copy" or method == "sort_asc" or method == "sort_desc" or method == "to_list": return 0
             if method == "append" or method == "push" or method == "contains" or method == "has" or method == "add" or method == "index_of" or method == "extend" or method == "get" or method == "remove" or method == "reserve" or method == "sort_by" or method == "union" or method == "intersection" or method == "difference" or method == "is_subset" or method == "all" or method == "any": return 101
@@ -6872,6 +6883,10 @@ extend Sema:
             mut d = prog.decls.get(i)
             match d.read():
                 case Decl.DFunction(f):
+                    # a top-level `def f(self, ..)` is a method pulled out of its class (bad indent)
+                    if f.params.len > 0 and f.params.get(0).name == "self" and f.params.get(0).ty as usize == 0 as usize and not f.is_extern and f.name != "":
+                        self.current_line = f.line
+                        self.error("[N-3] '" + f.name + "' takes 'self' but is not a method of any class.\n      FIX: move it into a `class` / `extend` block (indent it), or give the parameter a name and a type.")
                     hp.functions.push(self.lower_func(f))
                 case Decl.DClass(c):
                     hp.classes.push(self.lower_class(c))
@@ -12620,6 +12635,15 @@ extend Sema:
                     var_ty_for = AstType.init("char")
                 self.declare(var, SymbolKind.SVariable, box_asttype(var_ty_for), false)
                 mut _fv_it = self.firm_type(h_iter_for)
+                # `for i in range(..)`: the counter is certainly an int (an `i + "s"` in the body is an
+                # [E-5] diagnostic here, not a late [C-1]).
+                match iter.read():
+                    case Expr.ECall(_rg_f, _):
+                        match _rg_f.read():
+                            case Expr.EIdent(_rg_n):
+                                if _rg_n == "range" and self.resolve("range").kind == SymbolKind.SFunction and not self.fn_defs.contains("range"): self.set_symbol_firm_ty(var, "int", "", AstType.init("int"))
+                            case _: pass
+                    case _: pass
                 if (_fv_it.name == "List" or _fv_it.name == "Vec" or _fv_it.name == "Set") and _fv_it.args.len > 0 and not self.classes.contains(_fv_it.name):
                     mut _fv_el = _fv_it.args.get(0).read()
                     mut _fv_fam = self.decl_family(_fv_el)
@@ -15886,6 +15910,11 @@ extend Sema:
                         case _: pass
                 return box_hirexpr(HirExpr.ECall(hcallee, hl, ret_ty))
             case Expr.EMethodCall(obj, method, args):
+                if method == "init" and obj as usize != 0 as usize:
+                    match obj.read():
+                        case Expr.EList(_):
+                            self.error("[E-1] A list literal has no method 'init'.\n      FIX: write the type, e.g. `List[int].init()`, or `[]` for an empty list.")
+                        case _: pass
                 if method == "__del__":
                     self.error("[D-1] '__del__' is called by the runtime when the last reference goes away; calling it by hand would run it twice.\n      FIX: put the cleanup in a method such as close() (make it safe to call twice) and call that from both your code and '__del__'.")
                 if (method == "map" or method == "filter") and args.len == 1 and obj as usize != 0 as usize:
@@ -17189,6 +17218,8 @@ extend Sema:
                     mut call_args = Vec[Pointer[HirExpr]].init(1)
                     call_args.push(self.lower_index_operand(idx_inner, hexpr_obj))
                     mut gi_rt = AstType.init("void")
+                    if self._user_class_lacks(obj_ty_n, "__getitem__") and not self.class_method_exists(obj_ty_n, "get_index") and not self.ambiguous_classes.contains(obj_ty_n) and not self.is_builtin_dispatch_class(obj_ty_n) and self.classes.get(obj_ty_n).iface_names.len == 0:
+                        self.error("[E-1] Type '" + obj_ty_n + "' cannot be indexed: it has no `__getitem__` method.\n      FIX: define `pub def __getitem__(self, i: int) -> ...` on '" + obj_ty_n + "', or index one of its fields (e.g. `x.items[i]`).")
                     if self.classes.contains(obj_ty_n):
                         # `bag[i]` on a user class with `__getitem__`: a collection-shaped result type
                         # (`-> T` with T = List[int]) types the read so a chained index/call resolves.

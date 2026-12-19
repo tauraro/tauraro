@@ -1,0 +1,5 @@
+# EXPECT: [E-1]
+# `[T].init()` is not a constructor (a mangled `List[T].init()`): was a late [C-1].
+def main():
+    mut grid = [ListList[int]].init()
+    print(len(grid[0]))

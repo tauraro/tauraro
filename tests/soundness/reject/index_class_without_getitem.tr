@@ -1,0 +1,10 @@
+# EXPECT: [E-1]
+# Indexing a user class that defines no `__getitem__` is a diagnostic (fuzz-found: a renamed
+# `__getitem__` on a generic class gave a late [C-1] on `b[0][1]`; a plain class a link error).
+class Bag[T]:
+    pub items: List[T]
+
+def main():
+    mut b = Bag[List[int]]()
+    b.items.append([1, 2])
+    assert b[0][1] == 2

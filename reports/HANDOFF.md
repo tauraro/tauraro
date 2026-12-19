@@ -64,13 +64,12 @@ means no runner was free: `gh run rerun <id> --failed`.
    `src/sema.tr` near `hp.borrow_params.push`), and a call chained on a generic-instance result
    (`c.get().val()`, `c: Box[Box[int]]`) leaks the retained temporary.
 2. **Nested generics**: DONE (1501c71, seed da2aba2). `wip/nested-generics` is superseded; it can be deleted.
-2b. **Red nightly fuzz** (not caused by the above; reproduces on the 171173d compiler):
-   `fuzz-nightly` has failed daily since Dec 14 (badprog / tokfuzz ICEs on generic-class tests such
-   as generic_class_drop.tr, 176_generic_user_free.tr, generic_param_cast_to_pointer.tr,
-   spawn_moved_release.tr), and `tests/fuzz/ci_fuzz.sh ci` fails locally in the run2 differential:
-   seed 1610005 MISMATCH (`want: A got: 17`) and seed 1610011 CRASH (`malloc(): unaligned fastbin
-   chunk detected 2`, i.e. heap corruption). Reproduce with `TAURAROC=$PWD/tauraroc bash tests/fuzz/ci_fuzz.sh ci`.
-   Check the corresponding CI run first: the pinned CI seeds passed on 303f277.
+2b. **Red nightly fuzz** -- fixed on `agent/fuzz` (run2 seeds 1610005/1610011 were already fixed by 0778185).
+   The remaining nightly failures were not heap corruption but invalid-program ICEs (a late `[C-1]`/link error where a
+   diagnostic belongs); the generic-class test names in the CI log were just the corpus bases that got mutated. Root causes
+   and fixes are in the CHANGELOG [Unreleased]/Fixed entry "Nightly fuzz ICEs" (all in src/sema.tr). Seeds that
+   reproduced locally: badprog 208060228/230/241/347/625, tokfuzz 208560225/396/453. Note nightly seeds depend on the
+   whole-tree corpus, so a seed only reproduces on the commit that CI ran. After merging, re-check the next scheduled run.
 3. **Constant-time crypto** — branch `wip/constant-time-crypto` (2 commits: bitsliced AES
    S-box, masked GHASH, branch-free NIST point add, `scripts/ct_check.sh` MSan taint harness,
    `scripts/o2_diff.sh` + manual macOS workflow). Only partly tested: run the full test suite
