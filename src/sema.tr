@@ -7621,7 +7621,28 @@ extend Sema:
                 hf2.returns_fresh_tuple = hf2.returns_fresh_tuple and self.fn_tuple_fresh.get("." + hf2.name)
             pi = pi + 1
 
-    pub def _ret_yields_fresh_closure(self, e: Pointer[HirExpr]) -> bool:
+    pub def _local_is_fresh_closure(self, b: HirBlock, nm: str) -> bool:
+        if b as usize == 0 as usize or _is_invalid_ptr(b as usize): return false
+        mut found = false
+        mut i = 0
+        while i < b.stmts.len:
+            match b.stmts.get(i).read():
+                case HirStmt.SLet(ln, _, _, _, _, _, lv):
+                    if ln == nm:
+                        if self._ret_yields_fresh_closure_in(lv, HirBlock()): found = true
+                        else: return false
+                case HirStmt.SAssign(t, av):
+                    match t.read():
+                        case HirExpr.EIdent(tn, _, _):
+                            if tn == nm:
+                                if not found and self._ret_yields_fresh_closure_in(av, HirBlock()): found = true
+                                else: return false
+                        case _: pass
+                case _: pass
+            i = i + 1
+        return found
+
+    pub def _ret_yields_fresh_closure_in(self, e: Pointer[HirExpr], b: HirBlock) -> bool:
         if e as usize == 0 as usize: return false
         if _is_invalid_ptr(e as usize): return false
         match e.read():
@@ -7631,7 +7652,14 @@ extend Sema:
                 match callee.read():
                     case HirExpr.EIdent(cn, _, _): return self.fn_clo_fresh.contains(cn) and self.fn_clo_fresh.get(cn)
                     case _: return false
+            case HirExpr.EIdent(inm, _, _):
+                if b as usize != 0 as usize and not _is_invalid_ptr(b as usize) and b.stmts.len > 0:
+                    return self._local_is_fresh_closure(b, inm)
+                return false
             case _: return false
+
+    pub def _ret_yields_fresh_closure(self, e: Pointer[HirExpr]) -> bool:
+        return self._ret_yields_fresh_closure_in(e, HirBlock())
 
     pub def compute_closure_fresh(self, hp: HirProgram):
         mut fns = Vec[HirFunction].init(8)
@@ -7657,12 +7685,17 @@ extend Sema:
                     mut ok = rets.len > 0
                     mut ri = 0
                     while ri < rets.len:
-                        if not self._ret_yields_fresh_closure(rets.get(ri)): ok = false
+                        if not self._ret_yields_fresh_closure_in(rets.get(ri), fns.get(xi).body): ok = false
                         ri = ri + 1
                     if not ok:
                         self.fn_clo_fresh.insert(k, false)
                         changed = true
                 xi = xi + 1
+        mut wi = 0
+        while wi < fns.len:
+            mut wf = fns.get(wi)
+            wf.returns_fresh_clo = self.fn_clo_fresh.get(wf.name)
+            wi = wi + 1
 
     # ---- Parameter-ownership inference (whole-program monotone fixpoint) ----
     # consumes(fn, i): the fn moves/frees/stores/returns parameter i, or passes it to
@@ -8039,11 +8072,11 @@ extend Sema:
             match b.stmts.get(i).read():
                 case HirStmt.SLet(nm, _own, _mut2, _cst, _shr, _ty, val):
                     mut cn = _ty.name
-                    if cn == "def" and self._fresh_closure_call(val):
+                    if (cn == "def" or cn == "lambda" or cn == "" or cn == "auto" or cn == "any") and (self._fresh_closure_call(val) or self._is_heap_closure_val(val)):
                         if not self._block_has_drop_or_reassign(b, nm) and not self._block_has_reassign(b, nm):
-                            if not self._pc_coll_consumed(nm, b):
+                            if not self._def_unsafe_to_drop(nm, b):
                                 add_names.push(nm)
-                                add_cls.push(cn)
+                                add_cls.push("def")
                     elif cn == "Option" and _ty.args.len > 0 and self._opt_obj_owned_val(val, _ty.args.get(0).read().name) and self._opt_obj_rebinds_ok(b, nm, _ty.args.get(0).read().name):
                         # `mut o: Option[C] = None / Some(<fresh C>)`, rebound only to None / Some(<fresh C>)
                         # (any depth): the local owns its payload. Each rebind computes the new value into a
@@ -8166,7 +8199,12 @@ extend Sema:
                     match atgt.read():
                         case HirExpr.EIdent(anm, _, _):
                             mut aen = hir_expr_type(atgt).name
-                            if self.enums.contains(aen) and self._enum_owns_payload(aen) and self._ret_yields_fresh_enum(aval) and not self._block_assigns_before(b, i, anm):
+                            if (aen == "def" or aen == "lambda" or aen == "" or aen == "auto" or aen == "any") and (self._fresh_closure_call(aval) or self._is_heap_closure_val(aval)) and not self._block_assigns_before(b, i, anm):
+                                if not self._block_has_drop_or_reassign_after(b, i, anm):
+                                    if not self._def_unsafe_to_drop(anm, b):
+                                        add_names.push(anm)
+                                        add_cls.push("def")
+                            elif self.enums.contains(aen) and self._enum_owns_payload(aen) and self._ret_yields_fresh_enum(aval) and not self._block_assigns_before(b, i, anm):
                                 if not self._block_has_drop_or_reassign_after(b, i, anm):
                                     self.pc_alias_consumes = true
                                     mut _ed_consumed = self._param_consumed_in_block(anm, b)
@@ -8199,6 +8237,90 @@ extend Sema:
                     case HirExpr.EIdent(cn, _, _): return self.fn_clo_fresh.contains(cn) and self.fn_clo_fresh.get(cn) and not self.is_local_var(cn)
                     case _: return false
             case _: return false
+
+    pub def _is_heap_closure_val(self, v: Pointer[HirExpr]) -> bool:
+        if v as usize == 0 as usize or _is_invalid_ptr(v as usize): return false
+        match v.read():
+            case HirExpr.EClosure(_, _, _, _, caps):
+                mut ki = 0
+                while ki < caps.len:
+                    if caps.get(ki).name == "@heap": return true
+                    ki = ki + 1
+                return false
+            case _: return false
+
+    pub def _def_unsafe_expr(self, nm: str, e: Pointer[HirExpr]) -> bool:
+        if e as usize == 0 as usize or _is_invalid_ptr(e as usize): return false
+        match e.read():
+            case HirExpr.ECast(inner, _):
+                match inner.read():
+                    case HirExpr.EIdent(inm, _, _):
+                        if inm == nm: return true
+                    case _: pass
+                return self._def_unsafe_expr(nm, inner)
+            case HirExpr.ECall(callee, args, _):
+                if self._def_unsafe_expr(nm, callee): return true
+                mut i = 0
+                while i < args.len:
+                    if self._def_unsafe_expr(nm, args.get(i)): return true
+                    i = i + 1
+                return false
+            case HirExpr.EMethodCall(obj, _, args, _):
+                if self._def_unsafe_expr(nm, obj): return true
+                mut i = 0
+                while i < args.len:
+                    if self._def_unsafe_expr(nm, args.get(i)): return true
+                    i = i + 1
+                return false
+            case HirExpr.ETuple(items, _):
+                mut i = 0
+                while i < items.len:
+                    match items.get(i).read():
+                        case HirExpr.EIdent(inm, _, _):
+                            if inm == nm: return true
+                        case _: pass
+                    if self._def_unsafe_expr(nm, items.get(i)): return true
+                    i = i + 1
+                return false
+            case _: return false
+
+    pub def _def_unsafe_to_drop(self, nm: str, b: HirBlock) -> bool:
+        if b as usize == 0 as usize or _is_invalid_ptr(b as usize): return false
+        mut i = 0
+        while i < b.stmts.len:
+            match b.stmts.get(i).read():
+                case HirStmt.SLet(ln, _, _, _, _, _, lv):
+                    if ln != nm:
+                        match lv.read():
+                            case HirExpr.EIdent(inm, _, _):
+                                if inm == nm: return true
+                            case _: pass
+                        if self._def_unsafe_expr(nm, lv): return true
+                case HirStmt.SAssign(t, av):
+                    match t.read():
+                        case HirExpr.EIdent(tn, _, _):
+                            if tn != nm:
+                                match av.read():
+                                    case HirExpr.EIdent(inm, _, _):
+                                        if inm == nm: return true
+                                    case _: pass
+                        case _: pass
+                    if self._def_unsafe_expr(nm, av): return true
+                case HirStmt.SExpr(se):
+                    if self._def_unsafe_expr(nm, se): return true
+                case HirStmt.SIf(c, tb, eb):
+                    if self._def_unsafe_expr(nm, c): return true
+                    if self._def_unsafe_to_drop(nm, tb): return true
+                    if self._def_unsafe_to_drop(nm, eb): return true
+                case HirStmt.SWhile(c, wb):
+                    if self._def_unsafe_expr(nm, c): return true
+                    if self._def_unsafe_to_drop(nm, wb): return true
+                case HirStmt.SFor(_, it, fb):
+                    if self._def_unsafe_expr(nm, it): return true
+                    if self._def_unsafe_to_drop(nm, fb): return true
+                case _: pass
+            i = i + 1
+        return false
 
     # An Option payload the Some constructor heap-boxes: a str, or a nested Option / Result /
     # user enum value struct. The local owns the box.
@@ -14279,6 +14401,7 @@ extend Sema:
     # variable itself is never reassigned: scalars, str and heap-class pointers.
     pub def _cap_copy_safe(self, t: AstType) -> bool:
         if t.name == "str" or self._is_pure_scalar(t.name): return true
+        if t.name == "def" or t.name == "lambda" or t.name == "Shared" or t.name == "Weak": return true
         if self.classes.contains(t.name):
             mut c = self.classes.get(t.name)
             return c.is_class and c.generics.len == 0

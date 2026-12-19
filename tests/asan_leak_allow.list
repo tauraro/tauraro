@@ -94,9 +94,7 @@
 83_closure_capture_str
 84_free_class_move
 91_http_client_headers_body
-95_closure_escape
 96_zlib_binary_len
-arc_escaping_closures
 chan_str_tuple_fstring
 enum_payload_drop
 gen_multi_let_fresh_obj_arg

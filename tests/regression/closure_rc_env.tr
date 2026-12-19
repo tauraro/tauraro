@@ -1,0 +1,80 @@
+# Regression test for OC-MIR Stage 3 Milestone B: refcounted closure environments.
+# Covers escaping closures capturing heap values (str, heap class, nested closures),
+# closures stored in List[def] and class fields, and loop stress under ASan+UBSan+LSan.
+
+class BoxedInt:
+    val: int
+    label: str
+
+    pub def make(v: int, lbl: str) -> BoxedInt:
+        mut b = BoxedInt()
+        b.val = v
+        b.label = lbl
+        return b
+
+class CallbackHolder:
+    cb: def (int) -> int
+
+    pub def make(f: def (int) -> int) -> CallbackHolder:
+        mut h = CallbackHolder()
+        h.cb = f
+        return h
+
+def make_adder(k: int) -> def (int) -> int:
+    return def (x: int) -> int:
+        return x + k
+
+def make_box_reader(b: BoxedInt) -> def (int) -> int:
+    return def (x: int) -> int:
+        return b.val + x + b.label.len()
+
+def make_nested(a: int, b: int) -> def (int) -> int:
+    inner = make_adder(a)
+    outer = def (x: int) -> int:
+        return inner(x) + b
+    return outer
+
+def main():
+    # 1. Returning escaping closures from factories
+    mut f = make_adder(10)
+    assert f(5) == 15
+
+    # 2. Capturing heap class + str by value
+    b = BoxedInt.make(20, "hello")
+    reader = make_box_reader(b)
+    assert reader(7) == 32
+
+    # 3. Nested escaping closures (def captured by value in outer closure)
+    nested = make_nested(3, 4)
+    assert nested(10) == 17
+
+    # 4. Closures stored in List[def]
+    mut fns: List[def (int) -> int] = []
+    mut i = 0
+    while i < 10:
+        fns.append(make_adder(i))
+        i = i + 1
+    assert fns.get(0)(100) == 100
+    assert fns.get(9)(100) == 109
+    fns.set(0, make_adder(50))
+    assert fns.get(0)(1) == 51
+    fns.clear()
+
+    # 5. Closures stored in class fields + overwrite
+    f0 = make_adder(1)
+    mut h = CallbackHolder.make(f0)
+    assert h.cb(10) == 11
+    h.cb = make_adder(99)
+    assert h.cb(1) == 100
+
+    # 6. Loop stress: allocate and drop many escaping closures with heap captures
+    mut sum = 0
+    mut j = 0
+    while j < 100:
+        bx = BoxedInt.make(j, "stress")
+        g = make_box_reader(bx)
+        sum = sum + g(1)
+        j = j + 1
+    assert sum == 5650
+
+    print("closure_rc_env: all 6 tests passed.")

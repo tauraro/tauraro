@@ -198,6 +198,7 @@ pub class HirFunction:
     pub returns_fresh_coll: bool     # collection-ownership inference: every return path yields a FRESH List/Dict/Set
                                      # (one reference the caller owns): codegen moves the result into an owning slot.
     pub returns_fresh_tuple: bool    # tuple-ownership inference: every return path builds a FRESH tuple
+    pub returns_fresh_clo: bool      # closure-ownership inference: every return path yields a FRESH heap closure env
                                      # (a tuple literal or a call to such a function), so the result owns
                                      # one reference per str/class slot and a caller unpacking it may
                                      # take those references over instead of retaining.

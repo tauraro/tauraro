@@ -304,6 +304,7 @@ pub class CGenerator:
     pub coll_fresh_bound: Map[str, bool]  # collection local whose only binding so far is a fresh value (a scope-exit drop of it frees a unique header directly)
     pub coll_fresh: Map[str, bool]   # collection-ownership inference (sema HirFunction.returns_fresh_coll): fn key ("name" or "Class.method") -> every return yields a FRESH collection the caller owns
     pub tuple_fresh: Map[str, bool]  # tuple-ownership inference (sema HirFunction.returns_fresh_tuple): fn key ("name" or "Class.method") -> every return builds a FRESH tuple whose str/class slots the result owns
+    pub clo_fresh: Map[str, bool]    # closure-ownership inference (sema HirFunction.returns_fresh_clo)
     pub res_ret_arg: usize           # address of the payload operand of a `return Ok(x)` / `return Err(x)` being generated
     pub tup_ret_addr: usize          # address of the tuple literal that is the direct operand of the `return` being generated (class locals move into it instead of being retained)
     pub fn_owned: Map[str, bool]  # return-ownership inference (from sema HirFunction.returns_owned): fn key ("name" or "Class.method") -> returns an OWNED heap-class ref; drives _obj_expr_owns_ref
@@ -427,6 +428,7 @@ pub class CGenerator:
         g.coll_fresh_bound = Map[str, bool].init(16)
         g.coll_local_ty = Map[str, AstType].init(16)
         g.tuple_fresh = Map[str, bool].init(64)
+        g.clo_fresh = Map[str, bool].init(32)
         g.tup_ret_addr = 0 as usize
         g.res_ret_arg = 0 as usize
         g.raw_aliased = Map[str, bool].init(32)
@@ -3252,6 +3254,9 @@ pub class CGenerator:
                     elif _is_str_type(self.resolve_generic_prim(_csfld.ty.name)):
                         self.ws("    _tr_str_release(self->" + _c_field(_csfld.name) + ");\n")
                         _csf = _csf + 1
+                    elif _csfld.ty.name == "def" or _csfld.ty.name == "lambda":
+                        self.ws("    _tr_fnval_release(self->" + _c_field(_csfld.name) + ");\n")
+                        _csf = _csf + 1
                     elif _csfld.ty.name == "Weak":
                         # A Weak[T] field owns its own weak handle (stores clone or take a fresh
                         # downgrade()): release it so the handle and, once the strong side is gone,
@@ -3327,6 +3332,8 @@ pub class CGenerator:
                 pass
             elif _is_str_type(self.resolve_generic_prim(fty.name)):
                 self.w("    _tr_str_release(self->" + fcn + ");\n")
+            elif fty.name == "def" or fty.name == "lambda":
+                self.w("    _tr_fnval_release(self->" + fcn + ");\n")
             elif fty.name == "Weak":
                 self.w("    if (self->" + fcn + ") _tr_weak_drop(self->" + fcn + ");\n")
             elif fty.name == "Shared":
@@ -4366,7 +4373,7 @@ pub class CGenerator:
         i = 0
         while i < self.wrap_obj_names.len:
             if self.wrap_obj_drops.get(i) == "@envfree":
-                out = out + "free(" + self.wrap_obj_names.get(i) + "); "
+                out = out + "_tr_fnval_release(" + self.wrap_obj_names.get(i) + "); "
             elif self.wrap_obj_drops.get(i).starts_with("@coll"):
                 mut _wd = self.wrap_obj_drops.get(i)
                 out = out + "_tr_drop_val((void*)" + self.wrap_obj_names.get(i) + ", " + _wd.slice(5, _wd.len()) + "); "
@@ -5029,7 +5036,8 @@ pub class CGenerator:
             if self.value_types.contains(et.name) or self.enums.contains(et.name): return ""
             mut sfx = self.list_elem_suffix(et.name)
             if sfx == "str": return self._dd_mk("_TR_DK_LIST_STR", "0", "0", decls)
-            if sfx == "TrTuple" or sfx == "TrFnVal": return ""
+            if sfx == "TrFnVal": return self._dd_mk("_TR_DK_LIST_FNVAL", "0", "0", decls)
+            if sfx == "TrTuple": return ""
             if sfx != "ptr": return self._dd_mk("_TR_DK_LIST_FLAT", "0", "0", decls)
             mut le = self._dd_elem(et, decls)
             return self._dd_mk("_TR_DK_LIST_PTR", le, "0", decls)
@@ -5540,6 +5548,24 @@ pub class CGenerator:
         match e.read():
             case HirExpr.EIdent(_, _, _): return true
             case HirExpr.EPropAccess(o, _, _): return self._pure_path(o)
+            case _: return false
+
+    pub def _is_fresh_fnval_expr(self, e: Pointer[HirExpr]) -> bool:
+        if _is_invalid_ptr(e as usize): return false
+        if self._is_closure_lit(e): return true
+        match e.read():
+            case HirExpr.ECall(callee, _, _):
+                match callee.read():
+                    case HirExpr.EIdent(cn, _, _): return self.clo_fresh.contains(cn) and self.clo_fresh.get(cn)
+                    case _: return false
+            case _: return false
+
+    pub def _store_is_fnval_field(self, t: Pointer[HirExpr]) -> bool:
+        if _is_invalid_ptr(t as usize): return false
+        mut tn = hir_expr_type(t).name
+        if tn != "def" and tn != "lambda": return false
+        match t.read():
+            case HirExpr.EPropAccess(_, _, _): return true
             case _: return false
 
     pub def _store_is_weak_field(self, t: Pointer[HirExpr]) -> bool:
@@ -7959,7 +7985,7 @@ pub class CGenerator:
                 # freed after the statement (nothing can keep the closure).
                 mut ctmp = "_acl" + self.next_temp()
                 self.wrap_temp_decls.push("TrFnVal " + ctmp + " = (" + a_s + ")")
-                self.wrap_obj_names.push(ctmp + ".env")
+                self.wrap_obj_names.push(ctmp)
                 self.wrap_obj_drops.push("@envfree")
                 a_s = ctmp
                 did_hoist = true
@@ -9499,6 +9525,8 @@ pub class CGenerator:
                 # aliased memory a sibling temp had already freed. Observed as
                 # `Vec[str]().push(_tr_get_arg(i))` silently corrupting the
                 # string it stored.
+                if lsfx == "TrFnVal" and args.len > 0 and self._is_fresh_fnval_expr(args.get(0)):
+                    return "List_TrFnVal_append_owned(" + obj_s + ", " + self.gen_expr(args.get(0)) + ")"
                 mut append_args = ""
                 if lsfx == "TrStr":
                     append_args = self.gen_args(args)
@@ -9525,6 +9553,8 @@ pub class CGenerator:
                     _cse_rel = " if (_so) _tr_ar_coll(_so, " + _cse_d + ");"
                 return "({ List_ptr* _sl = " + obj_s + "; long long _si = (long long)(" + self.gen_expr(args.get(0)) + "); void* _sn = " + self._coll_elem_val(args.get(1), self.gen_expr(args.get(1))) + "; void* _so = (_sl && _si >= 0 && (size_t)_si < _sl->len) ? _sl->data[_si] : (void*)0; List_ptr_set(_sl, _si, _sn);" + _cse_rel + " })"
             if method == "set":
+                if lsfx == "TrFnVal" and args.len >= 2 and self._is_fresh_fnval_expr(args.get(1)):
+                    return "List_TrFnVal_set_owned(" + obj_s + ", " + self.gen_expr(args.get(0)) + ", " + self.gen_expr(args.get(1)) + ")"
                 # Heap-class element: the list co-owns its elements (List_ptr_free_obj
                 # releases each one), so `set(i, v)` must (a) retain an ALIAS / move a
                 # fresh rc=1 value in exactly like push/append and (b) release the
@@ -10664,6 +10694,8 @@ pub class CGenerator:
                 # A fresh str element (`["a" + s]`, `[f(x)]`) is already rc=1: the list takes that
                 # reference over (List_TrStr_append retains, so the temporary leaked).
                 s = s + "List_TrStr_append_owned(" + l + ", " + item_s + "); "
+            elif lsfx == "TrFnVal" and self._is_fresh_fnval_expr(items.get(i)):
+                s = s + "List_TrFnVal_append_owned(" + l + ", " + item_s + "); "
             else:
                 s = s + "List_" + lsfx + "_append(" + l + ", " + item_s + "); "
             i = i + 1
@@ -10956,7 +10988,7 @@ pub class CGenerator:
         # The env is an INLINE anonymous struct (same layout at the def and the
         # creation site, matched through the void* cast) so no typedef ordering
         # matters: { void* __fn; <cty>* p_cap; … }.
-        mut estruct = "struct { void* __fn;"
+        mut estruct = "struct { void* __fn; size_t __rc; const TrTypeInfo* __ti;"
         mut ti = 0
         while ti < captures.len:
             mut cp = captures.get(ti)
@@ -11055,6 +11087,37 @@ pub class CGenerator:
         self.cur_throws_ty = saved_throws
         self.closure_buf.append(thisdef)
 
+        # Emit per-closure drop glue and TrTypeInfo for heap-allocated closure envs.
+        mut dsb = StringBuilder.init(256)
+        dsb.append("void _trdrop_" + cname + "(void* __envp) {\n")
+        dsb.append("    " + estruct + "* __env = __envp; (void)__env;\n")
+        mut di = 0
+        while di < captures.len:
+            mut dkp = captures.get(di)
+            if dkp.by_val:
+                mut dsn = _safe_c_varname(dkp.name)
+                mut drn = self.resolve_generic_tyname(dkp.ty.name)
+                if _is_str_type(self.resolve_generic_prim(dkp.ty.name)):
+                    dsb.append("    _tr_str_release(__env->v_" + dsn + ");\n")
+                elif dkp.ty.name == "def" or dkp.ty.name == "lambda":
+                    dsb.append("    _tr_fnval_release(__env->v_" + dsn + ");\n")
+                elif dkp.ty.name == "Shared":
+                    dsb.append("    if (__env->v_" + dsn + ") _tr_shared_drop(__env->v_" + dsn + ");\n")
+                elif dkp.ty.name == "Weak":
+                    dsb.append("    if (__env->v_" + dsn + ") _tr_weak_drop(__env->v_" + dsn + ");\n")
+                elif dkp.ty.name == "Option" and dkp.ty.args.len > 0 and self.is_heap_class_tn(self.resolve_generic_tyname(dkp.ty.args.get(0).read().name)) and not self.has_method(self.resolve_generic_tyname(dkp.ty.args.get(0).read().name), "free"):
+                    mut don = self.resolve_generic_tyname(dkp.ty.args.get(0).read().name)
+                    dsb.append("    if (__env->v_" + dsn + ".tag == Option_Some && __env->v_" + dsn + ".data.Some.val) _tr_obj_release(__env->v_" + dsn + ".data.Some.val, " + self.obj_drop_fn(don) + ");\n")
+                elif self.is_heap_class_tn(drn) and not self.has_method(drn, "free"):
+                    dsb.append("    _tr_obj_release(__env->v_" + dsn + ", " + self.obj_drop_fn(drn) + ");\n")
+                elif self._is_builtin_coll_tn(dkp.ty.name):
+                    mut dcf = self.coll_release_stmt("__env->v_" + dsn, dkp.ty)
+                    if dcf != "": dsb.append("    " + dcf + "\n")
+            di = di + 1
+        dsb.append("}\n")
+        dsb.append("const TrTypeInfo _trti_" + cname + " = { \"" + cname + "\", _tr_closure_retain_env, _tr_closure_release_env, _trdrop_" + cname + ", NULL, TR_TI_CLOSURE, (uint32_t)sizeof(" + estruct + ") };\n")
+        self.closure_buf.append(dsb.to_string().as_str())
+
         # Capture-address list (shared by heap and stack forms). If we are inside
         # an ENCLOSING closure and a name is one of ITS captures, the value already
         # lives behind that env pointer — reuse it (`__env->p_x`) so transitive
@@ -11076,14 +11139,14 @@ pub class CGenerator:
         self.last_clo_estruct = estruct
         self.last_clo_ptypes = ptypes
         self.last_clo_ret = ret_c
-        self.last_clo_init = "{ (void*)&" + cname + addrs + " }"
+        self.last_clo_init = "{ (void*)&" + cname + ", 0, NULL" + addrs + " }"
 
         # Heap (malloc) creation — the fallback for closures NOT bound to a local
         # (e.g. passed inline as an argument), where there is no statement to hold a
         # stack env. Field-by-field (the two written-out `struct{…}` are distinct
         # anonymous C types, so a compound-literal assignment would mismatch).
-        mut crt = "({ " + ret_c + " " + cname + "(void*" + ptypes + ");"
-        crt = crt + " " + estruct + "* __c = malloc(sizeof(" + estruct + ")); __c->__fn = (void*)&" + cname + ";"
+        mut crt = "({ " + ret_c + " " + cname + "(void*" + ptypes + "); extern const TrTypeInfo _trti_" + cname + ";"
+        crt = crt + " " + estruct + "* __c = _tr_closure_alloc(sizeof(" + estruct + "), (void*)&" + cname + ", &_trti_" + cname + ");"
         mut kj = 0
         while kj < captures.len:
             mut kp2 = captures.get(kj)
@@ -11093,12 +11156,23 @@ pub class CGenerator:
                 addr2 = "__env->p_" + sn2
             if kp2.by_val:
                 crt = crt + " __c->v_" + sn2 + " = *(" + addr2 + "); __c->p_" + sn2 + " = &__c->v_" + sn2 + ";"
-                # The heap env may outlive the creating frame: it must CO-OWN what it copied
-                # (the env is never freed, so this trades a use-after-free for a bounded leak).
-                if _is_str_type(kp2.ty.name):
+                # The refcounted heap env co-owns every by-value captured heap value;
+                # _trdrop_<cname> releases them when the last closure reference drops.
+                mut krn2 = self.resolve_generic_tyname(kp2.ty.name)
+                if _is_str_type(self.resolve_generic_prim(kp2.ty.name)):
                     crt = crt + " (void)_tr_str_retain(__c->v_" + sn2 + ");"
-                elif self.is_heap_class_tn(self.resolve_generic_tyname(kp2.ty.name)) and not self.has_method(self.resolve_generic_tyname(kp2.ty.name), "free"):
+                elif kp2.ty.name == "def" or kp2.ty.name == "lambda":
+                    crt = crt + " (void)_tr_fnval_retain(__c->v_" + sn2 + ");"
+                elif kp2.ty.name == "Shared":
+                    crt = crt + " if (__c->v_" + sn2 + ") (void)_tr_shared_clone(__c->v_" + sn2 + ");"
+                elif kp2.ty.name == "Weak":
+                    crt = crt + " if (__c->v_" + sn2 + ") __c->v_" + sn2 + " = _tr_weak_clone(__c->v_" + sn2 + ");"
+                elif kp2.ty.name == "Option" and kp2.ty.args.len > 0 and self.is_heap_class_tn(self.resolve_generic_tyname(kp2.ty.args.get(0).read().name)) and not self.has_method(self.resolve_generic_tyname(kp2.ty.args.get(0).read().name), "free"):
+                    crt = crt + " if (__c->v_" + sn2 + ".tag == Option_Some && __c->v_" + sn2 + ".data.Some.val) (void)_tr_obj_retain(__c->v_" + sn2 + ".data.Some.val);"
+                elif self.is_heap_class_tn(krn2) and not self.has_method(krn2, "free"):
                     crt = crt + " (void)_tr_obj_retain(__c->v_" + sn2 + ");"
+                elif self._is_builtin_coll_tn(kp2.ty.name):
+                    crt = crt + " (void)_tr_coll_retain((void*)__c->v_" + sn2 + ");"
             else:
                 crt = crt + " __c->p_" + sn2 + " = " + addr2 + ";"
             kj = kj + 1
@@ -12871,6 +12945,18 @@ pub class CGenerator:
                     # not to alias a live local (out of scope for a same-session patch).
                     self.w(pad + self.gen_expr(t) + " = " + _assign_rhs + ";\n")
                     return
+                elif self._store_is_fnval_field(t):
+                    mut _fn_f = self.gen_expr(t)
+                    mut _fn_new = "_fnnew" + self.next_temp()
+                    mut _fn_old = "_fnold" + self.next_temp()
+                    mut _fn_rhs = _assign_rhs
+                    if not self._is_fresh_fnval_expr(v):
+                        _fn_rhs = "_tr_fnval_retain(" + _fn_rhs + ")"
+                    self.w(pad + "TrFnVal " + _fn_new + " = " + _fn_rhs + ";\n")
+                    self.w(pad + "TrFnVal " + _fn_old + " = " + _fn_f + ";\n")
+                    self.w(pad + _fn_f + " = " + _fn_new + ";\n")
+                    self.w(pad + "_tr_fnval_release(" + _fn_old + ");\n")
+                    return
                 elif self._store_is_weak_field(t):
                     # Weak[T] field: the field owns ONE weak handle. A fresh `x.downgrade()` transfers
                     # its handle; anything else (another Weak local/field) is CLONED so the two
@@ -13330,8 +13416,8 @@ pub class CGenerator:
                     # Thread.spawn handle used only as a receiver: freed once joined
                     self.w(pad + "_tr_threadobj_release(" + _safe_c_varname(adn) + ");\n")
                 elif adc == "def":
-                    # fresh heap closure env owned by this local (sema proved it never escapes)
-                    self.w(pad + "free(" + _safe_c_varname(adn) + ".env);\n")
+                    # refcounted heap closure env owned by this local
+                    self.w(pad + "_tr_fnval_release(" + _safe_c_varname(adn) + ");\n")
                 elif adc == "Option":
                     if self.coll_local_ty.contains("@opt:" + adn) and self.coll_local_sfx.contains("@opt:" + adn):
                         # Option.Some(<fresh collection>) (sema drops only that form): release the payload.
@@ -14723,6 +14809,7 @@ pub class CGenerator:
             if pf.class_name == "":
                 self._reg_fn_owned(pf.name, pf.returns_owned)
                 self._reg_tuple_fresh(pf.name, pf.returns_fresh_tuple)
+                if pf.returns_fresh_clo: self.clo_fresh.insert(pf.name, true)
                 self._reg_coll_fresh(pf.name, pf.returns_fresh_coll)
             else:
                 self._reg_fn_owned(pf.class_name + "." + pf.name, pf.returns_owned)
