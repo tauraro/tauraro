@@ -437,6 +437,7 @@ pub class MirBuilder:
     pub try_finally_blocks: Vec[HirBlock] # enclosing try finally blocks (innermost at top)
     pub try_loop_depth: Vec[int]        # loop_break.len when each enclosing try was entered
     pub in_finally: int                 # >0 while re-lowering finally on exit
+    pub anf_count: int                  # OC-MIR Stage 2: ANF temporary counter (_anfN)
     pub unchecked: str                  # see MirFunction.unchecked
     pub total: bool                     # OC-MIR Stage 1: see MirFunction.total
     pub non_total_reason: str           # first reason total was cleared
@@ -468,6 +469,7 @@ extend MirBuilder:
         b.try_finally_blocks = Vec[HirBlock].init(0)
         b.try_loop_depth     = Vec[int].init(0)
         b.in_finally         = 0
+        b.anf_count          = 0
         b.unchecked     = ""
         b.total         = true
         b.non_total_reason = ""
@@ -487,6 +489,11 @@ extend MirBuilder:
     pub def mark_non_total(self, reason: str):
         self.total = false
         if self.non_total_reason == "": self.non_total_reason = reason
+
+    pub def new_anf_tmp(self) -> str:
+        mut id = self.anf_count
+        self.anf_count = self.anf_count + 1
+        return "_anf" + id.to_str()
 
     # Outlives engine: record that `borrower` is a ref-borrow aliasing `source`.
     pub def record_borrow(self, borrower: str, source: str, exclusive: bool):
@@ -1049,6 +1056,114 @@ def lower_expr_effects(b: MirBuilder, e: Pointer[HirExpr]):
             lower_expr_effects(b, el)
         case _: pass
 
+# OC-MIR Stage 2: A-normal form (ANF) operand lowering in total_mode.
+# Atomic expressions stay inline; nested compound/call/alloc sub-expressions
+# are bound to explicit MIR temporaries (_anfN) in evaluation order so every
+# MIR statement has flat operands and every temporary has an explicit def.
+def _needs_anf_temp(e: Pointer[HirExpr]) -> bool:
+    if e as usize == 0 as usize: return false
+    match e.read():
+        case HirExpr.ECall(_, _, _): return true
+        case HirExpr.EMethodCall(_, _, _, _): return true
+        case HirExpr.ESuperMethodCall(_, _, _, _): return true
+        case HirExpr.EList(_, _): return true
+        case HirExpr.ESet(_, _): return true
+        case HirExpr.EDict(_, _, _): return true
+        case HirExpr.ETuple(_, _): return true
+        case HirExpr.EFString(_, _): return true
+        case HirExpr.EClosure(_, _, _, _, _): return true
+        case HirExpr.EListComp(_, _, _): return true
+        case HirExpr.EGeneratorExpr(_, _, _): return true
+        case HirExpr.ETryExpr(_, _): return true
+        case HirExpr.EAwait(_, _): return true
+        case HirExpr.EAwaitTimeout(_, _, _): return true
+        case _: return false
+
+def _anf_bind_operand(b: MirBuilder, e: Pointer[HirExpr]):
+    if not b.total_mode or e as usize == 0 as usize: return
+    anf_lower_children(b, e)
+    if _needs_anf_temp(e):
+        mut tmp = b.new_anf_tmp()
+        b.push_stmt(MirStmt.MDeclare(tmp, e))
+
+def anf_lower_children(b: MirBuilder, e: Pointer[HirExpr]):
+    if not b.total_mode or e as usize == 0 as usize: return
+    match e.read():
+        case HirExpr.EBinOp(_, l, r, _):
+            _anf_bind_operand(b, l)
+            _anf_bind_operand(b, r)
+        case HirExpr.EUnaryOp(_, x, _): _anf_bind_operand(b, x)
+        case HirExpr.ECall(callee, args, _):
+            _anf_bind_operand(b, callee)
+            mut i = 0
+            while i < args.len:
+                _anf_bind_operand(b, args.get(i))
+                i = i + 1
+        case HirExpr.EMethodCall(obj, _, args, _):
+            _anf_bind_operand(b, obj)
+            mut i = 0
+            while i < args.len:
+                _anf_bind_operand(b, args.get(i))
+                i = i + 1
+        case HirExpr.ESuperMethodCall(_, _, args, _):
+            mut i = 0
+            while i < args.len:
+                _anf_bind_operand(b, args.get(i))
+                i = i + 1
+        case HirExpr.EPropAccess(obj, _, _): _anf_bind_operand(b, obj)
+        case HirExpr.EIndex(obj, idx, _):
+            _anf_bind_operand(b, obj)
+            _anf_bind_operand(b, idx)
+        case HirExpr.ECast(x, _): _anf_bind_operand(b, x)
+        case HirExpr.EAwait(x, _): _anf_bind_operand(b, x)
+        case HirExpr.EAwaitTimeout(x, t, _):
+            _anf_bind_operand(b, x)
+            _anf_bind_operand(b, t)
+        case HirExpr.EYield(x, _): _anf_bind_operand(b, x)
+        case HirExpr.ETryExpr(inner, _): _anf_bind_operand(b, inner)
+        case HirExpr.EIfElse(c, t, f, _):
+            _anf_bind_operand(b, c)
+            _anf_bind_operand(b, t)
+            _anf_bind_operand(b, f)
+        case HirExpr.EList(items, _):
+            mut i = 0
+            while i < items.len:
+                _anf_bind_operand(b, items.get(i))
+                i = i + 1
+        case HirExpr.ESet(items, _):
+            mut i = 0
+            while i < items.len:
+                _anf_bind_operand(b, items.get(i))
+                i = i + 1
+        case HirExpr.ETuple(items, _):
+            mut i = 0
+            while i < items.len:
+                _anf_bind_operand(b, items.get(i))
+                i = i + 1
+        case HirExpr.EDict(ks, vs, _):
+            mut i = 0
+            while i < ks.len:
+                _anf_bind_operand(b, ks.get(i))
+                i = i + 1
+            mut j = 0
+            while j < vs.len:
+                _anf_bind_operand(b, vs.get(j))
+                j = j + 1
+        case HirExpr.EFString(parts, _):
+            mut i = 0
+            while i < parts.len:
+                mut p = parts.get(i)
+                if p.is_expr: _anf_bind_operand(b, p.expr)
+                i = i + 1
+        case HirExpr.ESlice(s, e2, st, _):
+            _anf_bind_operand(b, s)
+            _anf_bind_operand(b, e2)
+            _anf_bind_operand(b, st)
+        case HirExpr.ERange(s, e2, _, _):
+            _anf_bind_operand(b, s)
+            _anf_bind_operand(b, e2)
+        case _: pass
+
 # Lower one HIR block's statements into the builder's CFG, flattening control flow.
 def lower_stmts(b: MirBuilder, hb: HirBlock):
     mut saved_hb = b.cur_hb
@@ -1064,6 +1179,7 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
         match sp.read():
             case HirStmt.SLet(nm, _, slet_m, _, _, slet_ty, val):
                 lower_expr_effects(b, val)
+                anf_lower_children(b, val)
                 b.push_stmt(MirStmt.MDeclare(nm, val))
                 # Symbolic indices: an immutable let declared once, outside every loop, holds
                 # one value for the whole call.
@@ -1127,6 +1243,7 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                         case _: pass
             case HirStmt.SAssign(tgt, val):
                 lower_expr_effects(b, val)
+                anf_lower_children(b, val)
                 # Record the place when the target is a simple local, so liveness
                 # can track def/use; field/index targets stay opaque (eval).
                 match tgt.read():
@@ -1144,6 +1261,7 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                                     case _: b.record_path_borrow(pw_root, fr_src, _pl_path_b(b, val), false)
             case HirStmt.SExpr(e):
                 lower_expr_effects(b, e)
+                anf_lower_children(b, e)
                 b.push_stmt(MirStmt.MEval(e))
                 # `holder.append(x)` into a List[ref T]: the list now borrows x.
                 match e.read():
@@ -1162,6 +1280,7 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                     case _: pass
             case HirStmt.SReturn(v):
                 lower_expr_effects(b, v)
+                anf_lower_children(b, v)
                 if (b.total_mode and b.try_finally_blocks.len > 0) or (b.defers.len > 0 and b.in_defer == 0):
                     if v as usize != 0 as usize: b.push_stmt(MirStmt.MEval(v))
                     if b.total_mode: lower_enclosing_finallies(b, 0)
@@ -1170,6 +1289,7 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                 b.set_term(MirTerm.TReturn(v))
             case HirStmt.SIf(cond, then_b, else_b):
                 lower_expr_effects(b, cond)
+                anf_lower_children(b, cond)
                 mut tb = b.new_block()
                 mut eb = b.new_block()
                 mut jb = b.new_block()
@@ -2189,7 +2309,8 @@ def block_gen_own(blk: MirBlock, out: Vec[str]):
     mut i = 0
     while i < blk.stmts.len:
         match blk.stmts.get(i).read():
-            case MirStmt.MDeclare(p, _): set_add(out, p)
+            case MirStmt.MDeclare(p, _):
+                if not p.starts_with("_anf"): set_add(out, p)
             case MirStmt.MAssign(p, _): set_add(out, p)
             case MirStmt.MEval(_): pass
         i = i + 1
@@ -3076,6 +3197,241 @@ def stmt_str(s: Pointer[MirStmt]) -> str:
         case MirStmt.MEval(_):       return "eval <expr>"
     return "<?>"
 
+# ── OC-MIR Stage 2: Whole-program ownership summaries on Total MIR ──────────
+# Computes consumes(fn, param_idx) and returns_owned(fn) by monotone fixpoint
+# directly over the Total MIR CFG (no HIR tree walk). Shadow-mode in Stage 2:
+# emitted C stays byte-identical while Stage 3+ consumes these summaries.
+pub class MirSummary:
+    pub consumes:      Map[str, bool]   # "fn#i" -> true if param i may be consumed
+    pub returns_owned: Map[str, bool]   # "fn" -> true if every TReturn yields owned
+    pub param_count:   int
+    pub borrowed_count: int
+    pub consumed_count: int
+    pub owned_ret_count: int
+
+extend MirSummary:
+    pub def init() -> MirSummary:
+        mut s = MirSummary()
+        s.consumes = Map[str, bool].init(64)
+        s.returns_owned = Map[str, bool].init(64)
+        s.param_count = 0
+        s.borrowed_count = 0
+        s.consumed_count = 0
+        s.owned_ret_count = 0
+        return s
+
+def _mir_expr_consumes_name(e: Pointer[HirExpr], nm: str, consumes: Map[str, bool]) -> bool:
+    if e as usize == 0 as usize: return false
+    match e.read():
+        case HirExpr.EIdent(n, _, ismv): return n == nm and ismv
+        case HirExpr.ECall(callee, args, _):
+            mut cname = ""
+            if callee as usize != 0 as usize:
+                match callee.read():
+                    case HirExpr.EIdent(cn, _, _): cname = cn
+                    case _: pass
+            mut ai = 0
+            while ai < args.len:
+                mut arg = args.get(ai)
+                mut arg_uses = Vec[str].init(4)
+                collect_uses_ex(arg, arg_uses, true)
+                if set_contains(arg_uses, nm):
+                    mut ck = cname + "#" + ai.to_str()
+                    if cname == "" or not consumes.contains(ck) or consumes.get(ck):
+                        return true
+                if _mir_expr_consumes_name(arg, nm, consumes): return true
+                ai = ai + 1
+            return false
+        case HirExpr.EMethodCall(obj, m, args, _):
+            if m == "push" or m == "append" or m == "insert" or m == "put" or m == "set" or m == "add" or m == "extend":
+                mut ai = 0
+                while ai < args.len:
+                    mut au = Vec[str].init(4)
+                    collect_uses_ex(args.get(ai), au, true)
+                    if set_contains(au, nm): return true
+                    ai = ai + 1
+            if _mir_expr_consumes_name(obj, nm, consumes): return true
+            mut aj = 0
+            while aj < args.len:
+                if _mir_expr_consumes_name(args.get(aj), nm, consumes): return true
+                aj = aj + 1
+            return false
+        case HirExpr.EClosure(_, _, _, _, caps):
+            mut ci = 0
+            while ci < caps.len:
+                if caps.get(ci).name == nm: return true
+                ci = ci + 1
+            return false
+        case HirExpr.EList(items, _):
+            mut i = 0
+            while i < items.len:
+                mut iu = Vec[str].init(4)
+                collect_uses_ex(items.get(i), iu, true)
+                if set_contains(iu, nm): return true
+                i = i + 1
+            return false
+        case HirExpr.ESet(items, _):
+            mut i = 0
+            while i < items.len:
+                mut iu = Vec[str].init(4)
+                collect_uses_ex(items.get(i), iu, true)
+                if set_contains(iu, nm): return true
+                i = i + 1
+            return false
+        case HirExpr.ETuple(items, _):
+            mut i = 0
+            while i < items.len:
+                mut iu = Vec[str].init(4)
+                collect_uses_ex(items.get(i), iu, true)
+                if set_contains(iu, nm): return true
+                i = i + 1
+            return false
+        case HirExpr.EDict(ks, vs, _):
+            mut i = 0
+            while i < ks.len:
+                mut ku = Vec[str].init(4)
+                collect_uses_ex(ks.get(i), ku, true)
+                if set_contains(ku, nm): return true
+                i = i + 1
+            mut j = 0
+            while j < vs.len:
+                mut vu = Vec[str].init(4)
+                collect_uses_ex(vs.get(j), vu, true)
+                if set_contains(vu, nm): return true
+                j = j + 1
+            return false
+        case HirExpr.EBinOp(_, l, r, _):
+            return _mir_expr_consumes_name(l, nm, consumes) or _mir_expr_consumes_name(r, nm, consumes)
+        case HirExpr.EUnaryOp(_, x, _): return _mir_expr_consumes_name(x, nm, consumes)
+        case HirExpr.EIfElse(c, t, f, _):
+            return _mir_expr_consumes_name(c, nm, consumes) or _mir_expr_consumes_name(t, nm, consumes) or _mir_expr_consumes_name(f, nm, consumes)
+        case _: return false
+
+def _mir_fn_consumes_param(f: MirFunction, pname: str, consumes: Map[str, bool]) -> bool:
+    mut bi = 0
+    while bi < f.blocks.len:
+        mut blk = f.blocks.get(bi)
+        mut si = 0
+        while si < blk.stmts.len:
+            mut ev = 0 as Pointer[HirExpr]
+            match blk.stmts.get(si).read():
+                case MirStmt.MDeclare(_, v): ev = v
+                case MirStmt.MAssign(_, v):  ev = v
+                case MirStmt.MEval(v):       ev = v
+            if ev as usize != 0 as usize:
+                if _mir_expr_consumes_name(ev, pname, consumes): return true
+                mut fr = Vec[str].init(2)
+                collect_frees(ev, fr)
+                if set_contains(fr, pname): return true
+            si = si + 1
+        match blk.term.read():
+            case MirTerm.TReturn(rv):
+                if rv as usize != 0 as usize:
+                    mut ru = Vec[str].init(4)
+                    collect_uses_ex(rv, ru, true)
+                    if set_contains(ru, pname): return true
+            case MirTerm.TRaise(rv):
+                if rv as usize != 0 as usize:
+                    mut ru = Vec[str].init(4)
+                    collect_uses_ex(rv, ru, true)
+                    if set_contains(ru, pname): return true
+            case MirTerm.TBranch(c, _, _):
+                if _mir_expr_consumes_name(c, pname, consumes): return true
+            case MirTerm.TUnwindBranch(u, _, _):
+                if _mir_expr_consumes_name(u, pname, consumes): return true
+            case _: pass
+        bi = bi + 1
+    return false
+
+def _mir_ret_expr_owned(e: Pointer[HirExpr], returns_owned: Map[str, bool]) -> bool:
+    if e as usize == 0 as usize: return true
+    match e.read():
+        case HirExpr.EIndex(_, _, _): return false
+        case HirExpr.EMethodCall(_, m, _, _):
+            if m == "get" or m == "first" or m == "last": return false
+            return true
+        case HirExpr.ECall(callee, _, _):
+            if callee as usize != 0 as usize:
+                match callee.read():
+                    case HirExpr.EIdent(cn, _, _):
+                        if returns_owned.contains(cn): return returns_owned.get(cn)
+                    case _: pass
+            return true
+        case HirExpr.EIfElse(_, t, f, _):
+            return _mir_ret_expr_owned(t, returns_owned) and _mir_ret_expr_owned(f, returns_owned)
+        case _: return true
+
+pub def compute_mir_summaries(mp: MirProgram) -> MirSummary:
+    mut sum = MirSummary.init()
+    mut fi = 0
+    while fi < mp.functions.len:
+        mut f = mp.functions.get(fi)
+        sum.returns_owned.insert(f.name, true)
+        mut pi = 0
+        while pi < f.params.len:
+            if f.params.get(pi) != "self":
+                sum.consumes.insert(f.name + "#" + pi.to_str(), false)
+            pi = pi + 1
+        fi = fi + 1
+    # Monotone fixpoint for consumes(fn, i): false -> true only
+    mut changed = true
+    mut iter = 0
+    while changed and iter < 8:
+        changed = false
+        iter = iter + 1
+        mut i = 0
+        while i < mp.functions.len:
+            mut f = mp.functions.get(i)
+            mut pi = 0
+            while pi < f.params.len:
+                mut pname = f.params.get(pi)
+                if pname != "self":
+                    mut k = f.name + "#" + pi.to_str()
+                    if sum.consumes.contains(k) and not sum.consumes.get(k):
+                        if _mir_fn_consumes_param(f, pname, sum.consumes):
+                            sum.consumes.set(k, true)
+                            changed = true
+                pi = pi + 1
+            i = i + 1
+    # Monotone fixpoint for returns_owned(fn): true -> false only
+    mut rchanged = true
+    mut riter = 0
+    while rchanged and riter < 8:
+        rchanged = false
+        riter = riter + 1
+        mut i = 0
+        while i < mp.functions.len:
+            mut f = mp.functions.get(i)
+            if sum.returns_owned.contains(f.name) and sum.returns_owned.get(f.name):
+                mut bi = 0
+                while bi < f.blocks.len:
+                    match f.blocks.get(bi).term.read():
+                        case MirTerm.TReturn(rv):
+                            if not _mir_ret_expr_owned(rv, sum.returns_owned):
+                                sum.returns_owned.set(f.name, false)
+                                rchanged = true
+                        case _: pass
+                    bi = bi + 1
+            i = i + 1
+    # Tally summary counts
+    mut ti = 0
+    while ti < mp.functions.len:
+        mut f = mp.functions.get(ti)
+        if sum.returns_owned.contains(f.name) and sum.returns_owned.get(f.name):
+            sum.owned_ret_count = sum.owned_ret_count + 1
+        mut pi = 0
+        while pi < f.params.len:
+            if f.params.get(pi) != "self":
+                mut k = f.name + "#" + pi.to_str()
+                sum.param_count = sum.param_count + 1
+                if sum.consumes.contains(k) and sum.consumes.get(k):
+                    sum.consumed_count = sum.consumed_count + 1
+                else:
+                    sum.borrowed_count = sum.borrowed_count + 1
+            pi = pi + 1
+        ti = ti + 1
+    return sum
+
 pub def dump_mir(mp: MirProgram) -> str:
     mut sb = StringBuilder.init(65536)
     mut n_complete = 0
@@ -3150,4 +3506,16 @@ pub def dump_mir(mp: MirProgram) -> str:
     sb.append(" total, ")
     sb.append(n_non_total.to_str())
     sb.append(" non-total\n")
+    mut msum = compute_mir_summaries(mp)
+    sb.append("; MIR summaries: ")
+    sb.append(msum.param_count.to_str())
+    sb.append(" params (")
+    sb.append(msum.borrowed_count.to_str())
+    sb.append(" borrowed, ")
+    sb.append(msum.consumed_count.to_str())
+    sb.append(" consumed), ")
+    sb.append(msum.owned_ret_count.to_str())
+    sb.append("/")
+    sb.append(mp.functions.len.to_str())
+    sb.append(" returns-owned\n")
     return sb.to_string().as_str()

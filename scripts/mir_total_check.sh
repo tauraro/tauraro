@@ -8,7 +8,7 @@ COMPILER="${1:-./tauraroc}"
 
 echo "==> [1/3] Checking tests/mir_total_stage1.tr"
 MIR_OUT="$("$COMPILER" tests/mir_total_stage1.tr --emit mir)"
-echo "$MIR_OUT" | tail -n 1
+echo "$MIR_OUT" | tail -n 2
 echo "$MIR_OUT" | grep -Fq "0 non-total" || { echo "FAIL: non-total functions in mir_total_stage1.tr"; echo "$MIR_OUT" | grep -F "[NON-TOTAL:"; exit 1; }
 echo "$MIR_OUT" | grep -Fq "try? <expr>" || { echo "FAIL: TUnwindBranch missing for ? operator"; exit 1; }
 echo "$MIR_OUT" | grep -Fq "let e = <expr>" || { echo "FAIL: catch binder 'e' missing"; exit 1; }
@@ -17,7 +17,7 @@ echo "$MIR_OUT" | grep -Fq "let pa = <expr>" || { echo "FAIL: match binder 'pa' 
 
 echo "==> [2/3] Checking src/main.tr (the entire compiler)"
 COMP_MIR="$("$COMPILER" src/main.tr --emit mir)"
-echo "$COMP_MIR" | tail -n 1
+echo "$COMP_MIR" | tail -n 2
 echo "$COMP_MIR" | grep -Fq "0 non-total" || { echo "FAIL: non-total functions in src/main.tr"; echo "$COMP_MIR" | grep -F "[NON-TOTAL:" | head -n 20; exit 1; }
 
 echo "==> [3/3] Checking tests/*.tr corpus"
@@ -27,7 +27,7 @@ for f in tests/*.tr; do
     [ -f "$f" ] || continue
     out="$("$COMPILER" "$f" --emit mir 2>/dev/null)" || continue
     checked=$((checked + 1))
-    if ! echo "$out" | tail -n 1 | grep -Fq "0 non-total"; then
+    if ! echo "$out" | tail -n 2 | grep -Fq "0 non-total"; then
         echo "FAIL: non-total in $f"
         echo "$out" | grep -F "[NON-TOTAL:" | head -n 5
         failed=$((failed + 1))
