@@ -389,6 +389,15 @@ pub class CGenerator:
     pub emit_line_info:   bool                    # --debug: emit `#line N "src.tr"` directives for SLineMarker
     pub cur_src_file:     str                     # source file of the module currently being generated (for #line)
     pub enable_prof:      bool                    # --prof: auto-wrap main() with CPU sampling start/stop/report
+    pub prog_has_raise:   bool                    # error-return ABI: true if any non-throws fn in prog raises or awaits
+    pub fn_can_raise:     Map[str, bool]          # interprocedural fixpoint: free fn names that may raise
+    pub method_can_raise: Map[str, bool]          # interprocedural fixpoint: method names that may raise
+    pub cur_ret_c_type:   str                     # C return type of current function (for unwind default return)
+    pub cur_is_main:      bool                    # true while generating C main()
+    pub uw_target:        str                     # current unwind C label to goto when _tr_exc_pending()
+    pub cur_fn_uw_label:  str                     # function-exit unwind C label
+    pub uw_used:          Map[str, bool]          # unwind C labels actually jumped to (avoids -Wunused-label)
+    pub in_unwind_cleanup: bool                   # true while emitting unwind drop/defer code
 
     pub def init() -> CGenerator:
         mut g = CGenerator()
@@ -502,6 +511,15 @@ pub class CGenerator:
         g.emit_line_info  = false
         g.cur_src_file    = ""
         g.enable_prof     = false
+        g.prog_has_raise  = false
+        g.fn_can_raise    = Map[str, bool].init(32)
+        g.method_can_raise = Map[str, bool].init(32)
+        g.cur_ret_c_type  = "void"
+        g.cur_is_main     = false
+        g.uw_target       = ""
+        g.cur_fn_uw_label = ""
+        g.uw_used         = Map[str, bool].init(32)
+        g.in_unwind_cleanup = false
         return g
 
     pub def next_temp(self) -> str:
@@ -517,17 +535,63 @@ pub class CGenerator:
     # exit; a void function that falls off the end must still run its defers.
     # A function's body; std/core (is_lib) code keeps its intended wrap-around arithmetic even
     # under the --debug / --strict overflow trap (hashes, PRNGs, checksums rely on it).
+    pub def emit_uw_defers(self, indent: int):
+        if self.defer_stack.len == 0: return
+        pad = _indent_str(indent)
+        mut fs_v = "_tr_dfs" + self.next_temp()
+        self.w(pad + "{ _TrExcSaved " + fs_v + " = _tr_exc_save_clear();\n")
+        mut fdi = self.defer_stack.len - 1
+        while fdi >= 0:
+            self.w(self.defer_stack.get(fdi))
+            if fdi == 0: break
+            fdi = fdi - 1
+        self.w(pad + "  _tr_exc_restore(" + fs_v + "); }\n")
+
+    pub def emit_uw_return(self, indent: int):
+        pad = _indent_str(indent)
+        if self.cur_is_main:
+            self.w(pad + "_tr_exc_unhandled();\n")
+            self.w(pad + "return 1;\n")
+        elif self.cur_ret_c_type == "void" or self.cur_ret_c_type == "":
+            self.w(pad + "return;\n")
+        else:
+            self.w(pad + "return ((" + self.cur_ret_c_type + "){0});\n")
+
     pub def gen_func_body_of(self, f: HirFunction):
         mut saved = self.cur_fn_is_lib
+        mut saved_ret = self.cur_ret_c_type
+        mut saved_main = self.cur_is_main
         self.cur_fn_is_lib = f.is_lib
+        if self.cur_func == "main":
+            self.cur_is_main = true
+            self.cur_ret_c_type = "int"
+        elif f.throws_ty.name != "":
+            self.cur_is_main = false
+            self.cur_ret_c_type = "Result"
+        elif f.ret_ty.name == "" or f.ret_ty.name == "void":
+            self.cur_is_main = false
+            self.cur_ret_c_type = "void"
+        else:
+            self.cur_is_main = false
+            self.cur_ret_c_type = self.type_to_c(f.ret_ty)
         self.gen_func_body(f.body, 1)
         self.cur_fn_is_lib = saved
+        self.cur_ret_c_type = saved_ret
+        self.cur_is_main = saved_main
 
     pub def gen_func_body(self, body: HirBlock, indent: int):
         self.reset_defer_stack()
         self.defers_pre_flushed = false
-        # Generate the body first: `defer` flags (one per defer statement, set when the
-        # statement is EXECUTED) are declared at the top of the function afterwards.
+        mut saved_uw = self.uw_target
+        mut saved_fn_uw = self.cur_fn_uw_label
+        mut fn_uw = ""
+        if self.prog_has_raise:
+            fn_uw = "_tr_fuw" + self.next_temp()
+            self.cur_fn_uw_label = fn_uw
+            self.uw_target = fn_uw
+        else:
+            self.cur_fn_uw_label = ""
+            self.uw_target = ""
         mut _db_saved = self.buf
         self.buf = StringBuilder.init(1024)
         self.func_body_blk = body as usize
@@ -555,17 +619,17 @@ pub class CGenerator:
                     self.w(self.defer_stack.get(fdi))
                     if fdi == 0: break
                     fdi = fdi - 1
-        # A `throws` function's C return type is `Result`, unlike a plain void
-        # function's `void` -- falling off the end of a non-void C function
-        # with no return statement is undefined behavior (observed as garbage
-        # SqliteError codes: a one-line body like `self.exec("BEGIN")?` has no
-        # trailing `return`, which is harmless for an ordinary void function
-        # but reads whatever garbage is in the return register for `Result`).
-        # This heuristic (last top-level statement literally SReturn) can miss
-        # an if/else where EVERY branch returns, in which case this adds a
-        # harmless unreachable statement -- never wrong, occasionally redundant.
         if self.cur_throws_ty != "" and not ends_in_return:
             self.w("    return ((Result){.tag=Result_Ok});\n")
+        if fn_uw != "" and self.uw_used.contains(fn_uw):
+            mut pad = _indent_str(indent)
+            self.w(pad + "if (0) {\n")
+            self.w(pad + fn_uw + ":;\n")
+            self.emit_uw_defers(indent + 1)
+            self.emit_uw_return(indent + 1)
+            self.w(pad + "}\n")
+        self.uw_target = saved_uw
+        self.cur_fn_uw_label = saved_fn_uw
 
     # Append the outlined closure functions (accumulated during body codegen) to
     # the current translation unit, at file scope after everything else. Each
@@ -3549,8 +3613,16 @@ pub class CGenerator:
                 return n
             case HirExpr.EBinOp(op, l, r, _): return self.gen_binop(op, l, r)
             case HirExpr.EUnaryOp(op, expr, _): return self.gen_unary(op, expr)
-            case HirExpr.ECall(callee, args, call_ty): return self.gen_call(callee, args, call_ty)
-            case HirExpr.EMethodCall(o, m, a, ty): return self.gen_method_call(o, m, a, ty)
+            case HirExpr.ECall(callee, args, call_ty):
+                mut _ec_res = self.gen_call(callee, args, call_ty)
+                if self.uw_target != "" and not self.in_unwind_cleanup and self.call_may_raise(callee):
+                    return self.wrap_exc_check(_ec_res, call_ty)
+                return _ec_res
+            case HirExpr.EMethodCall(o, m, a, ty):
+                mut _em_res = self.gen_method_call(o, m, a, ty)
+                if self.uw_target != "" and not self.in_unwind_cleanup and self.method_may_raise(m):
+                    return self.wrap_exc_check(_em_res, ty)
+                return _em_res
             case HirExpr.EPropAccess(o, p, pty):
                 # `make().v` (a scalar field of a fresh instance): bind the instance to a temporary
                 # released after the statement (the read copies the scalar out), else it leaked.
@@ -3705,10 +3777,16 @@ pub class CGenerator:
                 return sig + ")"
             case HirExpr.ESuperPropAccess(base, prop, _):
                 return "(((" + base + "*)self)->" + _c_field(prop) + ")"
-            case HirExpr.EAwait(expr, _):
-                return self.gen_await_call(expr)
-            case HirExpr.EAwaitTimeout(at_expr, at_ms, _):
-                return self.gen_await_timeout_call(at_expr, at_ms)
+            case HirExpr.EAwait(expr, aw_ty):
+                mut _aw_res = self.gen_await_call(expr)
+                if self.uw_target != "" and not self.in_unwind_cleanup and self.prog_has_raise:
+                    return self.wrap_exc_check(_aw_res, aw_ty)
+                return _aw_res
+            case HirExpr.EAwaitTimeout(at_expr, at_ms, awt_ty):
+                mut _awt_res = self.gen_await_timeout_call(at_expr, at_ms)
+                if self.uw_target != "" and not self.in_unwind_cleanup and self.prog_has_raise:
+                    return self.wrap_exc_check(_awt_res, awt_ty)
+                return _awt_res
             case HirExpr.EYield(expr, _):
                 return self.gen_expr(expr)
             case HirExpr.ESet(items, _):
@@ -10941,10 +11019,33 @@ pub class CGenerator:
             i = i + 1
         self.w(") {\n")
         self.w("    " + estruct + "* __env = __envp; (void)__env;\n")
+        mut _clo_saved_uw = self.uw_target
+        mut _clo_saved_fn_uw = self.cur_fn_uw_label
+        mut _clo_saved_ret = self.cur_ret_c_type
+        mut _clo_saved_main = self.cur_is_main
+        mut _clo_uw = ""
+        self.cur_ret_c_type = ret_c
+        self.cur_is_main = false
+        if self.prog_has_raise:
+            _clo_uw = "_tr_cuw" + self.next_temp()
+            self.cur_fn_uw_label = _clo_uw
+            self.uw_target = _clo_uw
+        else:
+            self.cur_fn_uw_label = ""
+            self.uw_target = ""
         self.gen_block(body, 1)
         if clo_is_throws:
             # falling off the end of a Result-returning C function is UB: succeed with no value
             self.w("    return ((Result){.tag=Result_Ok});\n")
+        if _clo_uw != "" and self.uw_used.contains(_clo_uw):
+            self.w("    if (0) {\n")
+            self.w("    " + _clo_uw + ":;\n")
+            self.emit_uw_return(2)
+            self.w("    }\n")
+        self.uw_target = _clo_saved_uw
+        self.cur_fn_uw_label = _clo_saved_fn_uw
+        self.cur_ret_c_type = _clo_saved_ret
+        self.cur_is_main = _clo_saved_main
         self.w("}\n")
         mut thisdef = self.buf.to_string().as_str()
         self.buf = saved_buf
@@ -11661,7 +11762,7 @@ pub class CGenerator:
                 # A defer only runs if its statement was reached: guard it with a flag set here.
                 mut _df_idx = self.defer_stack.len
                 self.w(pad + "_tr_df" + _df_idx.to_str() + " = 1;\n")
-                self.defer_stack.push("if (_tr_df" + _df_idx.to_str() + ") {\n" + deferred_c + "}\n")
+                self.defer_stack.push("if (_tr_df" + _df_idx.to_str() + ") { _tr_df" + _df_idx.to_str() + " = 0;\n" + deferred_c + "}\n")
             case HirStmt.SReturn(e):
                 self.tup_ret_addr = e as usize
                 self.res_ret_arg = self._res_ctor_arg(e) as usize
@@ -12956,9 +13057,19 @@ pub class CGenerator:
                     self.w(pad + "return " + result_v + ";\n")
                 else:
                     mut raise_s = self.gen_expr(e)
-                    if _is_str_type(self.resolve_generic_prim(hir_expr_type(e).name)): raise_s = self.strz(raise_s)
-                    else: raise_s = "(char*)(" + raise_s + ")"
-                    self.w(pad + self.flush_wraps("_tr_exc_raise(" + raise_s + ")", true) + ";\n")
+                    mut r_is_str = _is_str_type(self.resolve_generic_prim(hir_expr_type(e).name))
+                    if r_is_str and self._is_fresh_str_expr(e):
+                        mut r_tmp = "_tr_rm" + self.next_temp()
+                        self.w(pad + "{ TrStr " + r_tmp + " = " + self.flush_wraps(raise_s, false) + "; _tr_exc_set(_tr_strz(" + r_tmp + ")); _tr_str_release(" + r_tmp + "); }\n")
+                    elif r_is_str:
+                        self.w(pad + self.flush_wraps("_tr_exc_set(" + self.strz(raise_s) + ")", true) + ";\n")
+                    else:
+                        self.w(pad + self.flush_wraps("_tr_exc_set((const char*)(" + raise_s + "))", true) + ";\n")
+                    if self.uw_target != "":
+                        self.uw_used.insert(self.uw_target, true)
+                        self.w(pad + "goto " + self.uw_target + ";\n")
+                    else:
+                        self.w(pad + "_tr_exc_unhandled();\n")
             case HirStmt.SAssert(cond, msg):
                 if msg as usize == 0 as usize:
                     mut _as_cond = self.gen_expr(cond)
@@ -13753,39 +13864,67 @@ pub class CGenerator:
         self.w(pad + "  }\n")
         self.w(pad + "}\n")
 
+    pub def _blk_has_autodrop(self, b: HirBlock, nm: str) -> bool:
+        if _is_invalid_ptr(b as usize) or _is_invalid_ptr(b.stmts as usize): return false
+        mut i = 0
+        while i < b.stmts.len:
+            match b.stmts.get(i).read():
+                case HirStmt.SAutoDrop(dn, _):
+                    if dn == nm: return true
+                case _: pass
+            i = i + 1
+        return false
+
     pub def gen_try(self, try_body: HirBlock, catches: Vec[Pointer[HirCatchClause]], finally_b: HirBlock, indent: int):
         pad = _indent_str(indent)
-        mut jb = self.next_temp()
-        mut em = self.next_temp()
+        mut outer_uw = self.uw_target
+        mut has_fin = finally_b as usize != 0 as usize and finally_b.stmts.len > 0
+        mut catch_lbl = "_tr_catch" + self.next_temp()
+        mut ok_lbl = "_tr_tryok" + self.next_temp()
+        mut fin_lbl = "_tr_fin" + self.next_temp()
+        mut post_catch_uw = outer_uw
+        if has_fin: post_catch_uw = fin_lbl
         self.w(pad + "{\n")
-        self.w(pad + "    jmp_buf " + jb + "; char* " + em + " = NULL;\n")
-        self.w(pad + "    _tr_exc_push(&" + jb + ", &" + em + ");\n")
-        self.w(pad + "    if (setjmp(" + jb + ") == 0) {\n")
-        self.gen_block(try_body, indent + 2)
-        self.w(pad + "        _tr_exc_pop();\n")
         if catches.len > 0:
-            self.w(pad + "    } else {\n")
-            # Note: _tr_exc_raise already decremented sp before longjmp.
-            # Do NOT call _tr_exc_pop() here - that would remove the outer handler frame.
+            self.uw_target = catch_lbl
+        else:
+            self.uw_target = post_catch_uw
+        self.gen_block(try_body, indent + 1)
+        if catches.len > 0 and self.uw_used.contains(catch_lbl):
+            self.w(pad + "    goto " + ok_lbl + ";\n")
+            self.w(pad + catch_lbl + ":;\n")
             mut i = 0
             while i < catches.len:
                 mut cc = catches.get(i).read()
+                self.w(pad + "    {\n")
                 if cc.err_name != "":
-                    # sema types the except-binding as `str` (TrStr); the
-                    # exception mechanism itself stores a raw char* message.
-                    # Wrap as a borrowed TrStr (rc=NULL) - the underlying
-                    # message is a literal/owned-elsewhere C string.
-                    self.w(pad + "        TrStr " + cc.err_name + " = _tr_str_lit(" + em + ");\n")
+                    self.w(pad + "        TrStr " + cc.err_name + " __attribute__((cleanup(_tr_str_cleanup))) = _tr_exc_take_str();\n")
                     self.w(pad + "        (void)" + cc.err_name + ";\n")
+                else:
+                    self.w(pad + "        _tr_exc_clear();\n")
+                self.uw_target = post_catch_uw
                 self.gen_block(cc.body, indent + 2)
+                self.w(pad + "    }\n")
                 i = i + 1
-        else:
-            self.w(pad + "    } else {\n")
-            self.w(pad + "        /* exception not caught */\n")
-        self.w(pad + "    }\n")
-        if finally_b as usize != 0 as usize and finally_b.stmts.len > 0:
+            self.w(pad + ok_lbl + ":;\n")
+        if has_fin:
+            if self.uw_used.contains(fin_lbl):
+                self.w(pad + fin_lbl + ":;\n")
+            mut fs_v = "_tr_fs" + self.next_temp()
+            mut fin_end_lbl = "_tr_fend" + self.next_temp()
             self.w(pad + "    /* finally */\n")
-            self.gen_block(finally_b, indent + 1)
+            self.w(pad + "    {\n")
+            self.w(pad + "        _TrExcSaved " + fs_v + " = _tr_exc_save_clear();\n")
+            self.uw_target = fin_end_lbl
+            self.gen_block(finally_b, indent + 2)
+            if self.uw_used.contains(fin_end_lbl):
+                self.w(pad + "    " + fin_end_lbl + ":;\n")
+            self.w(pad + "        _tr_exc_restore(" + fs_v + ");\n")
+            self.w(pad + "    }\n")
+            if outer_uw != "":
+                self.w(pad + "    if (__builtin_expect(_tr_exc_pending(), 0)) goto " + outer_uw + ";\n")
+                self.uw_used.insert(outer_uw, true)
+        self.uw_target = outer_uw
         self.w(pad + "}\n")
 
     pub def gen_chan_select(self, arms: Vec[Pointer[HirChanSelectArm]], indent: int):
@@ -13912,24 +14051,68 @@ pub class CGenerator:
         self.w(pad + "  }\n")  # while
         self.w(pad + "} /* end chan_select */\n")
 
+    pub def _collect_drops_for_lets(self, b: HirBlock, let_names: Map[str, bool], drop_map: Map[str, Pointer[HirStmt]]):
+        if _is_invalid_ptr(b as usize) or _is_invalid_ptr(b.stmts as usize): return
+        mut i = 0
+        while i < b.stmts.len:
+            mut sp = b.stmts.get(i)
+            match sp.read():
+                case HirStmt.SAutoDrop(dn, _):
+                    if let_names.contains(dn) and not drop_map.contains(dn):
+                        drop_map.insert(dn, sp)
+                case HirStmt.SIf(_, tb, eb):
+                    self._collect_drops_for_lets(tb, let_names, drop_map)
+                    self._collect_drops_for_lets(eb, let_names, drop_map)
+                case HirStmt.SWhile(_, wb):
+                    self._collect_drops_for_lets(wb, let_names, drop_map)
+                case HirStmt.SFor(_, _, fb):
+                    self._collect_drops_for_lets(fb, let_names, drop_map)
+                case HirStmt.SForUnpack(_, _, fb):
+                    self._collect_drops_for_lets(fb, let_names, drop_map)
+                case HirStmt.SMatch(_, arms):
+                    mut ai = 0
+                    while ai < arms.len:
+                        self._collect_drops_for_lets(arms.get(ai).body, let_names, drop_map)
+                        ai = ai + 1
+                case HirStmt.STry(tb, cs, fb):
+                    self._collect_drops_for_lets(tb, let_names, drop_map)
+                    mut ci = 0
+                    while ci < cs.len:
+                        self._collect_drops_for_lets(cs.get(ci).read().body, let_names, drop_map)
+                        ci = ci + 1
+                    self._collect_drops_for_lets(fb, let_names, drop_map)
+                case HirStmt.SUnsafe(ub):
+                    self._collect_drops_for_lets(ub, let_names, drop_map)
+                case HirStmt.SWith(_, _, wb):
+                    self._collect_drops_for_lets(wb, let_names, drop_map)
+                case _: pass
+            i = i + 1
+
     pub def gen_block(self, b: HirBlock, indent: int):
         if _is_invalid_ptr(b as usize): return
         if _is_invalid_ptr(b.stmts as usize): return
-        # Names declared directly in this block: remember what the per-name tables held for them
-        # before the block, and put it back afterwards, so a shadowing / re-used name cannot change
-        # how the OUTER variable of that name is compiled once the block ends.
         mut snaps = Vec[NameSnap].init(2)
+        mut let_names = Map[str, bool].init(4)
         mut si = 0
         while si < b.stmts.len:
             match b.stmts.get(si).read():
-                case HirStmt.SLet(sn_name, _, _, _, _, _, _): snaps.push(self.snap_name(sn_name))
+                case HirStmt.SLet(sn_name, _, _, _, _, _, _):
+                    snaps.push(self.snap_name(sn_name))
+                    let_names.insert(sn_name, true)
                 case _: pass
             si = si + 1
+        mut track_uw = self.uw_target != "" and not self.in_unwind_cleanup and let_names.len > 0
+        mut drop_map = Map[str, Pointer[HirStmt]].init(4)
+        if track_uw:
+            self._collect_drops_for_lets(b, let_names, drop_map)
+            if drop_map.len == 0: track_uw = false
+        mut saved_uw = self.uw_target
+        mut pad_labels = Vec[str].init(4)
+        mut pad_drops = Vec[Pointer[HirStmt]].init(4)
+        mut live_names = Vec[str].init(4)
+        mut live_labels = Vec[str].init(4)
         mut i = 0
         while i < b.stmts.len:
-            # `defer` runs at function exit while the locals are still alive: when this is
-            # the run of auto-drops that precedes a `return` (or ends the function body),
-            # emit the defers BEFORE the drops (they would read freed locals otherwise).
             if self.defer_stack.len > 0 and not self.defers_pre_flushed:
                 match b.stmts.get(i).read():
                     case HirStmt.SAutoDrop(_, _):
@@ -13956,8 +14139,57 @@ pub class CGenerator:
                                 fdk = fdk - 1
                             self.defers_pre_flushed = true
                     case _: pass
-            self.gen_stmt(b.stmts.get(i), indent)
+            mut cur_st = b.stmts.get(i)
+            if track_uw:
+                match cur_st.read():
+                    case HirStmt.SAutoDrop(dn, _):
+                        if live_names.len > 0 and live_names.get(live_names.len - 1) == dn:
+                            live_names.len = live_names.len - 1
+                            live_labels.len = live_labels.len - 1
+                            if live_labels.len > 0:
+                                self.uw_target = live_labels.get(live_labels.len - 1)
+                            else:
+                                self.uw_target = saved_uw
+                    case _: pass
+            self.gen_stmt(cur_st, indent)
+            if track_uw:
+                match cur_st.read():
+                    case HirStmt.SLet(ln, _, _, _, _, _, _):
+                        if drop_map.contains(ln):
+                            mut ulbl = "_tr_uw" + self.next_temp()
+                            pad_labels.push(ulbl)
+                            pad_drops.push(drop_map.get(ln))
+                            live_names.push(ln)
+                            live_labels.push(ulbl)
+                            self.uw_target = ulbl
+                    case _: pass
             i = i + 1
+        if track_uw and pad_labels.len > 0:
+            mut hi = -1
+            mut pi = pad_labels.len - 1
+            while pi >= 0:
+                if self.uw_used.contains(pad_labels.get(pi)):
+                    hi = pi
+                    break
+                pi = pi - 1
+            if hi >= 0:
+                mut pad = _indent_str(indent)
+                mut saved_in_uw = self.in_unwind_cleanup
+                self.in_unwind_cleanup = true
+                self.w(pad + "if (0) {\n")
+                mut is_fn_body = (b as usize) == self.func_body_blk
+                mut pk = hi
+                while pk >= 0:
+                    self.w(pad + pad_labels.get(pk) + ":;\n")
+                    if is_fn_body and self.defer_stack.len > 0:
+                        self.emit_uw_defers(indent + 1)
+                    self.gen_stmt(pad_drops.get(pk), indent + 1)
+                    pk = pk - 1
+                self.w(pad + "    goto " + saved_uw + ";\n")
+                self.uw_used.insert(saved_uw, true)
+                self.w(pad + "}\n")
+                self.in_unwind_cleanup = saved_in_uw
+        self.uw_target = saved_uw
         mut ri = snaps.len - 1
         while ri >= 0:
             self.restore_name(snaps.get(ri))
@@ -14156,6 +14388,295 @@ pub class CGenerator:
 
     # -- Program generation ----------------------------------------------------
 
+    # ── Error-return ABI: interprocedural can_raise analysis (OC-MIR Stage 3b) ──
+    pub def _cr_expr_direct(self, e: Pointer[HirExpr]) -> bool:
+        if e as usize == 0 as usize or _is_invalid_ptr(e as usize): return false
+        match e.read():
+            case HirExpr.EAwait(_, _): return true
+            case HirExpr.EAwaitTimeout(_, _, _): return true
+            case HirExpr.EClosure(_, ret_ty, body, _, _):
+                if not ret_ty.is_throws:
+                    return self._cr_blk_direct(body, false)
+                return false
+            case HirExpr.EBinOp(_, l, r, _): return self._cr_expr_direct(l) or self._cr_expr_direct(r)
+            case HirExpr.EUnaryOp(_, x, _): return self._cr_expr_direct(x)
+            case HirExpr.ECall(c, args, _):
+                if self._cr_expr_direct(c): return true
+                mut i = 0
+                while i < args.len:
+                    if self._cr_expr_direct(args.get(i)): return true
+                    i = i + 1
+                return false
+            case HirExpr.EMethodCall(o, _, args, _):
+                if self._cr_expr_direct(o): return true
+                mut i = 0
+                while i < args.len:
+                    if self._cr_expr_direct(args.get(i)): return true
+                    i = i + 1
+                return false
+            case HirExpr.EPropAccess(o, _, _): return self._cr_expr_direct(o)
+            case HirExpr.EIndex(o, idx, _): return self._cr_expr_direct(o) or self._cr_expr_direct(idx)
+            case HirExpr.ECast(x, _): return self._cr_expr_direct(x)
+            case HirExpr.EList(items, _):
+                mut i = 0
+                while i < items.len:
+                    if self._cr_expr_direct(items.get(i)): return true
+                    i = i + 1
+                return false
+            case HirExpr.ETuple(items, _):
+                mut i = 0
+                while i < items.len:
+                    if self._cr_expr_direct(items.get(i)): return true
+                    i = i + 1
+                return false
+            case HirExpr.EIfElse(c, t, f, _):
+                return self._cr_expr_direct(c) or self._cr_expr_direct(t) or self._cr_expr_direct(f)
+            case HirExpr.ETryExpr(x, _): return self._cr_expr_direct(x)
+            case HirExpr.EFString(parts, _):
+                mut i = 0
+                while i < parts.len:
+                    if parts.get(i).is_expr:
+                        if self._cr_expr_direct(parts.get(i).expr): return true
+                    i = i + 1
+                return false
+            case _: return false
+
+    pub def _cr_blk_direct(self, b: HirBlock, in_throws: bool) -> bool:
+        if _is_invalid_ptr(b as usize) or _is_invalid_ptr(b.stmts as usize): return false
+        mut i = 0
+        while i < b.stmts.len:
+            match b.stmts.get(i).read():
+                case HirStmt.SRaise(re):
+                    if not in_throws: return true
+                    if self._cr_expr_direct(re): return true
+                case HirStmt.SExpr(e):
+                    if self._cr_expr_direct(e): return true
+                case HirStmt.SLet(_, _, _, _, _, _, v):
+                    if self._cr_expr_direct(v): return true
+                case HirStmt.SAssign(t, v):
+                    if self._cr_expr_direct(t) or self._cr_expr_direct(v): return true
+                case HirStmt.SReturn(v):
+                    if self._cr_expr_direct(v): return true
+                case HirStmt.SIf(c, tb, eb):
+                    if self._cr_expr_direct(c) or self._cr_blk_direct(tb, in_throws) or self._cr_blk_direct(eb, in_throws): return true
+                case HirStmt.SWhile(c, wb):
+                    if self._cr_expr_direct(c) or self._cr_blk_direct(wb, in_throws): return true
+                case HirStmt.SFor(_, it, fb):
+                    if self._cr_expr_direct(it) or self._cr_blk_direct(fb, in_throws): return true
+                case HirStmt.SForUnpack(_, it, fb):
+                    if self._cr_expr_direct(it) or self._cr_blk_direct(fb, in_throws): return true
+                case HirStmt.SMatch(subj, arms):
+                    if self._cr_expr_direct(subj): return true
+                    mut ai = 0
+                    while ai < arms.len:
+                        if self._cr_blk_direct(arms.get(ai).body, in_throws): return true
+                        ai = ai + 1
+                case HirStmt.STry(tb, cs, fb):
+                    if self._cr_blk_direct(tb, in_throws): return true
+                    mut ci = 0
+                    while ci < cs.len:
+                        if self._cr_blk_direct(cs.get(ci).read().body, in_throws): return true
+                        ci = ci + 1
+                    if self._cr_blk_direct(fb, in_throws): return true
+                case HirStmt.SUnsafe(ub):
+                    if self._cr_blk_direct(ub, in_throws): return true
+                case HirStmt.SWith(_, _, wb):
+                    if self._cr_blk_direct(wb, in_throws): return true
+                case HirStmt.SDefer(ds):
+                    if ds as usize != 0 as usize:
+                        mut db = HirBlock.init()
+                        db.stmts.push(ds)
+                        if self._cr_blk_direct(db, in_throws): return true
+                case _: pass
+            i = i + 1
+        return false
+
+    pub def _cr_expr_calls(self, e: Pointer[HirExpr]) -> bool:
+        if e as usize == 0 as usize or _is_invalid_ptr(e as usize): return false
+        match e.read():
+            case HirExpr.ECall(c, args, _):
+                match c.read():
+                    case HirExpr.EIdent(cn, _, _):
+                        if self.fn_can_raise.contains(cn): return true
+                        if hir_expr_type(c).name == "Fn": return true
+                    case _: return true
+                mut i = 0
+                while i < args.len:
+                    if self._cr_expr_calls(args.get(i)): return true
+                    i = i + 1
+                return false
+            case HirExpr.EMethodCall(o, m, args, _):
+                if self.method_can_raise.contains(m): return true
+                if self._cr_expr_calls(o): return true
+                mut i = 0
+                while i < args.len:
+                    if self._cr_expr_calls(args.get(i)): return true
+                    i = i + 1
+                return false
+            case HirExpr.EBinOp(_, l, r, _): return self._cr_expr_calls(l) or self._cr_expr_calls(r)
+            case HirExpr.EUnaryOp(_, x, _): return self._cr_expr_calls(x)
+            case HirExpr.EPropAccess(o, _, _): return self._cr_expr_calls(o)
+            case HirExpr.EIndex(o, idx, _): return self._cr_expr_calls(o) or self._cr_expr_calls(idx)
+            case HirExpr.ECast(x, _): return self._cr_expr_calls(x)
+            case HirExpr.EList(items, _):
+                mut i = 0
+                while i < items.len:
+                    if self._cr_expr_calls(items.get(i)): return true
+                    i = i + 1
+                return false
+            case HirExpr.ETuple(items, _):
+                mut i = 0
+                while i < items.len:
+                    if self._cr_expr_calls(items.get(i)): return true
+                    i = i + 1
+                return false
+            case HirExpr.EIfElse(c, t, f, _):
+                return self._cr_expr_calls(c) or self._cr_expr_calls(t) or self._cr_expr_calls(f)
+            case HirExpr.ETryExpr(x, _): return self._cr_expr_calls(x)
+            case HirExpr.EFString(parts, _):
+                mut i = 0
+                while i < parts.len:
+                    if parts.get(i).is_expr:
+                        if self._cr_expr_calls(parts.get(i).expr): return true
+                    i = i + 1
+                return false
+            case HirExpr.EDict(ks, vs, _):
+                mut i = 0
+                while i < ks.len:
+                    if self._cr_expr_calls(ks.get(i)) or self._cr_expr_calls(vs.get(i)): return true
+                    i = i + 1
+                return false
+            case _: return false
+
+    pub def _cr_blk_calls(self, b: HirBlock) -> bool:
+        if _is_invalid_ptr(b as usize) or _is_invalid_ptr(b.stmts as usize): return false
+        mut i = 0
+        while i < b.stmts.len:
+            match b.stmts.get(i).read():
+                case HirStmt.SExpr(e):
+                    if self._cr_expr_calls(e): return true
+                case HirStmt.SLet(_, _, _, _, _, _, v):
+                    if self._cr_expr_calls(v): return true
+                case HirStmt.SAssign(t, v):
+                    if self._cr_expr_calls(t) or self._cr_expr_calls(v): return true
+                case HirStmt.SReturn(v):
+                    if self._cr_expr_calls(v): return true
+                case HirStmt.SRaise(v):
+                    if self._cr_expr_calls(v): return true
+                case HirStmt.SIf(c, tb, eb):
+                    if self._cr_expr_calls(c) or self._cr_blk_calls(tb) or self._cr_blk_calls(eb): return true
+                case HirStmt.SWhile(c, wb):
+                    if self._cr_expr_calls(c) or self._cr_blk_calls(wb): return true
+                case HirStmt.SFor(_, it, fb):
+                    if self._cr_expr_calls(it) or self._cr_blk_calls(fb): return true
+                case HirStmt.SForUnpack(_, it, fb):
+                    if self._cr_expr_calls(it) or self._cr_blk_calls(fb): return true
+                case HirStmt.SMatch(subj, arms):
+                    if self._cr_expr_calls(subj): return true
+                    mut ai = 0
+                    while ai < arms.len:
+                        if self._cr_blk_calls(arms.get(ai).body): return true
+                        ai = ai + 1
+                case HirStmt.STry(tb, cs, fb):
+                    if self._cr_blk_calls(tb): return true
+                    mut ci = 0
+                    while ci < cs.len:
+                        if self._cr_blk_calls(cs.get(ci).read().body): return true
+                        ci = ci + 1
+                    if self._cr_blk_calls(fb): return true
+                case HirStmt.SUnsafe(ub):
+                    if self._cr_blk_calls(ub): return true
+                case HirStmt.SWith(_, _, wb):
+                    if self._cr_blk_calls(wb): return true
+                case _: pass
+            i = i + 1
+        return false
+
+    pub def compute_can_raise(self, prog: HirProgram):
+        self.prog_has_raise = false
+        self.fn_can_raise = Map[str, bool].init(32)
+        self.method_can_raise = Map[str, bool].init(32)
+        mut i = 0
+        while i < prog.functions.len:
+            mut f = prog.functions.get(i)
+            mut in_th = f.throws_ty.name != ""
+            if self._cr_blk_direct(f.body, in_th):
+                self.prog_has_raise = true
+                if f.class_name != "":
+                    self.method_can_raise.insert(f.name, true)
+                else:
+                    self.fn_can_raise.insert(f.name, true)
+            i = i + 1
+        mut ci = 0
+        while ci < prog.classes.len:
+            mut c = prog.classes.get(ci)
+            mut mi = 0
+            while mi < c.methods.len:
+                mut m = c.methods.get(mi)
+                mut in_th2 = m.throws_ty.name != ""
+                if self._cr_blk_direct(m.body, in_th2):
+                    self.prog_has_raise = true
+                    self.method_can_raise.insert(m.name, true)
+                mi = mi + 1
+            ci = ci + 1
+        if not self.prog_has_raise: return
+        # Fixpoint propagation across call graph
+        mut changed = true
+        while changed:
+            changed = false
+            i = 0
+            while i < prog.functions.len:
+                mut f = prog.functions.get(i)
+                if f.class_name != "":
+                    if not self.method_can_raise.contains(f.name):
+                        if self._cr_blk_calls(f.body):
+                            self.method_can_raise.insert(f.name, true)
+                            changed = true
+                else:
+                    if not self.fn_can_raise.contains(f.name):
+                        if self._cr_blk_calls(f.body):
+                            self.fn_can_raise.insert(f.name, true)
+                            changed = true
+                i = i + 1
+            ci = 0
+            while ci < prog.classes.len:
+                mut c = prog.classes.get(ci)
+                mut mi = 0
+                while mi < c.methods.len:
+                    mut m = c.methods.get(mi)
+                    if not self.method_can_raise.contains(m.name):
+                        if self._cr_blk_calls(m.body):
+                            self.method_can_raise.insert(m.name, true)
+                            changed = true
+                    mi = mi + 1
+                ci = ci + 1
+
+    pub def call_may_raise(self, callee: Pointer[HirExpr]) -> bool:
+        if not self.prog_has_raise: return false
+        match callee.read():
+            case HirExpr.EIdent(cn, _, _):
+                if self.fn_can_raise.contains(cn): return true
+                if self.classes.contains(cn): return false
+                if self.decl_vars.contains(cn): return true
+                return false
+            case _: return true
+
+    pub def method_may_raise(self, m: str) -> bool:
+        if not self.prog_has_raise: return false
+        return self.method_can_raise.contains(m)
+
+    pub def wrap_exc_check(self, expr_c: str, ty: AstType) -> str:
+        self.uw_used.insert(self.uw_target, true)
+        mut is_void = ty.name == "" or ty.name == "void" or self.type_to_c(ty) == "void"
+        if is_void:
+            mut inner = self.flush_wraps(expr_c, true)
+            # A void-typed call/await can still yield a value in C (awaiting a void async fn yields 0LL),
+            # so end the statement-expression with a dummy value instead of making it void.
+            return "({ " + inner + "; if (__builtin_expect(_tr_exc_pending(), 0)) goto " + self.uw_target + "; 0; })"
+        mut inner2 = self.flush_wraps(expr_c, false)
+        mut tmp = "_ec" + self.next_temp()
+        return "({ __auto_type " + tmp + " = (" + inner2 + "); if (__builtin_expect(_tr_exc_pending(), 0)) goto " + self.uw_target + "; " + tmp + "; })"
+
     pub def register_program(self, prog: HirProgram):
         # Register type aliases so type_to_c can resolve them.
         if not _is_invalid_ptr(prog.type_alias_names as usize):
@@ -14318,6 +14839,8 @@ pub class CGenerator:
             i = i + 1
 
     # -- Generic type pre-scan (collect all instantiations before codegen) ----
+
+        self.compute_can_raise(prog)
 
     pub def scan_mono_ty(self, ty: AstType):
         if ty as usize == 0 as usize: return

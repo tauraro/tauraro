@@ -1,0 +1,162 @@
+mut g_drops = 0
+mut g_defers = 0
+mut g_side_effects = 0
+
+class Tracked:
+    pub tag: int
+    pub name: str
+
+extend Tracked:
+    pub def init(tag: int, name: str) -> Tracked:
+        mut t = Tracked()
+        t.tag = tag
+        t.name = name
+        return t
+    pub def __del__(self):
+        g_drops = g_drops + 1
+
+def side_effect(v: int) -> int:
+    g_side_effects = g_side_effects + 1
+    return v + 1
+
+def leaf_raise(x: int) -> int:
+    mut s = "leaf_" + str(x)
+    mut t = Tracked.init(1, "leaf_obj_" + str(x))
+    if x == 0:
+        mut inner = "inner_" + s
+        raise("boom:" + inner)
+    return len(s) + t.tag
+
+def mid_frame(x: int) -> int:
+    mut xs = [10, 20, 30, x]
+    mut d = {"a": 1, "b": 2}
+    mut t = Tracked.init(2, "mid_obj_" + str(x))
+    mut label = "mid_" + str(x)
+    defer g_defers = g_defers + 1
+    mut v = 100 / leaf_raise(x)
+    defer g_defers = g_defers + 1000
+    return v + len(xs) + len(d) + len(label) + t.tag
+
+def top_frame(x: int) -> int:
+    mut t = Tracked.init(3, "top_obj_" + str(x))
+    mut r = side_effect(mid_frame(x))
+    return r + t.tag
+
+class Raiser:
+    pub id: int
+
+extend Raiser:
+    pub def init(id: int) -> Raiser:
+        mut r = Raiser()
+        r.id = id
+        return r
+    pub def fail_method(self, n: int) -> int:
+        mut s = "meth_" + str(n)
+        if n < 0:
+            raise("method_err:" + s)
+        return len(s) + self.id
+
+def catch_and_return_int(x: int) -> int:
+    try:
+        return leaf_raise(x)
+    except e:
+        if len(e) > 0:
+            return -1
+        return -2
+    return 0
+
+def catch_and_return_str(x: int) -> str:
+    try:
+        mut v = leaf_raise(x)
+        return str(v)
+    except e:
+        return e
+    return ""
+
+def main():
+    # 1. Multi-frame unwind with locals, __del__, defer, expression short-circuit
+    g_drops = 0
+    g_defers = 0
+    g_side_effects = 0
+    mut caught = ""
+    try:
+        mut x = top_frame(0)
+        print("UNREACHABLE", x)
+    except e:
+        caught = e
+    assert caught == "boom:inner_leaf_0"
+    assert g_drops == 3
+    assert g_defers == 1
+    assert g_side_effects == 0
+
+    # 2. Non-volatile local modified inside try before raise (no setjmp UB)
+    mut local_val = 0
+    try:
+        local_val = 42
+        mut _v = leaf_raise(0)
+    except e:
+        assert local_val == 42
+    assert local_val == 42
+
+    # 3. try/finally WITHOUT except propagates to outer try
+    mut fin_ran = 0
+    mut outer_caught = ""
+    try:
+        try:
+            mut _v2 = leaf_raise(0)
+        finally:
+            fin_ran = fin_ran + 1
+    except e:
+        outer_caught = e
+    assert fin_ran == 1
+    assert outer_caught == "boom:inner_leaf_0"
+
+    # 4. raise inside except runs finally and propagates new message
+    mut fin2 = 0
+    mut outer2 = ""
+    try:
+        try:
+            mut _v3 = leaf_raise(0)
+        except e:
+            raise("wrapped:" + e)
+        finally:
+            fin2 = fin2 + 1
+    except e2:
+        outer2 = e2
+    assert fin2 == 1
+    assert outer2 == "wrapped:boom:inner_leaf_0"
+
+    # 5. raise inside finally supersedes original error
+    mut outer3 = ""
+    try:
+        try:
+            mut _v4 = leaf_raise(0)
+        finally:
+            raise("from_finally")
+    except e3:
+        outer3 = e3
+    assert outer3 == "from_finally"
+
+    # 6. Method raising across frames
+    mut r = Raiser.init(7)
+    mut m_caught = ""
+    try:
+        mut _mv = r.fail_method(-5)
+    except e4:
+        m_caught = e4
+    assert m_caught == "method_err:meth_-5"
+
+    # 7. Return inside except (both scalar and str)
+    assert catch_and_return_int(0) == -1
+    assert catch_and_return_str(0) == "boom:inner_leaf_0"
+
+    # 8. Stress loop: 200 multi-frame raises + catches -> 0 leaks
+    mut i = 0
+    while i < 200:
+        try:
+            mut _sv = top_frame(0)
+        except e5:
+            assert len(e5) > 0
+        i = i + 1
+
+    print("ALL ERROR-RETURN ABI CHECKS PASSED!")
