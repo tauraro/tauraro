@@ -73,9 +73,9 @@ __attribute__((hot)) TrStr spaces(long long n) {
 #line 46 "src/diag.tr"
     while ((i < n)) {
 #line 47 "src/diag.tr"
-        TrStr _strtmp_t766 = _tr_strx_concatv((s), (_tr_str_lit_len(" ", 1LL)));
+        TrStr _strtmp_t767 = _tr_strx_concatv((s), (_tr_str_lit_len(" ", 1LL)));
         _tr_str_release(s);
-        s = _strtmp_t766;
+        s = _strtmp_t767;
 #line 48 "src/diag.tr"
         i = (i + 1LL);
     }
@@ -100,7 +100,7 @@ __attribute__((hot)) TrStr repeat_char(TrStr ch, long long n) {
 #line 57 "src/diag.tr"
     while ((i < k)) {
 #line 58 "src/diag.tr"
-        ({ TrStr _ap_t767 = (ch); _tr_str_append(&s, _ap_t767); });
+        ({ TrStr _ap_t768 = (ch); _tr_str_append(&s, _ap_t768); });
 #line 59 "src/diag.tr"
         i = (i + 1LL);
     }
@@ -171,9 +171,9 @@ __attribute__((hot)) long long loc_line(TrStr head) {
 #line 96 "src/diag.tr"
     if ((last >= 0LL)) {
 #line 97 "src/diag.tr"
-        TrStr _strtmp_t768 = _tr_str_slicev((head), (last + 1LL), _tr_str_lenv((head)));
+        TrStr _strtmp_t769 = _tr_str_slicev((head), (last + 1LL), _tr_str_lenv((head)));
         _tr_str_release(numstr);
-        numstr = _strtmp_t768;
+        numstr = _strtmp_t769;
     }
 #line 98 "src/diag.tr"
     long long _trret12 = _tr_str_to_int(_tr_strz(numstr));

@@ -3971,6 +3971,7 @@ typedef struct CGenerator {
     List_TrStr* value_list_elems;
     List_TrStr* value_dict_elems;
     List_TrStr* value_set_elems;
+    TrMap* main_globals;
     TrMap* global_vars;
     TrMap* closure_cap_set;
     TrStr closure_env_var;
@@ -4058,28 +4059,29 @@ static void _trdrop_CGenerator(void* vp) {
     _tr_drop_val((void*)(self->value_list_elems), ({ static const _TrDropDesc _tdd_t638 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t638; }));
     _tr_drop_val((void*)(self->value_dict_elems), ({ static const _TrDropDesc _tdd_t639 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t639; }));
     _tr_drop_val((void*)(self->value_set_elems), ({ static const _TrDropDesc _tdd_t640 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t640; }));
-    _tr_drop_val((void*)(self->global_vars), ({ static const _TrDropDesc _tdd_t641 = {_TR_DK_DICT, 0, 0}; &_tdd_t641; }));
-    _tr_drop_val((void*)(self->closure_cap_set), ({ static const _TrDropDesc _tdd_t642 = {_TR_DK_DICT, 0, 0}; &_tdd_t642; }));
+    _tr_drop_val((void*)(self->main_globals), ({ static const _TrDropDesc _tdd_t641 = {_TR_DK_DICT, 0, 0}; &_tdd_t641; }));
+    _tr_drop_val((void*)(self->global_vars), ({ static const _TrDropDesc _tdd_t642 = {_TR_DK_DICT, 0, 0}; &_tdd_t642; }));
+    _tr_drop_val((void*)(self->closure_cap_set), ({ static const _TrDropDesc _tdd_t643 = {_TR_DK_DICT, 0, 0}; &_tdd_t643; }));
     _tr_str_release(self->closure_env_var);
     if (self->closure_buf) { void StringBuilder__tr_fn_free(StringBuilder*); StringBuilder__tr_fn_free(self->closure_buf); }
     _tr_str_release(self->last_clo_cname);
     _tr_str_release(self->last_clo_estruct);
     _tr_str_release(self->last_clo_ptypes);
     _tr_str_release(self->last_clo_ret);
-    _tr_drop_val((void*)(self->free_self_cache), ({ static const _TrDropDesc _tdd_t643 = {_TR_DK_DICT, 0, 0}; &_tdd_t643; }));
-    _tr_drop_val((void*)(self->libc_names_cache), ({ static const _TrDropDesc _tdd_t644 = {_TR_DK_DICT, 0, 0}; &_tdd_t644; }));
+    _tr_drop_val((void*)(self->free_self_cache), ({ static const _TrDropDesc _tdd_t644 = {_TR_DK_DICT, 0, 0}; &_tdd_t644; }));
+    _tr_drop_val((void*)(self->libc_names_cache), ({ static const _TrDropDesc _tdd_t645 = {_TR_DK_DICT, 0, 0}; &_tdd_t645; }));
     _tr_str_release(self->last_clo_init);
-    _tr_drop_val((void*)(self->decorator_defs), ({ static const _TrDropDesc _tdd_t645 = {_TR_DK_OBJ, 0, _trdrop_HirFunction}; static const _TrDropDesc _tdd_t646 = {_TR_DK_DICT, &_tdd_t645, 0}; &_tdd_t646; }));
-    _tr_drop_val((void*)(self->overloaded_sigs), ({ static const _TrDropDesc _tdd_t647 = {_TR_DK_DICT, 0, 0}; &_tdd_t647; }));
-    _tr_drop_val((void*)(self->type_alias_map), ({ static const _TrDropDesc _tdd_t648 = {_TR_DK_STRBOX, 0, 0}; static const _TrDropDesc _tdd_t649 = {_TR_DK_DICT, &_tdd_t648, 0}; &_tdd_t649; }));
-    _tr_drop_val((void*)(self->type_alias_tr), ({ static const _TrDropDesc _tdd_t650 = {_TR_DK_STRBOX, 0, 0}; static const _TrDropDesc _tdd_t651 = {_TR_DK_DICT, &_tdd_t650, 0}; &_tdd_t651; }));
-    _tr_drop_val((void*)(self->defer_stack), ({ static const _TrDropDesc _tdd_t652 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t652; }));
-    _tr_drop_val((void*)(self->wrap_temp_decls), ({ static const _TrDropDesc _tdd_t653 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t653; }));
-    _tr_drop_val((void*)(self->wrap_temp_names), ({ static const _TrDropDesc _tdd_t654 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t654; }));
-    _tr_drop_val((void*)(self->wrap_obj_names), ({ static const _TrDropDesc _tdd_t655 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t655; }));
-    _tr_drop_val((void*)(self->wrap_obj_drops), ({ static const _TrDropDesc _tdd_t656 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t656; }));
-    _tr_drop_val((void*)(self->loop_res_stack), ({ static const _TrDropDesc _tdd_t657 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t657; }));
-    _tr_drop_val((void*)(self->loop_done_stack), ({ static const _TrDropDesc _tdd_t658 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t658; }));
+    _tr_drop_val((void*)(self->decorator_defs), ({ static const _TrDropDesc _tdd_t646 = {_TR_DK_OBJ, 0, _trdrop_HirFunction}; static const _TrDropDesc _tdd_t647 = {_TR_DK_DICT, &_tdd_t646, 0}; &_tdd_t647; }));
+    _tr_drop_val((void*)(self->overloaded_sigs), ({ static const _TrDropDesc _tdd_t648 = {_TR_DK_DICT, 0, 0}; &_tdd_t648; }));
+    _tr_drop_val((void*)(self->type_alias_map), ({ static const _TrDropDesc _tdd_t649 = {_TR_DK_STRBOX, 0, 0}; static const _TrDropDesc _tdd_t650 = {_TR_DK_DICT, &_tdd_t649, 0}; &_tdd_t650; }));
+    _tr_drop_val((void*)(self->type_alias_tr), ({ static const _TrDropDesc _tdd_t651 = {_TR_DK_STRBOX, 0, 0}; static const _TrDropDesc _tdd_t652 = {_TR_DK_DICT, &_tdd_t651, 0}; &_tdd_t652; }));
+    _tr_drop_val((void*)(self->defer_stack), ({ static const _TrDropDesc _tdd_t653 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t653; }));
+    _tr_drop_val((void*)(self->wrap_temp_decls), ({ static const _TrDropDesc _tdd_t654 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t654; }));
+    _tr_drop_val((void*)(self->wrap_temp_names), ({ static const _TrDropDesc _tdd_t655 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t655; }));
+    _tr_drop_val((void*)(self->wrap_obj_names), ({ static const _TrDropDesc _tdd_t656 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t656; }));
+    _tr_drop_val((void*)(self->wrap_obj_drops), ({ static const _TrDropDesc _tdd_t657 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t657; }));
+    _tr_drop_val((void*)(self->loop_res_stack), ({ static const _TrDropDesc _tdd_t658 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t658; }));
+    _tr_drop_val((void*)(self->loop_done_stack), ({ static const _TrDropDesc _tdd_t659 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t659; }));
     _tr_str_release(self->cur_src_file);
 }
 #endif
@@ -4098,9 +4100,9 @@ typedef struct CppExporter {
 static void _trdrop_CppExporter(void* vp) {
     CppExporter* self = (CppExporter*)vp; (void)self;
     _tr_obj_release(self->gen, _trdrop_CGenerator);
-    _tr_drop_val((void*)(self->cls_set), ({ static const _TrDropDesc _tdd_t659 = {_TR_DK_DICT, 0, 0}; &_tdd_t659; }));
-    _tr_drop_val((void*)(self->list_elems), ({ static const _TrDropDesc _tdd_t660 = {_TR_DK_STRBOX, 0, 0}; static const _TrDropDesc _tdd_t661 = {_TR_DK_DICT, &_tdd_t660, 0}; &_tdd_t661; }));
-    _tr_drop_val((void*)(self->dict_variants), ({ static const _TrDropDesc _tdd_t662 = {_TR_DK_STRBOX, 0, 0}; static const _TrDropDesc _tdd_t663 = {_TR_DK_DICT, &_tdd_t662, 0}; &_tdd_t663; }));
+    _tr_drop_val((void*)(self->cls_set), ({ static const _TrDropDesc _tdd_t660 = {_TR_DK_DICT, 0, 0}; &_tdd_t660; }));
+    _tr_drop_val((void*)(self->list_elems), ({ static const _TrDropDesc _tdd_t661 = {_TR_DK_STRBOX, 0, 0}; static const _TrDropDesc _tdd_t662 = {_TR_DK_DICT, &_tdd_t661, 0}; &_tdd_t662; }));
+    _tr_drop_val((void*)(self->dict_variants), ({ static const _TrDropDesc _tdd_t663 = {_TR_DK_STRBOX, 0, 0}; static const _TrDropDesc _tdd_t664 = {_TR_DK_DICT, &_tdd_t663, 0}; &_tdd_t664; }));
 }
 #endif
 
@@ -4114,7 +4116,7 @@ typedef struct LBlock {
 } LBlock;
 static void _trdrop_LBlock(void* vp) {
     LBlock* self = (LBlock*)vp; (void)self;
-    _tr_drop_val((void*)(self->insts), ({ static const _TrDropDesc _tdd_t664 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t664; }));
+    _tr_drop_val((void*)(self->insts), ({ static const _TrDropDesc _tdd_t665 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t665; }));
 }
 #endif
 
@@ -4156,25 +4158,25 @@ typedef struct LFunc {
 static void _trdrop_LFunc(void* vp) {
     LFunc* self = (LFunc*)vp; (void)self;
     _tr_str_release(self->name);
-    _tr_drop_val((void*)(self->blocks), ({ static const _TrDropDesc _tdd_t665 = {_TR_DK_OBJ, 0, _trdrop_LBlock}; static const _TrDropDesc _tdd_t666 = {_TR_DK_LIST_PTR, &_tdd_t665, 0}; &_tdd_t666; }));
-    _tr_drop_val((void*)(self->vreg_types), ({ static const _TrDropDesc _tdd_t667 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t667; }));
-    _tr_drop_val((void*)(self->vars), ({ static const _TrDropDesc _tdd_t668 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t668; }));
-    _tr_drop_val((void*)(self->var_types), ({ static const _TrDropDesc _tdd_t669 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t669; }));
-    _tr_drop_val((void*)(self->var_cls), ({ static const _TrDropDesc _tdd_t670 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t670; }));
-    _tr_drop_val((void*)(self->var_arr), ({ static const _TrDropDesc _tdd_t671 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t671; }));
-    _tr_drop_val((void*)(self->params), ({ static const _TrDropDesc _tdd_t672 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t672; }));
-    _tr_drop_val((void*)(self->loop_cont), ({ static const _TrDropDesc _tdd_t673 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t673; }));
-    _tr_drop_val((void*)(self->loop_brk), ({ static const _TrDropDesc _tdd_t674 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t674; }));
-    _tr_drop_val((void*)(self->fresh_strs), ({ static const _TrDropDesc _tdd_t675 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t675; }));
-    _tr_drop_val((void*)(self->fresh_objs), ({ static const _TrDropDesc _tdd_t676 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t676; }));
-    _tr_drop_val((void*)(self->captures), ({ static const _TrDropDesc _tdd_t677 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t677; }));
-    _tr_drop_val((void*)(self->cap_tags), ({ static const _TrDropDesc _tdd_t678 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t678; }));
-    _tr_drop_val((void*)(self->var_xret), ({ static const _TrDropDesc _tdd_t679 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t679; }));
-    _tr_drop_val((void*)(self->vreg_xret), ({ static const _TrDropDesc _tdd_t680 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t680; }));
-    _tr_drop_val((void*)(self->try_blks), ({ static const _TrDropDesc _tdd_t681 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t681; }));
-    _tr_drop_val((void*)(self->try_msgs), ({ static const _TrDropDesc _tdd_t682 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t682; }));
-    _tr_drop_val((void*)(self->defers), ({ static const _TrDropDesc _tdd_t683 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t683; }));
-    _tr_drop_val((void*)(self->mutex_unlocks), ({ static const _TrDropDesc _tdd_t684 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t684; }));
+    _tr_drop_val((void*)(self->blocks), ({ static const _TrDropDesc _tdd_t666 = {_TR_DK_OBJ, 0, _trdrop_LBlock}; static const _TrDropDesc _tdd_t667 = {_TR_DK_LIST_PTR, &_tdd_t666, 0}; &_tdd_t667; }));
+    _tr_drop_val((void*)(self->vreg_types), ({ static const _TrDropDesc _tdd_t668 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t668; }));
+    _tr_drop_val((void*)(self->vars), ({ static const _TrDropDesc _tdd_t669 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t669; }));
+    _tr_drop_val((void*)(self->var_types), ({ static const _TrDropDesc _tdd_t670 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t670; }));
+    _tr_drop_val((void*)(self->var_cls), ({ static const _TrDropDesc _tdd_t671 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t671; }));
+    _tr_drop_val((void*)(self->var_arr), ({ static const _TrDropDesc _tdd_t672 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t672; }));
+    _tr_drop_val((void*)(self->params), ({ static const _TrDropDesc _tdd_t673 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t673; }));
+    _tr_drop_val((void*)(self->loop_cont), ({ static const _TrDropDesc _tdd_t674 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t674; }));
+    _tr_drop_val((void*)(self->loop_brk), ({ static const _TrDropDesc _tdd_t675 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t675; }));
+    _tr_drop_val((void*)(self->fresh_strs), ({ static const _TrDropDesc _tdd_t676 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t676; }));
+    _tr_drop_val((void*)(self->fresh_objs), ({ static const _TrDropDesc _tdd_t677 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t677; }));
+    _tr_drop_val((void*)(self->captures), ({ static const _TrDropDesc _tdd_t678 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t678; }));
+    _tr_drop_val((void*)(self->cap_tags), ({ static const _TrDropDesc _tdd_t679 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t679; }));
+    _tr_drop_val((void*)(self->var_xret), ({ static const _TrDropDesc _tdd_t680 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t680; }));
+    _tr_drop_val((void*)(self->vreg_xret), ({ static const _TrDropDesc _tdd_t681 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t681; }));
+    _tr_drop_val((void*)(self->try_blks), ({ static const _TrDropDesc _tdd_t682 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t682; }));
+    _tr_drop_val((void*)(self->try_msgs), ({ static const _TrDropDesc _tdd_t683 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t683; }));
+    _tr_drop_val((void*)(self->defers), ({ static const _TrDropDesc _tdd_t684 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t684; }));
+    _tr_drop_val((void*)(self->mutex_unlocks), ({ static const _TrDropDesc _tdd_t685 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t685; }));
 }
 #endif
 
@@ -4193,9 +4195,9 @@ static void _trdrop_ClassLayout(void* vp) {
     ClassLayout* self = (ClassLayout*)vp; (void)self;
     _tr_str_release(self->name);
     _tr_str_release(self->base);
-    _tr_drop_val((void*)(self->fields), ({ static const _TrDropDesc _tdd_t685 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t685; }));
-    _tr_drop_val((void*)(self->ftags), ({ static const _TrDropDesc _tdd_t686 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t686; }));
-    _tr_drop_val((void*)(self->fcls), ({ static const _TrDropDesc _tdd_t687 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t687; }));
+    _tr_drop_val((void*)(self->fields), ({ static const _TrDropDesc _tdd_t686 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t686; }));
+    _tr_drop_val((void*)(self->ftags), ({ static const _TrDropDesc _tdd_t687 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t687; }));
+    _tr_drop_val((void*)(self->fcls), ({ static const _TrDropDesc _tdd_t688 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t688; }));
 }
 #endif
 
@@ -4211,9 +4213,9 @@ typedef struct VariantLayout {
 static void _trdrop_VariantLayout(void* vp) {
     VariantLayout* self = (VariantLayout*)vp; (void)self;
     _tr_str_release(self->name);
-    _tr_drop_val((void*)(self->fields), ({ static const _TrDropDesc _tdd_t688 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t688; }));
-    _tr_drop_val((void*)(self->ftags), ({ static const _TrDropDesc _tdd_t689 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t689; }));
-    _tr_drop_val((void*)(self->fcls), ({ static const _TrDropDesc _tdd_t690 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t690; }));
+    _tr_drop_val((void*)(self->fields), ({ static const _TrDropDesc _tdd_t689 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t689; }));
+    _tr_drop_val((void*)(self->ftags), ({ static const _TrDropDesc _tdd_t690 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t690; }));
+    _tr_drop_val((void*)(self->fcls), ({ static const _TrDropDesc _tdd_t691 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t691; }));
 }
 #endif
 
@@ -4227,7 +4229,7 @@ typedef struct EnumLayout {
 static void _trdrop_EnumLayout(void* vp) {
     EnumLayout* self = (EnumLayout*)vp; (void)self;
     _tr_str_release(self->name);
-    _tr_drop_val((void*)(self->variants), ({ static const _TrDropDesc _tdd_t691 = {_TR_DK_OBJ, 0, _trdrop_VariantLayout}; static const _TrDropDesc _tdd_t692 = {_TR_DK_LIST_PTR, &_tdd_t691, 0}; &_tdd_t692; }));
+    _tr_drop_val((void*)(self->variants), ({ static const _TrDropDesc _tdd_t692 = {_TR_DK_OBJ, 0, _trdrop_VariantLayout}; static const _TrDropDesc _tdd_t693 = {_TR_DK_LIST_PTR, &_tdd_t692, 0}; &_tdd_t693; }));
 }
 #endif
 
@@ -4264,29 +4266,29 @@ typedef struct LModule {
 } LModule;
 static void _trdrop_LModule(void* vp) {
     LModule* self = (LModule*)vp; (void)self;
-    _tr_drop_val((void*)(self->funcs), ({ static const _TrDropDesc _tdd_t693 = {_TR_DK_OBJ, 0, _trdrop_LFunc}; static const _TrDropDesc _tdd_t694 = {_TR_DK_LIST_PTR, &_tdd_t693, 0}; &_tdd_t694; }));
-    _tr_drop_val((void*)(self->classes), ({ static const _TrDropDesc _tdd_t695 = {_TR_DK_OBJ, 0, _trdrop_ClassLayout}; static const _TrDropDesc _tdd_t696 = {_TR_DK_LIST_PTR, &_tdd_t695, 0}; &_tdd_t696; }));
-    _tr_drop_val((void*)(self->enums), ({ static const _TrDropDesc _tdd_t697 = {_TR_DK_OBJ, 0, _trdrop_EnumLayout}; static const _TrDropDesc _tdd_t698 = {_TR_DK_LIST_PTR, &_tdd_t697, 0}; &_tdd_t698; }));
-    _tr_drop_val((void*)(self->ifaces), ({ static const _TrDropDesc _tdd_t699 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t699; }));
-    _tr_drop_val((void*)(self->externs), ({ static const _TrDropDesc _tdd_t700 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t700; }));
-    _tr_drop_val((void*)(self->fn_names), ({ static const _TrDropDesc _tdd_t701 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t701; }));
-    _tr_drop_val((void*)(self->fn_ret), ({ static const _TrDropDesc _tdd_t702 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t702; }));
-    _tr_drop_val((void*)(self->strings), ({ static const _TrDropDesc _tdd_t703 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t703; }));
-    _tr_drop_val((void*)(self->string_lens), ({ static const _TrDropDesc _tdd_t704 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t704; }));
-    _tr_drop_val((void*)(self->globals), ({ static const _TrDropDesc _tdd_t705 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t705; }));
-    _tr_drop_val((void*)(self->global_types), ({ static const _TrDropDesc _tdd_t706 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t706; }));
-    _tr_drop_val((void*)(self->global_arr), ({ static const _TrDropDesc _tdd_t707 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t707; }));
-    _tr_drop_val((void*)(self->global_inits), ({ static const _TrDropDesc _tdd_t708 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t708; }));
+    _tr_drop_val((void*)(self->funcs), ({ static const _TrDropDesc _tdd_t694 = {_TR_DK_OBJ, 0, _trdrop_LFunc}; static const _TrDropDesc _tdd_t695 = {_TR_DK_LIST_PTR, &_tdd_t694, 0}; &_tdd_t695; }));
+    _tr_drop_val((void*)(self->classes), ({ static const _TrDropDesc _tdd_t696 = {_TR_DK_OBJ, 0, _trdrop_ClassLayout}; static const _TrDropDesc _tdd_t697 = {_TR_DK_LIST_PTR, &_tdd_t696, 0}; &_tdd_t697; }));
+    _tr_drop_val((void*)(self->enums), ({ static const _TrDropDesc _tdd_t698 = {_TR_DK_OBJ, 0, _trdrop_EnumLayout}; static const _TrDropDesc _tdd_t699 = {_TR_DK_LIST_PTR, &_tdd_t698, 0}; &_tdd_t699; }));
+    _tr_drop_val((void*)(self->ifaces), ({ static const _TrDropDesc _tdd_t700 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t700; }));
+    _tr_drop_val((void*)(self->externs), ({ static const _TrDropDesc _tdd_t701 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t701; }));
+    _tr_drop_val((void*)(self->fn_names), ({ static const _TrDropDesc _tdd_t702 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t702; }));
+    _tr_drop_val((void*)(self->fn_ret), ({ static const _TrDropDesc _tdd_t703 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t703; }));
+    _tr_drop_val((void*)(self->strings), ({ static const _TrDropDesc _tdd_t704 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t704; }));
+    _tr_drop_val((void*)(self->string_lens), ({ static const _TrDropDesc _tdd_t705 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t705; }));
+    _tr_drop_val((void*)(self->globals), ({ static const _TrDropDesc _tdd_t706 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t706; }));
+    _tr_drop_val((void*)(self->global_types), ({ static const _TrDropDesc _tdd_t707 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t707; }));
+    _tr_drop_val((void*)(self->global_arr), ({ static const _TrDropDesc _tdd_t708 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t708; }));
+    _tr_drop_val((void*)(self->global_inits), ({ static const _TrDropDesc _tdd_t709 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t709; }));
     _tr_obj_release(self->hir_prog, _trdrop_HirProgram);
     _tr_str_release(self->fail_note);
-    _tr_drop_val((void*)(self->unavail_names), ({ static const _TrDropDesc _tdd_t709 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t709; }));
-    _tr_drop_val((void*)(self->unavail_notes), ({ static const _TrDropDesc _tdd_t710 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t710; }));
-    _tr_drop_val((void*)(self->subst_names), ({ static const _TrDropDesc _tdd_t711 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t711; }));
-    _tr_drop_val((void*)(self->subst_tys), ({ static const _TrDropDesc _tdd_t712 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t712; }));
-    _tr_drop_val((void*)(self->extfn_names), ({ static const _TrDropDesc _tdd_t713 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t713; }));
-    _tr_drop_val((void*)(self->extfn_ret), ({ static const _TrDropDesc _tdd_t714 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t714; }));
-    _tr_drop_val((void*)(self->fn_owned_names), ({ static const _TrDropDesc _tdd_t715 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t715; }));
-    _tr_drop_val((void*)(self->overloaded_sigs), ({ static const _TrDropDesc _tdd_t716 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t716; }));
+    _tr_drop_val((void*)(self->unavail_names), ({ static const _TrDropDesc _tdd_t710 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t710; }));
+    _tr_drop_val((void*)(self->unavail_notes), ({ static const _TrDropDesc _tdd_t711 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t711; }));
+    _tr_drop_val((void*)(self->subst_names), ({ static const _TrDropDesc _tdd_t712 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t712; }));
+    _tr_drop_val((void*)(self->subst_tys), ({ static const _TrDropDesc _tdd_t713 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t713; }));
+    _tr_drop_val((void*)(self->extfn_names), ({ static const _TrDropDesc _tdd_t714 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t714; }));
+    _tr_drop_val((void*)(self->extfn_ret), ({ static const _TrDropDesc _tdd_t715 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t715; }));
+    _tr_drop_val((void*)(self->fn_owned_names), ({ static const _TrDropDesc _tdd_t716 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t716; }));
+    _tr_drop_val((void*)(self->overloaded_sigs), ({ static const _TrDropDesc _tdd_t717 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t717; }));
 }
 #endif
 
@@ -4376,7 +4378,7 @@ static void _trdrop_EncodedFunc(void* vp) {
     EncodedFunc* self = (EncodedFunc*)vp; (void)self;
     _tr_str_release(self->name);
     _tr_obj_release(self->code, _trdrop_ByteBuf);
-    _tr_drop_val((void*)(self->relocs), ({ static const _TrDropDesc _tdd_t717 = {_TR_DK_OBJ, 0, _trdrop_Reloc}; static const _TrDropDesc _tdd_t718 = {_TR_DK_LIST_PTR, &_tdd_t717, 0}; &_tdd_t718; }));
+    _tr_drop_val((void*)(self->relocs), ({ static const _TrDropDesc _tdd_t718 = {_TR_DK_OBJ, 0, _trdrop_Reloc}; static const _TrDropDesc _tdd_t719 = {_TR_DK_LIST_PTR, &_tdd_t718, 0}; &_tdd_t719; }));
 }
 #endif
 
@@ -4445,11 +4447,11 @@ static void _trdrop_GpuEmitter(void* vp) {
     if (self->sb) { void StringBuilder__tr_fn_free(StringBuilder*); StringBuilder__tr_fn_free(self->sb); }
     _tr_str_release(self->target);
     _tr_str_release(self->fail_note);
-    _tr_drop_val((void*)(self->var_names), ({ static const _TrDropDesc _tdd_t719 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t719; }));
-    _tr_drop_val((void*)(self->var_ll), ({ static const _TrDropDesc _tdd_t720 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t720; }));
-    _tr_drop_val((void*)(self->var_elem), ({ static const _TrDropDesc _tdd_t721 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t721; }));
+    _tr_drop_val((void*)(self->var_names), ({ static const _TrDropDesc _tdd_t720 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t720; }));
+    _tr_drop_val((void*)(self->var_ll), ({ static const _TrDropDesc _tdd_t721 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t721; }));
+    _tr_drop_val((void*)(self->var_elem), ({ static const _TrDropDesc _tdd_t722 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t722; }));
     _tr_str_release(self->ret_llty);
-    _tr_drop_val((void*)(self->dev_fns), ({ static const _TrDropDesc _tdd_t722 = {_TR_DK_OBJ, 0, _trdrop_HirFunction}; static const _TrDropDesc _tdd_t723 = {_TR_DK_LIST_PTR, &_tdd_t722, 0}; &_tdd_t723; }));
+    _tr_drop_val((void*)(self->dev_fns), ({ static const _TrDropDesc _tdd_t723 = {_TR_DK_OBJ, 0, _trdrop_HirFunction}; static const _TrDropDesc _tdd_t724 = {_TR_DK_LIST_PTR, &_tdd_t723, 0}; &_tdd_t724; }));
 }
 #endif
 
@@ -4480,7 +4482,7 @@ typedef struct MacroCtx {
 } MacroCtx;
 static void _trdrop_MacroCtx(void* vp) {
     MacroCtx* self = (MacroCtx*)vp; (void)self;
-    _tr_drop_val((void*)(self->env), ({ static const _TrDropDesc _tdd_t724 = {_TR_DK_DICT, 0, 0}; &_tdd_t724; }));
+    _tr_drop_val((void*)(self->env), ({ static const _TrDropDesc _tdd_t725 = {_TR_DK_DICT, 0, 0}; &_tdd_t725; }));
     _tr_str_release(self->result);
     _tr_str_release(self->error_msg);
 }
@@ -4497,7 +4499,7 @@ typedef struct FnMacroExpander {
 } FnMacroExpander;
 static void _trdrop_FnMacroExpander(void* vp) {
     FnMacroExpander* self = (FnMacroExpander*)vp; (void)self;
-    _tr_drop_val((void*)(self->macros), ({ static const _TrDropDesc _tdd_t725 = {_TR_DK_DICT, 0, 0}; &_tdd_t725; }));
+    _tr_drop_val((void*)(self->macros), ({ static const _TrDropDesc _tdd_t726 = {_TR_DK_DICT, 0, 0}; &_tdd_t726; }));
 }
 #endif
 
@@ -5153,6 +5155,7 @@ __attribute__((hot)) bool Sema__wl_guardish(Sema* self, Expr* e, List_TrStr* gua
 __attribute__((hot)) bool Sema__wl_has(Sema* self, List_TrStr* v, TrStr n);
 __attribute__((hot)) void Sema__wl_scan(Sema* self, Block* b, List_TrStr* guards, List_TrStr* gtys, List_TrStr* locals, long long depth, TrStr g, TrStr mx);
 __attribute__((hot)) HirStmt* Sema__lower_with_lock(Sema* self, Expr* obj, TrStr g, Block* body);
+__attribute__((hot)) void Sema__hoist_match_call(Sema* self, Block* b, long long i);
 __attribute__((hot)) bool Sema__err_ty_concrete(Sema* self, AstType* t);
 __attribute__((hot)) List_TrStr* Sema__from_error_hooks(Sema* self, TrStr tn, TrStr e1s);
 __attribute__((hot)) HirExpr* Sema__try_err_convert(Sema* self, HirExpr* hinner, AstType* inner_ty);
@@ -6511,6 +6514,10 @@ __attribute__((hot)) bool CGenerator_closure_returns_owned(CGenerator* self, Hir
 __attribute__((hot)) bool CGenerator_class_free_frees_self(CGenerator* self, TrStr cn);
 __attribute__((hot)) bool CGenerator_user_free_releases_struct(CGenerator* self, TrStr cn);
 __attribute__((hot)) bool CGenerator__free_mentions_field(CGenerator* self, TrStr cn, TrStr fname);
+__attribute__((hot)) bool CGenerator__free_hands_off_field(CGenerator* self, TrStr cn, TrStr fname);
+__attribute__((hot)) bool CGenerator__fh_is_field(CGenerator* self, HirExpr* e, TrStr f);
+__attribute__((hot)) bool CGenerator__fh_block(CGenerator* self, HirBlock* b, TrStr f);
+__attribute__((hot)) bool CGenerator__fh_expr(CGenerator* self, HirExpr* e, TrStr f);
 __attribute__((hot)) bool CGenerator__fm_block(CGenerator* self, HirBlock* b, TrStr f);
 __attribute__((hot)) bool CGenerator__fm_stmt(CGenerator* self, HirStmt* sp, TrStr f);
 __attribute__((hot)) bool CGenerator__fm_expr(CGenerator* self, HirExpr* e, TrStr f);
@@ -6611,6 +6618,8 @@ __attribute__((hot)) bool CGenerator__is_fresh_some(CGenerator* self, HirExpr* e
 __attribute__((hot)) bool CGenerator__obj_store_needs_retain(CGenerator* self, HirExpr* e);
 __attribute__((hot)) TrStr CGenerator_lv_name(CGenerator* self, TrStr n);
 __attribute__((hot)) TrStr CGenerator_obj_drop_fn(CGenerator* self, TrStr tn);
+__attribute__((hot)) bool CGenerator__is_generic_tmpl(CGenerator* self, TrStr tn);
+__attribute__((hot)) TrStr CGenerator__gen_drop_ref(CGenerator* self, HirClass* c, TrStr mn);
 __attribute__((hot)) TrStr CGenerator__mtxcd_spec(CGenerator* self, AstType** ptp);
 __attribute__((hot)) TrStr CGenerator__mtxcd_name_from_spec(CGenerator* self, TrStr spec);
 __attribute__((hot)) TrStr CGenerator__mtxcd_body_from_spec(CGenerator* self, TrStr spec);
@@ -6666,6 +6675,7 @@ __attribute__((hot)) TrStr CGenerator__list_elem_obj_drop(CGenerator* self, HirE
 __attribute__((hot)) TrStr CGenerator_dict_val_arg(CGenerator* self, HirExpr* e);
 __attribute__((hot)) TrStr CGenerator_gen_args_extern(CGenerator* self, List_ptr* args);
 __attribute__((hot)) bool CGenerator__recv_is_place(CGenerator* self, HirExpr* r);
+__attribute__((hot)) TrStr CGenerator__fresh_recv_str(CGenerator* self, HirExpr* obj, TrStr obj_s);
 __attribute__((hot)) bool CGenerator__is_fresh_str_expr(CGenerator* self, HirExpr* e);
 __attribute__((hot)) bool CGenerator__is_str_place_expr(CGenerator* self, HirExpr* e);
 __attribute__((hot)) bool CGenerator__expr_is_borrow_call(CGenerator* self, HirExpr* e);
@@ -6788,11 +6798,11 @@ __attribute__((hot)) TrStr CppExporter_generate_export_cpp_header(CppExporter* s
 __attribute__((hot)) TrStr CppExporter__cpp_class_bridge_protos(CppExporter* self, HirClass* c);
 __attribute__((hot)) TrStr CppExporter__cpp_free_fn_bridge_proto(CppExporter* self, HirFunction* f);
 
-static void* _tr_spawn_wrap_pj_worker(void* _vp) { pj_worker((_TrSharedBox*)_vp); return NULL; }
-
 extern long long LINT_ALLOW;
 extern long long LINT_WARN;
 extern long long LINT_DENY;
+static void* _tr_spawn_wrap_pj_worker(void* _vp) { pj_worker((_TrSharedBox*)_vp); return NULL; }
+
 
 /* === Module-prefixed typedef aliases (auto-generated) === */
 /* Maps module-qualified C names to short-name types in tauraro_types.h */

@@ -1204,6 +1204,18 @@ static inline void _tr_obj_release(void* p, void (*drop)(void*)) {
         TAURARO_FREE(p);
     }
 }
+/* A generic class instance (a heap mono, `Box_i64`) stores its own drop glue in the word after
+ * the refcount, so code that only knows the template (`Box[T]` in a field, a List element, a
+ * parameter) releases it through _tr_gen_drop (the ARC protocol of plain heap classes). */
+static inline void* _tr_gobj_alloc(size_t sz, void (*drop)(void*)) {
+    void* p = _tr_obj_alloc(sz);
+    if (p) ((void (**)(void*))p)[1] = drop;
+    return p;
+}
+static inline void _tr_gen_drop(void* p) {
+    void (*d)(void*) = ((void (**)(void*))p)[1];
+    if (d) d(p);
+}
 /* --debug allocation of a heap class instance: also registers it for the exit cycle report. */
 static inline void* _tr_obj_alloc_reg(size_t sz, const _TrObjMeta* m) {
     void* p = _tr_obj_alloc(sz);
