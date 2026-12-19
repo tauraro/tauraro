@@ -2001,6 +2001,8 @@ typedef HANDLE _TrThread;
  * per-thread panic handler (setjmp), and enforces stack size.        */
 typedef struct { void*(*fn)(void*); void* arg; _TrSpawnResult* result; } _TrWin32StartArg;
 static void _tr_thread_exc_cleanup(void);
+_TR_XLINK int _tr_exc_is_pending(void);
+_TR_XLINK char* _tr_exc_take_cstr(void);
 static DWORD WINAPI _tr_thread_start_trampoline(LPVOID raw) {
     _TrWin32StartArg* s = (_TrWin32StartArg*)raw;
     void*(*fn)(void*) = s->fn; void* arg = s->arg;
@@ -2011,7 +2013,13 @@ static DWORD WINAPI _tr_thread_start_trampoline(LPVOID raw) {
     _tr_thread_panic_message = NULL;
     if (setjmp(_tr_thread_panic_jmpbuf) == 0) {
         fn(arg);
-        if (result) { result->panicked = 0; result->panic_msg = NULL; }
+        if (_tr_exc_is_pending()) {
+            char* _em = _tr_exc_take_cstr();
+            if (result) { result->panicked = 1; result->panic_msg = _em; }
+            else { _TR_DIAG("thread panic (detached): %s\n", _em ? _em : "?"); if (_em) free(_em); }
+        } else {
+            if (result) { result->panicked = 0; result->panic_msg = NULL; }
+        }
     } else {
         if (result) { result->panicked = 1; result->panic_msg = _tr_thread_panic_message; }
         else { _TR_DIAG("thread panic (detached): %s\n",
@@ -2083,6 +2091,8 @@ typedef pthread_t _TrThread;
 /* POSIX panic trampoline — installs per-thread setjmp handler */
 typedef struct { void*(*fn)(void*); void* arg; _TrSpawnResult* result; } _TrPosixStartArg;
 static void _tr_thread_exc_cleanup(void);
+_TR_XLINK int _tr_exc_is_pending(void);
+_TR_XLINK char* _tr_exc_take_cstr(void);
 static void* _tr_posix_thread_trampoline(void* raw) {
     _TrPosixStartArg* s = (_TrPosixStartArg*)raw;
     void*(*fn)(void*) = s->fn; void* arg = s->arg;
@@ -2093,7 +2103,13 @@ static void* _tr_posix_thread_trampoline(void* raw) {
     _tr_thread_panic_message = NULL;
     if (setjmp(_tr_thread_panic_jmpbuf) == 0) {
         fn(arg);
-        if (result) { result->panicked = 0; result->panic_msg = NULL; }
+        if (_tr_exc_is_pending()) {
+            char* _em = _tr_exc_take_cstr();
+            if (result) { result->panicked = 1; result->panic_msg = _em; }
+            else { _TR_DIAG("thread panic (detached): %s\n", _em ? _em : "?"); if (_em) free(_em); }
+        } else {
+            if (result) { result->panicked = 0; result->panic_msg = NULL; }
+        }
     } else {
         if (result) { result->panicked = 1; result->panic_msg = _tr_thread_panic_message; }
         else { _TR_DIAG("thread panic (detached): %s\n",
@@ -4982,11 +4998,20 @@ _TR_XLINK int   _tr_watch_remove_h(char* w, const char* path)
  * member coroutine's own free. */
 #define _TR_MAX_EXC 64
 
+typedef struct _TrExcSaved {
+    int   has_err;
+    char* err_msg;
+} _TrExcSaved;
+
 typedef struct _TrExcChain {
     jmp_buf*         bufs[_TR_MAX_EXC];
     char**           msgs[_TR_MAX_EXC];
     struct _TrCoro*  owner[_TR_MAX_EXC]; /* which coro (or NULL = root) pushed this frame */
     int              sp;
+    int              has_err;            /* error-return ABI: 1 when an exception is unwinding */
+    char*            err_msg;            /* heap-copied message (owned by chain) */
+    _TrExcSaved      del_saved[16];      /* outer exception state saved across __del__ */
+    int              del_sp;
     int              has_panic_buf;
     jmp_buf          panic_jmpbuf;
     char*            panic_message;
@@ -5037,7 +5062,13 @@ _TR_GLOBAL _TR_THREAD_LOCAL _TrExcChain* _tr_root_exc_chain;
 /* A worker thread's lazily created root chain dies with the thread (the trampolines call this). */
 static void _tr_thread_exc_cleanup(void) {
     _TrExcChain* ch = _tr_root_exc_chain;
-    if (ch) { _tr_root_exc_chain = NULL; if (--ch->refcount <= 0) free(ch); }
+    if (ch) {
+        _tr_root_exc_chain = NULL;
+        if (--ch->refcount <= 0) {
+            if (ch->err_msg) free(ch->err_msg);
+            free(ch);
+        }
+    }
 }
 
 /* ── Autorelease stack: owned references handed out by Weak[T].upgrade() ──────────────
@@ -5276,19 +5307,34 @@ static void _tr_co_to_coro(_TrCoro* to) {
  * `return` (the OS implicitly calls ExitThread if one does), so this loops
  * forever; a pooled-but-never-reused fiber simply stays parked here for
  * the rest of the worker thread's life, which is fine (it costs no CPU). */
+_TR_XLINK int _tr_exc_is_pending(void);
+_TR_XLINK void _tr_exc_set(const char* msg);
+_TR_XLINK char* _tr_exc_take_cstr(void);
+
 static void CALLBACK _tr_co_entry(LPVOID p) {
     _TrCoro* c = (_TrCoro*)p;
     for (;;) {
         c->result = (long long)(uintptr_t)c->fn(c->arg);
+        if (_tr_exc_is_pending()) {
+            c->failed = 1;
+            c->fail_msg = _tr_exc_take_cstr();
+        }
         c->state = _TRC_DONE;
         if (c->joiner) { _TrCoro* j = c->joiner; c->joiner = NULL; _tr_rpush(j); }
         SwitchToFiber(_tr_g.main_ctx);   /* control returns to the scheduler */
     }
 }
 #else
+_TR_XLINK int _tr_exc_is_pending(void);
+_TR_XLINK void _tr_exc_set(const char* msg);
+_TR_XLINK char* _tr_exc_take_cstr(void);
 static void _tr_co_entry(void) {
     _TrCoro* c = _tr_g.current;
     c->result = (long long)(uintptr_t)c->fn(c->arg);
+    if (_tr_exc_is_pending()) {
+        c->failed = 1;
+        c->fail_msg = _tr_exc_take_cstr();
+    }
     c->state = _TRC_DONE;
     if (c->joiner) { _TrCoro* j = c->joiner; c->joiner = NULL; _tr_rpush(j); }
     /* uc_link returns us to main_ctx automatically. */
@@ -5603,13 +5649,13 @@ static long long _tr_co_await(_TrCoro* target) {
          * exactly like the plain synchronous (non-coroutine) case. If we
          * don't own the top handler either, this call's own cross-
          * coroutine branch continues the same hand-off one hop further. */
-        if (target->failed) _tr_exc_raise(target->fail_msg);
+        if (target->failed) { _tr_exc_set(target->fail_msg); return 0; }
         return target->result;
     }
     while (target->state != _TRC_DONE && !target->failed) {
         if (!_tr_sched_step()) break;
     }
-    if (target->failed) _tr_exc_raise(target->fail_msg);
+    if (target->failed) { _tr_exc_set(target->fail_msg); return 0; }
     return target->result;
 }
 
@@ -5639,7 +5685,7 @@ static int _tr_co_await_timeout(_TrCoro* target, long long ms, long long* out) {
         if (_tr_mono_ms() >= deadline) { if (out) *out = 0; return 0; }
         if (!_tr_sched_step()) break;
     }
-    if (target->failed) _tr_exc_raise(target->fail_msg);
+    if (target->failed) { _tr_exc_set(target->fail_msg); if (out) *out = 0; return 0; }
     if (out) *out = target->result;
     return target->state == _TRC_DONE;
 }
@@ -6428,6 +6474,91 @@ _TR_GLOBAL _TR_THREAD_LOCAL char*   _tr_thread_panic_message;
  * a different OS thread than where it suspended (the chain object itself
  * is just heap memory, not thread-local). */
 
+/* ── Error-return ABI (OC-MIR Stage 3b) ─────────────────────────────────
+ * Frame-by-frame unwinding via per-chain pending-error flag. Every raising
+ * call sets has_err = 1 + heap-copied err_msg and returns; callers check
+ * _tr_exc_pending() and unwind through their own scope drops, defer, and
+ * finally blocks cleanly (zero cross-frame longjmp, zero skipped cleanup). */
+static inline int _tr_exc_pending(void) {
+#ifdef _TR_HAS_CORO
+    _TrExcChain* ch = _tr_g.current ? _tr_g.current->exc_chain : _tr_root_exc_chain;
+    return ch ? ch->has_err : 0;
+#else
+    return _tr_root_exc_chain ? _tr_root_exc_chain->has_err : 0;
+#endif
+}
+_TR_XLINK int _tr_exc_is_pending(void) {
+    return _tr_exc_pending();
+}
+_TR_XLINK void _tr_exc_set(const char* msg) {
+    _TrExcChain* ch = _tr_exc_chain_get();
+    if (ch->err_msg) { free(ch->err_msg); ch->err_msg = NULL; }
+    if (msg) {
+        size_t n = strlen(msg);
+        char* cp = (char*)malloc(n + 1);
+        if (cp) { memcpy(cp, msg, n + 1); }
+        ch->err_msg = cp;
+    }
+    ch->has_err = 1;
+}
+_TR_XLINK char* _tr_exc_take_cstr(void) {
+    _TrExcChain* ch = _tr_exc_chain_get();
+    char* m = ch->err_msg;
+    ch->err_msg = NULL;
+    ch->has_err = 0;
+    return m;
+}
+static inline TrStr _tr_exc_take_str(void) {
+    char* m = _tr_exc_take_cstr();
+    size_t n = m ? strlen(m) : 0;
+    TrStr t = _tr_str_new(n);
+    if (n > 0) memcpy(t.data, m, n);
+    if (m) free(m);
+    return t;
+}
+_TR_XLINK void _tr_exc_clear(void) {
+    _TrExcChain* ch = _tr_exc_chain_get();
+    if (ch->err_msg) { free(ch->err_msg); ch->err_msg = NULL; }
+    ch->has_err = 0;
+}
+static inline _TrExcSaved _tr_exc_save_clear(void) {
+    _TrExcChain* ch = _tr_exc_chain_get();
+    _TrExcSaved s;
+    s.has_err = ch->has_err;
+    s.err_msg = ch->err_msg;
+    ch->has_err = 0;
+    ch->err_msg = NULL;
+    return s;
+}
+static inline void _tr_exc_restore(_TrExcSaved s) {
+    _TrExcChain* ch = _tr_exc_chain_get();
+    if (ch->has_err) {
+        /* A new exception was raised inside finally/defer: it supersedes the saved one. */
+        if (s.err_msg) free(s.err_msg);
+    } else if (s.has_err) {
+        ch->has_err = 1;
+        ch->err_msg = s.err_msg;
+    }
+}
+_TR_XLINK void _tr_exc_unhandled(void) {
+    _TrExcChain* ch = _tr_exc_chain_get();
+    if (!ch->has_err) return;
+    char* msg = ch->err_msg;
+    ch->err_msg = NULL;
+    ch->has_err = 0;
+    if (ch->has_panic_buf) {
+        ch->panic_message = msg;
+        longjmp(ch->panic_jmpbuf, 1);
+    }
+    if (_tr_thread_has_panic_buf) {
+        _tr_thread_panic_message = msg;
+        longjmp(_tr_thread_panic_jmpbuf, 1);
+    }
+    _TR_DIAG("Unhandled exception: %s\n", msg ? msg : "(null)");
+    if (msg) free(msg);
+    _TR_TRAP();
+}
+
 static void _tr_exc_push(jmp_buf* b, char** m) {
     _TrExcChain* ch = _tr_exc_chain_get();
     if (ch->sp < _TR_MAX_EXC) {
@@ -6580,10 +6711,32 @@ _TR_XLINK void _tr_exc_raise(char* msg) {
  * never freed), which leaks instead of leaving a dangling reference. */
 static inline void _tr_del_enter(void* p, const char* cls) {
     *(size_t*)p = 1;
+    _TrExcChain* ch = _tr_exc_chain_get();
+    if (ch->del_sp < 16) {
+        ch->del_saved[ch->del_sp].has_err = ch->has_err;
+        ch->del_saved[ch->del_sp].err_msg = ch->err_msg;
+        ch->del_sp++;
+        ch->has_err = 0;
+        ch->err_msg = NULL;
+    }
     _tr_exc_push((jmp_buf*)0, (char**)(void*)cls);
 }
 static int _tr_del_leave(void* p, const char* cls) {
     _tr_exc_pop();
+    _TrExcChain* ch = _tr_exc_chain_get();
+    if (ch->has_err) {
+        char* em = ch->err_msg;
+        ch->err_msg = NULL;
+        ch->has_err = 0;
+        _TR_DIAG("fatal: exception escaped __del__ of class %s: %s\n", cls, em ? em : "(null)");
+        if (em) free(em);
+        _TR_TRAP();
+    }
+    if (ch->del_sp > 0) {
+        ch->del_sp--;
+        ch->has_err = ch->del_saved[ch->del_sp].has_err;
+        ch->err_msg = ch->del_saved[ch->del_sp].err_msg;
+    }
     if (_TR_RC_LOAD((size_t*)p) == 1) { *(size_t*)p = 0; return 0; }
 #ifdef TAURARO_DEBUG
     _TR_DIAG("fatal: [D-2] __del__ of class %s resurrected the object (stored `self` somewhere that outlives it)\n", cls);
@@ -8541,8 +8694,15 @@ static void _tr_run_test(const char* name, void(*fn)(void)) {
     if (setjmp(_buf) == 0) {
         fn();
         _tr_exc_pop();
-        _tr_tests_passed++;
-        printf("\033[32mPASS\033[0m %s\n", name);
+        if (_tr_exc_pending()) {
+            char* _em = _tr_exc_take_cstr();
+            _tr_tests_failed++;
+            printf("\033[31mFAIL\033[0m %s: %s\n", name, _em ? _em : "panic");
+            if (_em) free(_em);
+        } else {
+            _tr_tests_passed++;
+            printf("\033[32mPASS\033[0m %s\n", name);
+        }
     } else {
         _tr_tests_failed++;
         printf("\033[31mFAIL\033[0m %s: %s\n", name, _msg ? _msg : "panic");

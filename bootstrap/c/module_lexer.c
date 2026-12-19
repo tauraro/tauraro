@@ -33,23 +33,23 @@ __attribute__((malloc,returns_nonnull,hot)) Lexer* Lexer_init(TrStr source) {
 #line 171 "src/lexer.tr"
     lx->tok_col = 1LL;
 #line 172 "src/lexer.tr"
-    { void* _cfn_t750 = (void*)((void*)List_i64_new()); void* _cfo_t750 = (void*)(lx->indent_stack); lx->indent_stack = (List_i64*)_cfn_t750; _tr_ar_coll(_cfo_t750, ({ static const _TrDropDesc _tdd_t749 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t749; })); }
+    { void* _cfn_t753 = (void*)((void*)List_i64_new()); void* _cfo_t753 = (void*)(lx->indent_stack); lx->indent_stack = (List_i64*)_cfn_t753; _tr_ar_coll(_cfo_t753, ({ static const _TrDropDesc _tdd_t752 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t752; })); }
 #line 173 "src/lexer.tr"
     List_i64_append(lx->indent_stack, 0LL);
 #line 174 "src/lexer.tr"
     lx->pending_dedents = 0LL;
 #line 175 "src/lexer.tr"
-    { void* _cfn_t752 = (void*)((void*)List_i64_new()); void* _cfo_t752 = (void*)(lx->token_lines); lx->token_lines = (List_i64*)_cfn_t752; _tr_ar_coll(_cfo_t752, ({ static const _TrDropDesc _tdd_t751 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t751; })); }
+    { void* _cfn_t755 = (void*)((void*)List_i64_new()); void* _cfo_t755 = (void*)(lx->token_lines); lx->token_lines = (List_i64*)_cfn_t755; _tr_ar_coll(_cfo_t755, ({ static const _TrDropDesc _tdd_t754 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t754; })); }
 #line 176 "src/lexer.tr"
-    { void* _cfn_t754 = (void*)((void*)List_i64_new()); void* _cfo_t754 = (void*)(lx->token_cols); lx->token_cols = (List_i64*)_cfn_t754; _tr_ar_coll(_cfo_t754, ({ static const _TrDropDesc _tdd_t753 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t753; })); }
+    { void* _cfn_t757 = (void*)((void*)List_i64_new()); void* _cfo_t757 = (void*)(lx->token_cols); lx->token_cols = (List_i64*)_cfn_t757; _tr_ar_coll(_cfo_t757, ({ static const _TrDropDesc _tdd_t756 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t756; })); }
 #line 177 "src/lexer.tr"
     lx->record_comments = false;
 #line 178 "src/lexer.tr"
-    { void* _cfn_t756 = (void*)((void*)List_i64_new()); void* _cfo_t756 = (void*)(lx->comment_lines); lx->comment_lines = (List_i64*)_cfn_t756; _tr_ar_coll(_cfo_t756, ({ static const _TrDropDesc _tdd_t755 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t755; })); }
+    { void* _cfn_t759 = (void*)((void*)List_i64_new()); void* _cfo_t759 = (void*)(lx->comment_lines); lx->comment_lines = (List_i64*)_cfn_t759; _tr_ar_coll(_cfo_t759, ({ static const _TrDropDesc _tdd_t758 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t758; })); }
 #line 179 "src/lexer.tr"
-    { void* _cfn_t758 = (void*)((void*)List_TrStr_new()); void* _cfo_t758 = (void*)(lx->comment_texts); lx->comment_texts = (List_TrStr*)_cfn_t758; _tr_ar_coll(_cfo_t758, ({ static const _TrDropDesc _tdd_t757 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t757; })); }
+    { void* _cfn_t761 = (void*)((void*)List_TrStr_new()); void* _cfo_t761 = (void*)(lx->comment_texts); lx->comment_texts = (List_TrStr*)_cfn_t761; _tr_ar_coll(_cfo_t761, ({ static const _TrDropDesc _tdd_t760 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t760; })); }
 #line 180 "src/lexer.tr"
-    { void* _cfn_t760 = (void*)((void*)List_bool_new()); void* _cfo_t760 = (void*)(lx->comment_trailing); lx->comment_trailing = (List_bool*)_cfn_t760; _tr_ar_coll(_cfo_t760, ({ static const _TrDropDesc _tdd_t759 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t759; })); }
+    { void* _cfn_t763 = (void*)((void*)List_bool_new()); void* _cfo_t763 = (void*)(lx->comment_trailing); lx->comment_trailing = (List_bool*)_cfn_t763; _tr_ar_coll(_cfo_t763, ({ static const _TrDropDesc _tdd_t762 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t762; })); }
 #line 181 "src/lexer.tr"
     return lx;
 }
@@ -176,7 +176,7 @@ __attribute__((hot)) void Lexer_skip_comment(Lexer* self, bool trailing) {
 #line 250 "src/lexer.tr"
         List_i64_append(self->comment_lines, self->line);
 #line 251 "src/lexer.tr"
-        ({ TrStr _ord_t761 = (StringObj_as_str(StringBuilder_to_string(sb))); List_TrStr_append(self->comment_texts, _ord_t761); _tr_str_release(_ord_t761); });
+        ({ TrStr _ord_t764 = (StringObj_as_str(StringBuilder_to_string(sb))); List_TrStr_append(self->comment_texts, _ord_t764); _tr_str_release(_ord_t764); });
 #line 252 "src/lexer.tr"
         List_bool_append(self->comment_trailing, trailing);
         StringBuilder__tr_fn_free(sb);
@@ -222,9 +222,9 @@ __attribute__((hot)) double Lexer_float_from_text(Lexer* self, long long start) 
         i = (i + 1LL);
     }
 #line 276 "src/lexer.tr"
-    double _trret2627 = ({ TrStr _aet_t762 = (StringObj_as_str(StringBuilder_to_string(sb))); __auto_type _wr = (_tr_str_to_float(_aet_t762.data)); _tr_str_release(_aet_t762); _wr; });
+    double _trret2636 = ({ TrStr _aet_t765 = (StringObj_as_str(StringBuilder_to_string(sb))); __auto_type _wr = (_tr_str_to_float(_aet_t765.data)); _tr_str_release(_aet_t765); _wr; });
     StringBuilder__tr_fn_free(sb);
-    return _trret2627;
+    return _trret2636;
 }
 
 __attribute__((hot)) Token Lexer_read_int(Lexer* self) {
@@ -357,13 +357,13 @@ __attribute__((hot)) Token Lexer_read_triple_string(Lexer* self, long long quote
 #line 342 "src/lexer.tr"
             Lexer_advance(self);
 #line 343 "src/lexer.tr"
-            return ({ TrStr _ord_t763 = (StringBuilder_to_owned(sb)); __auto_type _ord_t764 = (sb->buf->len); __auto_type _wr = (Token_ctor_TripleStrLit(_ord_t763, _ord_t764)); _tr_str_release(_ord_t763); _wr; });
+            return ({ TrStr _ord_t766 = (StringBuilder_to_owned(sb)); __auto_type _ord_t767 = (sb->buf->len); __auto_type _wr = (Token_ctor_TripleStrLit(_ord_t766, _ord_t767)); _tr_str_release(_ord_t766); _wr; });
         }
 #line 344 "src/lexer.tr"
         StringBuilder_append_char(sb, Lexer_advance(self));
     }
 #line 345 "src/lexer.tr"
-    return ({ TrStr _ord_t765 = (StringBuilder_to_owned(sb)); __auto_type _ord_t766 = (sb->buf->len); __auto_type _wr = (Token_ctor_TripleStrLit(_ord_t765, _ord_t766)); _tr_str_release(_ord_t765); _wr; });
+    return ({ TrStr _ord_t768 = (StringBuilder_to_owned(sb)); __auto_type _ord_t769 = (sb->buf->len); __auto_type _wr = (Token_ctor_TripleStrLit(_ord_t768, _ord_t769)); _tr_str_release(_ord_t768); _wr; });
 }
 
 __attribute__((hot)) Token Lexer_read_string(Lexer* self, long long quote) {
@@ -450,7 +450,7 @@ __attribute__((hot)) Token Lexer_read_string(Lexer* self, long long quote) {
         Lexer_advance(self);
     }
 #line 386 "src/lexer.tr"
-    return ({ TrStr _ord_t767 = (StringBuilder_to_owned(sb)); __auto_type _ord_t768 = (sb->buf->len); __auto_type _wr = (Token_ctor_StrLit(_ord_t767, _ord_t768)); _tr_str_release(_ord_t767); _wr; });
+    return ({ TrStr _ord_t770 = (StringBuilder_to_owned(sb)); __auto_type _ord_t771 = (sb->buf->len); __auto_type _wr = (Token_ctor_StrLit(_ord_t770, _ord_t771)); _tr_str_release(_ord_t770); _wr; });
 }
 
 __attribute__((hot)) bool Lexer_hex_run_ok(Lexer* self, long long esc) {
@@ -628,7 +628,7 @@ __attribute__((hot)) Token Lexer_read_fstring(Lexer* self) {
         Lexer_advance(self);
     }
 #line 459 "src/lexer.tr"
-    return ({ TrStr _ord_t769 = (StringBuilder_to_owned(sb)); __auto_type _ord_t770 = (sb->buf->len); __auto_type _wr = (Token_ctor_FStrLit(_ord_t769, _ord_t770)); _tr_str_release(_ord_t769); _wr; });
+    return ({ TrStr _ord_t772 = (StringBuilder_to_owned(sb)); __auto_type _ord_t773 = (sb->buf->len); __auto_type _wr = (Token_ctor_FStrLit(_ord_t772, _ord_t773)); _tr_str_release(_ord_t772); _wr; });
 }
 
 __attribute__((hot)) Token Lexer_read_triple_fstring(Lexer* self, long long quote) {
@@ -645,13 +645,13 @@ __attribute__((hot)) Token Lexer_read_triple_fstring(Lexer* self, long long quot
 #line 469 "src/lexer.tr"
             Lexer_advance(self);
 #line 470 "src/lexer.tr"
-            return ({ TrStr _ord_t771 = (StringBuilder_to_owned(sb)); __auto_type _ord_t772 = (sb->buf->len); __auto_type _wr = (Token_ctor_FStrLit(_ord_t771, _ord_t772)); _tr_str_release(_ord_t771); _wr; });
+            return ({ TrStr _ord_t774 = (StringBuilder_to_owned(sb)); __auto_type _ord_t775 = (sb->buf->len); __auto_type _wr = (Token_ctor_FStrLit(_ord_t774, _ord_t775)); _tr_str_release(_ord_t774); _wr; });
         }
 #line 471 "src/lexer.tr"
         StringBuilder_append_char(sb, Lexer_advance(self));
     }
 #line 472 "src/lexer.tr"
-    return ({ TrStr _ord_t773 = (StringBuilder_to_owned(sb)); __auto_type _ord_t774 = (sb->buf->len); __auto_type _wr = (Token_ctor_FStrLit(_ord_t773, _ord_t774)); _tr_str_release(_ord_t773); _wr; });
+    return ({ TrStr _ord_t776 = (StringBuilder_to_owned(sb)); __auto_type _ord_t777 = (sb->buf->len); __auto_type _wr = (Token_ctor_FStrLit(_ord_t776, _ord_t777)); _tr_str_release(_ord_t776); _wr; });
 }
 
 __attribute__((hot)) Token Lexer_read_raw_string(Lexer* self) {
@@ -672,7 +672,7 @@ __attribute__((hot)) Token Lexer_read_raw_string(Lexer* self) {
         Lexer_advance(self);
     }
 #line 480 "src/lexer.tr"
-    return ({ TrStr _ord_t775 = (StringBuilder_to_owned(sb)); __auto_type _ord_t776 = (sb->buf->len); __auto_type _wr = (Token_ctor_RawStrLit(_ord_t775, _ord_t776)); _tr_str_release(_ord_t775); _wr; });
+    return ({ TrStr _ord_t778 = (StringBuilder_to_owned(sb)); __auto_type _ord_t779 = (sb->buf->len); __auto_type _wr = (Token_ctor_RawStrLit(_ord_t778, _ord_t779)); _tr_str_release(_ord_t778); _wr; });
 }
 
 __attribute__((hot)) Token Lexer_read_byte_string(Lexer* self) {
@@ -761,7 +761,7 @@ __attribute__((hot)) Token Lexer_read_byte_string(Lexer* self) {
         Lexer_advance(self);
     }
 #line 521 "src/lexer.tr"
-    return ({ TrStr _ord_t777 = (StringBuilder_to_owned(sb)); __auto_type _ord_t778 = (sb->buf->len); __auto_type _wr = (Token_ctor_ByteStrLit(_ord_t777, _ord_t778)); _tr_str_release(_ord_t777); _wr; });
+    return ({ TrStr _ord_t780 = (StringBuilder_to_owned(sb)); __auto_type _ord_t781 = (sb->buf->len); __auto_type _wr = (Token_ctor_ByteStrLit(_ord_t780, _ord_t781)); _tr_str_release(_ord_t780); _wr; });
 }
 
 __attribute__((hot)) Token Lexer_read_ident(Lexer* self) {
@@ -773,7 +773,7 @@ __attribute__((hot)) Token Lexer_read_ident(Lexer* self) {
         StringBuilder_append_char(sb, Lexer_advance(self));
     }
 #line 527 "src/lexer.tr"
-    return ({ TrStr _at_t779 = (StringObj_as_str(StringBuilder_to_string(sb))); __auto_type _wr = (keyword_to_token(_at_t779)); _tr_str_release(_at_t779); _wr; });
+    return ({ TrStr _at_t782 = (StringObj_as_str(StringBuilder_to_string(sb))); __auto_type _wr = (keyword_to_token(_at_t782)); _tr_str_release(_at_t782); _wr; });
 }
 
 __attribute__((hot)) List_Token* Lexer_tokenize(Lexer* self) {
@@ -1085,17 +1085,17 @@ __attribute__((hot)) List_Token* Lexer_tokenize(Lexer* self) {
 #line 707 "src/lexer.tr"
             Token _idtok = Lexer_read_ident(self);
 #line 715 "src/lexer.tr"
-            __auto_type _t780 = _idtok;
-            if (_t780.tag == Token_KwDo) {
+            __auto_type _t783 = _idtok;
+            if (_t783.tag == Token_KwDo) {
                 block_kw_seen = true;
-            } else if (_t780.tag == Token_KwIf) {
+            } else if (_t783.tag == Token_KwIf) {
                 block_kw_seen = true;
-            } else if (_t780.tag == Token_KwMatch) {
+            } else if (_t783.tag == Token_KwMatch) {
                 block_kw_seen = true;
-            } else if (_t780.tag == Token_KwLoop) {
+            } else if (_t783.tag == Token_KwLoop) {
                 block_kw_seen = true;
             } else if (1) {
-                __auto_type _ = _t780;
+                __auto_type _ = _t783;
                 /* pass */
             }
 #line 721 "src/lexer.tr"
@@ -1895,27 +1895,27 @@ __attribute__((hot)) bool _last_tok_is_dot(List_Token* tokens) {
         return false;
     }
 #line 934 "src/lexer.tr"
-    __auto_type _t781 = List_Token_get(tokens, (tokens->len - 1LL));
-    if (_t781.tag == Token_Dot) {
+    __auto_type _t784 = List_Token_get(tokens, (tokens->len - 1LL));
+    if (_t784.tag == Token_Dot) {
 #line 939 "src/lexer.tr"
         if ((tokens->len < 2LL)) {
 #line 939 "src/lexer.tr"
             return false;
         }
 #line 940 "src/lexer.tr"
-        __auto_type _t782 = List_Token_get(tokens, (tokens->len - 2LL));
-        if (_t782.tag == Token_IntLit) {
-            __auto_type _ = _t782.data.IntLit.val;
+        __auto_type _t785 = List_Token_get(tokens, (tokens->len - 2LL));
+        if (_t785.tag == Token_IntLit) {
+            __auto_type _ = _t785.data.IntLit.val;
             return false;
-        } else if (_t782.tag == Token_FloatLit) {
-            __auto_type _ = _t782.data.FloatLit.val;
+        } else if (_t785.tag == Token_FloatLit) {
+            __auto_type _ = _t785.data.FloatLit.val;
             return false;
         } else if (1) {
-            __auto_type _ = _t782;
+            __auto_type _ = _t785;
             return true;
         }
     } else if (1) {
-        __auto_type _ = _t781;
+        __auto_type _ = _t784;
         return false;
     }
 }
