@@ -1109,6 +1109,35 @@ static inline int _tr_coll_shared(void* p) { return p && ((size_t*)p)[3] != 0; }
  * a live object. Release builds compile none of this. */
 typedef void (*_TrTraceVisit)(void* ctx, void* child, int kind);   /* kind 0 = object, 1 = Shared box */
 typedef struct _TrObjMeta { const char* name; void (*trace)(void* obj, _TrTraceVisit visit, void* ctx); } _TrObjMeta;
+
+/* OC-MIR Stage 3: uniform per-type ownership protocol.
+ * Every heap type (classes, generic monomorphs, closure environments, and
+ * builtin heap types) has a static const TrTypeInfo descriptor with dup,
+ * drop, field_drop, trace, flags, and size. Layouts stay C-interop-friendly
+ * (str keeps its out-of-line count; collections and classes keep inline __rc). */
+#define TR_TI_NONE     0u
+#define TR_TI_CYCLIC   (1u << 0)  /* type can participate in a reference cycle (Stage 6) */
+#define TR_TI_CLOSURE  (1u << 1)  /* heap closure environment */
+#define TR_TI_BUILTIN  (1u << 2)  /* runtime builtin heap type (str, List, Dict, Set, ...) */
+#define TR_TI_GENERIC  (1u << 3)  /* monomorphized generic class */
+#define TR_TI_HAS_DEL  (1u << 4)  /* class defines __del__ (RAII scope-end timing) */
+
+typedef struct TrTypeInfo {
+    const char* name;
+    void* (*dup)(void* p);
+    void  (*drop)(void* p);
+    void  (*field_drop)(void* p);
+    void  (*trace)(void* p, _TrTraceVisit visit, void* ctx);
+    uint32_t flags;
+    uint32_t size;
+} TrTypeInfo;
+
+static inline void* _tr_ti_dup(void* p, const TrTypeInfo* ti) {
+    return (p && ti && ti->dup) ? ti->dup(p) : p;
+}
+static inline void _tr_ti_drop(void* p, const TrTypeInfo* ti) {
+    if (p && ti && ti->drop) ti->drop(p);
+}
 #if defined(TAURARO_DEBUG) && (defined(__GNUC__) || defined(__clang__)) && !defined(TAURARO_BARE) && !defined(TAURARO_KERNEL)
 #  define _TR_OBJREG 1
 /* One registry per PROGRAM: every module's TU allocates and releases instances, so the
@@ -1215,6 +1244,20 @@ static inline void* _tr_gobj_alloc(size_t sz, void (*drop)(void*)) {
 static inline void _tr_gen_drop(void* p) {
     void (*d)(void*) = ((void (**)(void*))p)[1];
     if (d) d(p);
+}
+/* OC-MIR Stage 3: generic mono instances carry a const TrTypeInfo* in word 1.
+ * (_tr_gobj_alloc / _tr_gen_drop are kept above for bootstrap seed compatibility.) */
+static inline void* _tr_gobj_alloc_ti(size_t sz, const TrTypeInfo* ti) {
+    void* p = _tr_obj_alloc(sz);
+    if (p) ((const TrTypeInfo**)p)[1] = ti;
+    return p;
+}
+static inline void _tr_gen_drop_ti(void* p) {
+    const TrTypeInfo* ti = ((const TrTypeInfo**)p)[1];
+    if (ti && ti->field_drop) ti->field_drop(p);
+}
+static inline const TrTypeInfo* _tr_gobj_ti(void* p) {
+    return p ? ((const TrTypeInfo**)p)[1] : (const TrTypeInfo*)0;
 }
 /* --debug allocation of a heap class instance: also registers it for the exit cycle report. */
 static inline void* _tr_obj_alloc_reg(size_t sz, const _TrObjMeta* m) {

@@ -126,97 +126,189 @@ extern long long LINT_WARN;
 extern long long LINT_DENY;
 
 static void _trdrop_StringObj(void* vp);
+static const TrTypeInfo _trti_StringObj;
 static void _trdrop_Lexer(void* vp);
+static const TrTypeInfo _trti_Lexer;
 static void _trdrop_AstType(void* vp);
+static const TrTypeInfo _trti_AstType;
 static void _trdrop_GenericConstraint(void* vp);
+static const TrTypeInfo _trti_GenericConstraint;
 static void _trdrop_Decorator(void* vp);
+static const TrTypeInfo _trti_Decorator;
 static void _trdrop_Comprehension(void* vp);
+static const TrTypeInfo _trti_Comprehension;
 static void _trdrop_CatchClause(void* vp);
+static const TrTypeInfo _trti_CatchClause;
 static void _trdrop_MatchArm(void* vp);
+static const TrTypeInfo _trti_MatchArm;
 static void _trdrop_FStringPart(void* vp);
+static const TrTypeInfo _trti_FStringPart;
 static void _trdrop_ChanSelectArm(void* vp);
+static const TrTypeInfo _trti_ChanSelectArm;
 static void _trdrop_Block(void* vp);
+static const TrTypeInfo _trti_Block;
 static void _trdrop_ElifClause(void* vp);
+static const TrTypeInfo _trti_ElifClause;
 static void _trdrop_Param(void* vp);
+static const TrTypeInfo _trti_Param;
 static void _trdrop_FunctionDef(void* vp);
+static const TrTypeInfo _trti_FunctionDef;
 static void _trdrop_FieldDef(void* vp);
+static const TrTypeInfo _trti_FieldDef;
 static void _trdrop_ClassDef(void* vp);
+static const TrTypeInfo _trti_ClassDef;
 static void _trdrop_VariantDef(void* vp);
+static const TrTypeInfo _trti_VariantDef;
 static void _trdrop_EnumDef(void* vp);
+static const TrTypeInfo _trti_EnumDef;
 static void _trdrop_InterfaceDef(void* vp);
+static const TrTypeInfo _trti_InterfaceDef;
 static void _trdrop_ImportItem(void* vp);
+static const TrTypeInfo _trti_ImportItem;
 static void _trdrop_Program(void* vp);
+static const TrTypeInfo _trti_Program;
 static void _trdrop_Parser(void* vp);
+static const TrTypeInfo _trti_Parser;
 static void _trdrop_ModuleResolver(void* vp);
+static const TrTypeInfo _trti_ModuleResolver;
 static void _trdrop_PJob(void* vp);
+static const TrTypeInfo _trti_PJob;
 static void _trdrop_PendingShims(void* vp);
+static const TrTypeInfo _trti_PendingShims;
 static void _trdrop_LintConfig(void* vp);
+static const TrTypeInfo _trti_LintConfig;
 static void _trdrop_Linter(void* vp);
+static const TrTypeInfo _trti_Linter;
 static void _trdrop_AuditRow(void* vp);
+static const TrTypeInfo _trti_AuditRow;
 static void _trdrop_HirComprehension(void* vp);
+static const TrTypeInfo _trti_HirComprehension;
 static void _trdrop_HirCatchClause(void* vp);
+static const TrTypeInfo _trti_HirCatchClause;
 static void _trdrop_HirFStringPart(void* vp);
+static const TrTypeInfo _trti_HirFStringPart;
 static void _trdrop_HirMatchArm(void* vp);
+static const TrTypeInfo _trti_HirMatchArm;
 static void _trdrop_HirChanSelectArm(void* vp);
+static const TrTypeInfo _trti_HirChanSelectArm;
 static void _trdrop_HirBlock(void* vp);
+static const TrTypeInfo _trti_HirBlock;
 static void _trdrop_HirParam(void* vp);
+static const TrTypeInfo _trti_HirParam;
 static void _trdrop_HirFunction(void* vp);
+static const TrTypeInfo _trti_HirFunction;
 static void _trdrop_HirField(void* vp);
+static const TrTypeInfo _trti_HirField;
 static void _trdrop_HirClass(void* vp);
+static const TrTypeInfo _trti_HirClass;
 static void _trdrop_HirVariant(void* vp);
+static const TrTypeInfo _trti_HirVariant;
 static void _trdrop_HirEnum(void* vp);
+static const TrTypeInfo _trti_HirEnum;
 static void _trdrop_HirInterface(void* vp);
+static const TrTypeInfo _trti_HirInterface;
 static void _trdrop_HirProgram(void* vp);
+static const TrTypeInfo _trti_HirProgram;
 static void _trdrop_MirBlock(void* vp);
+static const TrTypeInfo _trti_MirBlock;
 static void _trdrop_DropSite(void* vp);
+static const TrTypeInfo _trti_DropSite;
 static void _trdrop_BorrowEdge(void* vp);
+static const TrTypeInfo _trti_BorrowEdge;
 static void _trdrop_PWrite(void* vp);
+static const TrTypeInfo _trti_PWrite;
 static void _trdrop_MirFunction(void* vp);
+static const TrTypeInfo _trti_MirFunction;
 static void _trdrop_MirProgram(void* vp);
+static const TrTypeInfo _trti_MirProgram;
 static void _trdrop_MirBuilder(void* vp);
+static const TrTypeInfo _trti_MirBuilder;
 static void _trdrop_LiveSet(void* vp);
+static const TrTypeInfo _trti_LiveSet;
 static void _trdrop_PfState(void* vp);
+static const TrTypeInfo _trti_PfState;
 static void _trdrop_PfCtx(void* vp);
+static const TrTypeInfo _trti_PfCtx;
 static void _trdrop_MvSig(void* vp);
+static const TrTypeInfo _trti_MvSig;
 static void _trdrop_MvState(void* vp);
+static const TrTypeInfo _trti_MvState;
 static void _trdrop_MvCtx(void* vp);
+static const TrTypeInfo _trti_MvCtx;
 static void _trdrop_Symbol(void* vp);
+static const TrTypeInfo _trti_Symbol;
 static void _trdrop_Scope(void* vp);
+static const TrTypeInfo _trti_Scope;
 static void _trdrop_Sema(void* vp);
+static const TrTypeInfo _trti_Sema;
 static void _trdrop_RcSite(void* vp);
+static const TrTypeInfo _trti_RcSite;
 static void _trdrop_RcFn(void* vp);
+static const TrTypeInfo _trti_RcFn;
 static void _trdrop_RcCk(void* vp);
+static const TrTypeInfo _trti_RcCk;
 static void _trdrop_TxVar(void* vp);
+static const TrTypeInfo _trti_TxVar;
 static void _trdrop_TxCk(void* vp);
+static const TrTypeInfo _trti_TxCk;
 static void _trdrop_Formatter(void* vp);
+static const TrTypeInfo _trti_Formatter;
 static void _trdrop_DocItem(void* vp);
+static const TrTypeInfo _trti_DocItem;
 static void _trdrop_DocModule(void* vp);
+static const TrTypeInfo _trti_DocModule;
 static void _trdrop_CTok(void* vp);
+static const TrTypeInfo _trti_CTok;
 static void _trdrop_Bindgen(void* vp);
+static const TrTypeInfo _trti_Bindgen;
 static void _trdrop_CppType(void* vp);
+static const TrTypeInfo _trti_CppType;
 static void _trdrop_NameSnap(void* vp);
+static const TrTypeInfo _trti_NameSnap;
 static void _trdrop_WrapSave(void* vp);
+static const TrTypeInfo _trti_WrapSave;
 static void _trdrop_CGenerator(void* vp);
+static const TrTypeInfo _trti_CGenerator;
 static void _trdrop_CppExporter(void* vp);
+static const TrTypeInfo _trti_CppExporter;
 static void _trdrop_LBlock(void* vp);
+static const TrTypeInfo _trti_LBlock;
 static void _trdrop_LFunc(void* vp);
+static const TrTypeInfo _trti_LFunc;
 static void _trdrop_ClassLayout(void* vp);
+static const TrTypeInfo _trti_ClassLayout;
 static void _trdrop_VariantLayout(void* vp);
+static const TrTypeInfo _trti_VariantLayout;
 static void _trdrop_EnumLayout(void* vp);
+static const TrTypeInfo _trti_EnumLayout;
 static void _trdrop_LModule(void* vp);
+static const TrTypeInfo _trti_LModule;
 static void _trdrop_LlvmEmitter(void* vp);
+static const TrTypeInfo _trti_LlvmEmitter;
 static void _trdrop_LlvmGenerator(void* vp);
+static const TrTypeInfo _trti_LlvmGenerator;
 static void _trdrop_ByteBuf(void* vp);
+static const TrTypeInfo _trti_ByteBuf;
 static void _trdrop_Reloc(void* vp);
+static const TrTypeInfo _trti_Reloc;
 static void _trdrop_Jump(void* vp);
+static const TrTypeInfo _trti_Jump;
 static void _trdrop_EncodedFunc(void* vp);
+static const TrTypeInfo _trti_EncodedFunc;
 static void _trdrop_TextReloc(void* vp);
+static const TrTypeInfo _trti_TextReloc;
 static void _trdrop_NativeGenerator(void* vp);
+static const TrTypeInfo _trti_NativeGenerator;
 static void _trdrop_GVal(void* vp);
+static const TrTypeInfo _trti_GVal;
 static void _trdrop_GpuEmitter(void* vp);
+static const TrTypeInfo _trti_GpuEmitter;
 static void _trdrop_GpuGenerator(void* vp);
+static const TrTypeInfo _trti_GpuGenerator;
 static void _trdrop_MacroCtx(void* vp);
+static const TrTypeInfo _trti_MacroCtx;
 static void _trdrop_FnMacroExpander(void* vp);
+static const TrTypeInfo _trti_FnMacroExpander;
 
 typedef enum {
     Token_IntLit,
@@ -1959,6 +2051,8 @@ typedef struct StringObj {
 static void _trdrop_StringObj(void* vp) {
     StringObj* self = (StringObj*)vp; (void)self;
 }
+static void _trrel_StringObj(void* vp) { _tr_obj_release(vp, _trdrop_StringObj); }
+static const TrTypeInfo _trti_StringObj = { "StringObj", _tr_obj_retain, _trrel_StringObj, _trdrop_StringObj, NULL, TR_TI_NONE, (uint32_t)sizeof(StringObj) };
 #endif
 
 #ifndef StringBuilder_STRUCT_DEFINED
@@ -1997,6 +2091,8 @@ static void _trdrop_Lexer(void* vp) {
     _tr_drop_val((void*)(self->comment_texts), ({ static const _TrDropDesc _tdd_t143 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t143; }));
     _tr_drop_val((void*)(self->comment_trailing), ({ static const _TrDropDesc _tdd_t144 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t144; }));
 }
+static void _trrel_Lexer(void* vp) { _tr_obj_release(vp, _trdrop_Lexer); }
+static const TrTypeInfo _trti_Lexer = { "Lexer", _tr_obj_retain, _trrel_Lexer, _trdrop_Lexer, NULL, TR_TI_NONE, (uint32_t)sizeof(Lexer) };
 #endif
 
 #ifndef AstType_STRUCT_DEFINED
@@ -2019,6 +2115,8 @@ static void _trdrop_AstType(void* vp) {
     _tr_str_release(self->name);
     _tr_str_release(self->from_param);
 }
+static void _trrel_AstType(void* vp) { _tr_obj_release(vp, _trdrop_AstType); }
+static const TrTypeInfo _trti_AstType = { "AstType", _tr_obj_retain, _trrel_AstType, _trdrop_AstType, NULL, TR_TI_NONE, (uint32_t)sizeof(AstType) };
 #endif
 
 #ifndef GenericConstraint_STRUCT_DEFINED
@@ -2033,6 +2131,8 @@ static void _trdrop_GenericConstraint(void* vp) {
     _tr_str_release(self->target);
     _tr_drop_val((void*)(self->bounds), ({ static const _TrDropDesc _tdd_t145 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t145; }));
 }
+static void _trrel_GenericConstraint(void* vp) { _tr_obj_release(vp, _trdrop_GenericConstraint); }
+static const TrTypeInfo _trti_GenericConstraint = { "GenericConstraint", _tr_obj_retain, _trrel_GenericConstraint, _trdrop_GenericConstraint, NULL, TR_TI_NONE, (uint32_t)sizeof(GenericConstraint) };
 #endif
 
 #ifndef Decorator_STRUCT_DEFINED
@@ -2047,6 +2147,8 @@ static void _trdrop_Decorator(void* vp) {
     _tr_str_release(self->name);
     _tr_drop_val((void*)(self->args), ({ static const _TrDropDesc _tdd_t146 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t146; }));
 }
+static void _trrel_Decorator(void* vp) { _tr_obj_release(vp, _trdrop_Decorator); }
+static const TrTypeInfo _trti_Decorator = { "Decorator", _tr_obj_retain, _trrel_Decorator, _trdrop_Decorator, NULL, TR_TI_NONE, (uint32_t)sizeof(Decorator) };
 #endif
 
 #ifndef Comprehension_STRUCT_DEFINED
@@ -2062,6 +2164,8 @@ static void _trdrop_Comprehension(void* vp) {
     Comprehension* self = (Comprehension*)vp; (void)self;
     _tr_str_release(self->target);
 }
+static void _trrel_Comprehension(void* vp) { _tr_obj_release(vp, _trdrop_Comprehension); }
+static const TrTypeInfo _trti_Comprehension = { "Comprehension", _tr_obj_retain, _trrel_Comprehension, _trdrop_Comprehension, NULL, TR_TI_NONE, (uint32_t)sizeof(Comprehension) };
 #endif
 
 #ifndef CatchClause_STRUCT_DEFINED
@@ -2076,6 +2180,8 @@ static void _trdrop_CatchClause(void* vp) {
     CatchClause* self = (CatchClause*)vp; (void)self;
     _tr_str_release(self->err_name);
 }
+static void _trrel_CatchClause(void* vp) { _tr_obj_release(vp, _trdrop_CatchClause); }
+static const TrTypeInfo _trti_CatchClause = { "CatchClause", _tr_obj_retain, _trrel_CatchClause, _trdrop_CatchClause, NULL, TR_TI_NONE, (uint32_t)sizeof(CatchClause) };
 #endif
 
 #ifndef MatchArm_STRUCT_DEFINED
@@ -2089,6 +2195,8 @@ typedef struct MatchArm {
 static void _trdrop_MatchArm(void* vp) {
     MatchArm* self = (MatchArm*)vp; (void)self;
 }
+static void _trrel_MatchArm(void* vp) { _tr_obj_release(vp, _trdrop_MatchArm); }
+static const TrTypeInfo _trti_MatchArm = { "MatchArm", _tr_obj_retain, _trrel_MatchArm, _trdrop_MatchArm, NULL, TR_TI_NONE, (uint32_t)sizeof(MatchArm) };
 #endif
 
 #ifndef FStringPart_STRUCT_DEFINED
@@ -2108,6 +2216,8 @@ static void _trdrop_FStringPart(void* vp) {
     _tr_str_release(self->fmt_spec);
     _tr_drop_val((void*)(self->spec_args), ({ static const _TrDropDesc _tdd_t147 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t147; }));
 }
+static void _trrel_FStringPart(void* vp) { _tr_obj_release(vp, _trdrop_FStringPart); }
+static const TrTypeInfo _trti_FStringPart = { "FStringPart", _tr_obj_retain, _trrel_FStringPart, _trdrop_FStringPart, NULL, TR_TI_NONE, (uint32_t)sizeof(FStringPart) };
 #endif
 
 #ifndef ChanSelectArm_STRUCT_DEFINED
@@ -2125,6 +2235,8 @@ static void _trdrop_ChanSelectArm(void* vp) {
     ChanSelectArm* self = (ChanSelectArm*)vp; (void)self;
     _tr_str_release(self->var_name);
 }
+static void _trrel_ChanSelectArm(void* vp) { _tr_obj_release(vp, _trdrop_ChanSelectArm); }
+static const TrTypeInfo _trti_ChanSelectArm = { "ChanSelectArm", _tr_obj_retain, _trrel_ChanSelectArm, _trdrop_ChanSelectArm, NULL, TR_TI_NONE, (uint32_t)sizeof(ChanSelectArm) };
 #endif
 
 #ifndef Block_STRUCT_DEFINED
@@ -2136,6 +2248,8 @@ typedef struct Block {
 static void _trdrop_Block(void* vp) {
     Block* self = (Block*)vp; (void)self;
 }
+static void _trrel_Block(void* vp) { _tr_obj_release(vp, _trdrop_Block); }
+static const TrTypeInfo _trti_Block = { "Block", _tr_obj_retain, _trrel_Block, _trdrop_Block, NULL, TR_TI_NONE, (uint32_t)sizeof(Block) };
 #endif
 
 #ifndef ElifClause_STRUCT_DEFINED
@@ -2148,6 +2262,8 @@ typedef struct ElifClause {
 static void _trdrop_ElifClause(void* vp) {
     ElifClause* self = (ElifClause*)vp; (void)self;
 }
+static void _trrel_ElifClause(void* vp) { _tr_obj_release(vp, _trdrop_ElifClause); }
+static const TrTypeInfo _trti_ElifClause = { "ElifClause", _tr_obj_retain, _trrel_ElifClause, _trdrop_ElifClause, NULL, TR_TI_NONE, (uint32_t)sizeof(ElifClause) };
 #endif
 
 #ifndef Param_STRUCT_DEFINED
@@ -2164,6 +2280,8 @@ static void _trdrop_Param(void* vp) {
     Param* self = (Param*)vp; (void)self;
     _tr_str_release(self->name);
 }
+static void _trrel_Param(void* vp) { _tr_obj_release(vp, _trdrop_Param); }
+static const TrTypeInfo _trti_Param = { "Param", _tr_obj_retain, _trrel_Param, _trdrop_Param, NULL, TR_TI_NONE, (uint32_t)sizeof(Param) };
 #endif
 
 #ifndef FunctionDef_STRUCT_DEFINED
@@ -2194,6 +2312,8 @@ static void _trdrop_FunctionDef(void* vp) {
     FunctionDef* self = (FunctionDef*)vp; (void)self;
     _tr_str_release(self->name);
 }
+static void _trrel_FunctionDef(void* vp) { _tr_obj_release(vp, _trdrop_FunctionDef); }
+static const TrTypeInfo _trti_FunctionDef = { "FunctionDef", _tr_obj_retain, _trrel_FunctionDef, _trdrop_FunctionDef, NULL, TR_TI_NONE, (uint32_t)sizeof(FunctionDef) };
 #endif
 
 #ifndef FieldDef_STRUCT_DEFINED
@@ -2209,6 +2329,8 @@ static void _trdrop_FieldDef(void* vp) {
     FieldDef* self = (FieldDef*)vp; (void)self;
     _tr_str_release(self->name);
 }
+static void _trrel_FieldDef(void* vp) { _tr_obj_release(vp, _trdrop_FieldDef); }
+static const TrTypeInfo _trti_FieldDef = { "FieldDef", _tr_obj_retain, _trrel_FieldDef, _trdrop_FieldDef, NULL, TR_TI_NONE, (uint32_t)sizeof(FieldDef) };
 #endif
 
 #ifndef ClassDef_STRUCT_DEFINED
@@ -2244,6 +2366,8 @@ static void _trdrop_ClassDef(void* vp) {
     _tr_str_release(self->docstring);
     _tr_drop_val((void*)(self->region_params), ({ static const _TrDropDesc _tdd_t159 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t159; }));
 }
+static void _trrel_ClassDef(void* vp) { _tr_obj_release(vp, _trdrop_ClassDef); }
+static const TrTypeInfo _trti_ClassDef = { "ClassDef", _tr_obj_retain, _trrel_ClassDef, _trdrop_ClassDef, NULL, TR_TI_NONE, (uint32_t)sizeof(ClassDef) };
 #endif
 
 #ifndef VariantDef_STRUCT_DEFINED
@@ -2258,6 +2382,8 @@ static void _trdrop_VariantDef(void* vp) {
     _tr_str_release(self->name);
     _tr_drop_val((void*)(self->fields), ({ static const _TrDropDesc _tdd_t160 = {_TR_DK_OBJ, 0, _trdrop_Param}; static const _TrDropDesc _tdd_t161 = {_TR_DK_LIST_PTR, &_tdd_t160, 0}; &_tdd_t161; }));
 }
+static void _trrel_VariantDef(void* vp) { _tr_obj_release(vp, _trdrop_VariantDef); }
+static const TrTypeInfo _trti_VariantDef = { "VariantDef", _tr_obj_retain, _trrel_VariantDef, _trdrop_VariantDef, NULL, TR_TI_NONE, (uint32_t)sizeof(VariantDef) };
 #endif
 
 #ifndef EnumDef_STRUCT_DEFINED
@@ -2284,6 +2410,8 @@ static void _trdrop_EnumDef(void* vp) {
     _tr_drop_val((void*)(self->decorators), ({ static const _TrDropDesc _tdd_t167 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t168 = {_TR_DK_LIST_PTR, &_tdd_t167, 0}; &_tdd_t168; }));
     _tr_drop_val((void*)(self->region_params), ({ static const _TrDropDesc _tdd_t169 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t169; }));
 }
+static void _trrel_EnumDef(void* vp) { _tr_obj_release(vp, _trdrop_EnumDef); }
+static const TrTypeInfo _trti_EnumDef = { "EnumDef", _tr_obj_retain, _trrel_EnumDef, _trdrop_EnumDef, NULL, TR_TI_NONE, (uint32_t)sizeof(EnumDef) };
 #endif
 
 #ifndef InterfaceDef_STRUCT_DEFINED
@@ -2306,6 +2434,8 @@ static void _trdrop_InterfaceDef(void* vp) {
     _tr_drop_val((void*)(self->decorators), ({ static const _TrDropDesc _tdd_t172 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t173 = {_TR_DK_LIST_PTR, &_tdd_t172, 0}; &_tdd_t173; }));
     _tr_drop_val((void*)(self->region_params), ({ static const _TrDropDesc _tdd_t174 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t174; }));
 }
+static void _trrel_InterfaceDef(void* vp) { _tr_obj_release(vp, _trdrop_InterfaceDef); }
+static const TrTypeInfo _trti_InterfaceDef = { "InterfaceDef", _tr_obj_retain, _trrel_InterfaceDef, _trdrop_InterfaceDef, NULL, TR_TI_NONE, (uint32_t)sizeof(InterfaceDef) };
 #endif
 
 #ifndef ImportItem_STRUCT_DEFINED
@@ -2320,6 +2450,8 @@ static void _trdrop_ImportItem(void* vp) {
     _tr_str_release(self->name);
     _tr_str_release(self->alias);
 }
+static void _trrel_ImportItem(void* vp) { _tr_obj_release(vp, _trdrop_ImportItem); }
+static const TrTypeInfo _trti_ImportItem = { "ImportItem", _tr_obj_retain, _trrel_ImportItem, _trdrop_ImportItem, NULL, TR_TI_NONE, (uint32_t)sizeof(ImportItem) };
 #endif
 
 #ifndef Program_STRUCT_DEFINED
@@ -2332,6 +2464,8 @@ static void _trdrop_Program(void* vp) {
     Program* self = (Program*)vp; (void)self;
     _tr_drop_val((void*)(self->decls), ({ static const _TrDropDesc _tdd_t175 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t175; }));
 }
+static void _trrel_Program(void* vp) { _tr_obj_release(vp, _trdrop_Program); }
+static const TrTypeInfo _trti_Program = { "Program", _tr_obj_retain, _trrel_Program, _trdrop_Program, NULL, TR_TI_NONE, (uint32_t)sizeof(Program) };
 #endif
 
 #ifndef Parser_STRUCT_DEFINED
@@ -2362,6 +2496,8 @@ static void _trdrop_Parser(void* vp) {
     _tr_drop_val((void*)(self->import_aliases), ({ static const _TrDropDesc _tdd_t179 = {_TR_DK_STRBOX, 0, 0}; static const _TrDropDesc _tdd_t180 = {_TR_DK_DICT, &_tdd_t179, 0}; &_tdd_t180; }));
     _tr_drop_val((void*)(self->pub_globals), ({ static const _TrDropDesc _tdd_t181 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t181; }));
 }
+static void _trrel_Parser(void* vp) { _tr_obj_release(vp, _trdrop_Parser); }
+static const TrTypeInfo _trti_Parser = { "Parser", _tr_obj_retain, _trrel_Parser, _trdrop_Parser, NULL, TR_TI_NONE, (uint32_t)sizeof(Parser) };
 #endif
 
 #ifndef ModuleResolver_STRUCT_DEFINED
@@ -2413,6 +2549,8 @@ static void _trdrop_ModuleResolver(void* vp) {
     _tr_drop_val((void*)(self->loaded_mods), ({ static const _TrDropDesc _tdd_t199 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t199; }));
     _tr_drop_val((void*)(self->loaded_trusted), ({ static const _TrDropDesc _tdd_t200 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t200; }));
 }
+static void _trrel_ModuleResolver(void* vp) { _tr_obj_release(vp, _trdrop_ModuleResolver); }
+static const TrTypeInfo _trti_ModuleResolver = { "ModuleResolver", _tr_obj_retain, _trrel_ModuleResolver, _trdrop_ModuleResolver, NULL, TR_TI_NONE, (uint32_t)sizeof(ModuleResolver) };
 #endif
 
 #ifndef PJob_STRUCT_DEFINED
@@ -2430,6 +2568,8 @@ static void _trdrop_PJob(void* vp) {
     _tr_str_release(self->blob);
     _tr_str_release(self->base);
 }
+static void _trrel_PJob(void* vp) { _tr_obj_release(vp, _trdrop_PJob); }
+static const TrTypeInfo _trti_PJob = { "PJob", _tr_obj_retain, _trrel_PJob, _trdrop_PJob, NULL, TR_TI_NONE, (uint32_t)sizeof(PJob) };
 #endif
 
 #ifndef PendingShims_STRUCT_DEFINED
@@ -2450,6 +2590,8 @@ static void _trdrop_PendingShims(void* vp) {
     _tr_drop_val((void*)(self->sidecars), ({ static const _TrDropDesc _tdd_t204 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t204; }));
     _tr_drop_val((void*)(self->keys), ({ static const _TrDropDesc _tdd_t205 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t205; }));
 }
+static void _trrel_PendingShims(void* vp) { _tr_obj_release(vp, _trdrop_PendingShims); }
+static const TrTypeInfo _trti_PendingShims = { "PendingShims", _tr_obj_retain, _trrel_PendingShims, _trdrop_PendingShims, NULL, TR_TI_NONE, (uint32_t)sizeof(PendingShims) };
 #endif
 
 #ifndef LintConfig_STRUCT_DEFINED
@@ -2462,6 +2604,8 @@ static void _trdrop_LintConfig(void* vp) {
     LintConfig* self = (LintConfig*)vp; (void)self;
     _tr_drop_val((void*)(self->levels), ({ static const _TrDropDesc _tdd_t206 = {_TR_DK_DICT, 0, 0}; &_tdd_t206; }));
 }
+static void _trrel_LintConfig(void* vp) { _tr_obj_release(vp, _trdrop_LintConfig); }
+static const TrTypeInfo _trti_LintConfig = { "LintConfig", _tr_obj_retain, _trrel_LintConfig, _trdrop_LintConfig, NULL, TR_TI_NONE, (uint32_t)sizeof(LintConfig) };
 #endif
 
 #ifndef Linter_STRUCT_DEFINED
@@ -2512,6 +2656,8 @@ static void _trdrop_Linter(void* vp) {
     _tr_drop_val((void*)(self->clone_names), ({ static const _TrDropDesc _tdd_t221 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t221; }));
     _tr_drop_val((void*)(self->clone_lines), ({ static const _TrDropDesc _tdd_t222 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t222; }));
 }
+static void _trrel_Linter(void* vp) { _tr_obj_release(vp, _trdrop_Linter); }
+static const TrTypeInfo _trti_Linter = { "Linter", _tr_obj_retain, _trrel_Linter, _trdrop_Linter, NULL, TR_TI_NONE, (uint32_t)sizeof(Linter) };
 #endif
 
 #ifndef AuditRow_STRUCT_DEFINED
@@ -2541,6 +2687,8 @@ static void _trdrop_AuditRow(void* vp) {
     _tr_str_release(self->kind);
     _tr_drop_val((void*)(self->sites), ({ static const _TrDropDesc _tdd_t223 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t223; }));
 }
+static void _trrel_AuditRow(void* vp) { _tr_obj_release(vp, _trdrop_AuditRow); }
+static const TrTypeInfo _trti_AuditRow = { "AuditRow", _tr_obj_retain, _trrel_AuditRow, _trdrop_AuditRow, NULL, TR_TI_NONE, (uint32_t)sizeof(AuditRow) };
 #endif
 
 #ifndef HirComprehension_STRUCT_DEFINED
@@ -2556,6 +2704,8 @@ static void _trdrop_HirComprehension(void* vp) {
     HirComprehension* self = (HirComprehension*)vp; (void)self;
     _tr_str_release(self->target);
 }
+static void _trrel_HirComprehension(void* vp) { _tr_obj_release(vp, _trdrop_HirComprehension); }
+static const TrTypeInfo _trti_HirComprehension = { "HirComprehension", _tr_obj_retain, _trrel_HirComprehension, _trdrop_HirComprehension, NULL, TR_TI_NONE, (uint32_t)sizeof(HirComprehension) };
 #endif
 
 #ifndef HirCatchClause_STRUCT_DEFINED
@@ -2571,6 +2721,8 @@ static void _trdrop_HirCatchClause(void* vp) {
     _tr_str_release(self->err_name);
     _tr_obj_release(self->body, _trdrop_HirBlock);
 }
+static void _trrel_HirCatchClause(void* vp) { _tr_obj_release(vp, _trdrop_HirCatchClause); }
+static const TrTypeInfo _trti_HirCatchClause = { "HirCatchClause", _tr_obj_retain, _trrel_HirCatchClause, _trdrop_HirCatchClause, NULL, TR_TI_NONE, (uint32_t)sizeof(HirCatchClause) };
 #endif
 
 #ifndef HirFStringPart_STRUCT_DEFINED
@@ -2590,6 +2742,8 @@ static void _trdrop_HirFStringPart(void* vp) {
     _tr_str_release(self->fmt_spec);
     _tr_drop_val((void*)(self->spec_args), ({ static const _TrDropDesc _tdd_t224 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t224; }));
 }
+static void _trrel_HirFStringPart(void* vp) { _tr_obj_release(vp, _trdrop_HirFStringPart); }
+static const TrTypeInfo _trti_HirFStringPart = { "HirFStringPart", _tr_obj_retain, _trrel_HirFStringPart, _trdrop_HirFStringPart, NULL, TR_TI_NONE, (uint32_t)sizeof(HirFStringPart) };
 #endif
 
 #ifndef HirMatchArm_STRUCT_DEFINED
@@ -2604,6 +2758,8 @@ static void _trdrop_HirMatchArm(void* vp) {
     HirMatchArm* self = (HirMatchArm*)vp; (void)self;
     _tr_obj_release(self->body, _trdrop_HirBlock);
 }
+static void _trrel_HirMatchArm(void* vp) { _tr_obj_release(vp, _trdrop_HirMatchArm); }
+static const TrTypeInfo _trti_HirMatchArm = { "HirMatchArm", _tr_obj_retain, _trrel_HirMatchArm, _trdrop_HirMatchArm, NULL, TR_TI_NONE, (uint32_t)sizeof(HirMatchArm) };
 #endif
 
 #ifndef HirChanSelectArm_STRUCT_DEFINED
@@ -2622,6 +2778,8 @@ static void _trdrop_HirChanSelectArm(void* vp) {
     _tr_str_release(self->var_name);
     _tr_obj_release(self->body, _trdrop_HirBlock);
 }
+static void _trrel_HirChanSelectArm(void* vp) { _tr_obj_release(vp, _trdrop_HirChanSelectArm); }
+static const TrTypeInfo _trti_HirChanSelectArm = { "HirChanSelectArm", _tr_obj_retain, _trrel_HirChanSelectArm, _trdrop_HirChanSelectArm, NULL, TR_TI_NONE, (uint32_t)sizeof(HirChanSelectArm) };
 #endif
 
 #ifndef HirBlock_STRUCT_DEFINED
@@ -2634,6 +2792,8 @@ static void _trdrop_HirBlock(void* vp) {
     HirBlock* self = (HirBlock*)vp; (void)self;
     _tr_drop_val((void*)(self->stmts), ({ static const _TrDropDesc _tdd_t225 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t225; }));
 }
+static void _trrel_HirBlock(void* vp) { _tr_obj_release(vp, _trdrop_HirBlock); }
+static const TrTypeInfo _trti_HirBlock = { "HirBlock", _tr_obj_retain, _trrel_HirBlock, _trdrop_HirBlock, NULL, TR_TI_NONE, (uint32_t)sizeof(HirBlock) };
 #endif
 
 #ifndef HirParam_STRUCT_DEFINED
@@ -2648,6 +2808,8 @@ static void _trdrop_HirParam(void* vp) {
     HirParam* self = (HirParam*)vp; (void)self;
     _tr_str_release(self->name);
 }
+static void _trrel_HirParam(void* vp) { _tr_obj_release(vp, _trdrop_HirParam); }
+static const TrTypeInfo _trti_HirParam = { "HirParam", _tr_obj_retain, _trrel_HirParam, _trdrop_HirParam, NULL, TR_TI_NONE, (uint32_t)sizeof(HirParam) };
 #endif
 
 #ifndef HirFunction_STRUCT_DEFINED
@@ -2692,6 +2854,8 @@ static void _trdrop_HirFunction(void* vp) {
     _tr_drop_val((void*)(self->borrow_sources), ({ static const _TrDropDesc _tdd_t234 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t234; }));
     _tr_drop_val((void*)(self->proven_borrows), ({ static const _TrDropDesc _tdd_t235 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t235; }));
 }
+static void _trrel_HirFunction(void* vp) { _tr_obj_release(vp, _trdrop_HirFunction); }
+static const TrTypeInfo _trti_HirFunction = { "HirFunction", _tr_obj_retain, _trrel_HirFunction, _trdrop_HirFunction, NULL, TR_TI_NONE, (uint32_t)sizeof(HirFunction) };
 #endif
 
 #ifndef HirField_STRUCT_DEFINED
@@ -2706,6 +2870,8 @@ static void _trdrop_HirField(void* vp) {
     HirField* self = (HirField*)vp; (void)self;
     _tr_str_release(self->name);
 }
+static void _trrel_HirField(void* vp) { _tr_obj_release(vp, _trdrop_HirField); }
+static const TrTypeInfo _trti_HirField = { "HirField", _tr_obj_retain, _trrel_HirField, _trdrop_HirField, NULL, TR_TI_NONE, (uint32_t)sizeof(HirField) };
 #endif
 
 #ifndef HirClass_STRUCT_DEFINED
@@ -2734,6 +2900,8 @@ static void _trdrop_HirClass(void* vp) {
     _tr_drop_val((void*)(self->methods), ({ static const _TrDropDesc _tdd_t242 = {_TR_DK_OBJ, 0, _trdrop_HirFunction}; static const _TrDropDesc _tdd_t243 = {_TR_DK_LIST_PTR, &_tdd_t242, 0}; &_tdd_t243; }));
     _tr_drop_val((void*)(self->decorators), ({ static const _TrDropDesc _tdd_t244 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t245 = {_TR_DK_LIST_PTR, &_tdd_t244, 0}; &_tdd_t245; }));
 }
+static void _trrel_HirClass(void* vp) { _tr_obj_release(vp, _trdrop_HirClass); }
+static const TrTypeInfo _trti_HirClass = { "HirClass", _tr_obj_retain, _trrel_HirClass, _trdrop_HirClass, NULL, TR_TI_NONE, (uint32_t)sizeof(HirClass) };
 #endif
 
 #ifndef HirVariant_STRUCT_DEFINED
@@ -2748,6 +2916,8 @@ static void _trdrop_HirVariant(void* vp) {
     _tr_str_release(self->name);
     _tr_drop_val((void*)(self->fields), ({ static const _TrDropDesc _tdd_t246 = {_TR_DK_OBJ, 0, _trdrop_HirParam}; static const _TrDropDesc _tdd_t247 = {_TR_DK_LIST_PTR, &_tdd_t246, 0}; &_tdd_t247; }));
 }
+static void _trrel_HirVariant(void* vp) { _tr_obj_release(vp, _trdrop_HirVariant); }
+static const TrTypeInfo _trti_HirVariant = { "HirVariant", _tr_obj_retain, _trrel_HirVariant, _trdrop_HirVariant, NULL, TR_TI_NONE, (uint32_t)sizeof(HirVariant) };
 #endif
 
 #ifndef HirEnum_STRUCT_DEFINED
@@ -2771,6 +2941,8 @@ static void _trdrop_HirEnum(void* vp) {
     _tr_drop_val((void*)(self->methods), ({ static const _TrDropDesc _tdd_t252 = {_TR_DK_OBJ, 0, _trdrop_HirFunction}; static const _TrDropDesc _tdd_t253 = {_TR_DK_LIST_PTR, &_tdd_t252, 0}; &_tdd_t253; }));
     _tr_drop_val((void*)(self->decorators), ({ static const _TrDropDesc _tdd_t254 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t255 = {_TR_DK_LIST_PTR, &_tdd_t254, 0}; &_tdd_t255; }));
 }
+static void _trrel_HirEnum(void* vp) { _tr_obj_release(vp, _trdrop_HirEnum); }
+static const TrTypeInfo _trti_HirEnum = { "HirEnum", _tr_obj_retain, _trrel_HirEnum, _trdrop_HirEnum, NULL, TR_TI_NONE, (uint32_t)sizeof(HirEnum) };
 #endif
 
 #ifndef HirInterface_STRUCT_DEFINED
@@ -2788,6 +2960,8 @@ static void _trdrop_HirInterface(void* vp) {
     _tr_drop_val((void*)(self->generics), ({ static const _TrDropDesc _tdd_t256 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t256; }));
     _tr_drop_val((void*)(self->methods), ({ static const _TrDropDesc _tdd_t257 = {_TR_DK_OBJ, 0, _trdrop_HirFunction}; static const _TrDropDesc _tdd_t258 = {_TR_DK_LIST_PTR, &_tdd_t257, 0}; &_tdd_t258; }));
 }
+static void _trrel_HirInterface(void* vp) { _tr_obj_release(vp, _trdrop_HirInterface); }
+static const TrTypeInfo _trti_HirInterface = { "HirInterface", _tr_obj_retain, _trrel_HirInterface, _trdrop_HirInterface, NULL, TR_TI_NONE, (uint32_t)sizeof(HirInterface) };
 #endif
 
 #ifndef HirProgram_STRUCT_DEFINED
@@ -2818,6 +2992,8 @@ static void _trdrop_HirProgram(void* vp) {
     _tr_drop_val((void*)(self->type_alias_types), ({ static const _TrDropDesc _tdd_t273 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t273; }));
     _tr_drop_val((void*)(self->borrow_params), ({ static const _TrDropDesc _tdd_t274 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t274; }));
 }
+static void _trrel_HirProgram(void* vp) { _tr_obj_release(vp, _trdrop_HirProgram); }
+static const TrTypeInfo _trti_HirProgram = { "HirProgram", _tr_obj_retain, _trrel_HirProgram, _trdrop_HirProgram, NULL, TR_TI_NONE, (uint32_t)sizeof(HirProgram) };
 #endif
 
 #ifndef MirBlock_STRUCT_DEFINED
@@ -2834,6 +3010,8 @@ static void _trdrop_MirBlock(void* vp) {
     _tr_drop_val((void*)(self->stmts), ({ static const _TrDropDesc _tdd_t275 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t275; }));
     _tr_obj_release(self->hir_block, _trdrop_HirBlock);
 }
+static void _trrel_MirBlock(void* vp) { _tr_obj_release(vp, _trdrop_MirBlock); }
+static const TrTypeInfo _trti_MirBlock = { "MirBlock", _tr_obj_retain, _trrel_MirBlock, _trdrop_MirBlock, NULL, TR_TI_NONE, (uint32_t)sizeof(MirBlock) };
 #endif
 
 #ifndef DropSite_STRUCT_DEFINED
@@ -2848,6 +3026,8 @@ static void _trdrop_DropSite(void* vp) {
     _tr_obj_release(self->hir_block, _trdrop_HirBlock);
     _tr_drop_val((void*)(self->places), ({ static const _TrDropDesc _tdd_t276 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t276; }));
 }
+static void _trrel_DropSite(void* vp) { _tr_obj_release(vp, _trdrop_DropSite); }
+static const TrTypeInfo _trti_DropSite = { "DropSite", _tr_obj_retain, _trrel_DropSite, _trdrop_DropSite, NULL, TR_TI_NONE, (uint32_t)sizeof(DropSite) };
 #endif
 
 #ifndef BorrowEdge_STRUCT_DEFINED
@@ -2871,6 +3051,8 @@ static void _trdrop_BorrowEdge(void* vp) {
     _tr_str_release(self->path);
     _tr_str_release(self->chk_path);
 }
+static void _trrel_BorrowEdge(void* vp) { _tr_obj_release(vp, _trdrop_BorrowEdge); }
+static const TrTypeInfo _trti_BorrowEdge = { "BorrowEdge", _tr_obj_retain, _trrel_BorrowEdge, _trdrop_BorrowEdge, NULL, TR_TI_NONE, (uint32_t)sizeof(BorrowEdge) };
 #endif
 
 #ifndef PWrite_STRUCT_DEFINED
@@ -2887,6 +3069,8 @@ static void _trdrop_PWrite(void* vp) {
     _tr_str_release(self->root);
     _tr_str_release(self->path);
 }
+static void _trrel_PWrite(void* vp) { _tr_obj_release(vp, _trdrop_PWrite); }
+static const TrTypeInfo _trti_PWrite = { "PWrite", _tr_obj_retain, _trrel_PWrite, _trdrop_PWrite, NULL, TR_TI_NONE, (uint32_t)sizeof(PWrite) };
 #endif
 
 #ifndef MirFunction_STRUCT_DEFINED
@@ -2918,6 +3102,8 @@ static void _trdrop_MirFunction(void* vp) {
     _tr_str_release(self->unchecked);
     _tr_str_release(self->non_total_reason);
 }
+static void _trrel_MirFunction(void* vp) { _tr_obj_release(vp, _trdrop_MirFunction); }
+static const TrTypeInfo _trti_MirFunction = { "MirFunction", _tr_obj_retain, _trrel_MirFunction, _trdrop_MirFunction, NULL, TR_TI_NONE, (uint32_t)sizeof(MirFunction) };
 #endif
 
 #ifndef MirProgram_STRUCT_DEFINED
@@ -2930,6 +3116,8 @@ static void _trdrop_MirProgram(void* vp) {
     MirProgram* self = (MirProgram*)vp; (void)self;
     _tr_drop_val((void*)(self->functions), ({ static const _TrDropDesc _tdd_t286 = {_TR_DK_OBJ, 0, _trdrop_MirFunction}; static const _TrDropDesc _tdd_t287 = {_TR_DK_LIST_PTR, &_tdd_t286, 0}; &_tdd_t287; }));
 }
+static void _trrel_MirProgram(void* vp) { _tr_obj_release(vp, _trdrop_MirProgram); }
+static const TrTypeInfo _trti_MirProgram = { "MirProgram", _tr_obj_retain, _trrel_MirProgram, _trdrop_MirProgram, NULL, TR_TI_NONE, (uint32_t)sizeof(MirProgram) };
 #endif
 
 #ifndef MirBuilder_STRUCT_DEFINED
@@ -2987,6 +3175,8 @@ static void _trdrop_MirBuilder(void* vp) {
     _tr_drop_val((void*)(self->ix_loopvar), ({ static const _TrDropDesc _tdd_t307 = {_TR_DK_DICT, 0, 0}; &_tdd_t307; }));
     _tr_drop_val((void*)(self->ix_act), ({ static const _TrDropDesc _tdd_t308 = {_TR_DK_DICT, 0, 0}; &_tdd_t308; }));
 }
+static void _trrel_MirBuilder(void* vp) { _tr_obj_release(vp, _trdrop_MirBuilder); }
+static const TrTypeInfo _trti_MirBuilder = { "MirBuilder", _tr_obj_retain, _trrel_MirBuilder, _trdrop_MirBuilder, NULL, TR_TI_NONE, (uint32_t)sizeof(MirBuilder) };
 #endif
 
 #ifndef LiveSet_STRUCT_DEFINED
@@ -2999,6 +3189,8 @@ static void _trdrop_LiveSet(void* vp) {
     LiveSet* self = (LiveSet*)vp; (void)self;
     _tr_drop_val((void*)(self->items), ({ static const _TrDropDesc _tdd_t309 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t309; }));
 }
+static void _trrel_LiveSet(void* vp) { _tr_obj_release(vp, _trdrop_LiveSet); }
+static const TrTypeInfo _trti_LiveSet = { "LiveSet", _tr_obj_retain, _trrel_LiveSet, _trdrop_LiveSet, NULL, TR_TI_NONE, (uint32_t)sizeof(LiveSet) };
 #endif
 
 #ifndef PfState_STRUCT_DEFINED
@@ -3026,6 +3218,8 @@ static void _trdrop_PfState(void* vp) {
     _tr_drop_val((void*)(self->nul), ({ static const _TrDropDesc _tdd_t316 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t316; }));
     _tr_drop_val((void*)(self->sz), ({ static const _TrDropDesc _tdd_t317 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t317; }));
 }
+static void _trrel_PfState(void* vp) { _tr_obj_release(vp, _trdrop_PfState); }
+static const TrTypeInfo _trti_PfState = { "PfState", _tr_obj_retain, _trrel_PfState, _trdrop_PfState, NULL, TR_TI_NONE, (uint32_t)sizeof(PfState) };
 #endif
 
 #ifndef PfCtx_STRUCT_DEFINED
@@ -3070,6 +3264,8 @@ static void _trdrop_PfCtx(void* vp) {
     _tr_drop_val((void*)(self->origin), ({ static const _TrDropDesc _tdd_t330 = {_TR_DK_STRBOX, 0, 0}; static const _TrDropDesc _tdd_t331 = {_TR_DK_DICT, &_tdd_t330, 0}; &_tdd_t331; }));
     _tr_drop_val((void*)(self->externs), ({ static const _TrDropDesc _tdd_t332 = {_TR_DK_DICT, 0, 0}; &_tdd_t332; }));
 }
+static void _trrel_PfCtx(void* vp) { _tr_obj_release(vp, _trdrop_PfCtx); }
+static const TrTypeInfo _trti_PfCtx = { "PfCtx", _tr_obj_retain, _trrel_PfCtx, _trdrop_PfCtx, NULL, TR_TI_NONE, (uint32_t)sizeof(PfCtx) };
 #endif
 
 #ifndef MvSig_STRUCT_DEFINED
@@ -3085,6 +3281,8 @@ static void _trdrop_MvSig(void* vp) {
     _tr_obj_release(self->f, _trdrop_HirFunction);
     _tr_drop_val((void*)(self->gens), ({ static const _TrDropDesc _tdd_t333 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t333; }));
 }
+static void _trrel_MvSig(void* vp) { _tr_obj_release(vp, _trdrop_MvSig); }
+static const TrTypeInfo _trti_MvSig = { "MvSig", _tr_obj_retain, _trrel_MvSig, _trdrop_MvSig, NULL, TR_TI_NONE, (uint32_t)sizeof(MvSig) };
 #endif
 
 #ifndef MvState_STRUCT_DEFINED
@@ -3102,6 +3300,8 @@ static void _trdrop_MvState(void* vp) {
     _tr_drop_val((void*)(self->all), ({ static const _TrDropDesc _tdd_t335 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t335; }));
     _tr_drop_val((void*)(self->lp), ({ static const _TrDropDesc _tdd_t336 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t336; }));
 }
+static void _trrel_MvState(void* vp) { _tr_obj_release(vp, _trdrop_MvState); }
+static const TrTypeInfo _trti_MvState = { "MvState", _tr_obj_retain, _trrel_MvState, _trdrop_MvState, NULL, TR_TI_NONE, (uint32_t)sizeof(MvState) };
 #endif
 
 #ifndef MvCtx_STRUCT_DEFINED
@@ -3165,6 +3365,8 @@ static void _trdrop_MvCtx(void* vp) {
     _tr_drop_val((void*)(self->ex_line), ({ static const _TrDropDesc _tdd_t361 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t361; }));
     _tr_drop_val((void*)(self->ex_site), ({ static const _TrDropDesc _tdd_t362 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t362; }));
 }
+static void _trrel_MvCtx(void* vp) { _tr_obj_release(vp, _trdrop_MvCtx); }
+static const TrTypeInfo _trti_MvCtx = { "MvCtx", _tr_obj_retain, _trrel_MvCtx, _trdrop_MvCtx, NULL, TR_TI_NONE, (uint32_t)sizeof(MvCtx) };
 #endif
 
 #ifndef Symbol_STRUCT_DEFINED
@@ -3213,6 +3415,8 @@ static void _trdrop_Symbol(void* vp) {
     _tr_str_release(self->dangling_src);
     _tr_str_release(self->borrows_region);
 }
+static void _trrel_Symbol(void* vp) { _tr_obj_release(vp, _trdrop_Symbol); }
+static const TrTypeInfo _trti_Symbol = { "Symbol", _tr_obj_retain, _trrel_Symbol, _trdrop_Symbol, NULL, TR_TI_NONE, (uint32_t)sizeof(Symbol) };
 #endif
 
 #ifndef Scope_STRUCT_DEFINED
@@ -3227,6 +3431,8 @@ static void _trdrop_Scope(void* vp) {
     _tr_drop_val((void*)(self->variables), ({ static const _TrDropDesc _tdd_t363 = {_TR_DK_DICT, 0, 0}; &_tdd_t363; }));
     _tr_drop_val((void*)(self->decl_order), ({ static const _TrDropDesc _tdd_t364 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t364; }));
 }
+static void _trrel_Scope(void* vp) { _tr_obj_release(vp, _trdrop_Scope); }
+static const TrTypeInfo _trti_Scope = { "Scope", _tr_obj_retain, _trrel_Scope, _trdrop_Scope, NULL, TR_TI_NONE, (uint32_t)sizeof(Scope) };
 #endif
 
 #ifndef Sema_STRUCT_DEFINED
@@ -3530,6 +3736,8 @@ static void _trdrop_Sema(void* vp) {
     _tr_drop_val((void*)(self->gen_drop_ok), ({ static const _TrDropDesc _tdd_t501 = {_TR_DK_DICT, 0, 0}; &_tdd_t501; }));
     _tr_str_release(self->cb_opt_pn);
 }
+static void _trrel_Sema(void* vp) { _tr_obj_release(vp, _trdrop_Sema); }
+static const TrTypeInfo _trti_Sema = { "Sema", _tr_obj_retain, _trrel_Sema, _trdrop_Sema, NULL, TR_TI_NONE, (uint32_t)sizeof(Sema) };
 #endif
 
 #ifndef RcSite_STRUCT_DEFINED
@@ -3551,6 +3759,8 @@ static void _trdrop_RcSite(void* vp) {
     _tr_str_release(self->recv);
     _tr_str_release(self->meth);
 }
+static void _trrel_RcSite(void* vp) { _tr_obj_release(vp, _trdrop_RcSite); }
+static const TrTypeInfo _trti_RcSite = { "RcSite", _tr_obj_retain, _trrel_RcSite, _trdrop_RcSite, NULL, TR_TI_NONE, (uint32_t)sizeof(RcSite) };
 #endif
 
 #ifndef RcFn_STRUCT_DEFINED
@@ -3652,6 +3862,8 @@ static void _trdrop_RcFn(void* vp) {
     _tr_drop_val((void*)(self->mcname), ({ static const _TrDropDesc _tdd_t544 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t544; }));
     _tr_drop_val((void*)(self->msgs), ({ static const _TrDropDesc _tdd_t545 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t545; }));
 }
+static void _trrel_RcFn(void* vp) { _tr_obj_release(vp, _trdrop_RcFn); }
+static const TrTypeInfo _trti_RcFn = { "RcFn", _tr_obj_retain, _trrel_RcFn, _trdrop_RcFn, NULL, TR_TI_NONE, (uint32_t)sizeof(RcFn) };
 #endif
 
 #ifndef RcCk_STRUCT_DEFINED
@@ -3708,6 +3920,8 @@ static void _trdrop_RcCk(void* vp) {
     _tr_drop_val((void*)(self->fvs_val), ({ static const _TrDropDesc _tdd_t566 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t566; }));
     _tr_str_release(self->lk_kind);
 }
+static void _trrel_RcCk(void* vp) { _tr_obj_release(vp, _trdrop_RcCk); }
+static const TrTypeInfo _trti_RcCk = { "RcCk", _tr_obj_retain, _trrel_RcCk, _trdrop_RcCk, NULL, TR_TI_NONE, (uint32_t)sizeof(RcCk) };
 #endif
 
 #ifndef TxVar_STRUCT_DEFINED
@@ -3726,6 +3940,8 @@ static void _trdrop_TxVar(void* vp) {
     TxVar* self = (TxVar*)vp; (void)self;
     _tr_str_release(self->name);
 }
+static void _trrel_TxVar(void* vp) { _tr_obj_release(vp, _trdrop_TxVar); }
+static const TrTypeInfo _trti_TxVar = { "TxVar", _tr_obj_retain, _trrel_TxVar, _trdrop_TxVar, NULL, TR_TI_NONE, (uint32_t)sizeof(TxVar) };
 #endif
 
 #ifndef TxCk_STRUCT_DEFINED
@@ -3752,6 +3968,8 @@ static void _trdrop_TxCk(void* vp) {
     _tr_drop_val((void*)(self->out), ({ static const _TrDropDesc _tdd_t572 = {_TR_DK_DICT, 0, 0}; &_tdd_t572; }));
     _tr_drop_val((void*)(self->disc), ({ static const _TrDropDesc _tdd_t573 = {_TR_DK_DICT, 0, 0}; &_tdd_t573; }));
 }
+static void _trrel_TxCk(void* vp) { _tr_obj_release(vp, _trdrop_TxCk); }
+static const TrTypeInfo _trti_TxCk = { "TxCk", _tr_obj_retain, _trrel_TxCk, _trdrop_TxCk, NULL, TR_TI_NONE, (uint32_t)sizeof(TxCk) };
 #endif
 
 #ifndef Formatter_STRUCT_DEFINED
@@ -3776,6 +3994,8 @@ static void _trdrop_Formatter(void* vp) {
     _tr_drop_val((void*)(self->c_trailing), ({ static const _TrDropDesc _tdd_t576 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t576; }));
     _tr_drop_val((void*)(self->decl_lines), ({ static const _TrDropDesc _tdd_t577 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t577; }));
 }
+static void _trrel_Formatter(void* vp) { _tr_obj_release(vp, _trdrop_Formatter); }
+static const TrTypeInfo _trti_Formatter = { "Formatter", _tr_obj_retain, _trrel_Formatter, _trdrop_Formatter, NULL, TR_TI_NONE, (uint32_t)sizeof(Formatter) };
 #endif
 
 #ifndef DocItem_STRUCT_DEFINED
@@ -3796,6 +4016,8 @@ static void _trdrop_DocItem(void* vp) {
     _tr_str_release(self->doc);
     _tr_str_release(self->owner);
 }
+static void _trrel_DocItem(void* vp) { _tr_obj_release(vp, _trdrop_DocItem); }
+static const TrTypeInfo _trti_DocItem = { "DocItem", _tr_obj_retain, _trrel_DocItem, _trdrop_DocItem, NULL, TR_TI_NONE, (uint32_t)sizeof(DocItem) };
 #endif
 
 #ifndef DocModule_STRUCT_DEFINED
@@ -3814,6 +4036,8 @@ static void _trdrop_DocModule(void* vp) {
     _tr_str_release(self->doc);
     _tr_drop_val((void*)(self->items), ({ static const _TrDropDesc _tdd_t578 = {_TR_DK_OBJ, 0, _trdrop_DocItem}; static const _TrDropDesc _tdd_t579 = {_TR_DK_LIST_PTR, &_tdd_t578, 0}; &_tdd_t579; }));
 }
+static void _trrel_DocModule(void* vp) { _tr_obj_release(vp, _trdrop_DocModule); }
+static const TrTypeInfo _trti_DocModule = { "DocModule", _tr_obj_retain, _trrel_DocModule, _trdrop_DocModule, NULL, TR_TI_NONE, (uint32_t)sizeof(DocModule) };
 #endif
 
 #ifndef CTok_STRUCT_DEFINED
@@ -3827,6 +4051,8 @@ static void _trdrop_CTok(void* vp) {
     CTok* self = (CTok*)vp; (void)self;
     _tr_str_release(self->text);
 }
+static void _trrel_CTok(void* vp) { _tr_obj_release(vp, _trdrop_CTok); }
+static const TrTypeInfo _trti_CTok = { "CTok", _tr_obj_retain, _trrel_CTok, _trdrop_CTok, NULL, TR_TI_NONE, (uint32_t)sizeof(CTok) };
 #endif
 
 #ifndef Bindgen_STRUCT_DEFINED
@@ -3857,6 +4083,8 @@ static void _trdrop_Bindgen(void* vp) {
     _tr_drop_val((void*)(self->defined), ({ static const _TrDropDesc _tdd_t583 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t583; }));
     _tr_drop_val((void*)(self->skip_syms), ({ static const _TrDropDesc _tdd_t584 = {_TR_DK_DICT, 0, 0}; &_tdd_t584; }));
 }
+static void _trrel_Bindgen(void* vp) { _tr_obj_release(vp, _trdrop_Bindgen); }
+static const TrTypeInfo _trti_Bindgen = { "Bindgen", _tr_obj_retain, _trrel_Bindgen, _trdrop_Bindgen, NULL, TR_TI_NONE, (uint32_t)sizeof(Bindgen) };
 #endif
 
 #ifndef CppType_STRUCT_DEFINED
@@ -3873,6 +4101,8 @@ static void _trdrop_CppType(void* vp) {
     CppType* self = (CppType*)vp; (void)self;
     _tr_str_release(self->base);
 }
+static void _trrel_CppType(void* vp) { _tr_obj_release(vp, _trdrop_CppType); }
+static const TrTypeInfo _trti_CppType = { "CppType", _tr_obj_retain, _trrel_CppType, _trdrop_CppType, NULL, TR_TI_NONE, (uint32_t)sizeof(CppType) };
 #endif
 
 #ifndef NameSnap_STRUCT_DEFINED
@@ -3902,6 +4132,8 @@ static void _trdrop_NameSnap(void* vp) {
     _tr_str_release(self->vtc);
     _tr_str_release(self->sh);
 }
+static void _trrel_NameSnap(void* vp) { _tr_obj_release(vp, _trdrop_NameSnap); }
+static const TrTypeInfo _trti_NameSnap = { "NameSnap", _tr_obj_retain, _trrel_NameSnap, _trdrop_NameSnap, NULL, TR_TI_NONE, (uint32_t)sizeof(NameSnap) };
 #endif
 
 #ifndef WrapSave_STRUCT_DEFINED
@@ -3920,6 +4152,8 @@ static void _trdrop_WrapSave(void* vp) {
     _tr_drop_val((void*)(self->o), ({ static const _TrDropDesc _tdd_t587 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t587; }));
     _tr_drop_val((void*)(self->r), ({ static const _TrDropDesc _tdd_t588 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t588; }));
 }
+static void _trrel_WrapSave(void* vp) { _tr_obj_release(vp, _trdrop_WrapSave); }
+static const TrTypeInfo _trti_WrapSave = { "WrapSave", _tr_obj_retain, _trrel_WrapSave, _trdrop_WrapSave, NULL, TR_TI_NONE, (uint32_t)sizeof(WrapSave) };
 #endif
 
 #ifndef CGenerator_STRUCT_DEFINED
@@ -4122,6 +4356,8 @@ static void _trdrop_CGenerator(void* vp) {
     _tr_drop_val((void*)(self->loop_done_stack), ({ static const _TrDropDesc _tdd_t668 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t668; }));
     _tr_str_release(self->cur_src_file);
 }
+static void _trrel_CGenerator(void* vp) { _tr_obj_release(vp, _trdrop_CGenerator); }
+static const TrTypeInfo _trti_CGenerator = { "CGenerator", _tr_obj_retain, _trrel_CGenerator, _trdrop_CGenerator, NULL, TR_TI_NONE, (uint32_t)sizeof(CGenerator) };
 #endif
 
 #ifndef CppExporter_STRUCT_DEFINED
@@ -4142,6 +4378,8 @@ static void _trdrop_CppExporter(void* vp) {
     _tr_drop_val((void*)(self->list_elems), ({ static const _TrDropDesc _tdd_t670 = {_TR_DK_STRBOX, 0, 0}; static const _TrDropDesc _tdd_t671 = {_TR_DK_DICT, &_tdd_t670, 0}; &_tdd_t671; }));
     _tr_drop_val((void*)(self->dict_variants), ({ static const _TrDropDesc _tdd_t672 = {_TR_DK_STRBOX, 0, 0}; static const _TrDropDesc _tdd_t673 = {_TR_DK_DICT, &_tdd_t672, 0}; &_tdd_t673; }));
 }
+static void _trrel_CppExporter(void* vp) { _tr_obj_release(vp, _trdrop_CppExporter); }
+static const TrTypeInfo _trti_CppExporter = { "CppExporter", _tr_obj_retain, _trrel_CppExporter, _trdrop_CppExporter, NULL, TR_TI_NONE, (uint32_t)sizeof(CppExporter) };
 #endif
 
 #ifndef LBlock_STRUCT_DEFINED
@@ -4156,6 +4394,8 @@ static void _trdrop_LBlock(void* vp) {
     LBlock* self = (LBlock*)vp; (void)self;
     _tr_drop_val((void*)(self->insts), ({ static const _TrDropDesc _tdd_t674 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t674; }));
 }
+static void _trrel_LBlock(void* vp) { _tr_obj_release(vp, _trdrop_LBlock); }
+static const TrTypeInfo _trti_LBlock = { "LBlock", _tr_obj_retain, _trrel_LBlock, _trdrop_LBlock, NULL, TR_TI_NONE, (uint32_t)sizeof(LBlock) };
 #endif
 
 #ifndef LFunc_STRUCT_DEFINED
@@ -4216,6 +4456,8 @@ static void _trdrop_LFunc(void* vp) {
     _tr_drop_val((void*)(self->defers), ({ static const _TrDropDesc _tdd_t693 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t693; }));
     _tr_drop_val((void*)(self->mutex_unlocks), ({ static const _TrDropDesc _tdd_t694 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t694; }));
 }
+static void _trrel_LFunc(void* vp) { _tr_obj_release(vp, _trdrop_LFunc); }
+static const TrTypeInfo _trti_LFunc = { "LFunc", _tr_obj_retain, _trrel_LFunc, _trdrop_LFunc, NULL, TR_TI_NONE, (uint32_t)sizeof(LFunc) };
 #endif
 
 #ifndef ClassLayout_STRUCT_DEFINED
@@ -4237,6 +4479,8 @@ static void _trdrop_ClassLayout(void* vp) {
     _tr_drop_val((void*)(self->ftags), ({ static const _TrDropDesc _tdd_t696 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t696; }));
     _tr_drop_val((void*)(self->fcls), ({ static const _TrDropDesc _tdd_t697 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t697; }));
 }
+static void _trrel_ClassLayout(void* vp) { _tr_obj_release(vp, _trdrop_ClassLayout); }
+static const TrTypeInfo _trti_ClassLayout = { "ClassLayout", _tr_obj_retain, _trrel_ClassLayout, _trdrop_ClassLayout, NULL, TR_TI_NONE, (uint32_t)sizeof(ClassLayout) };
 #endif
 
 #ifndef VariantLayout_STRUCT_DEFINED
@@ -4255,6 +4499,8 @@ static void _trdrop_VariantLayout(void* vp) {
     _tr_drop_val((void*)(self->ftags), ({ static const _TrDropDesc _tdd_t699 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t699; }));
     _tr_drop_val((void*)(self->fcls), ({ static const _TrDropDesc _tdd_t700 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t700; }));
 }
+static void _trrel_VariantLayout(void* vp) { _tr_obj_release(vp, _trdrop_VariantLayout); }
+static const TrTypeInfo _trti_VariantLayout = { "VariantLayout", _tr_obj_retain, _trrel_VariantLayout, _trdrop_VariantLayout, NULL, TR_TI_NONE, (uint32_t)sizeof(VariantLayout) };
 #endif
 
 #ifndef EnumLayout_STRUCT_DEFINED
@@ -4269,6 +4515,8 @@ static void _trdrop_EnumLayout(void* vp) {
     _tr_str_release(self->name);
     _tr_drop_val((void*)(self->variants), ({ static const _TrDropDesc _tdd_t701 = {_TR_DK_OBJ, 0, _trdrop_VariantLayout}; static const _TrDropDesc _tdd_t702 = {_TR_DK_LIST_PTR, &_tdd_t701, 0}; &_tdd_t702; }));
 }
+static void _trrel_EnumLayout(void* vp) { _tr_obj_release(vp, _trdrop_EnumLayout); }
+static const TrTypeInfo _trti_EnumLayout = { "EnumLayout", _tr_obj_retain, _trrel_EnumLayout, _trdrop_EnumLayout, NULL, TR_TI_NONE, (uint32_t)sizeof(EnumLayout) };
 #endif
 
 #ifndef LModule_STRUCT_DEFINED
@@ -4328,6 +4576,8 @@ static void _trdrop_LModule(void* vp) {
     _tr_drop_val((void*)(self->fn_owned_names), ({ static const _TrDropDesc _tdd_t725 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t725; }));
     _tr_drop_val((void*)(self->overloaded_sigs), ({ static const _TrDropDesc _tdd_t726 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t726; }));
 }
+static void _trrel_LModule(void* vp) { _tr_obj_release(vp, _trdrop_LModule); }
+static const TrTypeInfo _trti_LModule = { "LModule", _tr_obj_retain, _trrel_LModule, _trdrop_LModule, NULL, TR_TI_NONE, (uint32_t)sizeof(LModule) };
 #endif
 
 #ifndef LlvmEmitter_STRUCT_DEFINED
@@ -4348,6 +4598,8 @@ static void _trdrop_LlvmEmitter(void* vp) {
     _tr_obj_release(self->cur, _trdrop_LFunc);
     _tr_str_release(self->cur_ret);
 }
+static void _trrel_LlvmEmitter(void* vp) { _tr_obj_release(vp, _trdrop_LlvmEmitter); }
+static const TrTypeInfo _trti_LlvmEmitter = { "LlvmEmitter", _tr_obj_retain, _trrel_LlvmEmitter, _trdrop_LlvmEmitter, NULL, TR_TI_NONE, (uint32_t)sizeof(LlvmEmitter) };
 #endif
 
 #ifndef LlvmGenerator_STRUCT_DEFINED
@@ -4361,6 +4613,8 @@ static void _trdrop_LlvmGenerator(void* vp) {
     LlvmGenerator* self = (LlvmGenerator*)vp; (void)self;
     _tr_str_release(self->fail_note);
 }
+static void _trrel_LlvmGenerator(void* vp) { _tr_obj_release(vp, _trdrop_LlvmGenerator); }
+static const TrTypeInfo _trti_LlvmGenerator = { "LlvmGenerator", _tr_obj_retain, _trrel_LlvmGenerator, _trdrop_LlvmGenerator, NULL, TR_TI_NONE, (uint32_t)sizeof(LlvmGenerator) };
 #endif
 
 #ifndef ByteBuf_STRUCT_DEFINED
@@ -4374,6 +4628,8 @@ typedef struct ByteBuf {
 static void _trdrop_ByteBuf(void* vp) {
     ByteBuf* self = (ByteBuf*)vp; (void)self;
 }
+static void _trrel_ByteBuf(void* vp) { _tr_obj_release(vp, _trdrop_ByteBuf); }
+static const TrTypeInfo _trti_ByteBuf = { "ByteBuf", _tr_obj_retain, _trrel_ByteBuf, _trdrop_ByteBuf, NULL, TR_TI_NONE, (uint32_t)sizeof(ByteBuf) };
 #endif
 
 #ifndef Reloc_STRUCT_DEFINED
@@ -4389,6 +4645,8 @@ static void _trdrop_Reloc(void* vp) {
     Reloc* self = (Reloc*)vp; (void)self;
     _tr_str_release(self->symbol);
 }
+static void _trrel_Reloc(void* vp) { _tr_obj_release(vp, _trdrop_Reloc); }
+static const TrTypeInfo _trti_Reloc = { "Reloc", _tr_obj_retain, _trrel_Reloc, _trdrop_Reloc, NULL, TR_TI_NONE, (uint32_t)sizeof(Reloc) };
 #endif
 
 #ifndef Jump_STRUCT_DEFINED
@@ -4401,6 +4659,8 @@ typedef struct Jump {
 static void _trdrop_Jump(void* vp) {
     Jump* self = (Jump*)vp; (void)self;
 }
+static void _trrel_Jump(void* vp) { _tr_obj_release(vp, _trdrop_Jump); }
+static const TrTypeInfo _trti_Jump = { "Jump", _tr_obj_retain, _trrel_Jump, _trdrop_Jump, NULL, TR_TI_NONE, (uint32_t)sizeof(Jump) };
 #endif
 
 #ifndef EncodedFunc_STRUCT_DEFINED
@@ -4418,6 +4678,8 @@ static void _trdrop_EncodedFunc(void* vp) {
     _tr_obj_release(self->code, _trdrop_ByteBuf);
     _tr_drop_val((void*)(self->relocs), ({ static const _TrDropDesc _tdd_t727 = {_TR_DK_OBJ, 0, _trdrop_Reloc}; static const _TrDropDesc _tdd_t728 = {_TR_DK_LIST_PTR, &_tdd_t727, 0}; &_tdd_t728; }));
 }
+static void _trrel_EncodedFunc(void* vp) { _tr_obj_release(vp, _trdrop_EncodedFunc); }
+static const TrTypeInfo _trti_EncodedFunc = { "EncodedFunc", _tr_obj_retain, _trrel_EncodedFunc, _trdrop_EncodedFunc, NULL, TR_TI_NONE, (uint32_t)sizeof(EncodedFunc) };
 #endif
 
 #ifndef TextReloc_STRUCT_DEFINED
@@ -4433,6 +4695,8 @@ static void _trdrop_TextReloc(void* vp) {
     TextReloc* self = (TextReloc*)vp; (void)self;
     _tr_str_release(self->sym);
 }
+static void _trrel_TextReloc(void* vp) { _tr_obj_release(vp, _trdrop_TextReloc); }
+static const TrTypeInfo _trti_TextReloc = { "TextReloc", _tr_obj_retain, _trrel_TextReloc, _trdrop_TextReloc, NULL, TR_TI_NONE, (uint32_t)sizeof(TextReloc) };
 #endif
 
 #ifndef NativeGenerator_STRUCT_DEFINED
@@ -4448,6 +4712,8 @@ static void _trdrop_NativeGenerator(void* vp) {
     _tr_str_release(self->target);
     _tr_str_release(self->fail_note);
 }
+static void _trrel_NativeGenerator(void* vp) { _tr_obj_release(vp, _trdrop_NativeGenerator); }
+static const TrTypeInfo _trti_NativeGenerator = { "NativeGenerator", _tr_obj_retain, _trrel_NativeGenerator, _trdrop_NativeGenerator, NULL, TR_TI_NONE, (uint32_t)sizeof(NativeGenerator) };
 #endif
 
 #ifndef GVal_STRUCT_DEFINED
@@ -4462,6 +4728,8 @@ static void _trdrop_GVal(void* vp) {
     _tr_str_release(self->ty);
     _tr_str_release(self->val);
 }
+static void _trrel_GVal(void* vp) { _tr_obj_release(vp, _trdrop_GVal); }
+static const TrTypeInfo _trti_GVal = { "GVal", _tr_obj_retain, _trrel_GVal, _trdrop_GVal, NULL, TR_TI_NONE, (uint32_t)sizeof(GVal) };
 #endif
 
 #ifndef GpuEmitter_STRUCT_DEFINED
@@ -4491,6 +4759,8 @@ static void _trdrop_GpuEmitter(void* vp) {
     _tr_str_release(self->ret_llty);
     _tr_drop_val((void*)(self->dev_fns), ({ static const _TrDropDesc _tdd_t732 = {_TR_DK_OBJ, 0, _trdrop_HirFunction}; static const _TrDropDesc _tdd_t733 = {_TR_DK_LIST_PTR, &_tdd_t732, 0}; &_tdd_t733; }));
 }
+static void _trrel_GpuEmitter(void* vp) { _tr_obj_release(vp, _trdrop_GpuEmitter); }
+static const TrTypeInfo _trti_GpuEmitter = { "GpuEmitter", _tr_obj_retain, _trrel_GpuEmitter, _trdrop_GpuEmitter, NULL, TR_TI_NONE, (uint32_t)sizeof(GpuEmitter) };
 #endif
 
 #ifndef GpuGenerator_STRUCT_DEFINED
@@ -4505,6 +4775,8 @@ static void _trdrop_GpuGenerator(void* vp) {
     GpuGenerator* self = (GpuGenerator*)vp; (void)self;
     _tr_str_release(self->fail_note);
 }
+static void _trrel_GpuGenerator(void* vp) { _tr_obj_release(vp, _trdrop_GpuGenerator); }
+static const TrTypeInfo _trti_GpuGenerator = { "GpuGenerator", _tr_obj_retain, _trrel_GpuGenerator, _trdrop_GpuGenerator, NULL, TR_TI_NONE, (uint32_t)sizeof(GpuGenerator) };
 #endif
 
 #ifndef MacroCtx_STRUCT_DEFINED
@@ -4524,6 +4796,8 @@ static void _trdrop_MacroCtx(void* vp) {
     _tr_str_release(self->result);
     _tr_str_release(self->error_msg);
 }
+static void _trrel_MacroCtx(void* vp) { _tr_obj_release(vp, _trdrop_MacroCtx); }
+static const TrTypeInfo _trti_MacroCtx = { "MacroCtx", _tr_obj_retain, _trrel_MacroCtx, _trdrop_MacroCtx, NULL, TR_TI_NONE, (uint32_t)sizeof(MacroCtx) };
 #endif
 
 #ifndef FnMacroExpander_STRUCT_DEFINED
@@ -4539,6 +4813,8 @@ static void _trdrop_FnMacroExpander(void* vp) {
     FnMacroExpander* self = (FnMacroExpander*)vp; (void)self;
     _tr_drop_val((void*)(self->macros), ({ static const _TrDropDesc _tdd_t735 = {_TR_DK_DICT, 0, 0}; &_tdd_t735; }));
 }
+static void _trrel_FnMacroExpander(void* vp) { _tr_obj_release(vp, _trdrop_FnMacroExpander); }
+static const TrTypeInfo _trti_FnMacroExpander = { "FnMacroExpander", _tr_obj_retain, _trrel_FnMacroExpander, _trdrop_FnMacroExpander, NULL, TR_TI_NONE, (uint32_t)sizeof(FnMacroExpander) };
 #endif
 
 typedef struct List_Token { Token* data; size_t len; size_t capacity; size_t __rc; } List_Token;
