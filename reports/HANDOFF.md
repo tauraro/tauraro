@@ -51,19 +51,26 @@ means no runner was free: `gh run rerun <id> --failed`.
 | G-19 `UnsafeSendable` trusted | by design |
 | G-23 strict borrow precision | fixed (Polonius-style loan sets out of scope) |
 | G-24 std strict | fixed, 296/296 |
-| G-40 generics | fixed (a98f3782); nested type args like `Box[List[int]]` are rejected with [G-1] |
+| G-40 generics | fixed (a98f3782); nested type args (`Box[List[int]]`, `Box[Box[int]]`, `Pair[Dict[str, List[int]], int]`, inferred `wrap(wrap(4))`) fixed in 1501c71 |
 | G-43 fuzz `[C-1]` escapes | fixed by measurement (0 in 7,000 fresh programs); nightly fuzz guards it |
 | G-50 nothing formally proven | partial: paper spec `docs/lang/advanced/12_formal_core.md` + `tests/spec/core_model.py`; no mechanized proof (no Lean installed) |
 
 ## Open work, in priority order
-1. **Leaks (C3)**: "generic class instances follow the plain-class ARC protocol" — pushed to
-   master with its seed if CI is green; otherwise see the newest commits. Remaining: burn down
-   `tests/asan_leak_allow.list`; tests that leak but are in neither list:
-   175_user_free_drops, list_alias_grow_no_m6, match_scrutinee_call_arg, KAT 330/333/334.
-2. **Nested generics** — branch `wip/nested-generics` (unfinished, not gated): support
-   `Box[List[int]]`, `Box[Option[int]]`, `Box[Box[int]]` in monomorphisation (mangling,
-   recursive substitution, drop glue, methods/dunders/iteration), then drop the [G-1]
-   restriction and propagate requirements through nested args.
+1. **Leaks (C3)**: DONE on master (55a1944, seed 171173d). Remaining: burn down
+   `tests/asan_leak_allow.list`; tests that leak but are in neither list: 175_user_free_drops,
+   list_alias_grow_no_m6, match_scrutinee_call_arg, KAT 330/333/334. New open G-04 shapes found
+   by the nested-generics work: a collection passed to a generic function or generic class method
+   leaks (`sema` exports borrow-only params only for non-generic functions and classes,
+   `src/sema.tr` near `hp.borrow_params.push`), and a call chained on a generic-instance result
+   (`c.get().val()`, `c: Box[Box[int]]`) leaks the retained temporary.
+2. **Nested generics**: DONE (1501c71, seed da2aba2). `wip/nested-generics` is superseded; it can be deleted.
+2b. **Red nightly fuzz** (not caused by the above; reproduces on the 171173d compiler):
+   `fuzz-nightly` has failed daily since Dec 14 (badprog / tokfuzz ICEs on generic-class tests such
+   as generic_class_drop.tr, 176_generic_user_free.tr, generic_param_cast_to_pointer.tr,
+   spawn_moved_release.tr), and `tests/fuzz/ci_fuzz.sh ci` fails locally in the run2 differential:
+   seed 1610005 MISMATCH (`want: A got: 17`) and seed 1610011 CRASH (`malloc(): unaligned fastbin
+   chunk detected 2`, i.e. heap corruption). Reproduce with `TAURAROC=$PWD/tauraroc bash tests/fuzz/ci_fuzz.sh ci`.
+   Check the corresponding CI run first: the pinned CI seeds passed on 303f277.
 3. **Constant-time crypto** — branch `wip/constant-time-crypto` (2 commits: bitsliced AES
    S-box, masked GHASH, branch-free NIST point add, `scripts/ct_check.sh` MSan taint harness,
    `scripts/o2_diff.sh` + manual macOS workflow). Only partly tested: run the full test suite
