@@ -1538,7 +1538,7 @@ pub class CGenerator:
             self.w("    size_t __rc;\n")
             # its drop glue (`_trdrop_<mono>`, or NULL for a user-free() class): _tr_gen_drop
             # releases an instance known only by its template name through it
-            self.w("    void (*__drop)(void*);\n")
+            self.w("    const TrTypeInfo* __ti;\n")
         mut fi = 0
         while fi < cls.fields.len:
             mut f = cls.fields.get(fi)
@@ -1655,6 +1655,7 @@ pub class CGenerator:
         # fresh instance that never escapes (see Sema._gen_local_owned). type_subst is still active.
         if not _mono_vt and not self._cls_has_method(cls, "free"):
             self.w("static void _trdrop_" + mono_name + "(void* vp);\n")
+            self.w("static const TrTypeInfo _trti_" + mono_name + ";\n")
             mut _gd_sb = StringBuilder.init(256)
             self.buf        = _gd_sb
             self.struct_buf = _gd_sb
@@ -3088,6 +3089,7 @@ pub class CGenerator:
             if not _is_invalid_ptr(c as usize):
                 if c.generics.len == 0 and not self.value_types.contains(c.name) and not self.has_method(c.name, "free"):
                     self.ws("static void " + self.obj_drop_fn(c.name) + "(void* vp);\n")
+                    self.ws("static const TrTypeInfo _trti_" + c.name + ";\n")
                     if self.debug_leaks:
                         self.debug_meta.insert(c.name, true)
                         self.ws("static const _TrObjMeta _trmeta_" + c.name + ";\n")
@@ -3223,6 +3225,12 @@ pub class CGenerator:
                         _csf = _csf + 1
                 self.ws("}\n")
                 if self.debug_meta.contains(c.name): self.gen_class_trace(c)
+                mut _ti_trace = "NULL"
+                if self.debug_meta.contains(c.name): _ti_trace = "_trtrace_" + c.name
+                mut _ti_flags = "TR_TI_NONE"
+                if self.has_method(c.name, "__del__"): _ti_flags = "TR_TI_HAS_DEL"
+                self.ws("static void _trrel_" + c.name + "(void* vp) { _tr_obj_release(vp, _trdrop_" + c.name + "); }\n")
+                self.ws("static const TrTypeInfo _trti_" + c.name + " = { \"" + c.name + "\", _tr_obj_retain, _trrel_" + c.name + ", _trdrop_" + c.name + ", " + _ti_trace + ", " + _ti_flags + ", (uint32_t)sizeof(" + c.name + ") };\n")
         self.ws("#endif\n\n")
 
     pub def _cls_has_method(self, c: HirClass, mn: str) -> bool:
@@ -3272,7 +3280,11 @@ pub class CGenerator:
                 mut cf = self.coll_release_stmt("self->" + fcn, fty)
                 if cf != "": self.w("    " + cf + "\n")
             i = i + 1
-        self.w("}\n\n")
+        self.w("}\n")
+        mut _mti_flags = "TR_TI_GENERIC"
+        if self._cls_has_method(c, "__del__"): _mti_flags = "TR_TI_GENERIC | TR_TI_HAS_DEL"
+        self.w("static void _trrel_" + mono + "(void* vp) { _tr_obj_release(vp, _trdrop_" + mono + "); }\n")
+        self.w("static const TrTypeInfo _trti_" + mono + " = { \"" + mono + "\", _tr_obj_retain, _trrel_" + mono + ", _trdrop_" + mono + ", NULL, " + _mti_flags + ", (uint32_t)sizeof(" + mono + ") };\n\n")
 
     pub def gen_enum_struct(self, e: HirEnum):
         # Emit tag constants
@@ -5591,7 +5603,7 @@ pub class CGenerator:
         # Inside a generic monomorph a class-typed parameter (`T`) names its concrete class.
         mut rn = self.resolve_generic_tyname(tn)
         # A generic template (`Box` of a `Box[int]` value): the instance carries its mono's glue.
-        if self.classes.contains(rn) and self.classes.get(rn).generics.len > 0: return "_tr_gen_drop"
+        if self.classes.contains(rn) and self.classes.get(rn).generics.len > 0: return "_tr_gen_drop_ti"
         return "_trdrop_" + rn
 
     pub def _is_generic_tmpl(self, tn: str) -> bool:
@@ -5600,7 +5612,7 @@ pub class CGenerator:
     # The drop glue an allocated mono records in its `__drop` slot (NULL: a user-free() class).
     pub def _gen_drop_ref(self, c: HirClass, mn: str) -> str:
         if self._cls_has_method(c, "free"): return "NULL"
-        return "_trdrop_" + mn
+        return "&_trti_" + mn
 
     # F-4: build a stable SPEC string "kind|keykind|typename" for a Mutex collection
     # payload type (or "" if we can't free it here — conservative, a leak not a
@@ -6963,13 +6975,13 @@ pub class CGenerator:
                         mut sfx = self.type_args_suffix(ident_ty.args)
                         self.ensure_mono(ucls, ident_ty.args)
                         mut mn = n + "_" + sfx
-                        return "((" + mn + "*)_tr_gobj_alloc(sizeof(" + mn + "), " + self._gen_drop_ref(ucls, mn) + "))"
+                        return "((" + mn + "*)_tr_gobj_alloc_ti(sizeof(" + mn + "), " + self._gen_drop_ref(ucls, mn) + "))"
                     # Synthesize mono name from active type_subst when args absent in HIR
                     if ucls.generics.len > 0:
                         mut sfx2 = self.synth_class_suffix(ucls)
                         if sfx2 != "":
                             mut mn2 = n + "_" + sfx2
-                            return "((" + mn2 + "*)_tr_gobj_alloc(sizeof(" + mn2 + "), " + self._gen_drop_ref(ucls, mn2) + "))"
+                            return "((" + mn2 + "*)_tr_gobj_alloc_ti(sizeof(" + mn2 + "), " + self._gen_drop_ref(ucls, mn2) + "))"
                     if self.debug_leaks and self.debug_meta.contains(n):
                         return "((" + n + "*)_tr_obj_alloc_reg(sizeof(" + n + "), &_trmeta_" + n + "))"
                     return "((" + n + "*)_tr_obj_alloc(sizeof(" + n + ")))"
