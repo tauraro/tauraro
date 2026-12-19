@@ -95,3 +95,4 @@ tests/regression/trstr_utility_methods.tr
 tests/regression/generic_nested_type_args.tr
 tests/regression/generic_nested_type_args_drop.tr
 tests/regression/generic_nested_infer.tr
+tests/regression/str_fresh_recv_once.tr

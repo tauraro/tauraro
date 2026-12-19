@@ -1,0 +1,16 @@
+# A fresh str receiver (call result) is evaluated exactly once and released once,
+# including when the method result is a new string (slice) or a scalar.
+def mk(c: List[int]) -> str:
+    c.append(1)
+    return "ab" + str(c.len())
+
+def main():
+    mut c: List[int] = []
+    assert mk(c).upper() == "AB1"
+    assert c.len() == 1
+    assert mk(c).slice(0, 2) == "ab"
+    assert c.len() == 2
+    assert mk(c).len() == 3
+    assert c.len() == 3
+    assert ("bravo" + str(0).slice(0, 0)) == "bravo"
+    print("ok")

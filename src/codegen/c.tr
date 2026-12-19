@@ -7685,11 +7685,22 @@ pub class CGenerator:
     # temporary that flush_wraps releases after the call (the bare temporary leaked).
     pub def _fresh_recv_str(self, obj: Pointer[HirExpr], obj_s: str) -> str:
         if obj_s.starts_with("_tr_str_wrap("): return obj_s
+        # already bound to a statement temporary (gen_method_call_impl hoists a `_tr_str_wrap(..)` receiver
+        # once): a second temporary would release the same string twice.
+        if obj_s.starts_with("_wt") or obj_s.starts_with("_rt"): return obj_s
         match obj.read():
             case HirExpr.ECall(_, _, _): pass
             case HirExpr.EMethodCall(_, _, _, _): pass
             case _: return obj_s
         if not _is_str_type(self.resolve_generic_prim(hir_expr_type(obj).name)) or not self._is_fresh_str_expr(obj): return obj_s
+        # The str dispatch can reach this twice for one receiver (falls through from the first block to the
+        # second): reuse the temp already hoisted for this exact receiver, or the call is evaluated twice.
+        mut di = 0
+        while di < self.wrap_temp_decls.len:
+            mut d = self.wrap_temp_decls.get(di)
+            if d.starts_with("TrStr _rt") and d.ends_with(" = (" + obj_s + ")"):
+                return d.slice(6, d.len - (" = (" + obj_s + ")").len)
+            di = di + 1
         mut tmp = "_rt" + self.next_temp()
         self.wrap_temp_decls.push("TrStr " + tmp + " = (" + obj_s + ")")
         self.wrap_temp_names.push(tmp)
