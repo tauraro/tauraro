@@ -18,8 +18,8 @@
 # liveness + outlives engine -> refcount elision, plus --strict [B-1]/[B-3] borrow
 # errors). `--emit mir` also dumps the CFG for inspection.
 
-from ast import AstType
-from hir import HirProgram, HirFunction, HirBlock, HirStmt, HirExpr, hir_expr_type
+from ast import AstType, Pattern
+from hir import HirProgram, HirFunction, HirBlock, HirStmt, HirExpr, HirCatchClause, HirMatchArm, hir_expr_type
 from core.vec import Vec
 from core.map import Map
 from core.string import StringBuilder
@@ -325,6 +325,8 @@ pub enum MirTerm:
     TBranch(cond: Pointer[HirExpr], t: int, e: int) # cond ? bb{t} : bb{e}
     TReturn(value: Pointer[HirExpr])
     TReturnVoid()
+    TRaise(value: Pointer[HirExpr])                 # uncaught raise / ? unwind exit
+    TUnwindBranch(expr: Pointer[HirExpr], ok_bb: int, err_bb: int) # ? operator split
     TUnset()                                        # placeholder until set
 
 pub def box_mirstmt(s: MirStmt) -> Pointer[MirStmt]:
@@ -431,6 +433,10 @@ pub class MirBuilder:
     pub pwrites: Vec[PWrite]
     pub defers: Vec[Pointer[HirStmt]]   # `defer` statements seen so far (re-lowered at exits)
     pub in_defer: int                   # >0 while lowering deferred statements
+    pub try_catch_targets: Vec[int]     # enclosing try catch-dispatch block (-1 if no catches)
+    pub try_finally_blocks: Vec[HirBlock] # enclosing try finally blocks (innermost at top)
+    pub try_loop_depth: Vec[int]        # loop_break.len when each enclosing try was entered
+    pub in_finally: int                 # >0 while re-lowering finally on exit
     pub unchecked: str                  # see MirFunction.unchecked
     pub total: bool                     # OC-MIR Stage 1: see MirFunction.total
     pub non_total_reason: str           # first reason total was cleared
@@ -458,6 +464,10 @@ extend MirBuilder:
         b.pwrites       = Vec[PWrite].init(2)
         b.defers        = Vec[Pointer[HirStmt]].init(0)
         b.in_defer      = 0
+        b.try_catch_targets  = Vec[int].init(0)
+        b.try_finally_blocks = Vec[HirBlock].init(0)
+        b.try_loop_depth     = Vec[int].init(0)
+        b.in_finally         = 0
         b.unchecked     = ""
         b.total         = true
         b.non_total_reason = ""
@@ -664,6 +674,354 @@ def _ix_block_exits(hb: HirBlock) -> bool:
         i = i - 1
     return false
 
+# Run enclosing try-finally blocks (innermost first) for exits leaving at least
+# min_loop_depth (0 for return/raise/?, loop_break.len for break/continue).
+def lower_enclosing_finallies(b: MirBuilder, min_loop_depth: int):
+    if b.try_finally_blocks.len == 0 or b.in_finally > 0: return
+    b.in_finally = b.in_finally + 1
+    mut fi = b.try_finally_blocks.len - 1
+    while fi >= 0:
+        if b.try_loop_depth.get(fi) < min_loop_depth: break
+        mut fb = b.try_finally_blocks.get(fi)
+        if fb.stmts.len > 0:
+            lower_stmts(b, fb)
+            if b.terminated(): b.cur = b.new_block()
+        fi = fi - 1
+    b.in_finally = b.in_finally - 1
+
+def _expr_has_cf(e: Pointer[HirExpr]) -> bool:
+    if e as usize == 0 as usize: return false
+    match e.read():
+        case HirExpr.ETryExpr(_, _): return true
+        case HirExpr.EDo(_, _): return true
+        case HirExpr.EMatchExpr(_, _, _): return true
+        case HirExpr.ELoop(_, _): return true
+        case HirExpr.EWhileExpr(_, _, _, _): return true
+        case HirExpr.ETry(_, _, _, _): return true
+        case HirExpr.EBinOp(_, l, r, _): return _expr_has_cf(l) or _expr_has_cf(r)
+        case HirExpr.EUnaryOp(_, x, _): return _expr_has_cf(x)
+        case HirExpr.ECall(callee, args, _):
+            if _expr_has_cf(callee): return true
+            mut i = 0
+            while i < args.len:
+                if _expr_has_cf(args.get(i)): return true
+                i = i + 1
+            return false
+        case HirExpr.EMethodCall(obj, _, args, _):
+            if _expr_has_cf(obj): return true
+            mut i = 0
+            while i < args.len:
+                if _expr_has_cf(args.get(i)): return true
+                i = i + 1
+            return false
+        case HirExpr.EPropAccess(obj, _, _): return _expr_has_cf(obj)
+        case HirExpr.EIndex(obj, idx, _): return _expr_has_cf(obj) or _expr_has_cf(idx)
+        case HirExpr.ECast(x, _): return _expr_has_cf(x)
+        case HirExpr.EAwait(x, _): return _expr_has_cf(x)
+        case HirExpr.EAwaitTimeout(x, t, _): return _expr_has_cf(x) or _expr_has_cf(t)
+        case HirExpr.EYield(x, _): return _expr_has_cf(x)
+        case HirExpr.EIfElse(c, t, f, _): return _expr_has_cf(c) or _expr_has_cf(t) or _expr_has_cf(f)
+        case HirExpr.EFString(parts, _):
+            mut i = 0
+            while i < parts.len:
+                mut p = parts.get(i)
+                if p.is_expr and _expr_has_cf(p.expr): return true
+                mut si = 0
+                while si < p.spec_args.len:
+                    if _expr_has_cf(p.spec_args.get(si)): return true
+                    si = si + 1
+                i = i + 1
+            return false
+        case HirExpr.EList(items, _):
+            mut i = 0
+            while i < items.len:
+                if _expr_has_cf(items.get(i)): return true
+                i = i + 1
+            return false
+        case HirExpr.ESet(items, _):
+            mut i = 0
+            while i < items.len:
+                if _expr_has_cf(items.get(i)): return true
+                i = i + 1
+            return false
+        case HirExpr.ETuple(items, _):
+            mut i = 0
+            while i < items.len:
+                if _expr_has_cf(items.get(i)): return true
+                i = i + 1
+            return false
+        case HirExpr.EDict(ks, vs, _):
+            mut i = 0
+            while i < ks.len:
+                if _expr_has_cf(ks.get(i)): return true
+                i = i + 1
+            mut j = 0
+            while j < vs.len:
+                if _expr_has_cf(vs.get(j)): return true
+                j = j + 1
+            return false
+        case HirExpr.ESuperMethodCall(_, _, args, _):
+            mut i = 0
+            while i < args.len:
+                if _expr_has_cf(args.get(i)): return true
+                i = i + 1
+            return false
+        case HirExpr.ESlice(s, e2, st, _): return _expr_has_cf(s) or _expr_has_cf(e2) or _expr_has_cf(st)
+        case HirExpr.ERange(s, e2, _, _): return _expr_has_cf(s) or _expr_has_cf(e2)
+        case HirExpr.EListComp(el, gens, _):
+            if _expr_has_cf(el): return true
+            mut i = 0
+            while i < gens.len:
+                mut g = gens.get(i).read()
+                if _expr_has_cf(g.iter): return true
+                mut ji = 0
+                while ji < g.ifs.len:
+                    if _expr_has_cf(g.ifs.get(ji)): return true
+                    ji = ji + 1
+                i = i + 1
+            return false
+        case HirExpr.EGeneratorExpr(el, gens, _):
+            if _expr_has_cf(el): return true
+            mut i = 0
+            while i < gens.len:
+                mut g = gens.get(i).read()
+                if _expr_has_cf(g.iter): return true
+                mut ji = 0
+                while ji < g.ifs.len:
+                    if _expr_has_cf(g.ifs.get(ji)): return true
+                    ji = ji + 1
+                i = i + 1
+            return false
+        case _: return false
+
+# Lower try/catch/finally in total_mode with explicit unwind/catch/finally edges.
+def lower_try_total(b: MirBuilder, try_body: HirBlock, catches: Vec[Pointer[HirCatchClause]], finally_b: HirBlock):
+    mut try_entry = b.new_block()
+    mut try_body_bb = b.new_block()
+    mut catch_dispatch = -1
+    if catches.len > 0: catch_dispatch = b.new_block()
+    mut fin_bb = b.new_block()
+    mut after_bb = b.new_block()
+    if not b.terminated(): b.set_term(MirTerm.TGoto(try_entry))
+    b.cur = try_entry
+    if catch_dispatch >= 0:
+        b.set_term(MirTerm.TBranch(0 as Pointer[HirExpr], try_body_bb, catch_dispatch))
+    else:
+        b.set_term(MirTerm.TGoto(try_body_bb))
+    b.try_catch_targets.push(catch_dispatch)
+    b.try_finally_blocks.push(finally_b)
+    b.try_loop_depth.push(b.loop_break.len)
+    b.cur = try_body_bb
+    lower_stmts(b, try_body)
+    if not b.terminated(): b.set_term(MirTerm.TGoto(fin_bb))
+    b.try_catch_targets.pop()
+    if catch_dispatch >= 0:
+        mut cur_disp = catch_dispatch
+        mut tci = 0
+        while tci < catches.len:
+            mut tcc = catches.get(tci).read()
+            mut cb = b.new_block()
+            b.cur = cur_disp
+            if tci + 1 < catches.len:
+                mut next_disp = b.new_block()
+                b.set_term(MirTerm.TBranch(0 as Pointer[HirExpr], cb, next_disp))
+                cur_disp = next_disp
+            else:
+                b.set_term(MirTerm.TGoto(cb))
+            b.cur = cb
+            if tcc.err_name != "" and tcc.err_name != "_":
+                b.push_stmt(MirStmt.MDeclare(tcc.err_name, 0 as Pointer[HirExpr]))
+            lower_stmts(b, tcc.body)
+            if not b.terminated(): b.set_term(MirTerm.TGoto(fin_bb))
+            tci = tci + 1
+    b.try_finally_blocks.pop()
+    b.try_loop_depth.pop()
+    b.cur = fin_bb
+    lower_stmts(b, finally_b)
+    if not b.terminated(): b.set_term(MirTerm.TGoto(after_bb))
+    b.cur = after_bb
+
+# Lower expression-level control flow (?, do:, match expr, loop:, while:, try:) in total_mode.
+def lower_expr_effects(b: MirBuilder, e: Pointer[HirExpr]):
+    if not b.total_mode or e as usize == 0 as usize: return
+    if not _expr_has_cf(e): return
+    match e.read():
+        case HirExpr.ETryExpr(inner, _):
+            lower_expr_effects(b, inner)
+            mut ok_bb = b.new_block()
+            mut err_bb = b.new_block()
+            b.set_term(MirTerm.TUnwindBranch(inner, ok_bb, err_bb))
+            b.cur = err_bb
+            lower_enclosing_finallies(b, 0)
+            lower_defers(b)
+            if b.terminated(): b.cur = b.new_block()
+            b.set_term(MirTerm.TRaise(0 as Pointer[HirExpr]))
+            b.cur = ok_bb
+        case HirExpr.EDo(body, _):
+            lower_stmts(b, body)
+        case HirExpr.ETry(tb, cs, fb, _):
+            lower_try_total(b, tb, cs, fb)
+        case HirExpr.EMatchExpr(subj, arms, _):
+            lower_expr_effects(b, subj)
+            mut me_exit = b.new_block()
+            mut mai = 0
+            while mai < arms.len:
+                mut marm = arms.get(mai)
+                mut arm_body = b.new_block()
+                mut arm_next = b.new_block()
+                b.set_term(MirTerm.TBranch(subj, arm_body, arm_next))
+                b.cur = arm_body
+                if marm.guard as usize != 0 as usize:
+                    lower_expr_effects(b, marm.guard)
+                    b.push_stmt(MirStmt.MEval(marm.guard))
+                lower_stmts(b, marm.body)
+                if not b.terminated(): b.set_term(MirTerm.TGoto(me_exit))
+                b.cur = arm_next
+                mai = mai + 1
+            if not b.terminated(): b.set_term(MirTerm.TGoto(me_exit))
+            b.cur = me_exit
+        case HirExpr.ELoop(body, _):
+            mut l_hdr = b.new_block()
+            mut l_exit = b.new_block()
+            b.set_term(MirTerm.TGoto(l_hdr))
+            b.cur = l_hdr
+            b.loop_continue.push(l_hdr)
+            b.loop_break.push(l_exit)
+            lower_stmts(b, body)
+            b.loop_continue.pop()
+            b.loop_break.pop()
+            if not b.terminated(): b.set_term(MirTerm.TGoto(l_hdr))
+            b.cur = l_exit
+        case HirExpr.EWhileExpr(cond, body, else_body, _):
+            mut w_hdr = b.new_block()
+            mut w_body = b.new_block()
+            mut w_else = b.new_block()
+            mut w_exit = b.new_block()
+            b.set_term(MirTerm.TGoto(w_hdr))
+            b.cur = w_hdr
+            lower_expr_effects(b, cond)
+            b.set_term(MirTerm.TBranch(cond, w_body, w_else))
+            b.cur = w_body
+            b.loop_continue.push(w_hdr)
+            b.loop_break.push(w_exit)
+            lower_stmts(b, body)
+            b.loop_continue.pop()
+            b.loop_break.pop()
+            if not b.terminated(): b.set_term(MirTerm.TGoto(w_hdr))
+            b.cur = w_else
+            lower_stmts(b, else_body)
+            if not b.terminated(): b.set_term(MirTerm.TGoto(w_exit))
+            b.cur = w_exit
+        case HirExpr.EIfElse(c, t, f, _):
+            lower_expr_effects(b, c)
+            if _expr_has_cf(t) or _expr_has_cf(f):
+                mut tb = b.new_block()
+                mut eb = b.new_block()
+                mut jb = b.new_block()
+                b.set_term(MirTerm.TBranch(c, tb, eb))
+                b.cur = tb
+                lower_expr_effects(b, t)
+                if not b.terminated(): b.set_term(MirTerm.TGoto(jb))
+                b.cur = eb
+                lower_expr_effects(b, f)
+                if not b.terminated(): b.set_term(MirTerm.TGoto(jb))
+                b.cur = jb
+        case HirExpr.EBinOp(_, l, r, _):
+            lower_expr_effects(b, l)
+            lower_expr_effects(b, r)
+        case HirExpr.EUnaryOp(_, x, _): lower_expr_effects(b, x)
+        case HirExpr.ECall(callee, args, _):
+            lower_expr_effects(b, callee)
+            mut i = 0
+            while i < args.len:
+                lower_expr_effects(b, args.get(i))
+                i = i + 1
+        case HirExpr.EMethodCall(obj, _, args, _):
+            lower_expr_effects(b, obj)
+            mut i = 0
+            while i < args.len:
+                lower_expr_effects(b, args.get(i))
+                i = i + 1
+        case HirExpr.EPropAccess(obj, _, _): lower_expr_effects(b, obj)
+        case HirExpr.EIndex(obj, idx, _):
+            lower_expr_effects(b, obj)
+            lower_expr_effects(b, idx)
+        case HirExpr.ECast(x, _): lower_expr_effects(b, x)
+        case HirExpr.EAwait(x, _): lower_expr_effects(b, x)
+        case HirExpr.EAwaitTimeout(x, t, _):
+            lower_expr_effects(b, x)
+            lower_expr_effects(b, t)
+        case HirExpr.EYield(x, _): lower_expr_effects(b, x)
+        case HirExpr.EFString(parts, _):
+            mut i = 0
+            while i < parts.len:
+                mut p = parts.get(i)
+                if p.is_expr: lower_expr_effects(b, p.expr)
+                mut si = 0
+                while si < p.spec_args.len:
+                    lower_expr_effects(b, p.spec_args.get(si))
+                    si = si + 1
+                i = i + 1
+        case HirExpr.EList(items, _):
+            mut i = 0
+            while i < items.len:
+                lower_expr_effects(b, items.get(i))
+                i = i + 1
+        case HirExpr.ESet(items, _):
+            mut i = 0
+            while i < items.len:
+                lower_expr_effects(b, items.get(i))
+                i = i + 1
+        case HirExpr.ETuple(items, _):
+            mut i = 0
+            while i < items.len:
+                lower_expr_effects(b, items.get(i))
+                i = i + 1
+        case HirExpr.EDict(ks, vs, _):
+            mut i = 0
+            while i < ks.len:
+                lower_expr_effects(b, ks.get(i))
+                i = i + 1
+            mut j = 0
+            while j < vs.len:
+                lower_expr_effects(b, vs.get(j))
+                j = j + 1
+        case HirExpr.ESuperMethodCall(_, _, args, _):
+            mut i = 0
+            while i < args.len:
+                lower_expr_effects(b, args.get(i))
+                i = i + 1
+        case HirExpr.ESlice(s, e2, st, _):
+            lower_expr_effects(b, s)
+            lower_expr_effects(b, e2)
+            lower_expr_effects(b, st)
+        case HirExpr.ERange(s, e2, _, _):
+            lower_expr_effects(b, s)
+            lower_expr_effects(b, e2)
+        case HirExpr.EListComp(el, gens, _):
+            mut i = 0
+            while i < gens.len:
+                mut g = gens.get(i).read()
+                lower_expr_effects(b, g.iter)
+                mut ji = 0
+                while ji < g.ifs.len:
+                    lower_expr_effects(b, g.ifs.get(ji))
+                    ji = ji + 1
+                i = i + 1
+            lower_expr_effects(b, el)
+        case HirExpr.EGeneratorExpr(el, gens, _):
+            mut i = 0
+            while i < gens.len:
+                mut g = gens.get(i).read()
+                lower_expr_effects(b, g.iter)
+                mut ji = 0
+                while ji < g.ifs.len:
+                    lower_expr_effects(b, g.ifs.get(ji))
+                    ji = ji + 1
+                i = i + 1
+            lower_expr_effects(b, el)
+        case _: pass
+
 # Lower one HIR block's statements into the builder's CFG, flattening control flow.
 def lower_stmts(b: MirBuilder, hb: HirBlock):
     mut saved_hb = b.cur_hb
@@ -678,6 +1036,7 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
         mut sp = hb.stmts.get(i)
         match sp.read():
             case HirStmt.SLet(nm, _, slet_m, _, _, slet_ty, val):
+                lower_expr_effects(b, val)
                 b.push_stmt(MirStmt.MDeclare(nm, val))
                 # Symbolic indices: an immutable let declared once, outside every loop, holds
                 # one value for the whole call.
@@ -740,6 +1099,7 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                                 case _: pass
                         case _: pass
             case HirStmt.SAssign(tgt, val):
+                lower_expr_effects(b, val)
                 # Record the place when the target is a simple local, so liveness
                 # can track def/use; field/index targets stay opaque (eval).
                 match tgt.read():
@@ -756,6 +1116,7 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                                     case HirExpr.EIdent(_, _, _): b.record_borrow(pw_root, fr_src, false)
                                     case _: b.record_path_borrow(pw_root, fr_src, _pl_path_b(b, val), false)
             case HirStmt.SExpr(e):
+                lower_expr_effects(b, e)
                 b.push_stmt(MirStmt.MEval(e))
                 # `holder.append(x)` into a List[ref T]: the list now borrows x.
                 match e.read():
@@ -773,14 +1134,15 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                                 case _: pass
                     case _: pass
             case HirStmt.SReturn(v):
-                if b.defers.len > 0 and b.in_defer == 0:
-                    # Deferred statements run after the return value is computed: keep the
-                    # value's uses first, then the defers, then the exit.
+                lower_expr_effects(b, v)
+                if (b.total_mode and b.try_finally_blocks.len > 0) or (b.defers.len > 0 and b.in_defer == 0):
                     if v as usize != 0 as usize: b.push_stmt(MirStmt.MEval(v))
+                    if b.total_mode: lower_enclosing_finallies(b, 0)
                     lower_defers(b)
                     if b.terminated(): b.cur = b.new_block()
                 b.set_term(MirTerm.TReturn(v))
             case HirStmt.SIf(cond, then_b, else_b):
+                lower_expr_effects(b, cond)
                 mut tb = b.new_block()
                 mut eb = b.new_block()
                 mut jb = b.new_block()
@@ -811,6 +1173,7 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                 mut exit_b = b.new_block()
                 b.set_term(MirTerm.TGoto(hdr))
                 b.cur = hdr
+                lower_expr_effects(b, cond)
                 b.set_term(MirTerm.TBranch(cond, body_b, exit_b))
                 b.cur = body_b
                 b.loop_continue.push(hdr)
@@ -862,6 +1225,10 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                 if not b.terminated(): b.set_term(MirTerm.TGoto(fu_hdr))
                 b.cur = fu_exit
             case HirStmt.STry(try_body, catches, finally_b):
+                if b.total_mode:
+                    lower_try_total(b, try_body, catches, finally_b)
+                    i = i + 1
+                    continue
                 # Conservative model: try -> catch* -> finally -> after as a TGoto
                 # chain (no branch cond needed). Each body is its own block AND a
                 # drop target. Over-approximates reachability (assumes all run),
@@ -916,8 +1283,10 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                 if not b.terminated(): b.set_term(MirTerm.TGoto(m_exit))
                 b.cur = m_exit
             case HirStmt.SAssert(acond, amsg):
+                lower_expr_effects(b, acond)
                 b.push_stmt(MirStmt.MEval(acond))
                 if amsg as usize != 0 as usize:
+                    lower_expr_effects(b, amsg)
                     b.push_stmt(MirStmt.MEval(amsg))
             case HirStmt.SUnsafe(ubody):
                 # Lower the `unsafe:` body TRANSPARENTLY so liveness still sees its
@@ -942,11 +1311,20 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                 lower_stmts(b, ubody)
                 b.in_unsafe = b.in_unsafe - 1
             case HirStmt.SRaise(rval):
-                # `raise` exits, but we model it as a plain eval (non-terminating)
-                # so liveness only OVER-approximates (keeps values live past it) —
-                # never an early drop. The HIR codegen owns the actual unwinding.
-                if rval as usize != 0 as usize:
-                    b.push_stmt(MirStmt.MEval(rval))
+                if b.total_mode:
+                    lower_expr_effects(b, rval)
+                    if b.try_catch_targets.len > 0 and b.try_catch_targets.get(b.try_catch_targets.len - 1) >= 0:
+                        if rval as usize != 0 as usize: b.push_stmt(MirStmt.MEval(rval))
+                        b.set_term(MirTerm.TGoto(b.try_catch_targets.get(b.try_catch_targets.len - 1)))
+                    else:
+                        if rval as usize != 0 as usize: b.push_stmt(MirStmt.MEval(rval))
+                        lower_enclosing_finallies(b, 0)
+                        lower_defers(b)
+                        if b.terminated(): b.cur = b.new_block()
+                        b.set_term(MirTerm.TRaise(rval))
+                else:
+                    if rval as usize != 0 as usize:
+                        b.push_stmt(MirStmt.MEval(rval))
             case HirStmt.SWith(witems, _, wbody):
                 # `with items as aliases: body` — evaluate the context exprs
                 # (captures their uses), then inline the body transparently. The
@@ -957,22 +1335,21 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                     wi = wi + 1
                 lower_stmts(b, wbody)
             case HirStmt.SMultiLet(_, _, mlval):
-                # Tuple/destructuring let: evaluate the value (captures its uses);
-                # the bound names are left undeclared in the MIR (non-owned) so
-                # they're never auto-dropped — HIR codegen owns them.
+                lower_expr_effects(b, mlval)
                 b.push_stmt(MirStmt.MEval(mlval))
             case HirStmt.SLineMarker(_):
                 pass    # source-line marker: semantically a no-op, keeps completeness
             case HirStmt.SAutoDrop(_, _):
                 pass    # sema's own drop; the MIR recomputes drops, so ignore it
                         # here (and avoid double-drop when MIR drives codegen)
-            case HirStmt.SBreak(_):
-                # `break` jumps to the innermost loop's exit block — a real CFG
-                # edge, so liveness/ownership see locals declared before the break
-                # as dead on this path and drop them correctly. Modelling it (vs
-                # the old `case _:` -> incomplete) lets functions that merely use
-                # break/continue keep MIR-driven drops instead of the HIR fallback.
+            case HirStmt.SBreak(bval):
+                if b.total_mode and bval as usize != 0 as usize:
+                    lower_expr_effects(b, bval)
+                    b.push_stmt(MirStmt.MEval(bval))
                 if b.loop_break.len > 0:
+                    if b.total_mode:
+                        lower_enclosing_finallies(b, b.loop_break.len)
+                        if b.terminated(): b.cur = b.new_block()
                     b.set_term(MirTerm.TGoto(b.loop_break.get(b.loop_break.len - 1)))
                 else:
                     b.complete = false   # break outside a loop (rejected by sema)
@@ -981,6 +1358,9 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                 # `continue` jumps to the innermost loop's header (re-test the
                 # condition / advance the iterator).
                 if b.loop_continue.len > 0:
+                    if b.total_mode:
+                        lower_enclosing_finallies(b, b.loop_break.len)
+                        if b.terminated(): b.cur = b.new_block()
                     b.set_term(MirTerm.TGoto(b.loop_continue.get(b.loop_continue.len - 1)))
                 else:
                     b.complete = false
@@ -992,38 +1372,31 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
             # byte-identical to before.
             case HirStmt.SPass:
                 b.complete = false   # a no-op for the checks
-                b.mark_non_total("pass")
             case HirStmt.SDefer(dstmt):
                 # Runs at every function exit: remembered here, re-lowered before each
                 # `return` and at the end of the body (lower_function), so the deferred
                 # statement's uses / invalidations are seen at the exits.
                 b.complete = false
-                b.mark_non_total("defer")
                 b.defers.push(dstmt)
             case HirStmt.SSpawn(sexpr):
-                # A call that captures its arguments: their uses happen here.
                 b.complete = false
-                b.mark_non_total("spawn")
+                lower_expr_effects(b, sexpr)
                 b.push_stmt(MirStmt.MEval(sexpr))
             case HirStmt.STaskGroup(tgbody):
                 # The group joins before it exits: its body is lowered inline.
                 b.complete = false
-                b.mark_non_total("task_group")
                 lower_stmts(b, tgbody)
             case HirStmt.SGpuBlock(gbody):
                 b.complete = false
-                b.mark_non_total("gpu_block")
                 lower_stmts(b, gbody)
             case HirStmt.SFree(fname):
                 # `free(x)` invalidates x like a reassignment does.
                 b.complete = false
-                b.mark_non_total("free")
                 b.push_stmt(MirStmt.MAssign(fname, 0 as Pointer[HirExpr]))
             case HirStmt.SChanSelect(sarms):
                 # N-way branch: every arm evaluates its channel / value / timeout and
                 # runs its body; all arms join a common exit.
                 b.complete = false
-                b.mark_non_total("select")
                 mut sel_exit = b.new_block()
                 mut sel_entry = b.cur
                 mut sai = 0
@@ -1053,7 +1426,6 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                 # borrow-checked. Inside `unsafe:` that is the developer's audited
                 # responsibility; outside it the --strict checks fail closed.
                 b.complete = false
-                b.mark_non_total("asm")
                 if b.in_unsafe == 0: b.mark_unchecked("asm")
             case _:
                 # Statement form not yet lowered into the CFG. Mark the function
@@ -1131,6 +1503,8 @@ def lower_function_ex(hf: HirFunction, total_mode: bool) -> MirFunction:
         match rblk.term.read():
             case MirTerm.TBranch(rc, _, _): collect_raw_borrows(rc, b.unsafe_pinned)
             case MirTerm.TReturn(rv): collect_raw_borrows(rv, b.unsafe_pinned)
+            case MirTerm.TRaise(rv): collect_raw_borrows(rv, b.unsafe_pinned)
+            case MirTerm.TUnwindBranch(ue, _, _): collect_raw_borrows(ue, b.unsafe_pinned)
             case _: pass
         rbi = rbi + 1
     mf.blocks = b.blocks
@@ -1345,6 +1719,8 @@ def block_use_def(blk: MirBlock, gen: Vec[str], kill: Vec[str]):
     match blk.term.read():
         case MirTerm.TBranch(cond, _, _): add_exposed(cond, gen, kill)
         case MirTerm.TReturn(val): add_exposed(val, gen, kill)
+        case MirTerm.TRaise(val): add_exposed(val, gen, kill)
+        case MirTerm.TUnwindBranch(expr, _, _): add_exposed(expr, gen, kill)
         case _: pass
 
 def block_succs(blk: MirBlock, out: Vec[int]):
@@ -1353,6 +1729,9 @@ def block_succs(blk: MirBlock, out: Vec[int]):
         case MirTerm.TBranch(_, t, e):
             out.push(t)
             out.push(e)
+        case MirTerm.TUnwindBranch(_, ok_b, err_b):
+            out.push(ok_b)
+            out.push(err_b)
         case _: pass
 
 # A set of place names. Wrapped in a named class because nested generics
@@ -1629,6 +2008,13 @@ def block_moves(blk: MirBlock, out: Vec[str]):
                 match val.read():
                     case HirExpr.EIdent(rnm, _, _): set_add(out, rnm)
                     case _: pass
+        case MirTerm.TRaise(val):
+            collect_moves(val, out)
+            if val as usize != 0 as usize:
+                match val.read():
+                    case HirExpr.EIdent(rnm, _, _): set_add(out, rnm)
+                    case _: pass
+        case MirTerm.TUnwindBranch(expr, _, _): collect_moves(expr, out)
         case _: pass
 
 # Predecessors of block `b`: every block whose successors include b.
@@ -1739,6 +2125,8 @@ def last_use_in_block(blk: MirBlock, name: str) -> int:
     match blk.term.read():
         case MirTerm.TBranch(cond, _, _): collect_uses(cond, tt)
         case MirTerm.TReturn(val): collect_uses(val, tt)
+        case MirTerm.TRaise(val): collect_uses(val, tt)
+        case MirTerm.TUnwindBranch(expr, _, _): collect_uses(expr, tt)
         case _: pass
     if set_contains(tt, name): last = blk.stmts.len
     return last
@@ -1884,6 +2272,9 @@ def _reach_from(mf: MirFunction, start: int) -> Vec[bool]:
             case MirTerm.TBranch(_, t2, e2):
                 succ.push(t2)
                 succ.push(e2)
+            case MirTerm.TUnwindBranch(_, ok_b, err_b):
+                succ.push(ok_b)
+                succ.push(err_b)
             case _: pass
         mut si = 0
         while si < succ.len:
@@ -1923,6 +2314,8 @@ def borrower_live_after(blk: MirBlock, after_idx: int, name: str, lo: LiveSet) -
     match blk.term.read():
         case MirTerm.TBranch(cond, _, _): collect_uses(cond, tu)
         case MirTerm.TReturn(val): collect_uses(val, tu)
+        case MirTerm.TRaise(val): collect_uses(val, tu)
+        case MirTerm.TUnwindBranch(expr, _, _): collect_uses(expr, tu)
         case _: pass
     if set_contains(tu, name): return true
     return lo.has(name)
@@ -2456,6 +2849,8 @@ def term_str(t: Pointer[MirTerm]) -> str:
         case MirTerm.TBranch(_, tt, ee): return "branch <cond> ? bb" + tt.to_str() + " : bb" + ee.to_str()
         case MirTerm.TReturn(_):         return "return <expr>"
         case MirTerm.TReturnVoid():      return "return"
+        case MirTerm.TRaise(_):          return "raise <expr>"
+        case MirTerm.TUnwindBranch(_, ok_b, err_b): return "try? <expr> ? ok:bb" + ok_b.to_str() + " : err:bb" + err_b.to_str()
         case MirTerm.TUnset():           return "<unset>"
     return "<?>"
 
