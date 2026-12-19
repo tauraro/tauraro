@@ -22,6 +22,7 @@ from ast import AstType
 from hir import HirProgram, HirFunction, HirBlock, HirStmt, HirExpr, hir_expr_type
 from core.vec import Vec
 from core.map import Map
+from core.string import StringBuilder
 
 # Place paths for field-/element-granular borrow checking. `c.a.b` -> root "c", path "a.b";
 # an index step is the wildcard segment "[]" (indices are not distinguished: conservative).
@@ -403,6 +404,12 @@ pub class MirFunction:
     # statement that was not ("asm", ...). Under --strict sema rejects a non-empty
     # value instead of silently skipping the checks (fail closed).
     pub unchecked: str
+    # OC-MIR Stage 1: total-MIR flag, split from complete (which remains the
+    # legacy elision / mir_if_drop_plan gate so emitted C stays byte-identical).
+    # True iff every statement, expression, binder and CFG edge lowered faithfully.
+    pub total: bool
+    pub non_total_reason: str
+    pub total_mode: bool
 
 pub class MirProgram:
     pub functions: Vec[MirFunction]
@@ -425,6 +432,9 @@ pub class MirBuilder:
     pub defers: Vec[Pointer[HirStmt]]   # `defer` statements seen so far (re-lowered at exits)
     pub in_defer: int                   # >0 while lowering deferred statements
     pub unchecked: str                  # see MirFunction.unchecked
+    pub total: bool                     # OC-MIR Stage 1: see MirFunction.total
+    pub non_total_reason: str           # first reason total was cleared
+    pub total_mode: bool                # true when lowering in shadow total-MIR mode
     pub ix_canon: Map[str, str]         # stable int local -> canonical "base@off" (symbolic indices)
     pub ix_stable: Map[str, int]        # name -> declarations seen in the function (pre-scan)
     pub ix_facts: Vec[str]              # "k1!k2": known-distinct keys at the current point
@@ -449,6 +459,9 @@ extend MirBuilder:
         b.defers        = Vec[Pointer[HirStmt]].init(0)
         b.in_defer      = 0
         b.unchecked     = ""
+        b.total         = true
+        b.non_total_reason = ""
+        b.total_mode    = false
         b.ix_canon      = Map[str, str].init(8)
         b.ix_stable     = Map[str, int].init(8)
         b.ix_facts      = Vec[str].init(0)
@@ -460,6 +473,10 @@ extend MirBuilder:
 
     pub def mark_unchecked(self, kind: str):
         if self.unchecked == "": self.unchecked = kind
+
+    pub def mark_non_total(self, reason: str):
+        self.total = false
+        if self.non_total_reason == "": self.non_total_reason = reason
 
     # Outlives engine: record that `borrower` is a ref-borrow aliasing `source`.
     pub def record_borrow(self, borrower: str, source: str, exclusive: bool):
@@ -959,6 +976,7 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                     b.set_term(MirTerm.TGoto(b.loop_break.get(b.loop_break.len - 1)))
                 else:
                     b.complete = false   # break outside a loop (rejected by sema)
+                    b.mark_non_total("break_outside_loop")
             case HirStmt.SContinue:
                 # `continue` jumps to the innermost loop's header (re-test the
                 # condition / advance the iterator).
@@ -966,6 +984,7 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                     b.set_term(MirTerm.TGoto(b.loop_continue.get(b.loop_continue.len - 1)))
                 else:
                     b.complete = false
+                    b.mark_non_total("continue_outside_loop")
             # Roadmap 0.2 — the forms below are lowered faithfully for the --strict
             # CHECKS (borrow conflicts, [B-3]) so those checks are total. They still
             # clear `complete`, which gates only MIR-driven drops / retain elision:
@@ -973,31 +992,38 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
             # byte-identical to before.
             case HirStmt.SPass:
                 b.complete = false   # a no-op for the checks
+                b.mark_non_total("pass")
             case HirStmt.SDefer(dstmt):
                 # Runs at every function exit: remembered here, re-lowered before each
                 # `return` and at the end of the body (lower_function), so the deferred
                 # statement's uses / invalidations are seen at the exits.
                 b.complete = false
+                b.mark_non_total("defer")
                 b.defers.push(dstmt)
             case HirStmt.SSpawn(sexpr):
                 # A call that captures its arguments: their uses happen here.
                 b.complete = false
+                b.mark_non_total("spawn")
                 b.push_stmt(MirStmt.MEval(sexpr))
             case HirStmt.STaskGroup(tgbody):
                 # The group joins before it exits: its body is lowered inline.
                 b.complete = false
+                b.mark_non_total("task_group")
                 lower_stmts(b, tgbody)
             case HirStmt.SGpuBlock(gbody):
                 b.complete = false
+                b.mark_non_total("gpu_block")
                 lower_stmts(b, gbody)
             case HirStmt.SFree(fname):
                 # `free(x)` invalidates x like a reassignment does.
                 b.complete = false
+                b.mark_non_total("free")
                 b.push_stmt(MirStmt.MAssign(fname, 0 as Pointer[HirExpr]))
             case HirStmt.SChanSelect(sarms):
                 # N-way branch: every arm evaluates its channel / value / timeout and
                 # runs its body; all arms join a common exit.
                 b.complete = false
+                b.mark_non_total("select")
                 mut sel_exit = b.new_block()
                 mut sel_entry = b.cur
                 mut sai = 0
@@ -1027,6 +1053,7 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                 # borrow-checked. Inside `unsafe:` that is the developer's audited
                 # responsibility; outside it the --strict checks fail closed.
                 b.complete = false
+                b.mark_non_total("asm")
                 if b.in_unsafe == 0: b.mark_unchecked("asm")
             case _:
                 # Statement form not yet lowered into the CFG. Mark the function
@@ -1034,6 +1061,7 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                 # statement would corrupt liveness/ownership) AND so the --strict
                 # checks refuse it instead of silently skipping it.
                 b.complete = false
+                b.mark_non_total("unknown_stmt")
                 b.mark_unchecked("statement")
         i = i + 1
     while b.ix_facts.len > saved_facts: b.ix_facts.pop()
@@ -1052,6 +1080,12 @@ def lower_defers(b: MirBuilder):
     b.in_defer = b.in_defer - 1
 
 pub def lower_function(hf: HirFunction) -> MirFunction:
+    return lower_function_ex(hf, false)
+
+pub def lower_function_total(hf: HirFunction) -> MirFunction:
+    return lower_function_ex(hf, true)
+
+def lower_function_ex(hf: HirFunction, total_mode: bool) -> MirFunction:
     mut mf    = MirFunction()
     mf.name   = hf.name
     mf.params = Vec[str].init(hf.params.len)
@@ -1060,6 +1094,7 @@ pub def lower_function(hf: HirFunction) -> MirFunction:
         mf.params.push(hf.params.get(pi).name)
         pi = pi + 1
     mut b  = MirBuilder.init()
+    b.total_mode = total_mode
     b.cur  = b.new_block()           # entry block bb0
     if hf.is_unsafe: b.in_unsafe = 1 # `unsafe def`: the body is an `unsafe:` context
     mut ixp = 0
@@ -1101,6 +1136,9 @@ pub def lower_function(hf: HirFunction) -> MirFunction:
     mf.blocks = b.blocks
     mf.complete = b.complete
     mf.unchecked = b.unchecked
+    mf.total = b.total
+    mf.non_total_reason = b.non_total_reason
+    mf.total_mode = total_mode
     mf.if_bodies = b.if_bodies
     mf.unsafe_pinned = b.unsafe_pinned
     mf.borrows = b.borrows
@@ -1138,8 +1176,40 @@ pub def lower_program(hir: HirProgram) -> MirProgram:
     mut mp = MirProgram.init()
     mut i = 0
     while i < hir.functions.len:
-        mp.functions.push(lower_function(hir.functions.get(i)))
+        mp.functions.push(lower_function_total(hir.functions.get(i)))
         i = i + 1
+    mut ci = 0
+    while ci < hir.classes.len:
+        mut cls = hir.classes.get(ci)
+        mut mi = 0
+        while mi < cls.methods.len:
+            mut mf = lower_function_total(cls.methods.get(mi))
+            mf.name = cls.name + "." + mf.name
+            mp.functions.push(mf)
+            mi = mi + 1
+        ci = ci + 1
+    mut ei = 0
+    while ei < hir.enums.len:
+        mut en = hir.enums.get(ei)
+        mut emi = 0
+        while emi < en.methods.len:
+            mut emf = lower_function_total(en.methods.get(emi))
+            emf.name = en.name + "." + emf.name
+            mp.functions.push(emf)
+            emi = emi + 1
+        ei = ei + 1
+    mut ii = 0
+    while ii < hir.interfaces.len:
+        mut iface = hir.interfaces.get(ii)
+        mut imi = 0
+        while imi < iface.methods.len:
+            mut im = iface.methods.get(imi)
+            if im.body.stmts.len > 0:
+                mut imf = lower_function_total(im)
+                imf.name = iface.name + "." + imf.name
+                mp.functions.push(imf)
+            imi = imi + 1
+        ii = ii + 1
     return mp
 
 # ── Dataflow: place liveness over the CFG ────────────────────────────────────
@@ -2397,17 +2467,34 @@ def stmt_str(s: Pointer[MirStmt]) -> str:
     return "<?>"
 
 pub def dump_mir(mp: MirProgram) -> str:
-    mut out = ""
+    mut sb = StringBuilder.init(65536)
+    mut n_complete = 0
+    mut n_total = 0
+    mut n_non_total = 0
     mut fi = 0
     while fi < mp.functions.len:
         mut f = mp.functions.get(fi)
         mut tag = " [complete]"
-        if not f.complete: tag = " [INCOMPLETE - falls back to HIR]"
+        if f.complete: n_complete = n_complete + 1
+        else: tag = " [INCOMPLETE - falls back to HIR]"
+        if f.total:
+            n_total = n_total + 1
+            tag = tag + " [total]"
+        else:
+            n_non_total = n_non_total + 1
+            tag = tag + " [NON-TOTAL: " + f.non_total_reason + "]"
         if f.unchecked != "": tag = tag + " [UNCHECKED: " + f.unchecked + "]"
-        out = out + "fn " + f.name + "(" + f.params.len.to_str() + " params), " + f.blocks.len.to_str() + " blocks" + tag + ":\n"
+        sb.append("fn ")
+        sb.append(f.name)
+        sb.append("(")
+        sb.append(f.params.len.to_str())
+        sb.append(" params), ")
+        sb.append(f.blocks.len.to_str())
+        sb.append(" blocks")
+        sb.append(tag)
+        sb.append(":\n")
         mut live = compute_liveness(f)
         mut drops = compute_drops(f, live)
-        # Outlives engine: show recorded borrow edges + whether each is proven.
         if f.borrows.len > 0:
             mut outl = compute_borrow_outlives(f, live)
             mut ei = 0
@@ -2415,19 +2502,42 @@ pub def dump_mir(mp: MirProgram) -> str:
                 mut ed = f.borrows.get(ei)
                 mut verdict = "NEEDS-EXTENSION"
                 if outl.get(ei): verdict = "PROVEN"
-                out = out + "  ; borrow " + ed.borrower + " <- " + ed.source + " : " + verdict + "\n"
+                sb.append("  ; borrow ")
+                sb.append(ed.borrower)
+                sb.append(" <- ")
+                sb.append(ed.source)
+                sb.append(" : ")
+                sb.append(verdict)
+                sb.append("\n")
                 ei = ei + 1
         mut bi = 0
         while bi < f.blocks.len:
             mut blk = f.blocks.get(bi)
-            out = out + "  bb" + blk.id.to_str() + ":\n"
+            sb.append("  bb")
+            sb.append(blk.id.to_str())
+            sb.append(":\n")
             mut si = 0
             while si < blk.stmts.len:
-                out = out + "    " + stmt_str(blk.stmts.get(si)) + "\n"
+                sb.append("    ")
+                sb.append(stmt_str(blk.stmts.get(si)))
+                sb.append("\n")
                 si = si + 1
-            out = out + "    " + term_str(blk.term) + "\n"
-            out = out + "    ; live_out " + set_str(live.get(blk.id).items) + "\n"
-            out = out + "    ; drop " + set_str(drops.get(blk.id).items) + "\n"
+            sb.append("    ")
+            sb.append(term_str(blk.term))
+            sb.append("\n    ; live_out ")
+            sb.append(set_str(live.get(blk.id).items))
+            sb.append("\n    ; drop ")
+            sb.append(set_str(drops.get(blk.id).items))
+            sb.append("\n")
             bi = bi + 1
         fi = fi + 1
-    return out
+    sb.append("; MIR summary: ")
+    sb.append(mp.functions.len.to_str())
+    sb.append(" functions, ")
+    sb.append(n_complete.to_str())
+    sb.append(" complete, ")
+    sb.append(n_total.to_str())
+    sb.append(" total, ")
+    sb.append(n_non_total.to_str())
+    sb.append(" non-total\n")
+    return sb.to_string().as_str()
