@@ -1138,6 +1138,9 @@ static inline void* _tr_ti_dup(void* p, const TrTypeInfo* ti) {
 static inline void _tr_ti_drop(void* p, const TrTypeInfo* ti) {
     if (p && ti && ti->drop) ti->drop(p);
 }
+static inline void _tr_ti_trace(void* p, const TrTypeInfo* ti, _TrTraceVisit visit, void* ctx) {
+    if (p && ti && ti->trace && visit) ti->trace(p, visit, ctx);
+}
 #if defined(TAURARO_DEBUG) && (defined(__GNUC__) || defined(__clang__)) && !defined(TAURARO_BARE) && !defined(TAURARO_KERNEL)
 #  define _TR_OBJREG 1
 /* One registry per PROGRAM: every module's TU allocates and releases instances, so the
@@ -7859,6 +7862,56 @@ static inline long long _tr_idict_len(TrIDict* d) { return d ? (long long)d->len
  * garbage read from inside the function's own machine code. This struct form
  * has no pointer-bit dependency and is portable to every target. */
 typedef struct { void* fn; void* env; } TrFnVal;
+
+/* OC-MIR Stage 3 (Milestone B): Refcounted closure environments.
+ * Every closure env struct starts with TrClosureHdr:
+ *   offset 0: void* __fn           (kept at offset 0 for C-callback trampolines)
+ *   offset 8: size_t __rc          (0 = stack-allocated env, never freed; >=1 = heap RC env)
+ *   offset 16: const TrTypeInfo* __ti  (NULL for stack env; &_trti__closure_N for heap env) */
+typedef struct TrClosureHdr {
+    void* __fn;
+    size_t __rc;
+    const TrTypeInfo* __ti;
+} TrClosureHdr;
+
+static inline void* _tr_closure_alloc(size_t sz, void* fn, const TrTypeInfo* ti) {
+    _TR_HEAPCHK("closure_alloc");
+    void* p = TAURARO_CALLOC(1, sz);
+    if (!p && sz > 0) { _TR_OOM_ABORT(); }
+    if (p) {
+        TrClosureHdr* h = (TrClosureHdr*)p;
+        h->__fn = fn;
+        h->__rc = 1;
+        h->__ti = ti;
+        _TR_MEMCOUNT_INC();
+    }
+    return p;
+}
+static inline void* _tr_closure_retain_env(void* env) {
+    if (env) {
+        TrClosureHdr* h = (TrClosureHdr*)env;
+        if (h->__ti) _TR_RC_INC(&h->__rc);
+    }
+    return env;
+}
+static inline void _tr_closure_release_env(void* env) {
+    if (env) {
+        TrClosureHdr* h = (TrClosureHdr*)env;
+        if (h->__ti && _TR_RC_DEC(&h->__rc) == 0) {
+            if (h->__ti->field_drop) h->__ti->field_drop(env);
+            _TR_MEMCOUNT_DEC();
+            _TR_UBO_KILL(env);
+            TAURARO_FREE(env);
+        }
+    }
+}
+static inline TrFnVal _tr_fnval_retain(TrFnVal fv) {
+    if (fv.env) _tr_closure_retain_env(fv.env);
+    return fv;
+}
+static inline void _tr_fnval_release(TrFnVal fv) {
+    if (fv.env) _tr_closure_release_env(fv.env);
+}
 /* A function value handed to another thread (Thread.spawn(f, ..), a spawn argument of a def(...) type):
  * it does not fit a pointer-sized slot, so it travels boxed; the receiving wrapper unboxes (and frees)
  * it. A closure's env is the closure's own heap environment (racecheck rejects closures that capture
@@ -7870,11 +7923,13 @@ static inline TrFnVal _tr_fnval_unbox(void* p) { TrFnVal v = { 0, 0 }; if (p) { 
  * here so codegen needn't lazily emit it (mirrors List_TrTuple below). */
 typedef struct { TrFnVal* data; size_t len; size_t capacity; size_t __rc; } List_TrFnVal;
 static inline List_TrFnVal* List_TrFnVal_new(void) { List_TrFnVal* l=(List_TrFnVal*)malloc(sizeof(List_TrFnVal)); l->__rc=0; l->data=(TrFnVal*)malloc(sizeof(TrFnVal)*8); _TR_MEMCOUNT_INC(); _TR_MEMCOUNT_INC(); l->len=0; l->capacity=8; return l; }
-static inline void List_TrFnVal_append(List_TrFnVal* l, TrFnVal val) { if(l->len==l->capacity){ l->capacity*=2; l->data=(TrFnVal*)realloc(l->data,sizeof(TrFnVal)*l->capacity); } l->data[l->len++]=val; }
+static inline void List_TrFnVal_append(List_TrFnVal* l, TrFnVal val) { if(l->len==l->capacity){ l->capacity*=2; l->data=(TrFnVal*)realloc(l->data,sizeof(TrFnVal)*l->capacity); } l->data[l->len++]=_tr_fnval_retain(val); }
+static inline void List_TrFnVal_append_owned(List_TrFnVal* l, TrFnVal val) { if(l->len==l->capacity){ l->capacity*=2; l->data=(TrFnVal*)realloc(l->data,sizeof(TrFnVal)*l->capacity); } l->data[l->len++]=val; }
 static inline TrFnVal List_TrFnVal_get(List_TrFnVal* l, long long i) { _tr_bounds_check(i, l->len); return l->data[i]; }
 static inline TrFnVal List_TrFnVal_pop(List_TrFnVal* l) { if(!l||l->len==0){ TrFnVal z={0}; return z; } l->len--; return l->data[l->len]; }
-static inline void List_TrFnVal_set(List_TrFnVal* l, long long i, TrFnVal v) { if(l&&(size_t)i<l->len) l->data[i]=v; }
-static inline void List_TrFnVal_free(List_TrFnVal* l) { if(l && _tr_coll_last_ref(&l->__rc)){ _tr_free(l->data); _tr_free(l); } }
+static inline void List_TrFnVal_set(List_TrFnVal* l, long long i, TrFnVal v) { if(l&&(size_t)i<l->len){ TrFnVal _nv=_tr_fnval_retain(v); _tr_fnval_release(l->data[i]); l->data[i]=_nv; } }
+static inline void List_TrFnVal_set_owned(List_TrFnVal* l, long long i, TrFnVal v) { if(l&&(size_t)i<l->len){ _tr_fnval_release(l->data[i]); l->data[i]=v; } }
+static inline void List_TrFnVal_free(List_TrFnVal* l) { if(l && _tr_coll_last_ref(&l->__rc)){ for(size_t i=0;i<l->len;i++) _tr_fnval_release(l->data[i]); _tr_free(l->data); _tr_free(l); } }
 
 /* ── Built-in Tuple (up to 8 elements, all stored as long long) ────────── */
 typedef struct { long long data[8]; } TrTuple;
@@ -8285,9 +8340,9 @@ static inline long long List_bool_pop(List_bool* l) { if(!l||l->len==0) return 0
  * Emitter[T] (Vec[def(T)->void] listener storage) -- mirrors every other
  * List_<sfx> family's "extended ops" block exactly; no existing function
  * signature touched. */
-static inline void List_TrFnVal_remove(List_TrFnVal* l, long long i) { if(!l||(size_t)i>=l->len) return; for(size_t j=(size_t)i;j<l->len-1;j++) l->data[j]=l->data[j+1]; l->len--; }
+static inline void List_TrFnVal_remove(List_TrFnVal* l, long long i) { if(!l||(size_t)i>=l->len) return; _tr_fnval_release(l->data[i]); for(size_t j=(size_t)i;j<l->len-1;j++) l->data[j]=l->data[j+1]; l->len--; }
 static inline void List_TrFnVal_swap(List_TrFnVal* l, long long a, long long b) { if(!l||(size_t)a>=l->len||(size_t)b>=l->len) return; TrFnVal t=l->data[a]; l->data[a]=l->data[b]; l->data[b]=t; }
-static inline void List_TrFnVal_clear(List_TrFnVal* l) { if(l) l->len=0; }
+static inline void List_TrFnVal_clear(List_TrFnVal* l) { if(!l) return; for(size_t i=0;i<l->len;i++) _tr_fnval_release(l->data[i]); l->len=0; }
 static inline bool List_TrFnVal_is_empty(List_TrFnVal* l) { return !l||l->len==0; }
 static inline void List_TrFnVal_extend(List_TrFnVal* l, List_TrFnVal* o) { if(!l||!o) return; for(size_t i=0;i<o->len;i++) List_TrFnVal_append(l,o->data[i]); }
 static inline void List_i8_remove(List_i8* l, long long i) { if(!l||(size_t)i>=l->len) return; for(size_t j=(size_t)i;j<l->len-1;j++) l->data[j]=l->data[j+1]; l->len--; }
@@ -11118,6 +11173,7 @@ enum {
     _TR_DK_STRBOX,       /* heap box holding a TrStr (dict str values) */
     _TR_DK_LIST_FLAT,    /* list of scalars (any List_<prim>): header + buffer */
     _TR_DK_LIST_STR,     /* List_TrStr */
+    _TR_DK_LIST_FNVAL,   /* List_TrFnVal */
     _TR_DK_LIST_PTR,     /* List_ptr: elements are pointers described by e */
     _TR_DK_DICT,         /* Dict/TrMap/_TrSet (str keys): values described by e */
     _TR_DK_IDICT,        /* TrIDict/_TrISet (int keys): values described by e */
@@ -11133,6 +11189,7 @@ static void _tr_drop_val(void* p, const _TrDropDesc* d) {
     case _TR_DK_SHARED: _tr_shared_drop((_TrSharedBox*)p); return;
     case _TR_DK_WEAK: _tr_weak_drop((_TrWeakBox*)p); return;
     case _TR_DK_LIST_STR: List_TrStr_free((List_TrStr*)p); return;
+    case _TR_DK_LIST_FNVAL: List_TrFnVal_free((List_TrFnVal*)p); return;
     case _TR_DK_LIST_FLAT: {
         _TrListHdr* l = (_TrListHdr*)p;
         if (!_tr_coll_last_ref(&l->__rc)) return;
@@ -11158,6 +11215,110 @@ static void _tr_drop_val(void* p, const _TrDropDesc* d) {
         if (d->e) for (size_t i = 0; i < s->cap; i++) for (_TrPSetNode* n = s->buckets[i]; n; n = n->next) _tr_drop_val(n->elem, d->e);
         s->__rc = 0; _tr_pset_free(s); return; }
     default: return;
+    }
+}
+
+/* ── OC-MIR Stage 3 (Milestone C): TrTypeInfo for builtin heap types ─────────
+ * Uniform dup/drop/trace descriptors for str, List, Dict, Set, Shared, and Weak
+ * (Box[T] erases to T and uses T's own TrTypeInfo). Preserves existing C-interop
+ * struct layouts intact so FFI and bootstrap code remain untouched. */
+static void* _tr_ti_strbox_dup(void* p) {
+    if (!p) return NULL;
+    return _tr_str_box(_tr_str_retain(*(TrStr*)p));
+}
+static void _tr_ti_strbox_drop(void* p) {
+    if (!p) return;
+    _tr_str_release(*(TrStr*)p);
+    _tr_free(p);
+}
+static void _tr_ti_list_flat_drop(void* p) {
+    if (!p) return;
+    _TrListHdr* l = (_TrListHdr*)p;
+    if (_tr_coll_last_ref(&l->__rc)) { _tr_free(l->data); _tr_free(l); }
+}
+static void _tr_ti_list_str_drop(void* p) { if (p) List_TrStr_free((List_TrStr*)p); }
+static void _tr_ti_list_fnval_drop(void* p) { if (p) List_TrFnVal_free((List_TrFnVal*)p); }
+static void _tr_ti_list_fnval_trace(void* p, _TrTraceVisit visit, void* ctx) {
+    if (!p || !visit) return;
+    List_TrFnVal* l = (List_TrFnVal*)p;
+    for (size_t i = 0; i < l->len; i++) {
+        if (l->data[i].env) {
+            TrClosureHdr* h = (TrClosureHdr*)l->data[i].env;
+            if (h->__ti) visit(ctx, l->data[i].env, (int)TR_TI_CLOSURE);
+        }
+    }
+}
+static void _tr_ti_list_ptr_drop(void* p) { if (p) List_ptr_free((List_ptr*)p); }
+static void _tr_ti_list_ptr_trace(void* p, _TrTraceVisit visit, void* ctx) {
+    if (!p || !visit) return;
+    List_ptr* l = (List_ptr*)p;
+    for (size_t i = 0; i < l->len; i++) if (l->data[i]) visit(ctx, l->data[i], 0);
+}
+static void _tr_ti_dict_drop(void* p) { if (p) Dict_free((Dict*)p); }
+static void _tr_ti_dict_trace(void* p, _TrTraceVisit visit, void* ctx) {
+    if (!p || !visit) return;
+    Dict* m = (Dict*)p;
+    for (size_t i = 0; i < m->cap; i++)
+        for (_DictNode* n = m->buckets[i]; n; n = n->next)
+            if (n->value) visit(ctx, n->value, 0);
+}
+static void _tr_ti_idict_drop(void* p) { if (p) _tr_idict_free((TrIDict*)p); }
+static void _tr_ti_idict_trace(void* p, _TrTraceVisit visit, void* ctx) {
+    if (!p || !visit) return;
+    TrIDict* m = (TrIDict*)p;
+    for (size_t i = 0; i < m->cap; i++)
+        for (_TrIDictNode* n = m->buckets[i]; n; n = n->next)
+            if (n->value) visit(ctx, n->value, 0);
+}
+static void _tr_ti_set_i64_drop(void* p) { if (p) Set_i64_free((Set_i64*)p); }
+static void _tr_ti_set_str_drop(void* p) { if (p) Set_str_free((Set_str*)p); }
+static void _tr_ti_set_ptr_drop(void* p) { if (p) Set_ptr_free((Set_ptr*)p); }
+static void _tr_ti_set_ptr_trace(void* p, _TrTraceVisit visit, void* ctx) {
+    if (!p || !visit) return;
+    Set_ptr* s = (Set_ptr*)p;
+    for (size_t i = 0; i < s->len; i++) if (s->data[i]) visit(ctx, s->data[i], 0);
+}
+static void _tr_ti_pset_drop(void* p) { if (p) _tr_pset_free((_TrPtrSet*)p); }
+static void _tr_ti_pset_trace(void* p, _TrTraceVisit visit, void* ctx) {
+    if (!p || !visit) return;
+    _TrPtrSet* s = (_TrPtrSet*)p;
+    for (size_t i = 0; i < s->cap; i++)
+        for (_TrPSetNode* n = s->buckets[i]; n; n = n->next)
+            if (n->elem) visit(ctx, n->elem, 0);
+}
+static void* _tr_ti_shared_dup(void* p) { return p ? (void*)_tr_shared_clone((_TrSharedBox*)p) : NULL; }
+static void  _tr_ti_shared_drop(void* p) { if (p) _tr_shared_drop((_TrSharedBox*)p); }
+static void* _tr_ti_weak_dup(void* p) { return p ? (void*)_tr_weak_clone((_TrWeakBox*)p) : NULL; }
+static void  _tr_ti_weak_drop(void* p) { if (p) _tr_weak_drop((_TrWeakBox*)p); }
+
+static const TrTypeInfo _trti_str        = { "str",          _tr_ti_strbox_dup, _tr_ti_strbox_drop,     NULL, NULL,                    TR_TI_BUILTIN,               (uint32_t)sizeof(TrStr) };
+static const TrTypeInfo _trti_list_flat  = { "List_flat",    _tr_coll_retain,   _tr_ti_list_flat_drop,  NULL, NULL,                    TR_TI_BUILTIN,               (uint32_t)sizeof(_TrListHdr) };
+static const TrTypeInfo _trti_list_str   = { "List_TrStr",   _tr_coll_retain,   _tr_ti_list_str_drop,   NULL, NULL,                    TR_TI_BUILTIN,               (uint32_t)sizeof(List_TrStr) };
+static const TrTypeInfo _trti_list_fnval = { "List_TrFnVal", _tr_coll_retain,   _tr_ti_list_fnval_drop, NULL, _tr_ti_list_fnval_trace, TR_TI_BUILTIN | TR_TI_CYCLIC, (uint32_t)sizeof(List_TrFnVal) };
+static const TrTypeInfo _trti_list_ptr   = { "List_ptr",     _tr_coll_retain,   _tr_ti_list_ptr_drop,   NULL, _tr_ti_list_ptr_trace,   TR_TI_BUILTIN | TR_TI_CYCLIC, (uint32_t)sizeof(List_ptr) };
+static const TrTypeInfo _trti_dict       = { "Dict",         _tr_coll_retain,   _tr_ti_dict_drop,       NULL, _tr_ti_dict_trace,       TR_TI_BUILTIN | TR_TI_CYCLIC, (uint32_t)sizeof(Dict) };
+static const TrTypeInfo _trti_idict      = { "TrIDict",      _tr_coll_retain,   _tr_ti_idict_drop,      NULL, _tr_ti_idict_trace,      TR_TI_BUILTIN | TR_TI_CYCLIC, (uint32_t)sizeof(TrIDict) };
+static const TrTypeInfo _trti_set_i64    = { "Set_i64",      _tr_coll_retain,   _tr_ti_set_i64_drop,    NULL, NULL,                    TR_TI_BUILTIN,               (uint32_t)sizeof(Set_i64) };
+static const TrTypeInfo _trti_set_str    = { "Set_str",      _tr_coll_retain,   _tr_ti_set_str_drop,    NULL, NULL,                    TR_TI_BUILTIN,               (uint32_t)sizeof(Set_str) };
+static const TrTypeInfo _trti_set_ptr    = { "Set_ptr",      _tr_coll_retain,   _tr_ti_set_ptr_drop,    NULL, _tr_ti_set_ptr_trace,    TR_TI_BUILTIN | TR_TI_CYCLIC, (uint32_t)sizeof(Set_ptr) };
+static const TrTypeInfo _trti_pset       = { "_TrPtrSet",    _tr_coll_retain,   _tr_ti_pset_drop,       NULL, _tr_ti_pset_trace,       TR_TI_BUILTIN | TR_TI_CYCLIC, (uint32_t)sizeof(_TrPtrSet) };
+static const TrTypeInfo _trti_shared     = { "Shared",       _tr_ti_shared_dup, _tr_ti_shared_drop,     NULL, NULL,                    TR_TI_BUILTIN | TR_TI_CYCLIC, (uint32_t)sizeof(_TrSharedBox) };
+static const TrTypeInfo _trti_weak       = { "Weak",         _tr_ti_weak_dup,   _tr_ti_weak_drop,       NULL, NULL,                    TR_TI_BUILTIN,               (uint32_t)sizeof(_TrWeakBox) };
+
+static inline const TrTypeInfo* _tr_ti_for_drop_desc(const _TrDropDesc* d) {
+    if (!d) return NULL;
+    switch (d->k) {
+    case _TR_DK_STRBOX:     return &_trti_str;
+    case _TR_DK_LIST_FLAT:  return &_trti_list_flat;
+    case _TR_DK_LIST_STR:   return &_trti_list_str;
+    case _TR_DK_LIST_FNVAL: return &_trti_list_fnval;
+    case _TR_DK_LIST_PTR:   return &_trti_list_ptr;
+    case _TR_DK_DICT:       return &_trti_dict;
+    case _TR_DK_IDICT:      return &_trti_idict;
+    case _TR_DK_PSET:       return &_trti_pset;
+    case _TR_DK_SHARED:     return &_trti_shared;
+    case _TR_DK_WEAK:       return &_trti_weak;
+    default:                return NULL;
     }
 }
 
