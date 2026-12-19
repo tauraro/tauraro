@@ -129,6 +129,17 @@ extend Scope:
         s.decl_order = Vec[str].init(8)
         return s
 
+# OC-MIR Stage 2: per-function ownership snapshot recorded at the end of Phase 1
+# (body lowering) so Phase 3 (post-summary ownership/drop application) can run
+# mir_proven_borrows, apply_mir_if_drops, and apply_drop_flags AFTER Phase 2
+# whole-program summaries complete.
+pub class PendingFnOwn:
+    pub hf:              HirFunction
+    pub droppable_colls: Map[str, bool]
+    pub move_stmts:      Map[str, str]
+    pub drop_flag_names: Map[str, bool]
+
+
 # --- Method-mutability inference (for implicit method-receiver borrows, --strict) ---
 # A method MUTATES self if it (anywhere in its body, incl. nested blocks) assigns to a
 # field of `self`: `self.f = ...`. Used to flag `a.mutate()` while `a` is borrowed.
@@ -646,6 +657,7 @@ pub class Sema:
     pub defer_names:        Map[str, bool]  # names read by a `defer` statement of the function being lowered
     pub move_stmts:         Map[str, str]   # (roadmap 1.3) SLet/SAssign stmt address -> the local it MOVES out of (`mut y = x`)
     pub drop_flag_names:    Map[str, bool]  # (roadmap 1.3) maybe-moved locals dropped at scope exit behind a zero drop flag
+    pub pending_own:        Vec[PendingFnOwn]  # OC-MIR Stage 2: deferred Phase 3 ownership worklist
     pub alias_assigned:     Map[str, bool]  # locals of the function being lowered that are ever re-pointed at an alias (see _block_alias_assigns)
     pub globals:            Map[str, Symbol]
     pub scopes:             Vec[Scope]
@@ -919,6 +931,7 @@ extend Sema:
         s.alias_assigned = Map[str, bool].init(8)
         s.move_stmts = Map[str, str].init(8)
         s.drop_flag_names = Map[str, bool].init(4)
+        s.pending_own = Vec[PendingFnOwn].init(64)
         s.in_defer = false
         s.unset_fields = Map[str, bool].init(4)
         s.unset_skip = ""
@@ -6555,6 +6568,27 @@ extend Sema:
                     ppi = ppi + 1
             psi = psi + 1
 
+    # OC-MIR Stage 2: Phase 3 version of apply_mir_if_drops using the pre-captured
+    # droppable_colls snapshot instead of live scopes.
+    pub def apply_mir_if_drops_with_map(self, hf: HirFunction, droppable_colls: Map[str, bool]):
+        mut plan = mir_if_drop_plan(hf)
+        mut psi = 0
+        while psi < plan.len:
+            mut site = plan.get(psi)
+            if not self.block_ends_in_jump(site.hir_block):
+                mut ppi = 0
+                while ppi < site.places.len:
+                    mut nm = site.places.get(ppi)
+                    if (not self.block_has_autodrop(site.hir_block, nm)):
+                        if self.block_str_decl(site.hir_block, nm):
+                            site.hir_block.push(box_hirstmt(HirStmt.SAutoDrop(nm, "str")))
+                        else:
+                            mut ctn = self.block_coll_decl(site.hir_block, nm)
+                            if ctn != "" and droppable_colls.contains(nm) and droppable_colls.get(nm):
+                                site.hir_block.push(box_hirstmt(HirStmt.SAutoDrop(nm, ctn)))
+                    ppi = ppi + 1
+            psi = psi + 1
+
     pub def declare(self, name: str, kind: SymbolKind, ty: Pointer[AstType], is_mut: bool):
         # Rule N-1: Reserved name protection (skip 'self', internal '_*' names, short generics)
         if name != "self" and name != "_" and _tr_strlen(name) > 1:
@@ -6958,24 +6992,48 @@ extend Sema:
         # NOT release). Consumed by codegen `_obj_expr_owns_ref` to decide whether
         # a call-result local is auto-dropped — enabling reclamation of owned
         # factory/free-function results without ever over-releasing a borrow.
+        # OC-MIR Stage 2: explicit phase separation after Phase 1 (body lowering).
+        # Phase 2 computes whole-program ownership summaries; Phase 3 applies
+        # MIR/HIR ownership & drops after summaries; Phase 4 runs final checks.
+        self.phase2_compute_summaries(hp)
+        self.phase3_apply_ownership(hp)
+        self.phase4_verify(hp)
+        return hp
+
+    # Phase 2: whole-program return / freshness / parameter ownership summaries.
+    pub def phase2_compute_summaries(self, hp: HirProgram):
         self.compute_return_ownership(hp)
-        self.strip_borrowed_free_drops(hp)
         self.compute_tuple_fresh(hp)
         self.compute_coll_fresh(hp)
         self.compute_closure_fresh(hp)
-        # Parameter-ownership summary (consumes(fn,i)): the interprocedural monotone
-        # fixpoint the drop heuristics lack, over the fully-lowered program.
         self.compute_param_ownership(hp)
-        # F-2: apply it — add the auto-drops the conservative class-arg escape wrongly
-        # suppressed for locals that are only BORROWED (never consumed) by their callees.
+
+    # Phase 3: ownership & drop application AFTER all summaries exist.
+    pub def phase3_apply_ownership(self, hp: HirProgram):
+        mut saved_ms = self.move_stmts
+        mut saved_df = self.drop_flag_names
+        mut pi = 0
+        while pi < self.pending_own.len:
+            mut po = self.pending_own.get(pi)
+            po.hf.proven_borrows = mir_proven_borrows(po.hf)
+            self.apply_mir_if_drops_with_map(po.hf, po.droppable_colls)
+            self.move_stmts = po.move_stmts
+            self.drop_flag_names = po.drop_flag_names
+            self.apply_drop_flags(po.hf.body)
+            pi = pi + 1
+        self.move_stmts = saved_ms
+        self.drop_flag_names = saved_df
+        self.strip_borrowed_free_drops(hp)
         self.apply_coll_park(hp)
         self.apply_borrow_drops(hp)
         self.apply_coll_return_retain(hp)
+
+    # Phase 4: final symbol / generic / pointer-flow / strict move verification.
+    pub def phase4_verify(self, hp: HirProgram):
         self.check_free_fn_method_c_name_collisions(hp)
         self.check_generic_insts()
         self.run_ptrflow(hp)
         if self.strict_mode: self.run_movecheck(hp)
-        return hp
 
     # [Bug: free-fn/class-method C-namespace collision] A free (module-level,
     # non-extern) function and a class/enum (static-)method share ONE flat C
@@ -11121,8 +11179,9 @@ extend Sema:
         self.unset_fields = saved_unset_fields
         hf.borrow_borrowers = self.cur_func_borrowers
         hf.borrow_sources   = self.cur_func_sources
-        # Outlives engine result: which ref-borrow locals are PROVEN-safe to elide.
-        hf.proven_borrows   = mir_proven_borrows(hf)
+        mut _pre_chk_len    = hf.borrow_borrowers.len
+        # Outlives engine result: computed in Phase 3 (phase3_apply_ownership).
+        hf.proven_borrows   = Vec[str].init(0)
         # [B-1] Aliasing-XOR-mutability (opt-in --strict, Rust-model): reject overlapping
         # borrows of the same place where one is exclusive (`mut x: ref T`). ARC keeps the
         # program safe without this; --strict enforces the borrow discipline.
@@ -11156,6 +11215,8 @@ extend Sema:
             while _b3wi < _b3w.len:
                 self.error("[B-3] " + _b3w.get(_b3wi) + ".\n      A shared `ref T` parameter cannot be mutated — declare it `mut ref T` for an exclusive (mutable) borrow.")
                 _b3wi = _b3wi + 1
+            while hf.borrow_borrowers.len > _pre_chk_len: hf.borrow_borrowers.pop()
+            while hf.borrow_sources.len > _pre_chk_len: hf.borrow_sources.pop()
         hf.decorators = f.decorators
         hf.is_async = f.is_async
         hf.is_extern = f.is_extern
@@ -11210,12 +11271,24 @@ extend Sema:
         self._check_pending_lams(_lam_start)
         self._infer_record(f, _ir_ev0)
         self.finalize_scope_drops(hf.body)
-        # #53 HYBRID: fill the if-body fall-through leak from the MIR drop schedule
-        # (HIR machinery handled top-level/while/jump drops above). BEFORE
-        # exit_scope so the collection escape gate (coll_droppable_by_sema) can read
-        # live symbols.
-        self.apply_mir_if_drops(hf)
-        self.apply_drop_flags(hf.body)
+        # OC-MIR Stage 2: snapshot live droppable symbols and defer MIR if-drops,
+        # proven-borrow elision, and drop-flag insertion to Phase 3 (after summaries).
+        mut _pfo = PendingFnOwn()
+        _pfo.hf = hf
+        _pfo.droppable_colls = Map[str, bool].init(8)
+        mut _sci = self.scopes.len - 1
+        while _sci >= 0:
+            mut _sc = self.scopes.get(_sci)
+            mut _sdi = 0
+            while _sdi < _sc.decl_order.len:
+                mut _sn = _sc.decl_order.get(_sdi)
+                if not _pfo.droppable_colls.contains(_sn) and _sc.variables.contains(_sn):
+                    _pfo.droppable_colls.insert(_sn, self.is_droppable_sym(_sc.variables.get(_sn)))
+                _sdi = _sdi + 1
+            _sci = _sci - 1
+        _pfo.move_stmts = self.move_stmts
+        _pfo.drop_flag_names = self.drop_flag_names
+        self.pending_own.push(_pfo)
         self.move_stmts = saved_move_stmts
         self.drop_flag_names = saved_drop_flags
         self._esc_closure_block(hf.body)
