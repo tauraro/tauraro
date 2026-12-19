@@ -763,6 +763,7 @@ pub class Sema:
     pub fn_tuple_fresh:  Map[str, bool] # tuple-ownership inference: fn/method key -> every return path builds a fresh tuple (see compute_tuple_fresh)
     pub fn_ret_owned:    Map[str, bool] # return-ownership inference: fn/method key -> true if it returns an OWNED heap-class ref (see compute_return_ownership)
     pub fn_clo_fresh: Map[str, bool]       # free function returning a def-typed value whose every return builds a FRESH heap closure env (or calls such a function): a caller binding the result owns that env
+    pub pc_ret_retained: bool             # the function being summarised gets apply_coll_return_retain (a returned collection parameter is retained, so not consumed); true outside the summary fixpoint
     pub fn_param_consumes_c: Map[str, bool] # same fixpoint computed in collection mode (a bare alias `q = p` consumes p, builtins other than the read-only ones consume): consulted by the borrow-drop pass for List/Dict/Set locals
     pub pc_coll_mode: bool                  # _param_consumed_* is evaluating a collection local / the collection-mode fixpoint
     pub fn_param_consumes: Map[str, bool] # parameter-ownership inference: "fnkey#i" -> true if the fn CONSUMES (moves/frees/stores/returns) param i; false = PROVEN only-borrowed. Interprocedural monotone fixpoint (compute_param_ownership); the precise per-callee effect the drop heuristics lack.
@@ -977,6 +978,7 @@ extend Sema:
         s.pc_ret_ok_name         = ""
         s.fn_param_consumes      = Map[str, bool].init(64)
         s.fn_param_consumes_c    = Map[str, bool].init(64)
+        s.pc_ret_retained        = true
         s.fn_clo_fresh           = Map[str, bool].init(16)
         s.pc_coll_mode           = false
         s.ptr_aliased            = Map[str, bool].init(32)
@@ -7670,7 +7672,10 @@ extend Sema:
                     mut pk = keys.get(xi) + "#" + pi.to_str()
                     if pn != "self" and self.fn_param_consumes.contains(pk):
                         if not self.fn_param_consumes.get(pk):
-                            if self._param_consumed_in_block(pn, f.body):
+                            self.pc_ret_retained = self._coll_fresh_fn_ok(f)
+                            mut _pcb = self._param_consumed_in_block(pn, f.body)
+                            self.pc_ret_retained = true
+                            if _pcb:
                                 self.fn_param_consumes.insert(pk, true)
                                 changed = true
                     pi = pi + 1
@@ -9092,8 +9097,46 @@ extend Sema:
     pub def _pc_callee_name(self, callee: Pointer[HirExpr]) -> str:
         if callee as usize == 0 as usize: return ""
         match callee.read():
-            case HirExpr.EIdent(n, _, _): return n
+            case HirExpr.EIdent(n, _, _):
+                # `f[T](..)` is lowered to a call of `f__MONO_T`: the summary is keyed by the template `f`
+                # (its body is the same for every instantiation; a T-typed value is judged conservatively there).
+                mut _mi = 0
+                while _mi + 7 <= n.len():
+                    if n.slice(_mi, _mi + 7) == "__MONO_": return n.slice(0, _mi)
+                    _mi = _mi + 1
+                return n
             case _: return ""
+
+    # The summary key of the method parameter that receives argument `j` of `obj.method(..)`, or "" when it cannot
+    # be resolved soundly: a user class nobody extends, the method declared exactly once on that class itself,
+    # not async/decorated. A method overridden in a subclass could consume where the base only borrows.
+    pub def _pc_method_param_key(self, obj: Pointer[HirExpr], method: str, j: int) -> str:
+        mut cn = hir_expr_type(obj).name
+        if not self.classes.contains(cn) or self.enums.contains(cn): return ""
+        mut cd = self.classes.get(cn)
+        mut found = -1
+        mut mi = 0
+        while mi < cd.methods.len:
+            if cd.methods.get(mi).name == method:
+                if found >= 0: return ""
+                found = mi
+            mi = mi + 1
+        if found < 0: return ""
+        mut md = cd.methods.get(found)
+        if md.is_async or md.decorators.len > 0: return ""
+        mut ckeys = self.classes.keys()
+        mut ki = 0
+        while ki < ckeys.len:
+            mut oc = self.classes.get(ckeys.get(ki))
+            mut bi = 0
+            while bi < oc.base_classes.len:
+                if oc.base_classes.get(bi) == cn: return ""
+                bi = bi + 1
+            ki = ki + 1
+        mut pidx = j
+        if md.params.len > 0 and md.params.get(0).name == "self": pidx = j + 1
+        if pidx >= md.params.len: return ""
+        return cn + "." + method + "#" + pidx.to_str()
 
     pub def _pc_stores_method(self, m: str) -> bool:
         return m == "push" or m == "append" or m == "insert" or m == "set" or m == "add"
@@ -9203,7 +9246,8 @@ extend Sema:
                 # `return xs` of a collection: the caller gets its own reference (a parameter / alias is
                 # retained by apply_coll_return_retain; an owned local transfers and is not dropped on
                 # that path), so the value is not consumed.
-                if self.pc_coll_mode and self._pc_is_ident(e, pname) and self._is_builtin_coll_ty(hir_expr_type(e)): return false
+                # Only where that retain is actually inserted (`_coll_fresh_fn_ok`: not in a generic function).
+                if self.pc_coll_mode and self.pc_ret_retained and self._pc_is_ident(e, pname) and self._is_builtin_coll_ty(hir_expr_type(e)): return false
                 # A PURE-SCALAR return value (int/float/bool/…) cannot own or alias a
                 # heap param, so the param was only BORROWED to compute it (e.g.
                 # `return x.score()` returns an int — x is not transferred). Only a
@@ -9323,7 +9367,13 @@ extend Sema:
                     if (_ins_ok or _ector) and self._pc_is_ident(args.get(j2), pname) and self._is_builtin_coll_ty(hir_expr_type(args.get(j2))):
                         j2 = j2 + 1
                         continue
-                    if self._pc_is_ident(args.get(j2), pname): return true            # receiver-type deferred -> conservative
+                    if self._pc_is_ident(args.get(j2), pname):
+                        # a user-class method whose summary proves this parameter only borrowed keeps the caller's reference
+                        mut _mk = ""
+                        if not self.pc_strict: _mk = self._pc_method_param_key(obj, method, j2)
+                        if _mk == "" or not self.fn_param_consumes.contains(_mk) or self.fn_param_consumes.get(_mk): return true
+                        j2 = j2 + 1
+                        continue
                     if self._param_consumed_in_expr(pname, args.get(j2)): return true
                     j2 = j2 + 1
                 if self.pc_strict and self._pc_is_ident(obj, pname): return false   # receiver: a borrow

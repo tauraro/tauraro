@@ -14458,6 +14458,27 @@ pub class CGenerator:
                 self.scan_mono_block(body)
             case HirStmt.STaskGroup(body):
                 self.scan_mono_block(body)
+            # Every other statement that holds an expression or a block: a generic call reached only through one of
+            # these (`assert total(a) == 3`, `raise mk(..)`, `defer f(..)`, `spawn g(..)`) must still emit its monomorph.
+            case HirStmt.SAssert(acond, amsg):
+                if acond as usize != 0 as usize: self.scan_mono_expr(acond)
+                if amsg as usize != 0 as usize: self.scan_mono_expr(amsg)
+            case HirStmt.SRaise(rv):
+                if rv as usize != 0 as usize: self.scan_mono_expr(rv)
+            case HirStmt.SBreak(bv):
+                if bv as usize != 0 as usize: self.scan_mono_expr(bv)
+            case HirStmt.SSpawn(sp):
+                if sp as usize != 0 as usize: self.scan_mono_expr(sp)
+            case HirStmt.SDefer(ds):
+                if ds as usize != 0 as usize: self.scan_mono_stmt(ds)
+            case HirStmt.SWith(witems, _, wbody):
+                mut wi = 0
+                while wi < witems.len:
+                    if witems.get(wi) as usize != 0 as usize: self.scan_mono_expr(witems.get(wi))
+                    wi = wi + 1
+                self.scan_mono_block(wbody)
+            case HirStmt.SGpuBlock(gbody):
+                self.scan_mono_block(gbody)
             case _: pass
 
     pub def scan_mono_func(self, f: HirFunction):

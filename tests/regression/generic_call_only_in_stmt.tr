@@ -1,0 +1,17 @@
+# A generic function whose only call sits inside an `assert`, a `defer` or a loop `break` value still gets its
+# monomorph emitted (was a link error: undefined `f__MONO_T`).
+def total[T](xs: List[T]) -> int:
+    return xs.len()
+
+def twice[T](x: T) -> T:
+    return x
+
+def note[T](x: T):
+    print(x)
+
+def main():
+    mut a: List[int] = [1, 2, 3]
+    assert total(a) == 3
+    assert twice(7) == 7, "twice"
+    defer note(5)
+    print("ok")
