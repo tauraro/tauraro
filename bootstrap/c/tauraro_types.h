@@ -5486,6 +5486,7 @@ __attribute__((hot)) bool Sema__pc_readonly_builtin(Sema* self, TrStr n);
 __attribute__((hot)) bool Sema__pc_coll_complex(Sema* self, TrStr pname, HirExpr* ep);
 __attribute__((hot)) bool Sema__enum_owns_payload(Sema* self, TrStr en);
 __attribute__((hot)) bool Sema__ret_yields_fresh_enum(Sema* self, HirExpr* e);
+__attribute__((hot)) bool Sema__ret_is_generic_param(Sema* self, HirFunction* f);
 __attribute__((hot)) bool Sema__fn_ret_is_heap_class(Sema* self, HirFunction* f);
 __attribute__((hot)) void Sema__collect_returns(Sema* self, HirBlock* b, List_ptr* out);
 __attribute__((hot)) void Sema__collect_returns_stmt(Sema* self, HirStmt* sp, List_ptr* out);
