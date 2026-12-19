@@ -86,6 +86,7 @@ tests/regression/generic_autodrop_early_return.tr
 tests/regression/generic_freefn_dual_mono_decl.tr
 tests/regression/generic_param_cast_to_pointer.tr
 tests/regression/generic_arc.tr
+tests/regression/generic_chain_temp.tr
 tests/regression/generic_global_del.tr
 tests/regression/free_class_read_fields.tr
 tests/regression/match_scrutinee_call_arg.tr

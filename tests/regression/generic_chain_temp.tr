@@ -1,0 +1,79 @@
+# tests/regression/generic_chain_temp.tr
+# A call chained on a generic-instance result (`c.get().val()`, `wrap(wrap(4)).get()`): the
+# temporary the inner call returns is OWNED (a generic method returning its type parameter hands
+# back its own reference) and is released after the statement, so its `__del__` runs. A BORROWED
+# result (`-> ref T`, a getter on a plain class holding the instance) is never released: the
+# owner still sees a live instance afterwards. `dels` counts __del__ runs; LSan checks nothing leaks.
+# Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+mut dels = 0
+
+pub class Slot[T]:
+    pub v: T
+    pub n: int
+
+extend Slot[T]:
+    pub def init(v: T, n: int) -> Slot[T]:
+        mut c = Slot[T]()
+        c.v = v
+        c.n = n
+        return c
+    pub def get(self) -> T:
+        return self.v
+    pub def peek(self) -> ref T:
+        return self.v
+    pub def put(self, x: T) -> T:
+        return x
+    pub def val(self) -> int:
+        return self.n
+    pub def __del__(self):
+        dels = dels + 1
+
+pub class Holder:
+    pub c: Slot[int]
+
+extend Holder:
+    pub def cell(self) -> Slot[int]:
+        return self.c
+
+def wrap[T](x: T, n: int) -> Slot[T]:
+    return Slot[T].init(x, n)
+
+def owned_method_chain() -> int:
+    mut c = Slot[Slot[int]].init(Slot[int].init(1, 10), 20)
+    mut a = c.get().val()
+    mut b = c.get().val() + c.get().val()
+    return a + b + c.val()
+
+def owned_fn_chain() -> int:
+    return wrap(wrap(4, 5), 6).get().val() + wrap(wrap(7, 8), 9).val()
+
+def owned_put_chain() -> int:
+    mut c = Slot[Slot[int]].init(Slot[int].init(1, 10), 20)
+    return c.put(Slot[int].init(2, 30)).val()
+
+def borrowed_chain() -> int:
+    mut c = Slot[Slot[int]].init(Slot[int].init(1, 10), 20)
+    mut a = c.peek().val() + c.peek().val()
+    return a + c.get().val()
+
+def plain_getter_chain() -> int:
+    mut h = Holder()
+    h.c = Slot[int].init(3, 40)
+    mut a = h.cell().val() + h.cell().val()
+    return a + h.c.val()
+
+def main():
+    mut t = TestRunner.init("generic_chain_temp")
+    t.assert_eq_int(owned_method_chain(), 50, "owned method chain")
+    t.assert_eq_int(dels, 2, "chain temporaries released, owner released once")
+    t.assert_eq_int(owned_fn_chain(), 14, "owned free-function chain")
+    t.assert_eq_int(dels, 6, "nested wrap temporaries released")
+    t.assert_eq_int(owned_put_chain(), 30, "owned put chain")
+    t.assert_eq_int(dels, 9, "put temporaries released")
+    t.assert_eq_int(borrowed_chain(), 30, "borrowed chain")
+    t.assert_eq_int(dels, 11, "borrowed results are not released early")
+    t.assert_eq_int(plain_getter_chain(), 120, "plain class getter chain")
+    t.assert_eq_int(dels, 12, "getter result is not released early")
+    t.summary()

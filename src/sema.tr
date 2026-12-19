@@ -7032,7 +7032,11 @@ extend Sema:
         while fi < hp.functions.len:
             mut f = hp.functions.get(fi)
             if self._fn_ret_is_heap_class(f):
-                keys.push(f.name)
+                # a method of a generic template returning its type parameter is keyed `Class.method`
+                # (the bare name is shared by every method of that name, so one borrowing `get` would
+                # decide for all of them)
+                if self._ret_is_generic_param(f): keys.push(f.class_name + "." + f.name)
+                else: keys.push(f.name)
                 fns.push(f)
             fi = fi + 1
         mut ci = 0
@@ -9638,10 +9642,34 @@ extend Sema:
                 return self._ret_yields_fresh_enum(a) and self._ret_yields_fresh_enum(b2)
             case _: return false
 
+    # A method of a generic template returning its bare type parameter (`def get(self) -> T`): the
+    # template is classified once; the call site only trusts the verdict when the instantiated
+    # type is a heap class (is_heap_class_tn). `-> ref T` is a borrow (see compute_return_ownership).
+    pub def _ret_is_generic_param(self, f: HirFunction) -> bool:
+        if f.ret_ty as usize == 0 as usize: return false
+        mut rn = f.ret_ty.name
+        if f.class_name == "" or not self.classes.contains(f.class_name) or self.classes.contains(rn): return false
+        # Classes whose methods the code generator implements itself (collections, Option, Result,
+        # sync handles ...): `Vec.get` hands out an un-retained alias, so they stay unclassified.
+        mut cn = f.class_name
+        if cn == "Vec" or cn == "Map" or cn == "List" or cn == "Dict" or cn == "Set" or cn == "Option" or cn == "Result" or cn == "StringBuilder" or cn == "StringObj" or cn == "Weak" or cn == "Pointer" or cn == "Array" or cn == "Slice" or cn == "Deque" or cn == "Tuple": return false
+        if self.is_rt_builtin_class(cn) or (cn == "Box" and not self.classes.get("Box").is_class): return false
+        mut gcls = self.classes.get(f.class_name)
+        mut gi = 0
+        while gi < gcls.generics.len:
+            if gcls.generics.get(gi) == rn: return true
+            gi = gi + 1
+        gi = 0
+        while gi < f.generics.len:
+            if f.generics.get(gi) == rn: return true
+            gi = gi + 1
+        return false
+
     pub def _fn_ret_is_heap_class(self, f: HirFunction) -> bool:
         if f.ret_ty as usize == 0 as usize: return false
         mut rn = f.ret_ty.name
         if self.enums.contains(rn) and f.class_name == "": return self._enum_owns_payload(rn)
+        if self._ret_is_generic_param(f): return true
         if not self.classes.contains(rn): return false
         if rn == "Vec" or rn == "Map" or rn == "List" or rn == "Dict" or rn == "Set" or ((rn == "Box") and not self.classes.contains("Box")) or rn == "Mutex" or rn == "RwLock" or rn == "Atomic" or rn == "Shared" or rn == "Option" or rn == "Result" or rn == "Chan" or rn == "StringBuilder" or rn == "StringObj": return false
         # value types are copied by value, not refcounted

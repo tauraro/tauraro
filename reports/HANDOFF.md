@@ -61,8 +61,8 @@ means no runner was free: `gh run rerun <id> --failed`.
    list_alias_grow_no_m6, match_scrutinee_call_arg, KAT 330/333/334. New open G-04 shapes found
    by the nested-generics work: a collection passed to a generic function or generic class method
    leaks (`sema` exports borrow-only params only for non-generic functions and classes,
-   `src/sema.tr` near `hp.borrow_params.push`), and a call chained on a generic-instance result
-   (`c.get().val()`, `c: Box[Box[int]]`) leaks the retained temporary.
+   `src/sema.tr` near `hp.borrow_params.push`). The chained generic-instance temporary (`c.get().val()`) is fixed
+   (`tests/regression/generic_chain_temp.tr`).
 2. **Nested generics**: DONE (1501c71, seed da2aba2). `wip/nested-generics` is superseded; it can be deleted.
 2b. **Red nightly fuzz** -- DONE (merged as 75a93b2) (run2 seeds 1610005/1610011 were already fixed by 0778185).
    The remaining nightly failures were not heap corruption but invalid-program ICEs (a late `[C-1]`/link error where a
