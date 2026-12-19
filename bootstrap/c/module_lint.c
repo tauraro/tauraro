@@ -1474,6 +1474,7 @@ __attribute__((hot)) Linter* run_lints(TrStr path, LintConfig* cfg, Program* all
         _tr_obj_release(lx, _trdrop_Lexer);
         _tr_obj_release(ps, _trdrop_Parser);
         _tr_obj_release(prog, _trdrop_Program);
+        List_Token_free(toks);
         return l;
     }
 #line 667 "src/lint.tr"
@@ -1779,6 +1780,7 @@ __auto_type val = _t1935.data.SLet.val;
     _tr_obj_release(prog, _trdrop_Program);
     Dict_free(uses);
     _tr_str_release(fstr_text);
+    List_Token_free(toks);
     return l;
 }
 

@@ -868,6 +868,7 @@ __auto_type items = _t1716.data.DFromImport.items;
     _tr_obj_release(lexer, _trdrop_Lexer);
     _tr_obj_release(parser, _trdrop_Parser);
     _tr_obj_release(prog, _trdrop_Program);
+    List_Token_free(tokens);
 }
 
 __attribute__((hot)) void ModuleResolver__dedupe_private_fns(ModuleResolver* self, List_Token* tokens, TrStr path, bool is_root, bool trusted) {

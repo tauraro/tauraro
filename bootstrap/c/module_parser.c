@@ -5323,6 +5323,7 @@ __attribute__((hot)) Expr* Parser_parse_fstring(Parser* self, TrStr raw, long lo
                             _tr_str_release(sub_raw);
                             _tr_str_release(sub_src);
                             _tr_obj_release(slex, _trdrop_Lexer);
+                            List_Token_free(stoks);
                         } else {
 #line 2798 "src/parser.tr"
                             sk = (sk + 1LL);
@@ -5341,6 +5342,7 @@ __attribute__((hot)) Expr* Parser_parse_fstring(Parser* self, TrStr raw, long lo
             _tr_str_release(fmt_spec);
             _tr_obj_release(lexer, _trdrop_Lexer);
             StringBuilder__tr_fn_free(expr_sb);
+            List_Token_free(_fstr_tokens);
         } else if (((c == 92LL) && ((i + 1LL) < raw_blen))) {
 #line 2803 "src/parser.tr"
             long long esc = ((long long)(_TR_PTR_DEREF(_TR_PTR_OFF(p, (i + 1LL)))));
@@ -5681,6 +5683,7 @@ __attribute__((hot)) Decl* Parser_parse_decl(Parser* self) {
                 if (({ __auto_type _ord_t1374 = (List_Token_get(self->tokens, (self->pos + 2LL))); __auto_type _wr = ((_ord_t1374.tag == Token_make_Eq().tag)); _wr; })) {
 #line 2968 "src/parser.tr"
                     Decl* _trret69 = Parser_parse_newtype_decl(self, is_public, decorators);
+                    List_ptr_free_obj(decorators, _trdrop_Decorator);
                     return _trret69;
                 }
             } else if (1) {
@@ -5705,6 +5708,7 @@ __attribute__((hot)) Decl* Parser_parse_decl(Parser* self) {
 #line 2978 "src/parser.tr"
                 Decl* _trret70 = box_decl(Decl_ctor_DTypeAlias(alias_name, box_asttype(target_ty)));
                 _tr_str_release(alias_name);
+                List_ptr_free_obj(decorators, _trdrop_Decorator);
                 return _trret70;
             }
             _tr_str_release(alias_name);
@@ -5737,6 +5741,7 @@ __attribute__((hot)) Decl* Parser_parse_decl(Parser* self) {
         { void* _cfn_t1379 = (void*)(((List_ptr*)_tr_coll_retain(decorators))); void* _cfo_t1379 = (void*)(f->decorators); f->decorators = (List_ptr*)_cfn_t1379; _tr_ar_coll(_cfo_t1379, ({ static const _TrDropDesc _tdd_t1377 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1378 = {_TR_DK_LIST_PTR, &_tdd_t1377, 0}; &_tdd_t1378; })); }
 #line 2994 "src/parser.tr"
         Decl* _trret71 = box_decl(Decl_ctor_DFunction(f));
+        List_ptr_free_obj(decorators, _trdrop_Decorator);
         return _trret71;
     } else if (_t1372.tag == Token_KwClass) {
 #line 2996 "src/parser.tr"
@@ -5783,6 +5788,7 @@ __attribute__((hot)) Decl* Parser_parse_decl(Parser* self) {
             /* pass */
         }
 #line 3019 "src/parser.tr"
+        List_ptr_free_obj(decorators, _trdrop_Decorator);
         return c_ptr;
     } else if (_t1372.tag == Token_KwEnum) {
 #line 3021 "src/parser.tr"
@@ -5810,6 +5816,7 @@ __attribute__((hot)) Decl* Parser_parse_decl(Parser* self) {
             /* pass */
         }
 #line 3031 "src/parser.tr"
+        List_ptr_free_obj(decorators, _trdrop_Decorator);
         return e_ptr;
     } else if (_t1372.tag == Token_KwInterface) {
 #line 3033 "src/parser.tr"
@@ -5837,9 +5844,11 @@ __attribute__((hot)) Decl* Parser_parse_decl(Parser* self) {
             /* pass */
         }
 #line 3043 "src/parser.tr"
+        List_ptr_free_obj(decorators, _trdrop_Decorator);
         return i_ptr;
     } else if (_t1372.tag == Token_KwExtend) {
 #line 3045 "src/parser.tr"
+        List_ptr_free_obj(decorators, _trdrop_Decorator);
         return Parser_parse_extend_decl(self);
     } else if (_t1372.tag == Token_KwDecorator) {
 #line 3047 "src/parser.tr"
@@ -5854,6 +5863,7 @@ __attribute__((hot)) Decl* Parser_parse_decl(Parser* self) {
         _df->is_public = is_public;
 #line 3052 "src/parser.tr"
         Decl* _trret72 = box_decl(Decl_ctor_DDecoratorDef(_df));
+        List_ptr_free_obj(decorators, _trdrop_Decorator);
         return _trret72;
     } else if (_t1372.tag == Token_KwMacro) {
 #line 3057 "src/parser.tr"
@@ -5870,9 +5880,11 @@ __attribute__((hot)) Decl* Parser_parse_decl(Parser* self) {
         _mf->is_macro = true;
 #line 3063 "src/parser.tr"
         Decl* _trret73 = box_decl(Decl_ctor_DDecoratorDef(_mf));
+        List_ptr_free_obj(decorators, _trdrop_Decorator);
         return _trret73;
     } else if (_t1372.tag == Token_KwExtern) {
 #line 3065 "src/parser.tr"
+        List_ptr_free_obj(decorators, _trdrop_Decorator);
         return Parser_parse_extern_decl(self);
     } else if (_t1372.tag == Token_KwAsync) {
 #line 3067 "src/parser.tr"
@@ -5892,6 +5904,7 @@ __attribute__((hot)) Decl* Parser_parse_decl(Parser* self) {
             { void* _cfn_t1395 = (void*)(((List_ptr*)_tr_coll_retain(decorators))); void* _cfo_t1395 = (void*)(f->decorators); f->decorators = (List_ptr*)_cfn_t1395; _tr_ar_coll(_cfo_t1395, ({ static const _TrDropDesc _tdd_t1393 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1394 = {_TR_DK_LIST_PTR, &_tdd_t1393, 0}; &_tdd_t1394; })); }
 #line 3075 "src/parser.tr"
             Decl* _trret74 = box_decl(Decl_ctor_DFunction(f));
+            List_ptr_free_obj(decorators, _trdrop_Decorator);
             return _trret74;
         } else if (1) {
             __auto_type _ = _t1392;
@@ -5929,6 +5942,7 @@ __attribute__((hot)) Decl* Parser_parse_decl(Parser* self) {
         }
     }
 #line 3089 "src/parser.tr"
+    List_ptr_free_obj(decorators, _trdrop_Decorator);
     return box_decl(Decl_ctor_DTopLevelStmt(tl_stmt));
 }
 

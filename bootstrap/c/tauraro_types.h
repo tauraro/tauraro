@@ -3341,6 +3341,7 @@ typedef struct Sema {
     TrMap* fn_tuple_fresh;
     TrMap* fn_ret_owned;
     TrMap* fn_clo_fresh;
+    bool pc_ret_retained;
     TrMap* fn_param_consumes_c;
     bool pc_coll_mode;
     TrMap* fn_param_consumes;
@@ -5462,6 +5463,7 @@ __attribute__((hot)) bool Sema__block_has_drop_or_reassign(Sema* self, HirBlock*
 __attribute__((hot)) void Sema__insert_drop_before_terminator(Sema* self, HirBlock* b, TrStr nm, TrStr cn);
 __attribute__((hot)) bool Sema__pc_is_ident(Sema* self, HirExpr* ep, TrStr name);
 __attribute__((hot)) TrStr Sema__pc_callee_name(Sema* self, HirExpr* callee);
+__attribute__((hot)) TrStr Sema__pc_method_param_key(Sema* self, HirExpr* obj, TrStr method, long long j);
 __attribute__((hot)) bool Sema__pc_stores_method(Sema* self, TrStr m);
 __attribute__((hot)) bool Sema__coll_field_store_retains(Sema* self, HirExpr* tgt);
 __attribute__((hot)) bool Sema__pc_is_store_target(Sema* self, HirExpr* tgt);

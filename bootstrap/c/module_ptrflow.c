@@ -2503,6 +2503,7 @@ __attribute__((hot)) List_TrStr* ptrflow_check(List_ptr* fns, TrMap* externs) {
         List_TrStr_free(errs);
     }
 #line 1041 "src/ptrflow.tr"
+    _tr_drop_val((void*)(summaries), ({ static const _TrDropDesc _tdd_t2715 = {_TR_DK_LIST_FLAT, 0, 0}; static const _TrDropDesc _tdd_t2716 = {_TR_DK_DICT, &_tdd_t2715, 0}; &_tdd_t2716; }));
     return out;
 }
 
