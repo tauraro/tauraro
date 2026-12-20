@@ -1141,6 +1141,29 @@ static inline void _tr_ti_drop(void* p, const TrTypeInfo* ti) {
 static inline void _tr_ti_trace(void* p, const TrTypeInfo* ti, _TrTraceVisit visit, void* ctx) {
     if (p && ti && ti->trace && visit) ti->trace(p, visit, ctx);
 }
+/* ── OC-MIR Stage 6: Bacon-Rajan synchronous trial-deletion cycle collector ──
+ * Only types proven cyclic by compile-time Tarjan SCC (TR_TI_CYCLIC) register
+ * here. Acyclic types and --strict programs keep _tr_cc_active == 0 and pay
+ * zero runtime overhead. State lives in an out-of-line hash table so object
+ * headers and C-interop layouts stay unchanged. */
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(TAURARO_BARE) && !defined(TAURARO_KERNEL)
+#  define _TR_CC 1
+extern volatile int _tr_cc_active;
+void _tr_cc_register(void* p, const TrTypeInfo* ti);
+void _tr_cc_on_free(void* p);
+void _tr_cc_possible_root(void* p);
+int  _tr_cc_is_white_in_collect(void* p);
+int  _tr_cc_is_collecting(void);
+void _tr_cc_collect(void);
+#else
+#  define _tr_cc_active 0
+#  define _tr_cc_register(p, ti)       ((void)0)
+#  define _tr_cc_on_free(p)            ((void)0)
+#  define _tr_cc_possible_root(p)      ((void)0)
+#  define _tr_cc_is_white_in_collect(p) (0)
+#  define _tr_cc_is_collecting()       (0)
+#  define _tr_cc_collect()             ((void)0)
+#endif
 #if defined(TAURARO_DEBUG) && (defined(__GNUC__) || defined(__clang__)) && !defined(TAURARO_BARE) && !defined(TAURARO_KERNEL)
 #  define _TR_OBJREG 1
 /* One registry per PROGRAM: every module's TU allocates and releases instances, so the
@@ -1222,7 +1245,13 @@ static inline void* _tr_obj_retain(void* p) {
 /* `drop` releases the instance's owned fields (generated per class). NULL for a
  * class with no droppable fields — the struct is still freed. */
 static inline void _tr_obj_release(void* p, void (*drop)(void*)) {
-    if (p && _TR_RC_DEC((size_t*)p) == 0) {
+    if (!p) return;
+#ifdef _TR_CC
+    if (__builtin_expect(__atomic_load_n(&_tr_cc_active, __ATOMIC_ACQUIRE), 0)) {
+        if (_tr_cc_is_white_in_collect(p)) return;
+    }
+#endif
+    if (_TR_RC_DEC((size_t*)p) == 0) {
         if (drop) {
             drop(p);
             /* A class `__del__` that stored `self` somewhere longer-lived left the
@@ -1230,11 +1259,21 @@ static inline void _tr_obj_release(void* p, void (*drop)(void*)) {
              * reaching here is a generated _trdrop_T, which never frees the shell. */
             if (_TR_RC_LOAD((size_t*)p) != 0) return;
         }
+#ifdef _TR_CC
+        if (__builtin_expect(__atomic_load_n(&_tr_cc_active, __ATOMIC_ACQUIRE), 0)) {
+            _tr_cc_on_free(p);
+        }
+#endif
         _TR_MEMCOUNT_DEC();
         _tr_objreg_del(p);
         _TR_UBO_KILL(p);
         TAURARO_FREE(p);
     }
+#ifdef _TR_CC
+    else if (__builtin_expect(__atomic_load_n(&_tr_cc_active, __ATOMIC_ACQUIRE), 0)) {
+        _tr_cc_possible_root(p);
+    }
+#endif
 }
 /* A generic class instance (a heap mono, `Box_i64`) stores its own drop glue in the word after
  * the refcount, so code that only knows the template (`Box[T]` in a field, a List element, a
@@ -1252,7 +1291,10 @@ static inline void _tr_gen_drop(void* p) {
  * (_tr_gobj_alloc / _tr_gen_drop are kept above for bootstrap seed compatibility.) */
 static inline void* _tr_gobj_alloc_ti(size_t sz, const TrTypeInfo* ti) {
     void* p = _tr_obj_alloc(sz);
-    if (p) ((const TrTypeInfo**)p)[1] = ti;
+    if (p) {
+        ((const TrTypeInfo**)p)[1] = ti;
+        if (ti && (ti->flags & TR_TI_CYCLIC)) _tr_cc_register(p, ti);
+    }
     return p;
 }
 static inline void _tr_gen_drop_ti(void* p) {
@@ -1267,6 +1309,17 @@ static inline void* _tr_obj_alloc_reg(size_t sz, const _TrObjMeta* m) {
     void* p = _tr_obj_alloc(sz);
     _tr_objreg_add(p, m);
     (void)m;
+    return p;
+}
+/* Allocation of a cyclic-typed heap class instance (TR_TI_CYCLIC): registers with Stage 6 CC. */
+static inline void* _tr_obj_alloc_cc(size_t sz, const TrTypeInfo* ti) {
+    void* p = _tr_obj_alloc(sz);
+    if (p && ti) _tr_cc_register(p, ti);
+    return p;
+}
+static inline void* _tr_obj_alloc_cc_reg(size_t sz, const TrTypeInfo* ti, const _TrObjMeta* m) {
+    void* p = _tr_obj_alloc_reg(sz, m);
+    if (p && ti) _tr_cc_register(p, ti);
     return p;
 }
 /* Heap-allocated empty C string. Used by char*-returning helpers that need
@@ -1639,6 +1692,9 @@ static void _tr_cyc_visit(void* vctx, void* child, int kind) {
     else if (!c->reach[i]) { c->reach[i] = 1; c->stack[c->sp++] = i; }
 }
 static void _tr_cycle_report(void) {
+    static int _tr_cycle_reported = 0;
+    if (_tr_cycle_reported) return;
+    _tr_cycle_reported = 1;
     _tr_objreg_lock();
     size_t n = _tr_objreg_cap, i, k;
     if (!n) { _tr_objreg_unlock(); return; }
@@ -1693,6 +1749,374 @@ static void _tr_cycle_report(void) {
     }
     free(c.gc); free(c.reach); free(c.stack); free(c.boxes); free(c.boxn);
     _tr_objreg_unlock();
+}
+#endif
+
+#if defined(_TR_CC) && defined(_TR_MAIN)
+volatile int _tr_cc_active = 0;
+enum { _TR_CC_BLACK = 0, _TR_CC_PURPLE = 1, _TR_CC_GRAY = 2, _TR_CC_WHITE = 3 };
+#define _TR_CC_TOMB ((void*)1)
+#define _TR_CC_THRESHOLD 256u
+
+typedef struct {
+    void* p;
+    const TrTypeInfo* ti;
+    long long trial_rc;
+    unsigned char color;
+    unsigned char buffered;
+} _TrCcEnt;
+
+static _TrCcEnt* _tr_cc_tab = 0;
+static size_t _tr_cc_cap = 0, _tr_cc_used = 0, _tr_cc_live = 0;
+static void** _tr_cc_roots = 0;
+static size_t _tr_cc_nroots = 0, _tr_cc_rootcap = 0;
+static volatile int _tr_cc_lock_v = 0;
+static __thread int _tr_cc_in_collect_tl = 0;
+
+static inline void _tr_cc_lock(void)   { while (__atomic_exchange_n(&_tr_cc_lock_v, 1, __ATOMIC_ACQUIRE)) { } }
+static inline void _tr_cc_unlock(void) { __atomic_store_n(&_tr_cc_lock_v, 0, __ATOMIC_RELEASE); }
+static inline size_t _tr_cc_hash(void* p) {
+    uintptr_t b = (uintptr_t)p;
+    b ^= b >> 17;
+    b *= 0x9E3779B97F4A7C15ULL;
+    return (size_t)(b >> 20);
+}
+static inline size_t* _tr_cc_rc_ptr(void* p, const TrTypeInfo* ti) {
+    return (ti && (ti->flags & TR_TI_CLOSURE))
+        ? (size_t*)((char*)p + sizeof(void*))
+        : (size_t*)p;
+}
+static inline long long _tr_cc_real_rc(void* p, const TrTypeInfo* ti) {
+    size_t rc = _TR_RC_LOAD(_tr_cc_rc_ptr(p, ti));
+    return rc > (((size_t)-1) >> 3) ? (1LL << 40) : (long long)rc;
+}
+static size_t _tr_cc_find(void* p) {
+    if (!_tr_cc_cap || !p || p == _TR_CC_TOMB) return (size_t)-1;
+    size_t h = _tr_cc_hash(p) & (_tr_cc_cap - 1);
+    while (_tr_cc_tab[h].p) {
+        if (_tr_cc_tab[h].p == p) return h;
+        h = (h + 1) & (_tr_cc_cap - 1);
+    }
+    return (size_t)-1;
+}
+static void _tr_cc_grow(void) {
+    size_t ncap = _tr_cc_cap ? (_tr_cc_live * 4 > _tr_cc_cap ? _tr_cc_cap * 2 : _tr_cc_cap) : 256;
+    if (ncap < 256) ncap = 256;
+    _TrCcEnt* nt = (_TrCcEnt*)calloc(ncap, sizeof(_TrCcEnt));
+    if (!nt) return;
+    size_t live = 0;
+    for (size_t i = 0; i < _tr_cc_cap; i++) {
+        void* q = _tr_cc_tab[i].p;
+        if (q && q != _TR_CC_TOMB) {
+            size_t h = _tr_cc_hash(q) & (ncap - 1);
+            while (nt[h].p) h = (h + 1) & (ncap - 1);
+            nt[h] = _tr_cc_tab[i];
+            live++;
+        }
+    }
+    free(_tr_cc_tab);
+    _tr_cc_tab = nt;
+    _tr_cc_cap = ncap;
+    _tr_cc_used = live;
+    _tr_cc_live = live;
+}
+static void _tr_cc_push_root_locked(void* p) {
+    if (_tr_cc_nroots == _tr_cc_rootcap) {
+        size_t ncap = _tr_cc_rootcap ? _tr_cc_rootcap * 2 : 256;
+        void** nr = (void**)realloc(_tr_cc_roots, ncap * sizeof(void*));
+        if (!nr) return;
+        _tr_cc_roots = nr;
+        _tr_cc_rootcap = ncap;
+    }
+    _tr_cc_roots[_tr_cc_nroots++] = p;
+}
+
+typedef struct {
+    void** work;   size_t wlen, wcap;
+    void** gray;   size_t glen, gcap;
+    _TrSharedBox** boxes; long long* boxn; unsigned char* box_done; size_t nbox, boxcap;
+    int phase; /* 0 = MarkGray, 1 = ScanBlack */
+} _TrCcCtx;
+
+static void _tr_cc_vec_push(void*** arr, size_t* len, size_t* cap, void* v) {
+    if (*len == *cap) {
+        size_t ncap = *cap ? (*cap) * 2 : 64;
+        void** na = (void**)realloc(*arr, ncap * sizeof(void*));
+        if (!na) return;
+        *arr = na;
+        *cap = ncap;
+    }
+    (*arr)[(*len)++] = v;
+}
+
+static void _tr_cc_visit(void* vctx, void* child, int kind) {
+    _TrCcCtx* c = (_TrCcCtx*)vctx;
+    if (!child) return;
+    if (kind == 1) {
+        _TrSharedBox* bx = (_TrSharedBox*)child;
+        if (c->phase == 0) {
+            size_t k;
+            for (k = 0; k < c->nbox; k++) if (c->boxes[k] == bx) break;
+            if (k == c->nbox) {
+                if (c->nbox == c->boxcap) {
+                    size_t nc = c->boxcap ? c->boxcap * 2 : 32;
+                    c->boxes = (_TrSharedBox**)realloc(c->boxes, nc * sizeof(_TrSharedBox*));
+                    c->boxn = (long long*)realloc(c->boxn, nc * sizeof(long long));
+                    c->box_done = (unsigned char*)realloc(c->box_done, nc);
+                    c->boxcap = nc;
+                }
+                c->boxes[k] = bx; c->boxn[k] = 0; c->box_done[k] = 0; c->nbox++;
+            }
+            c->boxn[k]++;
+            return;
+        }
+        child = bx->data;
+        if (!child) return;
+    }
+    size_t idx = _tr_cc_find(child);
+    if (idx == (size_t)-1) return;
+    _TrCcEnt* e = &_tr_cc_tab[idx];
+    if (c->phase == 0) {
+        if (e->color != _TR_CC_GRAY) {
+            e->color = _TR_CC_GRAY;
+            e->trial_rc = _tr_cc_real_rc(child, e->ti);
+            _tr_cc_vec_push(&c->gray, &c->glen, &c->gcap, child);
+            _tr_cc_vec_push(&c->work, &c->wlen, &c->wcap, child);
+        }
+        e->trial_rc--;
+    } else {
+        if (e->color != _TR_CC_BLACK) {
+            e->color = _TR_CC_BLACK;
+            _tr_cc_vec_push(&c->work, &c->wlen, &c->wcap, child);
+        }
+    }
+}
+
+static void _tr_cc_collect_locked(void) {
+    if (_tr_cc_nroots == 0 || !_tr_cc_cap) return;
+    size_t nr = _tr_cc_nroots;
+    void** roots = (void**)malloc(nr * sizeof(void*));
+    if (!roots) return;
+    memcpy(roots, _tr_cc_roots, nr * sizeof(void*));
+    _tr_cc_nroots = 0;
+
+    _TrCcCtx c;
+    memset(&c, 0, sizeof(c));
+
+    /* Phase 1: MarkGray */
+    c.phase = 0;
+    for (size_t i = 0; i < nr; i++) {
+        size_t idx = _tr_cc_find(roots[i]);
+        if (idx == (size_t)-1) continue;
+        _TrCcEnt* e = &_tr_cc_tab[idx];
+        if (e->color == _TR_CC_PURPLE) {
+            e->color = _TR_CC_GRAY;
+            e->trial_rc = _tr_cc_real_rc(e->p, e->ti);
+            _tr_cc_vec_push(&c.gray, &c.glen, &c.gcap, e->p);
+            _tr_cc_vec_push(&c.work, &c.wlen, &c.wcap, e->p);
+        } else if (e->color != _TR_CC_GRAY) {
+            e->buffered = 0;
+        }
+    }
+    free(roots);
+    if (c.glen == 0) { free(c.work); free(c.gray); return; }
+
+    int progress = 1;
+    while (progress) {
+        progress = 0;
+        while (c.wlen > 0) {
+            void* u = c.work[--c.wlen];
+            size_t uidx = _tr_cc_find(u);
+            if (uidx != (size_t)-1 && _tr_cc_tab[uidx].ti && _tr_cc_tab[uidx].ti->trace) {
+                _tr_cc_tab[uidx].ti->trace(u, _tr_cc_visit, &c);
+            }
+        }
+        for (size_t k = 0; k < c.nbox; k++) {
+            if (!c.box_done[k] && c.boxn[k] >= (long long)atomic_load(&c.boxes[k]->refcount)) {
+                c.box_done[k] = 1;
+                void* payload = c.boxes[k]->data;
+                size_t j = _tr_cc_find(payload);
+                if (j != (size_t)-1) {
+                    _TrCcEnt* pe = &_tr_cc_tab[j];
+                    if (pe->color != _TR_CC_GRAY) {
+                        pe->color = _TR_CC_GRAY;
+                        pe->trial_rc = _tr_cc_real_rc(payload, pe->ti);
+                        _tr_cc_vec_push(&c.gray, &c.glen, &c.gcap, payload);
+                        _tr_cc_vec_push(&c.work, &c.wlen, &c.wcap, payload);
+                        progress = 1;
+                    }
+                    pe->trial_rc--;
+                }
+            }
+        }
+    }
+
+    /* Phase 2: Scan / ScanBlack */
+    c.phase = 1;
+    c.wlen = 0;
+    for (size_t i = 0; i < c.glen; i++) {
+        size_t idx = _tr_cc_find(c.gray[i]);
+        if (idx == (size_t)-1) continue;
+        _TrCcEnt* e = &_tr_cc_tab[idx];
+        if (e->trial_rc > 0 && e->color != _TR_CC_BLACK) {
+            e->color = _TR_CC_BLACK;
+            _tr_cc_vec_push(&c.work, &c.wlen, &c.wcap, e->p);
+        }
+    }
+    while (c.wlen > 0) {
+        void* u = c.work[--c.wlen];
+        size_t uidx = _tr_cc_find(u);
+        if (uidx != (size_t)-1 && _tr_cc_tab[uidx].ti && _tr_cc_tab[uidx].ti->trace) {
+            _tr_cc_tab[uidx].ti->trace(u, _tr_cc_visit, &c);
+        }
+    }
+
+    /* Collect all remaining GRAY nodes as WHITE garbage. */
+    void** white_p = 0;
+    const TrTypeInfo** white_ti = 0;
+    size_t wcnt = 0, wcap = 0;
+    for (size_t i = 0; i < c.glen; i++) {
+        size_t idx = _tr_cc_find(c.gray[i]);
+        if (idx == (size_t)-1) continue;
+        _TrCcEnt* e = &_tr_cc_tab[idx];
+        e->buffered = 0;
+        if (e->color == _TR_CC_GRAY) {
+            e->color = _TR_CC_WHITE;
+            if (wcnt == wcap) {
+                size_t nc = wcap ? wcap * 2 : 32;
+                white_p = (void**)realloc(white_p, nc * sizeof(void*));
+                white_ti = (const TrTypeInfo**)realloc(white_ti, nc * sizeof(const TrTypeInfo*));
+                wcap = nc;
+            }
+            white_p[wcnt] = e->p;
+            white_ti[wcnt] = e->ti;
+            wcnt++;
+        }
+    }
+    free(c.work); free(c.gray); free(c.boxes); free(c.boxn); free(c.box_done);
+
+    if (wcnt == 0) { free(white_p); free(white_ti); return; }
+
+    /* Phase 3: CollectWhite (two-pass so white addresses cannot be recycled mid-drop) */
+    _tr_cc_in_collect_tl = 1;
+    for (size_t i = 0; i < wcnt; i++) {
+        if (white_ti[i] && white_ti[i]->field_drop) {
+            white_ti[i]->field_drop(white_p[i]);
+        }
+    }
+    for (size_t i = 0; i < wcnt; i++) {
+        size_t idx = _tr_cc_find(white_p[i]);
+        if (idx != (size_t)-1) {
+            _tr_cc_tab[idx].p = _TR_CC_TOMB;
+            _tr_cc_tab[idx].ti = 0;
+            _tr_cc_tab[idx].color = _TR_CC_BLACK;
+            _tr_cc_tab[idx].buffered = 0;
+            if (_tr_cc_live > 0) _tr_cc_live--;
+        }
+        _TR_MEMCOUNT_DEC();
+        _tr_objreg_del(white_p[i]);
+        _TR_UBO_KILL(white_p[i]);
+        TAURARO_FREE(white_p[i]);
+    }
+    _tr_cc_in_collect_tl = 0;
+    free(white_p);
+    free(white_ti);
+}
+
+static void _tr_cc_atexit(void) {
+#ifdef _TR_OBJREG
+    /* Preserve --debug's exit cycle report before reclaiming cycles for LSan. */
+    _tr_cycle_report();
+#endif
+    _tr_cc_lock();
+    for (int iter = 0; iter < 64 && _tr_cc_nroots > 0; iter++) {
+        _tr_cc_collect_locked();
+    }
+    free(_tr_cc_roots); _tr_cc_roots = 0; _tr_cc_nroots = 0; _tr_cc_rootcap = 0;
+    free(_tr_cc_tab);   _tr_cc_tab = 0;   _tr_cc_cap = 0; _tr_cc_used = 0; _tr_cc_live = 0;
+    __atomic_store_n(&_tr_cc_active, 0, __ATOMIC_RELEASE);
+    _tr_cc_unlock();
+}
+
+void _tr_cc_register(void* p, const TrTypeInfo* ti) {
+    static int hooked = 0;
+    if (!p || !ti) return;
+    int reent = _tr_cc_in_collect_tl;
+    if (!reent) _tr_cc_lock();
+    if (!hooked) { hooked = 1; atexit(_tr_cc_atexit); }
+    if ((_tr_cc_used + 1) * 2 > _tr_cc_cap) _tr_cc_grow();
+    if (_tr_cc_cap) {
+        size_t h = _tr_cc_hash(p) & (_tr_cc_cap - 1);
+        size_t first_tomb = (size_t)-1;
+        while (_tr_cc_tab[h].p) {
+            if (_tr_cc_tab[h].p == p) { first_tomb = h; break; }
+            if (_tr_cc_tab[h].p == _TR_CC_TOMB && first_tomb == (size_t)-1) first_tomb = h;
+            h = (h + 1) & (_tr_cc_cap - 1);
+        }
+        size_t slot = (first_tomb != (size_t)-1) ? first_tomb : h;
+        if (!_tr_cc_tab[slot].p) _tr_cc_used++;
+        if (_tr_cc_tab[slot].p != p) _tr_cc_live++;
+        _tr_cc_tab[slot].p = p;
+        _tr_cc_tab[slot].ti = ti;
+        _tr_cc_tab[slot].trial_rc = 0;
+        _tr_cc_tab[slot].color = _TR_CC_BLACK;
+        _tr_cc_tab[slot].buffered = 0;
+        __atomic_store_n(&_tr_cc_active, 1, __ATOMIC_RELEASE);
+    }
+    if (!reent) _tr_cc_unlock();
+}
+
+void _tr_cc_on_free(void* p) {
+    if (!p) return;
+    int reent = _tr_cc_in_collect_tl;
+    if (!reent) _tr_cc_lock();
+    size_t idx = _tr_cc_find(p);
+    if (idx != (size_t)-1) {
+        _tr_cc_tab[idx].p = _TR_CC_TOMB;
+        _tr_cc_tab[idx].ti = 0;
+        _tr_cc_tab[idx].color = _TR_CC_BLACK;
+        _tr_cc_tab[idx].buffered = 0;
+        if (_tr_cc_live > 0) _tr_cc_live--;
+    }
+    if (!reent) _tr_cc_unlock();
+}
+
+void _tr_cc_possible_root(void* p) {
+    if (!p) return;
+    int reent = _tr_cc_in_collect_tl;
+    if (!reent) _tr_cc_lock();
+    size_t idx = _tr_cc_find(p);
+    if (idx != (size_t)-1) {
+        _TrCcEnt* e = &_tr_cc_tab[idx];
+        if (e->color != _TR_CC_WHITE) {
+            e->color = _TR_CC_PURPLE;
+            if (!e->buffered) {
+                e->buffered = 1;
+                _tr_cc_push_root_locked(p);
+            }
+            if (!reent && _tr_cc_nroots >= _TR_CC_THRESHOLD) {
+                _tr_cc_collect_locked();
+            }
+        }
+    }
+    if (!reent) _tr_cc_unlock();
+}
+
+int _tr_cc_is_white_in_collect(void* p) {
+    if (!_tr_cc_in_collect_tl || !p) return 0;
+    size_t idx = _tr_cc_find(p);
+    return (idx != (size_t)-1 && _tr_cc_tab[idx].color == _TR_CC_WHITE) ? 1 : 0;
+}
+
+int _tr_cc_is_collecting(void) {
+    return _tr_cc_in_collect_tl;
+}
+
+void _tr_cc_collect(void) {
+    if (_tr_cc_in_collect_tl) return;
+    _tr_cc_lock();
+    _tr_cc_collect_locked();
+    _tr_cc_unlock();
 }
 #endif
 
@@ -7884,6 +8308,7 @@ static inline void* _tr_closure_alloc(size_t sz, void* fn, const TrTypeInfo* ti)
         h->__rc = 1;
         h->__ti = ti;
         _TR_MEMCOUNT_INC();
+        if (ti && (ti->flags & TR_TI_CYCLIC)) _tr_cc_register(p, ti);
     }
     return p;
 }
@@ -7895,15 +8320,30 @@ static inline void* _tr_closure_retain_env(void* env) {
     return env;
 }
 static inline void _tr_closure_release_env(void* env) {
-    if (env) {
-        TrClosureHdr* h = (TrClosureHdr*)env;
-        if (h->__ti && _TR_RC_DEC(&h->__rc) == 0) {
-            if (h->__ti->field_drop) h->__ti->field_drop(env);
-            _TR_MEMCOUNT_DEC();
-            _TR_UBO_KILL(env);
-            TAURARO_FREE(env);
-        }
+    if (!env) return;
+    TrClosureHdr* h = (TrClosureHdr*)env;
+    if (!h->__ti) return;
+#ifdef _TR_CC
+    if (__builtin_expect(__atomic_load_n(&_tr_cc_active, __ATOMIC_ACQUIRE), 0)) {
+        if (_tr_cc_is_white_in_collect(env)) return;
     }
+#endif
+    if (_TR_RC_DEC(&h->__rc) == 0) {
+        if (h->__ti->field_drop) h->__ti->field_drop(env);
+#ifdef _TR_CC
+        if (__builtin_expect(__atomic_load_n(&_tr_cc_active, __ATOMIC_ACQUIRE), 0)) {
+            _tr_cc_on_free(env);
+        }
+#endif
+        _TR_MEMCOUNT_DEC();
+        _TR_UBO_KILL(env);
+        TAURARO_FREE(env);
+    }
+#ifdef _TR_CC
+    else if (__builtin_expect(__atomic_load_n(&_tr_cc_active, __ATOMIC_ACQUIRE), 0)) {
+        _tr_cc_possible_root(env);
+    }
+#endif
 }
 static inline TrFnVal _tr_fnval_retain(TrFnVal fv) {
     if (fv.env) _tr_closure_retain_env(fv.env);

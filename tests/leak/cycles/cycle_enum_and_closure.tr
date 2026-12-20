@@ -1,0 +1,43 @@
+# OC-MIR Stage 6: Enum-wrapped reference cycle and class-closure reference cycle.
+
+enum Link:
+    Empty
+    Next(node: ENode)
+
+class ENode:
+    pub tag: str
+    pub link: Link
+
+class CbNode:
+    pub name: str
+    pub score: int
+    pub cb: def() -> int
+
+def make_enum_cycle(idx: int):
+    mut a = ENode()
+    a.tag = "ea_" + idx.to_str()
+    a.link = Link.Empty()
+    mut b = ENode()
+    b.tag = "eb_" + idx.to_str()
+    b.link = Link.Empty()
+    a.link = Link.Next(b)
+    b.link = Link.Next(a)
+
+def make_closure_cycle(idx: int) -> int:
+    mut a = CbNode()
+    a.name = "cba_" + idx.to_str()
+    a.score = idx * 10
+    mut b = CbNode()
+    b.name = "cbb_" + idx.to_str()
+    b.score = idx * 10 + 5
+    a.cb = lambda: b.score + 1
+    b.cb = lambda: a.score + 2
+    return a.cb() + b.cb()
+
+def main():
+    mut i = 0
+    while i < 20:
+        make_enum_cycle(i)
+        assert make_closure_cycle(i) == i * 20 + 8
+        i = i + 1
+    print("cycle_enum_and_closure: PASS")

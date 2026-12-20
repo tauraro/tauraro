@@ -324,6 +324,9 @@ pub class CGenerator:
     pub overflow_trap: bool      # --debug / --strict: integer + - * overflow panics (default release semantics wrap)
     pub debug_leaks: bool        # --debug: register heap class instances for the exit cycle report (_trmeta_T / _trtrace_T)
     pub debug_meta: Map[str, bool]   # classes with a forward-declared _trmeta_T (alloc sites use _tr_obj_alloc_reg)
+    pub cyclic_types: Map[str, bool] # OC-MIR Stage 6: Tarjan SCC cyclic types (TR_TI_CYCLIC)
+    pub cyclic_done: bool            # true once compute_cyclic_types has run
+    pub enum_traceable: Map[str, bool] # enums with a generated _trtrace_enum_<E> helper
     pub no_elide: bool           # --no-elide: force pure ARC (drop ALL proven-borrow elision) — the differential-soundness oracle baseline
     pub ub_oracle: bool          # --debug / --ub-oracle: check every elided borrow's source at each read of the borrower (THM-ELISION at run time)
     pub ubo_kind: Map[str, str]  # UB oracle: elided-borrow locals of the current function with a snapshot ("s" = str, "o" = object)
@@ -468,6 +471,9 @@ pub class CGenerator:
         g.overflow_trap = false
         g.debug_leaks = false
         g.debug_meta = Map[str, bool].init(16)
+        g.cyclic_types = Map[str, bool].init(16)
+        g.cyclic_done = false
+        g.enum_traceable = Map[str, bool].init(16)
         g.cur_fn_is_lib = false
         g.tier_define = ""
         g.bare_arch   = "cortex-m"
@@ -3341,7 +3347,305 @@ pub class CGenerator:
     # Forward-declare every per-class `_trdrop_T` before any is defined, so a
     # class whose _trdrop releases a class-typed field (calling another class's
     # _trdrop) compiles regardless of declaration order.
+    # OC-MIR Stage 6: Type-graph Tarjan SCC analysis
+    # Collects directed ownership edges out of a field/payload type ft.
+    # Pointer[T], Weak[T], and trusted-class ref-T borrows break cycles.
+    pub def _cc_collect_ty_edges(self, ft: AstType, out: Vec[str]):
+        mut n = ft.name
+        if n == "Pointer" or n == "Weak": return
+        if n == "def" or n == "lambda":
+            out.push("@closure")
+            return
+        if n == "Option" or n == "Result" or n == "Tuple" or n == "Mutex" or n == "RwLock" or n == "Atomic" or n == "Chan" or n == "List" or n == "Vec" or n == "Set" or n == "Shared" or (n == "Box" and not self.classes.contains("Box")):
+            mut ai = 0
+            while ai < ft.args.len:
+                self._cc_collect_ty_edges(ft.args.get(ai).read(), out)
+                ai = ai + 1
+            return
+        if n == "Dict" or n == "Map":
+            if ft.args.len > 1:
+                self._cc_collect_ty_edges(ft.args.get(1).read(), out)
+            return
+        if self.enums.contains(n):
+            out.push(n)
+            return
+        if self.interfaces.contains(n):
+            out.push(n)
+            return
+        if self.classes.contains(n):
+            if not self.value_types.contains(n) and not self.raw_aliased.contains(n) and not self.has_method(n, "free"):
+                out.push(n)
+            mut gi = 0
+            while gi < ft.args.len:
+                self._cc_collect_ty_edges(ft.args.get(gi).read(), out)
+                gi = gi + 1
+
+    pub def _cc_collect_cls_fields_edges(self, cls_name: str, out: Vec[str]):
+        if not self.classes.contains(cls_name): return
+        mut cd = self.classes.get(cls_name)
+        mut bi = 0
+        while bi < cd.base_classes.len:
+            self._cc_collect_cls_fields_edges(cd.base_classes.get(bi), out)
+            bi = bi + 1
+        mut fi = 0
+        while fi < cd.fields.len:
+            mut f = cd.fields.get(fi)
+            if not (f.ty.is_borrow and self._class_is_trusted(cls_name)):
+                self._cc_collect_ty_edges(f.ty, out)
+            fi = fi + 1
+
+    pub def _cc_node_edges(self, name: str, all_rc_classes: Vec[str], iface_keys: Vec[str], iface_vals: Vec[str]) -> Vec[str]:
+        mut out = Vec[str].init(4)
+        if name == "@closure":
+            out.push("@closure")
+            mut ci = 0
+            while ci < all_rc_classes.len:
+                out.push(all_rc_classes.get(ci))
+                ci = ci + 1
+            return out
+        if self.enums.contains(name):
+            mut en = self.enums.get(name)
+            mut vi = 0
+            while vi < en.variants.len:
+                mut vf = en.variants.get(vi).fields
+                mut fi = 0
+                while fi < vf.len:
+                    self._cc_collect_ty_edges(vf.get(fi).ty, out)
+                    fi = fi + 1
+                vi = vi + 1
+            return out
+        if self.interfaces.contains(name):
+            mut ii = 0
+            while ii < iface_keys.len:
+                if iface_keys.get(ii) == name:
+                    out.push(iface_vals.get(ii))
+                ii = ii + 1
+            return out
+        if self.classes.contains(name):
+            self._cc_collect_cls_fields_edges(name, out)
+        return out
+
+    pub def compute_cyclic_types(self, prog: HirProgram):
+        if self.cyclic_done: return
+        self.cyclic_done = true
+        mut nodes = Vec[str].init(32)
+        mut all_rc_classes = Vec[str].init(32)
+        mut iface_keys = Vec[str].init(16)
+        mut iface_vals = Vec[str].init(16)
+        mut i = 0
+        while i < prog.classes.len:
+            mut c = prog.classes.get(i)
+            if not _is_invalid_ptr(c as usize):
+                if not self.value_types.contains(c.name) and not self.raw_aliased.contains(c.name) and not self.has_method(c.name, "free"):
+                    nodes.push(c.name)
+                    all_rc_classes.push(c.name)
+                    mut ii = 0
+                    while ii < c.iface_names.len:
+                        iface_keys.push(c.iface_names.get(ii))
+                        iface_vals.push(c.name)
+                        ii = ii + 1
+            i = i + 1
+        i = 0
+        while i < prog.enums.len:
+            mut e = prog.enums.get(i)
+            if not _is_invalid_ptr(e as usize) and e.generics.len == 0:
+                nodes.push(e.name)
+            i = i + 1
+        i = 0
+        while i < prog.interfaces.len:
+            mut ifc = prog.interfaces.get(i)
+            if not _is_invalid_ptr(ifc as usize) and ifc.generics.len == 0:
+                nodes.push(ifc.name)
+            i = i + 1
+        nodes.push("@closure")
+
+        # Build node_id map and adjacency lists
+        mut node_id = Map[str, int].init(64)
+        mut ncount = nodes.len
+        i = 0
+        while i < ncount:
+            node_id.insert(nodes.get(i), i)
+            i = i + 1
+        mut adj = Vec[Vec[int]].init(ncount)
+        i = 0
+        while i < ncount:
+            mut raw = self._cc_node_edges(nodes.get(i), all_rc_classes, iface_keys, iface_vals)
+            mut eids = Vec[int].init(raw.len)
+            mut j = 0
+            while j < raw.len:
+                mut tgt = raw.get(j)
+                if node_id.contains(tgt):
+                    eids.push(node_id.get(tgt))
+                j = j + 1
+            adj.push(eids)
+            i = i + 1
+
+        # Iterative Tarjan SCC
+        mut disc = Vec[int].init(ncount)
+        mut low = Vec[int].init(ncount)
+        mut on_stk = Vec[bool].init(ncount)
+        i = 0
+        while i < ncount:
+            disc.push(-1)
+            low.push(0)
+            on_stk.push(false)
+            i = i + 1
+        mut t_stk = Vec[int].init(ncount)
+        mut dfs_u = Vec[int].init(ncount)
+        mut dfs_ei = Vec[int].init(ncount)
+        mut timer = 0
+        mut start = 0
+        while start < ncount:
+            if disc.get(start) == -1:
+                disc.set(start, timer)
+                low.set(start, timer)
+                timer = timer + 1
+                t_stk.push(start)
+                on_stk.set(start, true)
+                dfs_u.push(start)
+                dfs_ei.push(0)
+                while dfs_u.len > 0:
+                    mut top = dfs_u.len - 1
+                    mut u = dfs_u.get(top)
+                    mut ei = dfs_ei.get(top)
+                    mut u_edges = adj.get(u)
+                    if ei < u_edges.len:
+                        dfs_ei.set(top, ei + 1)
+                        mut v = u_edges.get(ei)
+                        if disc.get(v) == -1:
+                            disc.set(v, timer)
+                            low.set(v, timer)
+                            timer = timer + 1
+                            t_stk.push(v)
+                            on_stk.set(v, true)
+                            dfs_u.push(v)
+                            dfs_ei.push(0)
+                        elif on_stk.get(v):
+                            if disc.get(v) < low.get(u):
+                                low.set(u, disc.get(v))
+                    else:
+                        dfs_u.pop()
+                        dfs_ei.pop()
+                        if low.get(u) == disc.get(u):
+                            mut scc = Vec[int].init(4)
+                            while t_stk.len > 0:
+                                mut w = t_stk.pop()
+                                on_stk.set(w, false)
+                                scc.push(w)
+                                if w == u: break
+                            if scc.len > 1:
+                                mut si = 0
+                                while si < scc.len:
+                                    self.cyclic_types.insert(nodes.get(scc.get(si)), true)
+                                    si = si + 1
+                            elif scc.len == 1:
+                                mut only = scc.get(0)
+                                mut oe = adj.get(only)
+                                mut oi = 0
+                                while oi < oe.len:
+                                    if oe.get(oi) == only:
+                                        self.cyclic_types.insert(nodes.get(only), true)
+                                        break
+                                    oi = oi + 1
+                        if dfs_u.len > 0:
+                            mut pnode = dfs_u.get(dfs_u.len - 1)
+                            if low.get(u) < low.get(pnode):
+                                low.set(pnode, low.get(u))
+            start = start + 1
+
+    pub def _ty_mentions_cyclic(self, ty: AstType) -> bool:
+        mut n = self.resolve_generic_tyname(ty.name)
+        if n == "Pointer" or n == "Weak": return false
+        if n == "def" or n == "lambda": return true
+        if self.cyclic_types.contains(n): return true
+        mut i = 0
+        while i < ty.args.len:
+            if self._ty_mentions_cyclic(ty.args.get(i).read()): return true
+            i = i + 1
+        return false
+
+    # Emit C statement(s) to trace a field/capture expression expr of type ty.
+    pub def _emit_trace_expr(self, expr: str, ty: AstType, pad: str) -> str:
+        mut rn = self.resolve_generic_tyname(ty.name)
+        if rn == "Pointer" or rn == "Weak": return ""
+        if rn == "Shared":
+            return pad + "_v(_cx, (void*)" + expr + ", 1);
+"
+        if rn == "def" or rn == "lambda":
+            return pad + "_v(_cx, " + expr + ".env, 0);
+"
+        if rn == "Option" and ty.args.len > 0:
+            mut inner = self.resolve_generic_tyname(ty.args.get(0).read().name)
+            if self.is_heap_class_tn(inner):
+                return pad + "if (" + expr + ".tag == Option_Some) _v(_cx, (void*)" + expr + ".data.Some.val, 0);
+"
+            return ""
+        if rn == "Result" and ty.args.len > 0:
+            mut out = ""
+            mut ok_n = self.resolve_generic_tyname(ty.args.get(0).read().name)
+            if self.is_heap_class_tn(ok_n):
+                out = out + pad + "if (" + expr + ".tag == Result_Ok) _v(_cx, (void*)" + expr + ".data.Ok.val, 0);
+"
+            if ty.args.len > 1:
+                mut err_n = self.resolve_generic_tyname(ty.args.get(1).read().name)
+                if self.is_heap_class_tn(err_n):
+                    out = out + pad + "if (" + expr + ".tag == Result_Err) _v(_cx, (void*)" + expr + ".data.Err.val, 0);
+"
+            return out
+        if (rn == "List" or rn == "Vec") and ty.args.len > 0:
+            mut et = ty.args.get(0).read()
+            mut en = self.resolve_generic_tyname(et.name)
+            if self.is_heap_class_tn(en):
+                return pad + "if (" + expr + " && " + expr + "->__rc == 0) { for (size_t _ti = 0; _ti < " + expr + "->len; _ti++) _v(_cx, " + expr + "->data[_ti], 0); }
+"
+            if en == "def" or en == "lambda":
+                return pad + "if (" + expr + " && " + expr + "->__rc == 0) { for (size_t _ti = 0; _ti < " + expr + "->len; _ti++) _v(_cx, " + expr + "->data[_ti].env, 0); }
+"
+            return ""
+        if (rn == "Dict" or rn == "Map") and ty.args.len > 1:
+            mut kt = ty.args.get(0).read()
+            mut vt = ty.args.get(1).read()
+            mut vn = self.resolve_generic_tyname(vt.name)
+            if self.is_heap_class_tn(vn):
+                mut kn = self.resolve_generic_prim(kt.name)
+                if _is_int_type(kn):
+                    return pad + "if (" + expr + " && " + expr + "->__rc == 0) { for (size_t _ti = 0; _ti < " + expr + "->cap; _ti++) { for (_TrIDictNode* _dn = " + expr + "->buckets[_ti]; _dn; _dn = _dn->next) _v(_cx, _dn->value, 0); } }
+"
+                if _is_str_type(kn):
+                    return pad + "if (" + expr + " && " + expr + "->__rc == 0) { for (size_t _ti = 0; _ti < " + expr + "->cap; _ti++) { for (_DictNode* _dn = " + expr + "->buckets[_ti]; _dn; _dn = _dn->next) _v(_cx, _dn->value, 0); } }
+"
+            return ""
+        if self.enum_traceable.contains(rn):
+            return pad + "_trtrace_enum_" + rn + "(&" + expr + ", _v, _cx);
+"
+        if self.interfaces.contains(rn):
+            return pad + "_v(_cx, " + expr + ".data, 0);
+"
+        if self.is_heap_class_tn(rn):
+            return pad + "_v(_cx, (void*)" + expr + ", 0);
+"
+        if ty.args.len > 0 and self.classes.contains(ty.name) and self.classes.get(ty.name).generics.len > 0 and not self.value_types.contains(ty.name) and not self._is_builtin_coll_tn(ty.name):
+            return pad + "_v(_cx, (void*)" + expr + ", 0);
+"
+        return ""
+
+    pub def _emit_cls_trace_fields(self, cls_name: str):
+        if not self.classes.contains(cls_name): return
+        mut cd = self.classes.get(cls_name)
+        mut bi = 0
+        while bi < cd.base_classes.len:
+            self._emit_cls_trace_fields(cd.base_classes.get(bi))
+            bi = bi + 1
+        mut i = 0
+        while i < cd.fields.len:
+            mut f = cd.fields.get(i)
+            if not (f.ty.is_borrow and self._class_is_trusted(cls_name)):
+                mut st = self._emit_trace_expr("self->" + _c_field(f.name), f.ty, "    ")
+                if st != "": self.ws(st)
+            i = i + 1
+
     pub def emit_drop_fwd_decls(self, prog: HirProgram):
+        self.compute_cyclic_types(prog)
         mut i = 0
         while i < prog.classes.len:
             mut c = prog.classes.get(i)
@@ -3361,22 +3665,10 @@ pub class CGenerator:
     pub def gen_class_trace(self, c: HirClass):
         self.ws("static void _trtrace_" + c.name + "(void* vp, _TrTraceVisit _v, void* _cx) {\n")
         self.ws("    " + c.name + "* self = (" + c.name + "*)vp; (void)self; (void)_v; (void)_cx;\n")
-        mut i = 0
-        while i < c.fields.len:
-            mut f = c.fields.get(i)
-            mut fc = _c_field(f.name)
-            if f.ty.is_borrow and self._class_is_trusted(c.name):
-                i = i + 1
-                continue
-            if f.ty.name == "Shared":
-                self.ws("    _v(_cx, (void*)self->" + fc + ", 1);\n")
-            elif f.ty.name == "Option" and f.ty.args.len > 0 and self.is_heap_class_tn(self.resolve_generic_tyname(f.ty.args.get(0).read().name)):
-                self.ws("    if (self->" + fc + ".tag == Option_Some) _v(_cx, (void*)self->" + fc + ".data.Some.val, 0);\n")
-            elif self.is_heap_class_tn(f.ty.name):
-                self.ws("    _v(_cx, (void*)self->" + fc + ", 0);\n")
-            i = i + 1
+        self._emit_cls_trace_fields(c.name)
         self.ws("}\n")
-        self.ws("static const _TrObjMeta _trmeta_" + c.name + " = { \"" + c.name + "\", _trtrace_" + c.name + " };\n")
+        if self.debug_meta.contains(c.name):
+            self.ws("static const _TrObjMeta _trmeta_" + c.name + " = { \"" + c.name + "\", _trtrace_" + c.name + " };\n")
 
     pub def gen_class_struct(self, c: HirClass):
         self.ws("#ifndef " + c.name + "_STRUCT_DEFINED\n")
@@ -3434,7 +3726,7 @@ pub class CGenerator:
                 if _del_owner != "":
                     mut _del_fn = self.cls_method_c_call(_del_owner, "__del__", "", "")
                     _del_fn = _del_fn.slice(0, _del_fn.len - 2)
-                    self.ws("    { void " + _del_fn + "(" + _del_owner + "*); _tr_del_enter(vp, \"" + c.name + "\"); " + _del_fn + "((" + _del_owner + "*)self); if (_tr_del_leave(vp, \"" + c.name + "\")) return; }\n")
+                    self.ws("    if (!_tr_cc_is_collecting()) { void " + _del_fn + "(" + _del_owner + "*); _tr_del_enter(vp, \"" + c.name + "\"); " + _del_fn + "((" + _del_owner + "*)self); if (_tr_del_leave(vp, \"" + c.name + "\")) return; }\n")
                 # Then the fields, in declaration order (Rust's drop order).
                 mut _csf = 0
                 while _csf < c.fields.len:
@@ -3483,14 +3775,23 @@ pub class CGenerator:
                         mut _cfree = self.coll_release_stmt("self->" + _c_field(_csfld.name), _csfld.ty)
                         if _cfree != "": self.ws("    " + _cfree + "\n")
                         _csf = _csf + 1
+                    elif self.enum_owning.contains(_csfld.ty.name):
+                        self.ws("    " + _csfld.ty.name + "_drop(&self->" + _c_field(_csfld.name) + ");\n")
+                        _csf = _csf + 1
                     else:
                         _csf = _csf + 1
                 self.ws("}\n")
-                if self.debug_meta.contains(c.name): self.gen_class_trace(c)
+                mut _need_trace = self.debug_meta.contains(c.name) or self.cyclic_types.contains(c.name)
+                if _need_trace: self.gen_class_trace(c)
                 mut _ti_trace = "NULL"
-                if self.debug_meta.contains(c.name): _ti_trace = "_trtrace_" + c.name
+                if _need_trace: _ti_trace = "_trtrace_" + c.name
                 mut _ti_flags = "TR_TI_NONE"
-                if self.has_method(c.name, "__del__"): _ti_flags = "TR_TI_HAS_DEL"
+                if self.cyclic_types.contains(c.name) and self.has_method(c.name, "__del__"):
+                    _ti_flags = "TR_TI_CYCLIC | TR_TI_HAS_DEL"
+                elif self.cyclic_types.contains(c.name):
+                    _ti_flags = "TR_TI_CYCLIC"
+                elif self.has_method(c.name, "__del__"):
+                    _ti_flags = "TR_TI_HAS_DEL"
                 self.ws("static void _trrel_" + c.name + "(void* vp) { _tr_obj_release(vp, _trdrop_" + c.name + "); }\n")
                 self.ws("static const TrTypeInfo _trti_" + c.name + " = { \"" + c.name + "\", _tr_obj_retain, _trrel_" + c.name + ", _trdrop_" + c.name + ", " + _ti_trace + ", " + _ti_flags + ", (uint32_t)sizeof(" + c.name + ") };\n")
         self.ws("#endif\n\n")
@@ -3509,7 +3810,7 @@ pub class CGenerator:
         self.w("static void _trdrop_" + mono + "(void* vp) {\n")
         self.w("    " + mono + "* self = (" + mono + "*)vp; (void)self;\n")
         if self._cls_has_method(c, "__del__"):
-            self.w("    _tr_del_enter(vp, \"" + mono + "\"); " + mono + "___del__(self); if (_tr_del_leave(vp, \"" + mono + "\")) return;\n")
+            self.w("    if (!_tr_cc_is_collecting()) { _tr_del_enter(vp, \"" + mono + "\"); " + mono + "___del__(self); if (_tr_del_leave(vp, \"" + mono + "\")) return; }\n")
         mut i = 0
         while i < c.fields.len:
             mut f = c.fields.get(i)
@@ -3545,10 +3846,38 @@ pub class CGenerator:
                 if cf != "": self.w("    " + cf + "\n")
             i = i + 1
         self.w("}\n")
+        mut _mono_cyc = self.cyclic_types.contains(c.name)
+        if not _mono_cyc:
+            mut _mci = 0
+            while _mci < self.mono_targ_tys.len:
+                if self._ty_mentions_cyclic(self.mono_targ_tys.get(_mci)):
+                    _mono_cyc = true
+                    break
+                _mci = _mci + 1
+        mut _mti_trace = "NULL"
+        if _mono_cyc:
+            self.w("static void _trtrace_" + mono + "(void* vp, _TrTraceVisit _v, void* _cx) {\n")
+            self.w("    " + mono + "* self = (" + mono + "*)vp; (void)self; (void)_v; (void)_cx;\n")
+            mut _mti = 0
+            while _mti < c.fields.len:
+                mut _mf = c.fields.get(_mti)
+                mut _mfty = _mf.ty
+                mut _mgti = 0
+                while _mgti < c.generics.len and _mgti < self.mono_targ_tys.len:
+                    if self.mono_targ_tys.get(_mgti).args.len > 0 and type_mentions(_mfty, c.generics.get(_mgti)):
+                        _mfty = subst_type_param(_mfty, c.generics.get(_mgti), self.mono_targ_tys.get(_mgti))
+                    _mgti = _mgti + 1
+                if not (_mfty.is_borrow and self._class_is_trusted(c.name)):
+                    mut _mst = self._emit_trace_expr("self->" + _c_field(_mf.name), _mfty, "    ")
+                    if _mst != "": self.w(_mst)
+                _mti = _mti + 1
+            self.w("}\n")
+            _mti_trace = "_trtrace_" + mono
         mut _mti_flags = "TR_TI_GENERIC"
-        if self._cls_has_method(c, "__del__"): _mti_flags = "TR_TI_GENERIC | TR_TI_HAS_DEL"
+        if _mono_cyc: _mti_flags = _mti_flags + " | TR_TI_CYCLIC"
+        if self._cls_has_method(c, "__del__"): _mti_flags = _mti_flags + " | TR_TI_HAS_DEL"
         self.w("static void _trrel_" + mono + "(void* vp) { _tr_obj_release(vp, _trdrop_" + mono + "); }\n")
-        self.w("static const TrTypeInfo _trti_" + mono + " = { \"" + mono + "\", _tr_obj_retain, _trrel_" + mono + ", _trdrop_" + mono + ", NULL, " + _mti_flags + ", (uint32_t)sizeof(" + mono + ") };\n\n")
+        self.w("static const TrTypeInfo _trti_" + mono + " = { \"" + mono + "\", _tr_obj_retain, _trrel_" + mono + ", _trdrop_" + mono + ", " + _mti_trace + ", " + _mti_flags + ", (uint32_t)sizeof(" + mono + ") };\n\n")
 
     pub def gen_enum_struct(self, e: HirEnum):
         # Emit tag constants
@@ -3654,7 +3983,47 @@ pub class CGenerator:
                 i = i + 1
             if dg != "":
                 self.enum_owning.insert(e.name, true)
-                self.ws("static inline void " + e.name + "_drop(" + e.name + "* _e) { switch (_e->tag) { " + dg + "default: break; } }\n\n")
+                self.ws("static inline void " + e.name + "_drop(" + e.name + "* _e) { switch (_e->tag) { " + dg + "default: break; } }\n")
+                mut rg = ""
+                i = 0
+                while i < e.variants.len:
+                    mut rv = e.variants.get(i)
+                    mut rj = 0
+                    mut rvs = ""
+                    while rj < rv.fields.len:
+                        mut rf = rv.fields.get(rj)
+                        mut rfn = "_e->data." + rv.name + "." + _safe_c_varname(rf.name)
+                        if _is_str_type(self.resolve_generic_prim(rf.ty.name)):
+                            rvs = rvs + "_tr_str_retain(" + rfn + "); "
+                        elif self.is_heap_class_tn(rf.ty.name):
+                            rvs = rvs + "_tr_obj_retain(" + rfn + "); "
+                        elif self._is_builtin_coll_tn(rf.ty.name) and self.coll_desc(rf.ty) != "":
+                            rvs = rvs + "_tr_coll_retain(" + rfn + "); "
+                        rj = rj + 1
+                    if rvs != "":
+                        rg = rg + "case " + e.name + "_" + rv.name + ": " + rvs + "break; "
+                    i = i + 1
+                self.ws("static inline void " + e.name + "_retain(" + e.name + "* _e) { switch (_e->tag) { " + rg + "default: break; } }\n")
+            mut tg = ""
+            i = 0
+            while i < e.variants.len:
+                mut tv = e.variants.get(i)
+                mut tj = 0
+                mut tvs = ""
+                while tj < tv.fields.len:
+                    mut tf = tv.fields.get(tj)
+                    mut tfn = "_e->data." + tv.name + "." + _safe_c_varname(tf.name)
+                    mut tst = self._emit_trace_expr(tfn, tf.ty, "")
+                    if tst != "": tvs = tvs + tst
+                    tj = tj + 1
+                if tvs != "":
+                    tg = tg + "case " + e.name + "_" + tv.name + ": { " + tvs + "} break; "
+                i = i + 1
+            if tg != "":
+                self.enum_traceable.insert(e.name, true)
+                self.ws("static inline void _trtrace_enum_" + e.name + "(" + e.name + "* _e, _TrTraceVisit _v, void* _cx) { (void)_v; (void)_cx; switch (_e->tag) { " + tg + "default: break; } }\n")
+            if dg != "" or tg != "":
+                self.ws("\n")
         # Pre-generate List_EnumName so Vec[EnumType] works in prototypes
         # that appear after this struct definition. Without this, the prototype
         # uses List_EnumName before it is defined.
@@ -7316,6 +7685,10 @@ pub class CGenerator:
                         if sfx2 != "":
                             mut mn2 = n + "_" + sfx2
                             return "((" + mn2 + "*)_tr_gobj_alloc_ti(sizeof(" + mn2 + "), " + self._gen_drop_ref(ucls, mn2) + "))"
+                    if self.cyclic_types.contains(n):
+                        if self.debug_leaks and self.debug_meta.contains(n):
+                            return "((" + n + "*)_tr_obj_alloc_cc_reg(sizeof(" + n + "), &_trti_" + n + ", &_trmeta_" + n + "))"
+                        return "((" + n + "*)_tr_obj_alloc_cc(sizeof(" + n + "), &_trti_" + n + "))"
                     if self.debug_leaks and self.debug_meta.contains(n):
                         return "((" + n + "*)_tr_obj_alloc_reg(sizeof(" + n + "), &_trmeta_" + n + "))"
                     return "((" + n + "*)_tr_obj_alloc(sizeof(" + n + ")))"
@@ -11361,7 +11734,24 @@ pub class CGenerator:
                     if dcf != "": dsb.append("    " + dcf + "\n")
             di = di + 1
         dsb.append("}\n")
-        dsb.append("const TrTypeInfo _trti_" + cname + " = { \"" + cname + "\", _tr_closure_retain_env, _tr_closure_release_env, _trdrop_" + cname + ", NULL, TR_TI_CLOSURE, (uint32_t)sizeof(" + estruct + ") };\n")
+        mut ctb = StringBuilder.init(128)
+        mut cti = 0
+        while cti < captures.len:
+            mut ckp = captures.get(cti)
+            if ckp.by_val:
+                mut csn = _safe_c_varname(ckp.name)
+                mut cst = self._emit_trace_expr("__env->v_" + csn, ckp.ty, "    ")
+                if cst != "": ctb.append(cst)
+            cti = cti + 1
+        mut cts = ctb.to_string().as_str()
+        if cts != "":
+            dsb.append("void _trtrace_" + cname + "(void* __envp, _TrTraceVisit _v, void* _cx) {\n")
+            dsb.append("    " + estruct + "* __env = __envp; (void)__env; (void)_v; (void)_cx;\n")
+            dsb.append(cts)
+            dsb.append("}\n")
+            dsb.append("const TrTypeInfo _trti_" + cname + " = { \"" + cname + "\", _tr_closure_retain_env, _tr_closure_release_env, _trdrop_" + cname + ", _trtrace_" + cname + ", TR_TI_CLOSURE | TR_TI_CYCLIC, (uint32_t)sizeof(" + estruct + ") };\n")
+        else:
+            dsb.append("const TrTypeInfo _trti_" + cname + " = { \"" + cname + "\", _tr_closure_retain_env, _tr_closure_release_env, _trdrop_" + cname + ", NULL, TR_TI_CLOSURE, (uint32_t)sizeof(" + estruct + ") };\n")
         self.closure_buf.append(dsb.to_string().as_str())
 
         # Capture-address list (shared by heap and stack forms). If we are inside
@@ -13280,6 +13670,23 @@ pub class CGenerator:
                     self.w(pad + _of_f + " = " + _of_new + ";\n")
                     self.w(pad + "if (" + _of_old + ".tag == Option_Some && " + _of_old + ".data.Some.val) _tr_obj_release(" + _of_old + ".data.Some.val, " + self.obj_drop_fn(_of_tn) + ");\n")
                     return
+                elif self.enum_owning.contains(hir_expr_type(t).name):
+                    mut _en_is_prop = false
+                    match t.read():
+                        case HirExpr.EPropAccess(_, _, _): _en_is_prop = true
+                        case _: pass
+                    if _en_is_prop:
+                        mut _en_tn = hir_expr_type(t).name
+                        mut _en_new = "_ennew" + self.next_temp()
+                        mut _en_old = "_enold" + self.next_temp()
+                        mut _en_f = self.gen_expr(t)
+                        self.w(pad + _en_tn + " " + _en_new + " = " + _assign_rhs + ";\n")
+                        if not self._enum_expr_fresh(v):
+                            self.w(pad + _en_tn + "_retain(&" + _en_new + ");\n")
+                        self.w(pad + _en_tn + " " + _en_old + " = " + _en_f + ";\n")
+                        self.w(pad + _en_f + " = " + _en_new + ";\n")
+                        self.w(pad + _en_tn + "_drop(&" + _en_old + ");\n")
+                        return
                 elif self.is_heap_class_tn(self.resolve_generic_tyname(hir_expr_type(t).name)) and not self.has_method(self.resolve_generic_tyname(hir_expr_type(t).name), "free"):
                     # `ref T` (borrow) field store: no co-ownership — plain store, no
                     # retain, no release-old (symmetric with the drop side, which skips
