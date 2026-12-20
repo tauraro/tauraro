@@ -33,7 +33,6 @@ MirFunction* lower_function_ex(HirFunction* hf, bool total_mode);
 bool set_contains(List_TrStr* v, TrStr s);
 bool set_add(List_TrStr* v, TrStr s);
 void collect_uses(HirExpr* e, List_TrStr* out);
-void collect_uses_ex(HirExpr* e, List_TrStr* out, bool total_mode);
 void collect_raw_borrows(HirExpr* e, LiveSet* out);
 void add_exposed_ex(HirExpr* e, List_TrStr* gen, List_TrStr* kill, bool total_mode);
 void block_use_def_ex(MirBlock* blk, List_TrStr* gen, List_TrStr* kill, bool total_mode);
