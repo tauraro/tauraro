@@ -12627,7 +12627,7 @@ pub class CGenerator:
                         init_s = self.flush_wraps(init_s, false)
                         self.w(" = " + init_s + ";\n")
                         if _ubo_k != "" and self.closure_env_var == "": self.w(self.ubo_snapshot(n, _ubo_k, pad))
-                        if self.cur_perceus_active and self.closure_env_var == "" and not self.cur_perceus_fn.borrowed_params.has(n) and not self.cur_perceus_fn.raii_pinned.has(n):
+                        if self.cur_perceus_active and self.closure_env_var == "" and not n.starts_with("__") and not self.cur_perceus_fn.borrowed_params.has(n) and not self.cur_perceus_fn.raii_pinned.has(n):
                             mut _pcv = _safe_c_varname(n)
                             if self.str_local_names.contains(n) and perceus_drops_place(self.cur_perceus_fn, n):
                                 self.p_register(n, "_tr_str_release(" + _pcv + ");")
@@ -13670,7 +13670,6 @@ pub class CGenerator:
                 if adc.ends_with("#rc"):
                     adc = adc.slice(0, adc.len() - 3)
                     _ad_rc = true
-                mut _ad_unique = not _ad_rc and self.coll_fresh_bound.contains(adn)
                 if (adc == "List" or adc == "Vec" or adc == "Dict" or adc == "Map") and self.coll_local_ty.contains(adn) and not self.class_local_mono.contains(adn):
                     mut _ad_cty = self.coll_local_ty.get(adn)
                     mut _ad_vi = 0
@@ -13751,8 +13750,6 @@ pub class CGenerator:
                         elif _ad_sfx.len() > 4 and _ad_sfx.slice(0, 4) == "ptr@":
                             # Heap-class-element list: release each owned element.
                             self.w(pad + "List_ptr_free_obj(" + _safe_c_varname(adn) + ", " + self.obj_drop_fn(_ad_sfx.slice(4, _ad_sfx.len())) + ");\n")
-                        elif _ad_unique and (_ad_sfx == "i64" or _ad_sfx == "f64" or _ad_sfx == "bool" or _ad_sfx == "i8" or _ad_sfx == "i16" or _ad_sfx == "i32" or _ad_sfx == "u8" or _ad_sfx == "u16" or _ad_sfx == "u32" or _ad_sfx == "u64" or _ad_sfx == "f32" or _ad_sfx == "char"):
-                            self.w(pad + "if (" + _safe_c_varname(adn) + ") { _tr_free(" + _safe_c_varname(adn) + "->data); _tr_free(" + _safe_c_varname(adn) + "); }\n")
                         else:
                             self.w(pad + "List_" + _ad_sfx + "_free(" + _safe_c_varname(adn) + ");\n")
                 # `not self.class_local_mono.contains(adn)`: a local recorded here is a REAL
@@ -14241,17 +14238,6 @@ pub class CGenerator:
         self.gen_block(body, indent + 2)
         self.w(pad + "  }\n")
         self.w(pad + "}\n")
-
-    pub def _blk_has_autodrop(self, b: HirBlock, nm: str) -> bool:
-        if _is_invalid_ptr(b as usize) or _is_invalid_ptr(b.stmts as usize): return false
-        mut i = 0
-        while i < b.stmts.len:
-            match b.stmts.get(i).read():
-                case HirStmt.SAutoDrop(dn, _):
-                    if dn == nm: return true
-                case _: pass
-            i = i + 1
-        return false
 
     pub def gen_try(self, try_body: HirBlock, catches: Vec[Pointer[HirCatchClause]], finally_b: HirBlock, indent: int):
         pad = _indent_str(indent)

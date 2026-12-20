@@ -5999,25 +5999,6 @@ extend Sema:
                 # so it is NOT marked here (only recursed into, for nested
                 # exprs). Every argument, however, IS marked.
                 #
-                # EXCEPTION (#54): for Dict[K,str]/Map[K,str], .get()/.get_or()/
-                # .values()/.items() return TrStr(s) via _tr_str_unbox() that
-                # SHARE the refcount/data pointer with the boxed value still
-                # stored in the dict (non-destructive unbox, no retain). If the
-                # dict were auto-dropped (Dict_free_strval/_tr_idict_free_strval
-                # releases each boxed value), and the unboxed TrStr also gets
-                # released via its own str-local auto-drop, that's a double
-                # release. So reading a str value out of such a dict marks the
-                # dict itself escaped (leak instead of double-free).
-                if method == "get" or method == "get_or" or method == "values" or method == "items":
-                    match obj.read():
-                        case HirExpr.EIdent(_, _, _):
-                            mut obj_ty = hir_expr_type(obj)
-                            if obj_ty.name == "Dict" or obj_ty.name == "Map":
-                                if obj_ty.args.len > 1:
-                                    mut obj_vt = obj_ty.args.get(1).read().name
-                                    if obj_vt == "str" or obj_vt == "String":
-                                        self.mark_coll_arg(obj)
-                        case _: pass
                 # Static-method call on a class name (e.g. `Str.join(parts, sep)`):
                 # `obj` is the class identifier itself, not an instance, so the
                 # callee has no `self` to stash a List/Vec/Dict/Map/Set argument

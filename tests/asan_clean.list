@@ -7,6 +7,7 @@ tests/lang/102_lambda_return_inference.tr
 tests/lang/103_if_after_closure.tr
 tests/lang/104_alias_assign_no_free.tr
 tests/lang/108_list_str_index_assign.tr
+tests/lang/119_sandbox.tr
 tests/lang/153_eval_once.tr
 tests/lang/154_hardening.tr
 tests/lang/156_power.tr
