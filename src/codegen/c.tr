@@ -8369,6 +8369,10 @@ pub class CGenerator:
         # `obj.items.free()` on a collection FIELD releases the field's reference and clears the
         # field, so the owner's drop (or the next store, which releases the displaced value) does
         # not release it a second time.
+        if self.cur_perceus_active and (method == "free" or method == "drop") and args.len == 0:
+            match obj.read():
+                case HirExpr.EIdent(_pf_nm, _, _): self.p_mark_dropped(_pf_nm)
+                case _: pass
         if method == "free" and args.len == 0 and self._is_builtin_coll_tn(hir_expr_type(obj).name):
             match obj.read():
                 case HirExpr.EPropAccess(_fo_o, _, _):
@@ -13646,7 +13650,9 @@ pub class CGenerator:
                     self.w("#line " + str(ln) + " \"" + self.cur_src_file + "\"\n")
                 else:
                     self.w(pad + "/* pass */\n")
-            case HirStmt.SFree(name): self.w(pad + "if (" + name + ") { free(" + name + "); " + name + " = NULL; }\n")
+            case HirStmt.SFree(name):
+                if self.cur_perceus_active: self.p_mark_dropped(name)
+                self.w(pad + "if (" + name + ") { free(" + name + "); " + name + " = NULL; }\n")
             case HirStmt.SMultiLet(names, is_mut, val):
                 self.gen_multi_let(names, is_mut, val, indent)
             case HirStmt.SChanSelect(cs_arms):
