@@ -3661,7 +3661,7 @@ def _perceus_reachable(mf: MirFunction) -> Vec[bool]:
     return reach
 
 def _is_storing_method(m: str) -> bool:
-    return m == "push" or m == "append" or m == "insert" or m == "set" or m == "put" or m == "add" or m == "send"
+    return m == "push" or m == "append" or m == "insert" or m == "set" or m == "put" or m == "add" or m == "send" or m == "spawn"
 
 # Collect RC-place uses inside expression e, split into consumed (moving/storing)
 # vs borrowed (reading) occurrences. Preserves left-to-right order in consumed
@@ -4515,3 +4515,28 @@ pub def dump_perceus(pp: PerceusProgram) -> str:
     sb.append(pp.total_violations.to_str())
     sb.append(" violations\n")
     return sb.to_string().as_str()
+
+# OC-MIR Stage 4 (Milestone 4B): query helpers for C-backend per-function switch-over.
+pub def perceus_drops_place(pf: PerceusFunction, name: str) -> bool:
+    mut bi = 0
+    while bi < pf.blocks.len:
+        mut blk = pf.blocks.get(bi)
+        mut si = 0
+        while si < blk.stmts.len:
+            match blk.stmts.get(si).read():
+                case MirStmt.MDrop(p):
+                    if p == name: return true
+                case _: pass
+            si = si + 1
+        bi = bi + 1
+    mut ei = 0
+    while ei < pf.edge_drops.len:
+        if set_contains(pf.edge_drops.get(ei).places, name): return true
+        ei = ei + 1
+    return false
+
+pub def perceus_fn_info(hf: HirFunction, sum: MirSummary) -> PerceusFunction:
+    mut mf = lower_function_total(hf)
+    mut pf = perceus_insert_fn(mf, sum)
+    pf.violations = verify_perceus_fn(pf, sum)
+    return pf

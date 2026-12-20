@@ -10,6 +10,7 @@ from core.io import write_file
 from hir import HirProgram, HirFunction, HirClass, HirEnum, HirInterface, HirStmt, HirExpr, HirBlock, HirParam, HirField, HirVariant, HirFStringPart, HirComprehension, HirCatchClause, HirMatchArm, HirChanSelectArm, _tr_str_len, hir_expr_type
 from ast import AstType, Decorator, Pattern, Ownership, Decl, unify_generic, unify_generic_ty, type_mentions, subst_type_param, mangle_targ, split_targs, decode_targ
 from codegen.libc_names import libc_fn_names
+from mir import lower_program, compute_mir_summaries, perceus_fn_info, perceus_drops_place, MirSummary, PerceusFunction
 
 extern "C":
     def _tr_float_to_c_lit(n: float) -> str
@@ -399,6 +400,20 @@ pub class CGenerator:
     pub cur_fn_uw_label:  str                     # function-exit unwind C label
     pub uw_used:          Map[str, bool]          # unwind C labels actually jumped to (avoids -Wunused-label)
     pub in_unwind_cleanup: bool                   # true while emitting unwind drop/defer code
+    pub perceus_summary:   MirSummary             # OC-MIR Stage 4B: whole-program MIR summary
+    pub perceus_ready:     bool                   # true once perceus_summary is computed
+    pub cur_perceus_active: bool                  # true when current fn is switched over to Perceus
+    pub cur_perceus_fn:    PerceusFunction        # Perceus IR + drops for current fn
+    pub p_live_names:      Vec[str]               # Perceus-tracked owned locals in current fn
+    pub p_live_rels:       Vec[str]               # C release stmt per tracked local
+    pub p_live_depths:     Vec[int]               # block nesting depth where declared
+    pub p_live_dropped:    Vec[bool]              # true once released (by legacy SAutoDrop or Perceus)
+    pub p_depth:           int                    # current block nesting depth
+    pub perceus_total_fns: int                    # stats: total functions visited
+    pub perceus_switched_fns: int                 # stats: functions switched over to Perceus
+    pub perceus_unwind_drops: int                 # stats: ? unwind-edge drops emitted
+    pub perceus_ret_borrow_drops: int             # stats: return-borrow drops emitted
+    pub perceus_scope_drops: int                  # stats: scope-exit drops emitted
 
     pub def init() -> CGenerator:
         mut g = CGenerator()
@@ -522,6 +537,20 @@ pub class CGenerator:
         g.cur_fn_uw_label = ""
         g.uw_used         = Map[str, bool].init(32)
         g.in_unwind_cleanup = false
+        g.perceus_summary = MirSummary.init()
+        g.perceus_ready = false
+        g.cur_perceus_active = false
+        g.cur_perceus_fn = PerceusFunction()
+        g.p_live_names = Vec[str].init(8)
+        g.p_live_rels = Vec[str].init(8)
+        g.p_live_depths = Vec[int].init(8)
+        g.p_live_dropped = Vec[bool].init(8)
+        g.p_depth = 0
+        g.perceus_total_fns = 0
+        g.perceus_switched_fns = 0
+        g.perceus_unwind_drops = 0
+        g.perceus_ret_borrow_drops = 0
+        g.perceus_scope_drops = 0
         return g
 
     pub def next_temp(self) -> str:
@@ -559,6 +588,139 @@ pub class CGenerator:
         else:
             self.w(pad + "return ((" + self.cur_ret_c_type + "){0});\n")
 
+    # ── OC-MIR Stage 4B: Per-function Perceus C-backend helpers ─────────
+    pub def p_register(self, name: str, rel_c: str):
+        if not self.cur_perceus_active or self.closure_env_var != "": return
+        mut i = self.p_live_names.len - 1
+        while i >= 0:
+            if self.p_live_names.get(i) == name and self.p_live_depths.get(i) == self.p_depth:
+                self.p_live_rels.set(i, rel_c)
+                self.p_live_dropped.set(i, false)
+                return
+            i = i - 1
+        self.p_live_names.push(name)
+        self.p_live_rels.push(rel_c)
+        self.p_live_depths.push(self.p_depth)
+        self.p_live_dropped.push(false)
+
+    pub def p_mark_dropped(self, name: str):
+        if not self.cur_perceus_active or self.closure_env_var != "": return
+        mut i = self.p_live_names.len - 1
+        while i >= 0:
+            if self.p_live_names.get(i) == name and not self.p_live_dropped.get(i):
+                self.p_live_dropped.set(i, true)
+                return
+            i = i - 1
+
+    pub def p_has_undropped(self) -> bool:
+        if not self.cur_perceus_active or self.closure_env_var != "": return false
+        mut i = 0
+        while i < self.p_live_dropped.len:
+            if not self.p_live_dropped.get(i): return true
+            i = i + 1
+        return false
+
+    pub def p_emit_unwind_drops(self, pad: str):
+        if not self.cur_perceus_active or self.closure_env_var != "": return
+        mut i = self.p_live_names.len - 1
+        while i >= 0:
+            if not self.p_live_dropped.get(i):
+                self.w(pad + self.p_live_rels.get(i) + "\n")
+                self.perceus_unwind_drops = self.perceus_unwind_drops + 1
+            i = i - 1
+
+    pub def _p_is_scalar_c_ret(self) -> bool:
+        mut ct = self.cur_ret_c_type
+        return ct == "long long" or ct == "int" or ct == "double" or ct == "float" or ct == "bool" or ct == "char" or ct == "size_t" or ct == "int64_t" or ct == "uint64_t" or ct == "int32_t" or ct == "uint32_t" or ct == "int16_t" or ct == "uint16_t" or ct == "int8_t" or ct == "uint8_t"
+
+    pub def _p_expr_moves_name(self, e: Pointer[HirExpr], nm: str) -> bool:
+        if e as usize == 0 as usize: return false
+        match e.read():
+            case HirExpr.EIdent(en, _, _): return en == nm
+            case HirExpr.ECall(callee, args, _):
+                # Direct constructor/wrapper call (Ok(x), Err(x), Some(x), Class(x)) may move x.
+                mut i = 0
+                while i < args.len:
+                    mut a = args.get(i)
+                    if a as usize != 0 as usize:
+                        match a.read():
+                            case HirExpr.EIdent(an, _, _):
+                                if an == nm: return true
+                            case _: pass
+                    i = i + 1
+                return false
+            case HirExpr.EIfElse(_, t, f, _):
+                return self._p_expr_moves_name(t, nm) or self._p_expr_moves_name(f, nm)
+            case HirExpr.EList(items, _):
+                mut i = 0
+                while i < items.len:
+                    if self._p_expr_moves_name(items.get(i), nm): return true
+                    i = i + 1
+                return false
+            case HirExpr.ETuple(items, _):
+                mut i = 0
+                while i < items.len:
+                    if self._p_expr_moves_name(items.get(i), nm): return true
+                    i = i + 1
+                return false
+            case _:
+                # For non-scalar returns, conservatively treat any mention of nm inside
+                # a complex return expression as potentially aliasing/moving nm, EXCEPT
+                # Ok(scalar_expr) / Err(scalar_expr) where the Ok/Err payload is scalar.
+                if self._p_is_scalar_c_ret(): return false
+                return true
+
+    pub def _p_ok_result_is_scalar(self, e: Pointer[HirExpr]) -> bool:
+        if e as usize == 0 as usize: return false
+        match e.read():
+            case HirExpr.ECall(callee, args, _):
+                if callee as usize != 0 as usize and args.len == 1:
+                    match callee.read():
+                        case HirExpr.EIdent(cn, _, _):
+                            if cn == "Ok" or cn == "Result_Ok":
+                                mut atn = hir_expr_type(args.get(0)).name
+                                return _is_int_type(atn) or _is_float_type(atn) or atn == "bool" or atn == "char"
+                        case _: pass
+            case _: pass
+        return false
+
+    pub def p_emit_return_with_drops(self, pad: str, e: Pointer[HirExpr], ret_expr_c: str):
+        if not self.cur_perceus_active or self.closure_env_var != "" or self.cur_ret_c_type == "void" or self.cur_ret_c_type == "":
+            self.w(pad + "return " + ret_expr_c + ";\n")
+            return
+        mut ok_scalar = self._p_ok_result_is_scalar(e)
+        mut to_drop = Vec[str].init(2)
+        mut i = self.p_live_names.len - 1
+        while i >= 0:
+            if not self.p_live_dropped.get(i):
+                mut nm = self.p_live_names.get(i)
+                mut moves = false
+                if not ok_scalar:
+                    moves = self._p_expr_moves_name(e, nm)
+                if not moves:
+                    to_drop.push(self.p_live_rels.get(i))
+            i = i - 1
+        if to_drop.len == 0:
+            self.w(pad + "return " + ret_expr_c + ";\n")
+            return
+        mut rt = "_pr_ret" + self.next_temp()
+        self.w(pad + "{ " + self.cur_ret_c_type + " " + rt + " = (" + ret_expr_c + "); ")
+        mut di = 0
+        while di < to_drop.len:
+            self.w(to_drop.get(di) + " ")
+            self.perceus_ret_borrow_drops = self.perceus_ret_borrow_drops + 1
+            di = di + 1
+        self.w("return " + rt + "; }\n")
+
+    pub def p_emit_qr_err_return(self, pad: str, tmp_qr: str):
+        if self.cur_perceus_active and self.closure_env_var == "" and self.p_has_undropped():
+            self.w(pad + "if (" + tmp_qr + ".tag == Result_Err) {\n")
+            self.p_emit_unwind_drops(pad + "    ")
+            self.w(pad + "    return " + tmp_qr + ";\n")
+            self.w(pad + "}\n")
+        else:
+            self.w(pad + "if (" + tmp_qr + ".tag == Result_Err) return " + tmp_qr + ";\n")
+
     pub def gen_func_body_of(self, f: HirFunction):
         mut saved = self.cur_fn_is_lib
         mut saved_ret = self.cur_ret_c_type
@@ -576,7 +738,34 @@ pub class CGenerator:
         else:
             self.cur_is_main = false
             self.cur_ret_c_type = self.type_to_c(f.ret_ty)
+        mut saved_pa = self.cur_perceus_active
+        mut saved_pf = self.cur_perceus_fn
+        mut saved_pn = self.p_live_names
+        mut saved_pr = self.p_live_rels
+        mut saved_pd = self.p_live_depths
+        mut saved_px = self.p_live_dropped
+        mut saved_pdep = self.p_depth
+        self.cur_perceus_active = false
+        self.p_live_names = Vec[str].init(8)
+        self.p_live_rels = Vec[str].init(8)
+        self.p_live_depths = Vec[int].init(8)
+        self.p_live_dropped = Vec[bool].init(8)
+        self.p_depth = 0
+        self.perceus_total_fns = self.perceus_total_fns + 1
+        if self.perceus_ready and not f.is_unsafe and self.closure_env_var == "":
+            mut pf = perceus_fn_info(f, self.perceus_summary)
+            if pf.total and pf.violations.len == 0:
+                self.cur_perceus_active = true
+                self.cur_perceus_fn = pf
+                self.perceus_switched_fns = self.perceus_switched_fns + 1
         self.gen_func_body(f.body, 1)
+        self.cur_perceus_active = saved_pa
+        self.cur_perceus_fn = saved_pf
+        self.p_live_names = saved_pn
+        self.p_live_rels = saved_pr
+        self.p_live_depths = saved_pd
+        self.p_live_dropped = saved_px
+        self.p_depth = saved_pdep
         self.cur_fn_is_lib = saved
         self.cur_ret_c_type = saved_ret
         self.cur_is_main = saved_main
@@ -11859,7 +12048,7 @@ pub class CGenerator:
                             mut tmp_qr = "_qr" + self.next_temp()
                             mut inner_qr_v = self.flush_wraps(self.gen_expr(inner_try), false)
                             self.w(pad + "Result " + tmp_qr + " = (" + inner_qr_v + ");\n")
-                            self.w(pad + "if (" + tmp_qr + ".tag == Result_Err) return " + tmp_qr + ";\n")
+                            self.p_emit_qr_err_return(pad, tmp_qr)
                             return
                         case _: pass
                 self.w(pad + self.flush_wraps(self.gen_expr(e), true) + ";\n")
@@ -11901,7 +12090,7 @@ pub class CGenerator:
                             mut tmp_qr2 = "_qr" + self.next_temp()
                             mut inner_qr_v2 = self.flush_wraps(self.gen_expr(inner_try2), false)
                             self.w(pad + "Result " + tmp_qr2 + " = (" + inner_qr_v2 + ");\n")
-                            self.w(pad + "if (" + tmp_qr2 + ".tag == Result_Err) return " + tmp_qr2 + ";\n")
+                            self.p_emit_qr_err_return(pad, tmp_qr2)
                             if self.cur_throws_ty != "":
                                 mut ok_c2 = self.type_to_c(ok_ty2)
                                 if _is_int_type(ok_ty2.name) or ok_ty2.name == "bool":
@@ -12012,7 +12201,7 @@ pub class CGenerator:
                             # str + heap-class owned returns: retain a borrowed/aliased
                             # result (self, a field) so the caller owns a counted ref;
                             # a returned local transfers (no retain — excluded from drops).
-                            self.w(pad + "return " + self.iface_wrap_return(e, self.obj_retain_wrap(e, self.str_retain_wrap(e, ret_s2, true), true)) + ";\n")
+                            self.p_emit_return_with_drops(pad, e, self.iface_wrap_return(e, self.obj_retain_wrap(e, self.str_retain_wrap(e, ret_s2, true), true)))
             case HirStmt.SLet(n, _, sl_is_mut, is_const, is_shared, ty0, v):
                 mut ty = ty0
                 # A (re)declaration starts with a clean slate in the per-name tables: stale entries of an
@@ -12129,7 +12318,7 @@ pub class CGenerator:
                             mut tmp_qr3 = "_qr" + self.next_temp()
                             mut inner_qr_v3 = self.flush_wraps(self.gen_expr(inner_try3), false)
                             self.w(pad + "Result " + tmp_qr3 + " = (" + inner_qr_v3 + ");\n")
-                            self.w(pad + "if (" + tmp_qr3 + ".tag == Result_Err) return " + tmp_qr3 + ";\n")
+                            self.p_emit_qr_err_return(pad, tmp_qr3)
                             mut ok_c3 = self.type_to_c(ok_ty3)
                             if ok_c3 == "void" or ok_c3 == "__auto_type": ok_c3 = "long long"
                             mut ok_val3 = ""
@@ -12413,6 +12602,23 @@ pub class CGenerator:
                         init_s = self.flush_wraps(init_s, false)
                         self.w(" = " + init_s + ";\n")
                         if _ubo_k != "" and self.closure_env_var == "": self.w(self.ubo_snapshot(n, _ubo_k, pad))
+                        if self.cur_perceus_active and self.closure_env_var == "" and not self.cur_perceus_fn.borrowed_params.has(n) and not self.cur_perceus_fn.raii_pinned.has(n):
+                            mut _pcv = _safe_c_varname(n)
+                            if self.str_local_names.contains(n) and perceus_drops_place(self.cur_perceus_fn, n):
+                                self.p_register(n, "_tr_str_release(" + _pcv + ");")
+                            elif c_ty == "__auto_type" and init_s.starts_with("_tr_trstr_join("):
+                                self.p_register(n, "_tr_str_release(" + _pcv + ");")
+                            elif (c_ty == "Result" or (c_ty == "__auto_type" and (ty.name == "Result" or hir_expr_type(v).name == "Result" or _tr_str_contains(init_s, "((Result(*)")))):
+                                mut _rty = ty
+                                if _rty.name != "Result": _rty = hir_expr_type(v)
+                                mut _err_is_str = false
+                                if _rty.args.len >= 2 and _is_str_type(_rty.args.get(1).read().name): _err_is_str = true
+                                if not _err_is_str and _tr_str_contains(init_s, "((Result(*)"):
+                                    if _rty.args.len < 2 or _is_str_type(_rty.args.get(1).read().name): _err_is_str = true
+                                if _err_is_str:
+                                    self.p_register(n, "if (" + _pcv + ".tag == Result_Err && " + _pcv + ".data.Err.err) { _tr_str_release(*(TrStr*)(" + _pcv + ".data.Err.err)); _tr_free(" + _pcv + ".data.Err.err); }")
+                            elif c_ty == "List_TrStr*" and init_s.starts_with("_tr_str_splitv(") and perceus_drops_place(self.cur_perceus_fn, n):
+                                self.p_register(n, "List_TrStr_free(" + _pcv + ");")
                 else:
                     if is_shared:
                         self.w(" = NULL;\n")
@@ -12777,7 +12983,7 @@ pub class CGenerator:
                                 mut tmp_qr4 = "_qr" + self.next_temp()
                                 mut inner_qr_v4 = self.flush_wraps(self.gen_expr(inner_try4), false)
                                 self.w(pad + "Result " + tmp_qr4 + " = (" + inner_qr_v4 + ");\n")
-                                self.w(pad + "if (" + tmp_qr4 + ".tag == Result_Err) return " + tmp_qr4 + ";\n")
+                                self.p_emit_qr_err_return(pad, tmp_qr4)
                                 mut ok_c4 = self.type_to_c(ok_ty4)
                                 if ok_c4 == "void" or ok_c4 == "__auto_type": ok_c4 = "long long"
                                 mut ok_val4 = ""
@@ -13398,6 +13604,7 @@ pub class CGenerator:
             case HirStmt.SChanSelect(cs_arms):
                 self.gen_chan_select(cs_arms, indent)
             case HirStmt.SAutoDrop(adn, adc_in):
+                if self.cur_perceus_active: self.p_mark_dropped(adn)
                 if adc_in.ends_with("#df"):
                     # drop flag (roadmap 1.3): the local was zeroed if it moved on this path
                     mut _df_v = _safe_c_varname(adn)
@@ -14234,6 +14441,13 @@ pub class CGenerator:
         mut pad_drops = Vec[Pointer[HirStmt]].init(4)
         mut live_names = Vec[str].init(4)
         mut live_labels = Vec[str].init(4)
+        self.p_depth = self.p_depth + 1
+        mut _p_outer_len = self.p_live_names.len
+        mut _p_outer_snap = Vec[bool].init(_p_outer_len)
+        mut _psi = 0
+        while _psi < _p_outer_len:
+            _p_outer_snap.push(self.p_live_dropped.get(_psi))
+            _psi = _psi + 1
         mut i = 0
         while i < b.stmts.len:
             if self.defer_stack.len > 0 and not self.defers_pre_flushed:
@@ -14313,6 +14527,33 @@ pub class CGenerator:
                 self.w(pad + "}\n")
                 self.in_unwind_cleanup = saved_in_uw
         self.uw_target = saved_uw
+        if self.cur_perceus_active and self.closure_env_var == "":
+            mut _gb_jumps = false
+            if b.stmts.len > 0:
+                match b.stmts.get(b.stmts.len - 1).read():
+                    case HirStmt.SReturn(_): _gb_jumps = true
+                    case HirStmt.SBreak(_): _gb_jumps = true
+                    case HirStmt.SContinue(): _gb_jumps = true
+                    case HirStmt.SRaise(_): _gb_jumps = true
+                    case _: pass
+            if not _gb_jumps:
+                mut _pi = self.p_live_names.len - 1
+                while _pi >= _p_outer_len:
+                    if not self.p_live_dropped.get(_pi):
+                        self.w(_indent_str(indent) + self.p_live_rels.get(_pi) + "\n")
+                        self.p_live_dropped.set(_pi, true)
+                        self.perceus_scope_drops = self.perceus_scope_drops + 1
+                    _pi = _pi - 1
+            while self.p_live_names.len > _p_outer_len:
+                self.p_live_names.pop()
+                self.p_live_rels.pop()
+                self.p_live_depths.pop()
+                self.p_live_dropped.pop()
+            mut _pri = 0
+            while _pri < _p_outer_len:
+                self.p_live_dropped.set(_pri, _p_outer_snap.get(_pri))
+                _pri = _pri + 1
+        self.p_depth = self.p_depth - 1
         mut ri = snaps.len - 1
         while ri >= 0:
             self.restore_name(snaps.get(ri))
@@ -14801,6 +15042,10 @@ pub class CGenerator:
         return "({ __auto_type " + tmp + " = (" + inner2 + "); if (__builtin_expect(_tr_exc_pending(), 0)) goto " + self.uw_target + "; " + tmp + "; })"
 
     pub def register_program(self, prog: HirProgram):
+        if not self.perceus_ready:
+            mut _pmir = lower_program(prog)
+            self.perceus_summary = compute_mir_summaries(_pmir)
+            self.perceus_ready = true
         # Register type aliases so type_to_c can resolve them.
         if not _is_invalid_ptr(prog.type_alias_names as usize):
             mut tai = 0

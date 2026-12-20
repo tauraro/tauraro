@@ -10,7 +10,6 @@
 # A test must NOT be added here to hide a regression in a clean test: the clean set is
 # tests/asan_clean.list and is gated in CI.  Remove a line when its test becomes leak-free.
 02_collections
-03_strings
 05_error_handling
 07_toml
 09_yaml
@@ -91,14 +90,12 @@
 72_base32_cbor
 73_protobuf_cron
 81_try_field_assign
-83_closure_capture_str
 84_free_class_move
 91_http_client_headers_body
 96_zlib_binary_len
 chan_str_tuple_fstring
 enum_payload_drop
 gen_multi_let_fresh_obj_arg
-generic_heap_class_retain
 mutex_inferred_str_payload
 phase4_escape_walkers
 runtime_mt_init_once
