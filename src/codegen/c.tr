@@ -262,6 +262,7 @@ pub class NameSnap:
     pub decl:     bool
     pub str_l:    bool
     pub cls:      bool
+    pub coll_own: bool
     pub idict:    bool
     pub strval:   bool
     pub has_mono: bool
@@ -302,6 +303,7 @@ pub class CGenerator:
     pub class_local_names: Map[str, bool]  # heap-class-typed locals in current function that OWN a refcount (released at scope exit; reset in seed_params)
     pub class_local_mono: Map[str, str]    # heap-class local name -> its monomorphized C prefix (e.g. "Buffer_f64") so SAutoDrop's free()/drop call uses the mono name, not the bare generic ("Buffer")
     pub coll_local_ty: Map[str, AstType]  # collection local -> its declared type (deep drop of nested collections at scope exit)
+    pub coll_owned_locals: Map[str, bool]  # builtin collection locals that OWN a +1 refcount (retained on non-fresh bind/assign, released on reassign + drop)
     pub coll_fresh_bound: Map[str, bool]  # collection local whose only binding so far is a fresh value (a scope-exit drop of it frees a unique header directly)
     pub coll_fresh: Map[str, bool]   # collection-ownership inference (sema HirFunction.returns_fresh_coll): fn key ("name" or "Class.method") -> every return yields a FRESH collection the caller owns
     pub tuple_fresh: Map[str, bool]  # tuple-ownership inference (sema HirFunction.returns_fresh_tuple): fn key ("name" or "Class.method") -> every return builds a FRESH tuple whose str/class slots the result owns
@@ -447,6 +449,7 @@ pub class CGenerator:
         g.coll_fresh = Map[str, bool].init(64)
         g.coll_fresh_bound = Map[str, bool].init(16)
         g.coll_local_ty = Map[str, AstType].init(16)
+        g.coll_owned_locals = Map[str, bool].init(16)
         g.tuple_fresh = Map[str, bool].init(64)
         g.clo_fresh = Map[str, bool].init(32)
         g.tup_ret_addr = 0 as usize
@@ -851,6 +854,7 @@ pub class CGenerator:
         # single common entry for every function/method emit — avoids resetting at
         # each of the ~13 emit sites).
         self.class_local_names = Map[str, bool].init(16)
+        self.coll_owned_locals = Map[str, bool].init(16)
         self.enum_local_names = Map[str, bool].init(16)
         self.class_local_mono = Map[str, str].init(16)
         # A `-> ref` function returns a BORROW: it does NOT retain on return, and its
@@ -5639,6 +5643,17 @@ pub class CGenerator:
     # function or method (every collection-returning user function returns +1, see
     # coll_return_wrap), or a builtin that builds a new collection. Anything else (a local,
     # a parameter, a field, an element, an unknown call) is a borrow the consumer retains.
+    pub def _is_coll_park_expr(self, e: Pointer[HirExpr]) -> bool:
+        if _is_invalid_ptr(e as usize): return false
+        match e.read():
+            case HirExpr.ECall(callee, _, _):
+                match callee.read():
+                    case HirExpr.EIdent(cn, _, _):
+                        return cn == "_tr_coll_park" or cn == "_tr_coll_park_retain"
+                    case _: pass
+            case _: pass
+        return false
+
     pub def _coll_expr_fresh(self, e: Pointer[HirExpr]) -> bool:
         if _is_invalid_ptr(e as usize): return false
         if self._is_fresh_coll_expr(e): return true
@@ -5659,6 +5674,8 @@ pub class CGenerator:
             case HirExpr.ECall(callee, _, _):
                 match callee.read():
                     case HirExpr.EIdent(cn, _, _):
+                        # sema's collection-ARC intrinsics already hand over a +1 reference
+                        if cn == "_tr_coll_retain" or cn == "_tr_gen_ret_retain": return true
                         if self.functions.contains(cn) or self.decl_vars.contains(cn):
                             if self.coll_fresh.contains(cn): return self.coll_fresh.get(cn)
                         # an explicit / inferred generic call names its mono (`f__MONO_T`): the template's verdict
@@ -5671,7 +5688,7 @@ pub class CGenerator:
                 if self._is_builtin_coll_tn(rt):
                     return m == "copy" or m == "clone" or m == "keys" or m == "values" or m == "reversed" or m == "reversed_copy" or m == "slice" or m == "to_list"
                 if rt == "str":
-                    return m == "split" or m == "splitlines" or m == "lines" or m == "split_whitespace"
+                    return m == "split" or m == "splitlines" or m == "lines" or m == "split_whitespace" or m == "split_to_vec" or m == "split_exact" or m == "split_once" or m == "chars" or m == "words"
                 match recv.read():
                     case HirExpr.EIdent(rn, _, _):
                         if self.classes.contains(rn): rt = rn
@@ -6511,6 +6528,7 @@ pub class CGenerator:
         sn.decl = self.decl_vars.contains(n)
         sn.str_l = self.str_local_names.contains(n)
         sn.cls = self.class_local_names.contains(n)
+        sn.coll_own = self.coll_owned_locals.contains(n)
         sn.idict = self.coll_local_idict.contains(n)
         sn.strval = self.coll_local_strval.contains(n)
         sn.has_mono = self.class_local_mono.contains(n)
@@ -6537,6 +6555,7 @@ pub class CGenerator:
         if self.decl_vars.contains(n): self.decl_vars.remove(n)
         if self.str_local_names.contains(n): self.str_local_names.remove(n)
         if self.class_local_names.contains(n): self.class_local_names.remove(n)
+        if self.coll_owned_locals.contains(n): self.coll_owned_locals.remove(n)
         if self.ubo_kind.contains(n):
             self.ubo_kind.remove(n)
             self.ubo_site.remove(n)
@@ -6554,6 +6573,7 @@ pub class CGenerator:
         if sn.decl: self.decl_vars.insert(sn.name, true)
         if sn.str_l: self.str_local_names.insert(sn.name, true)
         if sn.cls: self.class_local_names.insert(sn.name, true)
+        if sn.coll_own: self.coll_owned_locals.insert(sn.name, true)
         if sn.idict: self.coll_local_idict.insert(sn.name, true)
         if sn.strval: self.coll_local_strval.insert(sn.name, true)
         if sn.has_mono: self.class_local_mono.insert(sn.name, sn.mono)
@@ -13018,6 +13038,15 @@ pub class CGenerator:
                                     _owns = true
                                 if _owns:
                                     self.class_local_names.insert(n, true)
+                        elif self._is_builtin_coll_tn(ty.name) and not self.class_local_mono.contains(n) and not ty.is_borrow and not self.cur_proven_borrows.contains(n) and not self._is_coll_park_expr(v):
+                            if self._coll_expr_fresh(v):
+                                self.coll_owned_locals.insert(n, true)
+                            elif self.coll_desc(ty) != "":
+                                if c_ty != "__auto_type" and c_ty != "void" and c_ty != "":
+                                    init_s = "((" + c_ty + ")_tr_coll_retain(" + init_s + "))"
+                                else:
+                                    init_s = self.coll_store_val(v, init_s)
+                                self.coll_owned_locals.insert(n, true)
                         init_s = self.flush_wraps(init_s, false)
                         self.w(" = " + init_s + ";\n")
                         if _ubo_k != "" and self.closure_env_var == "": self.w(self.ubo_snapshot(n, _ubo_k, pad))
@@ -13050,7 +13079,7 @@ pub class CGenerator:
                                 self.p_register(n, self.coll_local_sfx.get("@tup:" + n))
                             elif c_ty == "List_TrStr*" and init_s.starts_with("_tr_str_splitv(") and perceus_drops_place(self.cur_perceus_fn, n):
                                 self.p_register(n, "List_TrStr_free(" + _pcv + ");")
-                            elif self._is_builtin_coll_tn(ty.name) and not self.class_local_mono.contains(n) and self._coll_expr_fresh(v) and perceus_drops_place(self.cur_perceus_fn, n):
+                            elif self._is_builtin_coll_tn(ty.name) and not self.class_local_mono.contains(n) and self.coll_owned_locals.contains(n) and perceus_drops_place(self.cur_perceus_fn, n):
                                 mut _pcrel = self.coll_release_stmt(_pcv, ty)
                                 if _pcrel != "":
                                     self.p_register(n, _pcrel)
@@ -13216,6 +13245,17 @@ pub class CGenerator:
                                 mut _sa_lct = self.type_to_c(hir_expr_type(v))
                                 self.w(pad + _sa_lct + " " + _safe_c_varname(n) + " = " + _sa_rhs + ";\n")
                                 self.coll_local_sfx.insert(n, _sa_lct.slice(5, _sa_lct.len() - 1))
+                                self.coll_local_ty.insert(n, hir_expr_type(v))
+                                self.coll_owned_locals.insert(n, true)
+                            elif self._is_builtin_coll_tn(hir_expr_type(v).name) and not self.class_local_mono.contains(n) and not self.cur_proven_borrows.contains(n) and not self._is_coll_park_expr(v) and self.coll_desc(hir_expr_type(v)) != "":
+                                mut _sa_cty2 = hir_expr_type(v)
+                                _sa_rhs = self.coll_store_val(v, _sa_rhs)
+                                self.w(pad + self.type_to_c(_sa_cty2) + " " + _safe_c_varname(n) + " = " + _sa_rhs + ";\n")
+                                self.coll_local_ty.insert(n, _sa_cty2)
+                                self.coll_owned_locals.insert(n, true)
+                                if self.cur_perceus_active and self.closure_env_var == "" and not n.starts_with("__") and not self.cur_perceus_fn.borrowed_params.has(n) and not self.cur_perceus_fn.raii_pinned.has(n) and perceus_drops_place(self.cur_perceus_fn, n):
+                                    mut _pcrel2 = self.coll_release_stmt(_safe_c_varname(n), _sa_cty2)
+                                    if _pcrel2 != "": self.p_register(n, _pcrel2)
                             else:
                                 self.w(pad + "__auto_type " + _safe_c_varname(n) + " = " + _sa_rhs + ";\n")
                                 # First binding of a tuple local to a FRESH tuple: it owns one reference per
@@ -13496,6 +13536,29 @@ pub class CGenerator:
                 # borrowed alias in this frame or a caller's (a parameter, a loop over the old list)
                 # may still read it, and it is released when this function returns.
                 match t.read():
+                    case HirExpr.EIdent(_cl_n, _, _):
+                        # A rebound collection local is PARKED by sema (_tr_coll_park*): every value it
+                        # ever held stays owned by the frame's autorelease stack, so the displaced
+                        # value must not be released here (that would double-free it at frame exit).
+                        mut _cl_parked = false
+                        match v.read():
+                            case HirExpr.ECall(_cl_c, _, _):
+                                match _cl_c.read():
+                                    case HirExpr.EIdent(_cl_cn, _, _):
+                                        if _cl_cn == "_tr_coll_park" or _cl_cn == "_tr_coll_park_retain": _cl_parked = true
+                                    case _: pass
+                            case _: pass
+                        if _assign_rhs.contains("_tr_ar_coll"): _cl_parked = true
+                        if not _cl_parked and self.coll_owned_locals.contains(_cl_n) and not self.class_local_mono.contains(_cl_n):
+                            mut _cl_ty = hir_expr_type(t)
+                            if self.coll_local_ty.contains(_cl_n): _cl_ty = self.coll_local_ty.get(_cl_n)
+                            mut _cl_d = self.coll_desc(_cl_ty)
+                            if _cl_d != "":
+                                mut _cl_new = self.coll_store_val(v, _assign_rhs)
+                                mut _cl_lv = self.lv_name(_cl_n)
+                                mut _cl_t = self.next_temp()
+                                self.w(pad + "{ void* _cln" + _cl_t + " = (void*)(" + _cl_new + "); void* _clo" + _cl_t + " = (void*)(" + _cl_lv + "); " + _cl_lv + " = (" + self.type_to_c(_cl_ty) + ")_cln" + _cl_t + "; _tr_drop_val(_clo" + _cl_t + ", " + _cl_d + "); }\n")
+                                return
                     case HirExpr.EPropAccess(_cfs_o, _, _):
                         if self._is_builtin_coll_tn(hir_expr_type(t).name) and not hir_expr_type(t).is_borrow and not self._store_target_is_borrow_field(t) and self.classes.contains(hir_expr_type(_cfs_o).name):
                             mut _cfs_d = self.coll_desc(hir_expr_type(t))
@@ -14083,11 +14146,12 @@ pub class CGenerator:
                 if adc.ends_with("#rc"):
                     adc = adc.slice(0, adc.len() - 3)
                     _ad_rc = true
-                if (adc == "List" or adc == "Vec" or adc == "Dict" or adc == "Map") and self.coll_local_ty.contains(adn) and not self.class_local_mono.contains(adn):
+                if (adc == "List" or adc == "Vec" or adc == "Dict" or adc == "Map" or adc == "Set") and self.coll_local_ty.contains(adn) and not self.class_local_mono.contains(adn):
                     mut _ad_cty = self.coll_local_ty.get(adn)
                     mut _ad_vi = 0
                     if adc == "Dict" or adc == "Map": _ad_vi = 1
-                    if _ad_cty.args.len > _ad_vi and self._is_builtin_coll_tn(_ad_cty.args.get(_ad_vi).read().name):
+                    mut _ad_nested = _ad_cty.args.len > _ad_vi and self._is_builtin_coll_tn(_ad_cty.args.get(_ad_vi).read().name)
+                    if _ad_nested or (self.coll_owned_locals.contains(adn) and not self.coll_local_sfx.contains(adn)):
                         mut _ad_deep = self.coll_release_stmt(_safe_c_varname(adn), _ad_cty)
                         if _ad_deep != "":
                             self.w(pad + _ad_deep + "\n")

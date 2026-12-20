@@ -5255,8 +5255,6 @@ extend Sema:
         # Dict/Map[*, str] is excluded: boxed TrStr values aren't released by
         # Dict_free (#54, pre-existing gap, not made worse here).
         if tn == "List" or tn == "Vec" or tn == "Dict" or tn == "Map" or tn == "Set":
-            if sym.coll_escaped: return false
-            if self.alias_assigned.contains(sym.name): return false
             if sym.is_moved or sym.is_maybe_moved or sym.is_freed: return false
             if sym.active_borrows > 0: return false
             if not sym.is_init or sym.is_maybe_init: return false
@@ -5938,9 +5936,7 @@ extend Sema:
         match e.read():
             case HirExpr.EIdent(nm, _, _):
                 mut tn = hir_expr_type(e).name
-                if tn == "List" or tn == "Vec" or tn == "Dict" or tn == "Map" or tn == "Set":
-                    self.mark_coll_escaped(nm)
-                elif tn == "def" or tn == "lambda":
+                if tn == "def" or tn == "lambda":
                     # A closure-valued local used as an argument / returned / stored may
                     # outlive this frame: codegen must give it a HEAP env (see
                     # escaping_closures), not a stack env.
@@ -11909,7 +11905,7 @@ extend Sema:
                                 mut pc_hn = hir_expr_type(pc_ho).name
                                 if pc_hn == "Vec" or pc_hn == "List" or pc_hn == "Dict" or pc_hn == "Map" or pc_hn == "Set":
                                     mut pc_fe = hir_expr_type(hval).name
-                                    if pc_fe == "Vec" or pc_fe == "List" or pc_fe == "Dict" or pc_fe == "Map" or pc_fe == "Set" or self.class_has_free(pc_fe):
+                                    if self.class_has_free(pc_fe):
                                         self.set_borrows_region(name, "@borrowed")
                             case _: pass
                     if pc_cont_nm != "" and (pc_meth == "get" or pc_meth == "first" or pc_meth == "last"):

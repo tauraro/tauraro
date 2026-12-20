@@ -8,6 +8,7 @@ tests/lang/103_if_after_closure.tr
 tests/lang/104_alias_assign_no_free.tr
 tests/lang/108_list_str_index_assign.tr
 tests/lang/119_sandbox.tr
+tests/lang/127_compiler_fixes.tr
 tests/lang/150_compiler_fixes2.tr
 tests/lang/153_eval_once.tr
 tests/lang/154_hardening.tr
@@ -23,12 +24,17 @@ tests/lang/28_json.tr
 tests/lang/29_uuid.tr
 tests/lang/32_prof.tr
 tests/lang/35_ini.tr
+tests/lang/40_archive.tr
+tests/lang/42_aes.tr
 tests/lang/45_term.tr
 tests/lang/48_collections2.tr
+tests/lang/50_math_linalg.tr
+tests/lang/51_compress_zip.tr
 tests/lang/53_io_watch.tr
 tests/lang/56_test_extensions.tr
 tests/lang/61_markdown.tr
 tests/lang/62_ratelimit.tr
+tests/lang/63_i18n.tr
 tests/lang/70_retry.tr
 tests/lang/74_lz4.tr
 tests/lang/80_vec_set_arc.tr
