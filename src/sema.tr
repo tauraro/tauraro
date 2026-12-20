@@ -67,7 +67,6 @@ pub class Symbol:
     pub is_freed: bool        # [M-6] dealloc() was called on this pointer
     pub decl_block_depth: int # auto-drop: nested-block depth (if/while bodies) at declaration; only depth==0 is droppable by the enclosing scope
     pub decl_block_id: int    # auto-drop: id of the innermost if/while C block open at declaration within the current scope; 0 = scope top-level
-    pub str_escaped: bool     # auto-drop: a `str` local passed as a call/method-call ARGUMENT - may be aliased into a legacy List_str/Dict/Set (#52 not yet migrated); excluded from auto-drop to avoid UAF
     pub defer_used: bool      # auto-drop: referenced by a `defer` body, which runs AFTER the scope-exit drops - dropping it would be a use-after-free, so it is never auto-dropped (a leak, not a UAF)
     pub shared_handle: bool   # auto-drop: a plain local holding an OWNED Shared[T] handle (`Shared[T].init(..)` / `.clone()`): one strong ref to release at scope exit
     pub coll_escaped: bool    # auto-drop: a List/Vec/Dict/Map/Set local that is ever read in a non-receiver position (call/method arg, assigned to another var, returned, stored in a literal) - raw unrefcounted pointer, so any alias must disable auto-free to avoid UAF
@@ -103,7 +102,6 @@ extend Symbol:
         s.is_freed = false
         s.decl_block_depth = 0
         s.decl_block_id = 0
-        s.str_escaped = false
         s.coll_escaped = false
         s.defer_used = false
         s.shared_handle = false
@@ -659,6 +657,7 @@ pub class Sema:
     pub drop_flag_names:    Map[str, bool]  # (roadmap 1.3) maybe-moved locals dropped at scope exit behind a zero drop flag
     pub pending_own:        Vec[PendingFnOwn]  # OC-MIR Stage 2: deferred Phase 3 ownership worklist
     pub alias_assigned:     Map[str, bool]  # locals of the function being lowered that are ever re-pointed at an alias (see _block_alias_assigns)
+    pub c_freed_strs:       Map[str, bool]  # str locals manually freed via unsafe _tr_c_free
     pub globals:            Map[str, Symbol]
     pub scopes:             Vec[Scope]
     pub errors:             Vec[str]
@@ -929,6 +928,7 @@ extend Sema:
         s.container_borrows = Map[str, str].init(16)
         s.holds_regions = Map[str, str].init(4)
         s.alias_assigned = Map[str, bool].init(8)
+        s.c_freed_strs = Map[str, bool].init(8)
         s.move_stmts = Map[str, str].init(8)
         s.drop_flag_names = Map[str, bool].init(4)
         s.pending_own = Vec[PendingFnOwn].init(64)
@@ -5242,11 +5242,8 @@ extend Sema:
         # `str` locals get retain/release auto-drop, gated by the same
         # block-id "visible" check compute_scope_drops uses for class-typed
         # locals (sibling if/while branches are correctly disambiguated).
-        # str_escaped (passed as a call/method-call argument - may be
-        # shallow-aliased into a legacy List_str/Dict/Set, #52 not yet
-        # migrated) is excluded to avoid use-after-free.
         if tn == "str":
-            if sym.str_escaped: return false
+            if self.c_freed_strs.contains(sym.name): return false
             if sym.is_moved or sym.is_maybe_moved or sym.is_freed: return false
             if sym.active_borrows > 0: return false
             if not sym.is_init or sym.is_maybe_init: return false
@@ -5666,16 +5663,6 @@ extend Sema:
                 i = i - 1
             ni = ni + 1
 
-    pub def mark_str_escaped(self, name: str):
-        mut i = self.scopes.len - 1
-        while i >= 0:
-            if self.scopes.get(i).variables.contains(name):
-                mut sym = self.scopes.get(i).variables.get(name)
-                sym.str_escaped = true
-                self.scopes.get(i).variables.insert(name, sym)
-                return
-            i = i - 1
-
     # [L-3/L-4] region derivation: record which region `name`'s CURRENT value derives
     # from. Updated on each assignment so it always reflects the latest binding.
     # `h = hub.subs[0]` / `h = xs.get(i)` / `.first()` / `.last()` where the element is a Shared/Weak
@@ -5929,211 +5916,6 @@ extend Sema:
                     return fb_fld.ty.read().is_borrow
             fb_i = fb_i + 1
         return false
-
-    # If `e` is a bare `str`-typed identifier, mark its symbol as escaped (it
-    # is being passed as a call/method-call ARGUMENT, so a copy of it may be
-    # stored - shallow-aliased - inside a legacy List_str/Dict/Set element,
-    # which doesn't retain; #52 not yet migrated). Excluding it from auto-drop
-    # turns a potential use-after-free into a leak.
-    pub def mark_str_arg(self, e: Pointer[HirExpr]):
-        if e as usize == 0 as usize: return
-        if _is_invalid_ptr(e as usize): return
-        match e.read():
-            case HirExpr.EIdent(nm, _, _):
-                if hir_expr_type(e).name == "str": self.mark_str_escaped(nm)
-            case _: pass
-
-    # Recursively scan a lowered expression for ECall/EMethodCall argument
-    # lists and mark any bare `str` identifier arguments as escaped.
-    pub def mark_escaped_str_args(self, e: Pointer[HirExpr]):
-        if e as usize == 0 as usize: return
-        if _is_invalid_ptr(e as usize): return
-        match e.read():
-            case HirExpr.EBinOp(_, l, r, _):
-                self.mark_escaped_str_args(l)
-                self.mark_escaped_str_args(r)
-            case HirExpr.EUnaryOp(_, inner, _): self.mark_escaped_str_args(inner)
-            case HirExpr.ECall(callee, args, _):
-                self.mark_escaped_str_args(callee)
-                # A str local passed to a function / constructor / static method
-                # stays auto-drop-eligible (same reasoning as the EMethodCall
-                # branch below): a constructor that stores the arg into a field
-                # retains it (str_retain_wrap on the `self.f = arg` assignment),
-                # and plain/static calls only READ their str params (params are
-                # never auto-dropped). So the caller is never the sole owner of
-                # storage the callee keeps. The ONE exception is the
-                # `unsafe: _tr_c_free(x as Pointer[char])` idiom, which manually
-                # frees x's TrStr.data; x must stay escaped there so auto-drop
-                # doesn't ALSO release it (double-free).
-                mut _call_is_c_free = false
-                match callee.read():
-                    case HirExpr.EIdent(_cnm, _, _):
-                        if _cnm == "_tr_c_free": _call_is_c_free = true
-                    case _: pass
-                mut i = 0
-                while i < args.len:
-                    if _call_is_c_free:
-                        # `unsafe: _tr_c_free(x as Pointer[char])` manually frees
-                        # x's underlying TrStr.data - the std-lib idiom for
-                        # releasing strings returned by Str.slice/to_lower/
-                        # to_owned/etc, predating #53's auto-drop. If `x` is a
-                        # bare str-typed local, mark it escaped so #53 doesn't
-                        # ALSO insert a scope-exit _tr_str_release(x), which
-                        # would double-free x.data (and x.rc).
-                        match args.get(i).read():
-                            case HirExpr.ECast(_cf_inner, _):
-                                self.mark_str_arg(_cf_inner)
-                            case _: pass
-                    self.mark_escaped_str_args(args.get(i))
-                    i = i + 1
-            case HirExpr.EMethodCall(obj, mname, args, _):
-                self.mark_escaped_str_args(obj)
-                # A `str` local passed as a METHOD argument stays eligible for
-                # auto-drop. Every way a callee can STORE a str arg with an
-                # extended lifetime takes its OWN reference:
-                #   - field assignment retains (str_retain_wrap wraps the RHS of
-                #     `self.field = arg` - an EPropAccess target - in c.tr),
-                #   - List/Vec/Set/Map/Dict inserts retain (#52 List_TrStr, #54
-                #     Dict str values, Tier2b Dict value boxing),
-                #   - enum/tuple/box payloads retain on construction.
-                # So the caller is never left as the sole owner of storage the
-                # callee keeps; the scope-exit `_tr_str_release` just drops the
-                # CALLER's own reference (the stored copy's refcount keeps it
-                # alive). Marking these args escaped (the old behaviour) instead
-                # LEAKED every str handed to a user-class instance method, e.g.
-                # `w.field_str(k, name)`, `c.send_text(200, body)` - the
-                # get_param / response-body leak. The only genuine alias risk is
-                # raw-pointer storage in `unsafe` code, which is the author's
-                # responsibility (and `_tr_c_free(x ...)` is still special-cased
-                # in the ECall branch above to avoid a double-free).
-                mut i = 0
-                while i < args.len:
-                    self.mark_escaped_str_args(args.get(i))
-                    i = i + 1
-            case HirExpr.EPropAccess(obj, _, _): self.mark_escaped_str_args(obj)
-            case HirExpr.EIndex(obj, idx, _):
-                self.mark_escaped_str_args(obj)
-                self.mark_escaped_str_args(idx)
-            case HirExpr.ECast(inner, _): self.mark_escaped_str_args(inner)
-            case HirExpr.ETryExpr(inner, _): self.mark_escaped_str_args(inner)
-            case HirExpr.EIfElse(c, t, f, _):
-                self.mark_escaped_str_args(c)
-                self.mark_escaped_str_args(t)
-                self.mark_escaped_str_args(f)
-            case HirExpr.EList(items, _):
-                mut i = 0
-                while i < items.len:
-                    self.mark_escaped_str_args(items.get(i))
-                    i = i + 1
-            case HirExpr.ESet(items, _):
-                mut i = 0
-                while i < items.len:
-                    self.mark_escaped_str_args(items.get(i))
-                    i = i + 1
-            case HirExpr.ETuple(items, _):
-                mut i = 0
-                while i < items.len:
-                    self.mark_escaped_str_args(items.get(i))
-                    i = i + 1
-            case HirExpr.EDict(keys, vals, _):
-                mut i = 0
-                while i < keys.len:
-                    self.mark_escaped_str_args(keys.get(i))
-                    self.mark_escaped_str_args(vals.get(i))
-                    i = i + 1
-            case HirExpr.ERange(s, en, _, _):
-                self.mark_escaped_str_args(s)
-                self.mark_escaped_str_args(en)
-            case HirExpr.EAwait(inner, _): self.mark_escaped_str_args(inner)
-            case HirExpr.EAwaitTimeout(inner, to, _):
-                self.mark_escaped_str_args(inner)
-                self.mark_escaped_str_args(to)
-            case HirExpr.EYield(inner, _): self.mark_escaped_str_args(inner)
-            # f-string interpolations only read/format their operands (no
-            # storage), so just recurse for nested escapes.
-            case HirExpr.EFString(parts, _):
-                mut i = 0
-                while i < parts.len:
-                    mut part = parts.get(i)
-                    if part.is_expr: self.mark_escaped_str_args(part.expr)
-                    i = i + 1
-            # A closure capturing a `str` local holds a reference that may
-            # outlive the enclosing scope (the closure itself may be stored
-            # or returned), so captured str locals are excluded from
-            # auto-drop. The closure body's own statements are independently
-            # walked by lower_block when the body is lowered.
-            case HirExpr.EClosure(_, _, _, _, captures):
-                mut i = 0
-                while i < captures.len:
-                    mut cap = captures.get(i)
-                    if cap.ty.name == "str": self.mark_str_escaped(cap.name)
-                    i = i + 1
-            # `super.method(args)` may stash a str arg into a base-class
-            # field, same reasoning as constructor calls in ECall.
-            case HirExpr.ESuperMethodCall(_, _, args, _):
-                mut i = 0
-                while i < args.len:
-                    self.mark_str_arg(args.get(i))
-                    self.mark_escaped_str_args(args.get(i))
-                    i = i + 1
-            case HirExpr.ESuperPropAccess(_, _, _): pass
-            # The comprehension element may be a bare str identifier stored
-            # into the resulting List[str]/Set[str] - mark it escaped, same
-            # as EList items. Source/filter exprs are only read.
-            case HirExpr.EListComp(element, generators, _):
-                self.mark_str_arg(element)
-                self.mark_escaped_str_args(element)
-                mut i = 0
-                while i < generators.len:
-                    mut gen = generators.get(i).read()
-                    self.mark_escaped_str_args(gen.iter)
-                    mut j = 0
-                    while j < gen.ifs.len:
-                        self.mark_escaped_str_args(gen.ifs.get(j))
-                        j = j + 1
-                    i = i + 1
-            case HirExpr.EGeneratorExpr(element, generators, _):
-                self.mark_str_arg(element)
-                self.mark_escaped_str_args(element)
-                mut i = 0
-                while i < generators.len:
-                    mut gen = generators.get(i).read()
-                    self.mark_escaped_str_args(gen.iter)
-                    mut j = 0
-                    while j < gen.ifs.len:
-                        self.mark_escaped_str_args(gen.ifs.get(j))
-                        j = j + 1
-                    i = i + 1
-            case HirExpr.ESlice(start, stop, step, _):
-                self.mark_escaped_str_args(start)
-                self.mark_escaped_str_args(stop)
-                self.mark_escaped_str_args(step)
-            # ETry's try/catch/finally blocks are walked statement-by-statement
-            # by lower_block when each block is lowered, so no recursion is
-            # needed here.
-            case HirExpr.ETry(_, _, _, _): pass
-            # `do:` block-expression. Inner statements are escape-marked during
-            # lowering; the trailing value is RETAINED (copied) into the block's
-            # result temp by codegen, not moved, so nothing here escapes.
-            case HirExpr.EDo(_do_b, _): pass
-            # match-EXPRESSION: arm bodies are escape-marked during lowering; each
-            # arm's value is captured (retained) into the result temp, not moved.
-            case HirExpr.EMatchExpr(_, _, _): pass
-            # loop/while EXPRESSIONS: bodies are escape-marked during lowering; the
-            # break value is captured (retained) into the result temp, not moved.
-            case HirExpr.ELoop(_, _): pass
-            case HirExpr.EWhileExpr(_, _, _, _): pass
-            # Leaf/literal variants - nothing to recurse into or mark.
-            case HirExpr.ELitInt(_, _): pass
-            case HirExpr.ELitFloat(_, _): pass
-            case HirExpr.ELitStr(_, _, _): pass
-            case HirExpr.ELitBytes(_, _, _): pass
-            case HirExpr.ERawStr(_, _, _): pass
-            case HirExpr.ELitChar(_, _): pass
-            case HirExpr.ELitBool(_, _): pass
-            case HirExpr.ELitNone(_): pass
-            case HirExpr.ESizeOf(_, _): pass
-            case HirExpr.EIdent(_, _, _): pass
 
     pub def mark_coll_escaped(self, name: str):
         mut i = self.scopes.len - 1
@@ -11285,11 +11067,13 @@ extend Sema:
         self.cur_func_chk_borrowers = Vec[str].init(0)
         self.cur_func_chk_sources   = Vec[str].init(0)
         mut saved_alias_assigned = self.alias_assigned
+        mut saved_c_freed_strs = self.c_freed_strs
         mut saved_defer_names = self.defer_names
         mut saved_unset_fields = self.unset_fields
         self.unset_fields = Map[str, bool].init(4)
         self.defer_names = Map[str, bool].init(4)
         self.alias_assigned = Map[str, bool].init(8)
+        self.c_freed_strs = Map[str, bool].init(8)
         mut saved_move_stmts = self.move_stmts
         mut saved_drop_flags = self.drop_flag_names
         self.move_stmts = Map[str, str].init(8)
@@ -11297,6 +11081,7 @@ extend Sema:
         _block_alias_assigns(f.body, self.alias_assigned)
         hf.body = self.lower_block(f.body)
         self.alias_assigned = saved_alias_assigned
+        self.c_freed_strs = saved_c_freed_strs
         self.defer_names = saved_defer_names
         self.unset_fields = saved_unset_fields
         hf.borrow_borrowers = self.cur_func_borrowers
@@ -11725,27 +11510,20 @@ extend Sema:
     pub def apply_escape_marks(self, _hs: Pointer[HirStmt]):
         match _hs.read():
             case HirStmt.SExpr(_es_e):
-                self.mark_escaped_str_args(_es_e)
                 self.mark_escaped_coll_args(_es_e)
             case HirStmt.SLet(_, _, _, _, _, _, _sl_v):
-                self.mark_escaped_str_args(_sl_v)
                 if not self._is_class_move_stmt(_hs, _sl_v): self.mark_coll_arg(_sl_v)
                 self.mark_escaped_coll_args(_sl_v)
             case HirStmt.SAssign(_sa_t, _sa_v):
-                self.mark_escaped_str_args(_sa_t)
-                self.mark_escaped_str_args(_sa_v)
                 self.mark_escaped_coll_args(_sa_t)
                 if not self._is_class_move_stmt(_hs, _sa_v): self.mark_coll_arg(_sa_v)
                 self.mark_escaped_coll_args(_sa_v)
             case HirStmt.SReturn(_sr_e):
-                self.mark_escaped_str_args(_sr_e)
                 self.mark_coll_arg(_sr_e)
                 self.mark_escaped_coll_args(_sr_e)
             case HirStmt.SIf(_si_c, _, _):
-                self.mark_escaped_str_args(_si_c)
                 self.mark_escaped_coll_args(_si_c)
             case HirStmt.SWhile(_sw_c, _):
-                self.mark_escaped_str_args(_sw_c)
                 self.mark_escaped_coll_args(_sw_c)
             case HirStmt.SFor(_, _sf_iter, _):
                 if not self._for_iter_builtin_only(_sf_iter): self.mark_escaped_coll_args(_sf_iter)
@@ -16131,6 +15909,20 @@ extend Sema:
                                             if df_sym.name != "":
                                                 self.mark_freed(df_ptr)
                                         case _: pass
+                            elif df_nm == "_tr_c_free" and args.len > 0:
+                                mut cf_arg0 = args.get(0)
+                                if cf_arg0 as usize != 0 as usize:
+                                    mut cf_nm = ""
+                                    match cf_arg0.read():
+                                        case Expr.ECast(cf_in, _):
+                                            if cf_in as usize != 0 as usize:
+                                                match cf_in.read():
+                                                    case Expr.EIdent(cf_id): cf_nm = cf_id
+                                                    case _: pass
+                                        case Expr.EIdent(cf_id2): cf_nm = cf_id2
+                                        case _: pass
+                                    if cf_nm != "":
+                                        self.c_freed_strs.insert(cf_nm, true)
                         case _: pass
                 return box_hirexpr(HirExpr.ECall(hcallee, hl, ret_ty))
             case Expr.EMethodCall(obj, method, args):
