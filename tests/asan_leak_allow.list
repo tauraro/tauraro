@@ -10,9 +10,12 @@
 # 2026-12-20, leak-gate fix: the --debug object registry held raw pointers, so LSan saw every leaked class
 # instance as reachable. With masked entries these 7 tests (until then on the clean list) showed real class-instance
 # leaks: 35_ini (IniSection), 50_math_linalg (Matrix), 80_vec_set_arc (msgpack MPVal), collections_linked_list
-# (ListNode) and cycle_doubly_linked_list (a parent/child cycle the Stage 6 collector does not reclaim) are still
-# open; generic_nested_infer (the `for` loop's `__iter__` handle) and move_last_use (a class local of a `-> Result`
-# function that uses `?`) are fixed and back on the clean list.
+# (ListNode), generic_nested_infer, cycle_doubly_linked_list and move_last_use. Fixed since and back on the clean
+# list: move_last_use (a class local of a `-> Result` function using `?`), generic_nested_infer (the `for` loop's
+# `__iter__` handle) and cycle_doubly_linked_list (NOT a collector bug: `cur.next = Some(nxt)` was judged to consume
+# the refcounted local `nxt` although codegen retains for the field, so nxt's scope-exit release was dropped and every
+# ring node kept an outside reference; sema pc_rc_store_ok). Still open: 35_ini, 50_math_linalg, 80_vec_set_arc,
+# collections_linked_list.
 # A test must NOT be added here to hide a regression in a clean test: the clean set is
 # tests/asan_clean.list and is gated in CI.  Remove a line when its test becomes leak-free.
 02_collections
@@ -107,4 +110,3 @@ zlib_out_len_c_int_abi
 50_math_linalg
 80_vec_set_arc
 collections_linked_list
-cycle_doubly_linked_list

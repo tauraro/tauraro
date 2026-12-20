@@ -728,8 +728,13 @@ G-04), so objects inside it are not destroyed either. `with obj:` (`__enter__`/
 
 ### Cycles and the `--debug` leak report
 
-Reference counting cannot reclaim a strong cycle, and Tauraro has no tracing
-collector. Instead:
+Reference counting alone cannot reclaim a strong cycle. A type the compiler proves
+can be part of one gets a Bacon-Rajan trial-deletion cycle collector (it runs when
+enough candidate roots have built up, and at exit): a garbage cycle is found, each
+member's `__del__` runs once while the whole cycle is still intact, and the cycle is
+freed; a `__del__` that resurrects a member keeps it (and what it reaches) alive.
+Prefer a `Weak[T]` back-reference anyway: it frees the cycle promptly, with no
+collector pass. Also:
 
 - `--strict` rejects strong cycles at compile time (`[S-2]`).
 - A `--debug` build registers every class instance and, at exit, reports the
@@ -737,7 +742,7 @@ collector. Instead:
   survivors, in the style of [Lobster](https://aardappel.github.io/lobster/memory_management.html)):
 
 ```
-tauraro --debug: 2 objects are kept alive only by reference cycles (never freed; __del__ never ran):
+tauraro --debug: 2 objects are kept alive only by reference cycles (reference counting cannot free them; the cycle collector reclaims them at exit, running __del__ then):
     2 x Node
   Reference counting cannot reclaim a strong cycle. Make the back-reference a Weak[T]
   (or clear it before the last owner goes away); --strict rejects strong cycles at compile time [S-2].

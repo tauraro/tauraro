@@ -1,0 +1,61 @@
+# OC-MIR Stage 6: a `__del__` that resurrects a member of a garbage cycle (stores `self` in a global through a
+# helper the compiler cannot see through). The collector must keep the resurrected node AND everything it
+# reaches alive, free the rest of the garbage, and never run `__del__` on a node twice.
+
+class Cell:
+    pub id: int
+    pub tag: str
+    pub peer: Option[Cell]
+    pub back: Option[Cell]
+    def __del__(self):
+        runs.append(self.id)
+        if self.id % 7 == 0:
+            stash(self)
+
+mut runs: List[int] = []
+mut saved: List[Cell] = []
+
+def stash(c: Cell):
+    saved.append(c)
+
+def make_cell(id: int) -> Cell:
+    mut c = Cell()
+    c.id = id
+    c.tag = "cell_" + id.to_str()
+    c.peer = None
+    c.back = None
+    return c
+
+def garbage_pair(base: int):
+    mut a = make_cell(base)
+    mut b = make_cell(base + 1)
+    a.peer = Some(b)
+    b.back = Some(a)
+    b.peer = Some(a)
+    a.back = Some(b)
+
+def main():
+    mut r = 0
+    while r < 1200:
+        garbage_pair(r * 2)
+        r = r + 1
+    assert runs.len() > 300
+    # no finalizer ran twice
+    mut seen: Set[int] = set()
+    mut i = 0
+    while i < runs.len():
+        assert not seen.contains(runs[i])
+        seen.add(runs[i])
+        i = i + 1
+    # every resurrected cell (id % 7 == 0) is intact together with its partner, readable under ASan
+    assert saved.len() > 0
+    mut k = 0
+    while k < saved.len():
+        mut c = saved[k]
+        assert c.id % 7 == 0
+        assert c.tag == "cell_" + c.id.to_str()
+        assert c.peer.unwrap().back.unwrap().id == c.id
+        assert c.back.unwrap().peer.unwrap().id == c.id
+        assert c.peer.unwrap().tag.len() > 0
+        k = k + 1
+    print("cycle_del_resurrect: PASS")

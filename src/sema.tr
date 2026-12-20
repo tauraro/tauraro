@@ -808,6 +808,7 @@ pub class Sema:
     pub pc_strict: bool            # _param_consumed_in_*: while true, ANY argument / alias / non-receiver use counts as consuming (generic-class instances are not refcounted on store)
     pub gen_drop_ok: Map[str, bool] # generic class -> its instances may be released by an owning local (rc class, no free(), no method lets `self` escape)
     pub cb_opt_pn: str             # _coll_count_binds: when set, `x = None` / `x = Option.Some(<fresh pn instance>)` is not counted (owned Option[Class] local rebinds)
+    pub pc_rc_store_ok: bool       # apply_borrow_drops, refcounted plain class local: a field store `o.f = x` / `o.f = Some(x)` retains its own reference (codegen), so it does not consume `x`
     pub pc_alias_consumes: bool    # apply_borrow_drops: while true, `x = y` / `mut x = y` (a bare-ident alias/move of the tracked local `y`) counts as CONSUMING y (set only for user-`free()` classes, whose owner must be unique)
 
 extend Sema:
@@ -1020,6 +1021,7 @@ extend Sema:
         s.shadow_scopes          = Vec[int].init(4)
         s.block_stack_base       = Vec[int].init(8)
         s.do_temp_ctr            = 0
+        s.pc_rc_store_ok         = false
         s.pc_alias_consumes      = false
         s.cb_opt_pn              = ""
         s.pc_strict              = false
@@ -8084,8 +8086,10 @@ extend Sema:
                             # another variable (`mut b = a`, `cur = next`) moves it, so the
                             # source must not also be freed here (was a double free).
                             self.pc_alias_consumes = self.class_method_exists(cn, "free")
+                            self.pc_rc_store_ok = not self.pc_alias_consumes
                             mut _bd_consumed = self._param_consumed_in_block(nm, b)
                             self.pc_alias_consumes = false
+                            self.pc_rc_store_ok = false
                             if not _bd_consumed:
                                 add_names.push(nm)
                                 add_cls.push(cn)
@@ -9365,6 +9369,23 @@ extend Sema:
                 return false
             case _: return false
 
+    pub def _pc_is_field_target(self, tgt: Pointer[HirExpr]) -> bool:
+        if tgt as usize == 0 as usize: return false
+        match tgt.read():
+            case HirExpr.EPropAccess(_, _, _): return true
+            case _: return false
+
+    # `Some(name)`
+    pub def _pc_is_some_of(self, e: Pointer[HirExpr], name: str) -> bool:
+        if e as usize == 0 as usize: return false
+        match e.read():
+            case HirExpr.ECall(cl, args, _):
+                if args.len != 1 or not self._pc_is_ident(args.get(0), name): return false
+                match cl.read():
+                    case HirExpr.EIdent(cn, _, _): return cn == "Some" or cn == "Option_Some"
+                    case _: return false
+            case _: return false
+
     pub def _pc_is_store_target(self, tgt: Pointer[HirExpr]) -> bool:
         if tgt as usize == 0 as usize: return false
         match tgt.read():
@@ -9480,6 +9501,9 @@ extend Sema:
                 # A collection stored into a class field: the field takes its OWN reference (codegen
                 # retains a borrowed value), so the local stays the owner of its reference.
                 if self.pc_coll_mode and self._pc_is_ident(val, pname) and self._coll_field_store_retains(tgt): return false
+                # A refcounted plain class stored into a FIELD (`o.f = x`, `o.f = Some(x)`): the field takes its
+                # own reference (codegen retains), so the local keeps its reference and is still released.
+                if self.pc_rc_store_ok and self._pc_is_field_target(tgt) and (self._pc_is_ident(val, pname) or self._pc_is_some_of(val, pname)): return false
                 if self.pc_strict and self._pc_is_store_target(tgt):
                     if self._pc_bare_refs(val, pname): return true
                     if self._pc_bare_refs(tgt, pname): return true

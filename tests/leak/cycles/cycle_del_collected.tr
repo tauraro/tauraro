@@ -1,0 +1,57 @@
+# OC-MIR Stage 6: the cycle collector reclaims garbage doubly-linked rings and runs each node's `__del__`
+# exactly once, before the ring is torn down (the finalizer may read its neighbours).
+# Destructions are counted in a global List[int] (a global Atomic[int] initialiser does not compile).
+
+class DNode:
+    pub id: int
+    pub label: str
+    pub prev: Option[DNode]
+    pub next: Option[DNode]
+    def __del__(self):
+        # a neighbour is still intact while the ring is finalized
+        if self.next.is_some():
+            assert self.next.unwrap().label.len() > 0
+        if self.prev.is_some():
+            assert self.prev.unwrap().label.len() > 0
+        dead.append(self.id)
+
+mut dead: List[int] = []
+
+def make_dnode(id: int) -> DNode:
+    mut n = DNode()
+    n.id = id
+    n.label = "node_" + id.to_str()
+    n.prev = None
+    n.next = None
+    return n
+
+# a 3-node ring: a -> b -> c -> a (and back links), ids base, base+1, base+2
+def garbage_ring(base: int):
+    mut a = make_dnode(base)
+    mut b = make_dnode(base + 1)
+    mut c = make_dnode(base + 2)
+    a.next = Some(b)
+    b.prev = Some(a)
+    b.next = Some(c)
+    c.prev = Some(b)
+    c.next = Some(a)
+    a.prev = Some(c)
+
+def main():
+    mut r = 0
+    while r < 400:
+        garbage_ring(r * 3)
+        r = r + 1
+    # 1200 nodes were made garbage; the collector runs every few hundred candidate roots, so a large share is
+    # already finalized, none twice, none that does not exist.
+    assert dead.len() > 300
+    assert dead.len() <= 1200
+    mut seen: Set[int] = set()
+    mut i = 0
+    while i < dead.len():
+        v = dead[i]
+        assert v >= 0 and v < 1200
+        assert not seen.contains(v)
+        seen.add(v)
+        i = i + 1
+    print("cycle_del_collected: PASS")

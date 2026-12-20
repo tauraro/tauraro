@@ -1,5 +1,5 @@
-# --debug exit report (roadmap 1.5): a two-node strong cycle is reported (and its __del__
-# never runs); a plain chain is destroyed normally; an object still held by a global at
+# --debug exit report (roadmap 1.5): a two-node strong cycle is reported (the Stage 6 cycle
+# collector then reclaims it at exit, running each __del__ once); a plain chain is destroyed normally; an object still held by a global at
 # exit is live, not a cycle, and is not reported. Checked by scripts/debug_runtime_check.sh.
 class Node:
     pub name: str

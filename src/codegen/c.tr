@@ -3825,7 +3825,16 @@ pub class CGenerator:
                 elif self.has_method(c.name, "__del__"):
                     _ti_flags = "TR_TI_HAS_DEL"
                 self.ws("static void _trrel_" + c.name + "(void* vp) { _tr_obj_release(vp, _trdrop_" + c.name + "); }\n")
-                self.ws("static const TrTypeInfo _trti_" + c.name + " = { \"" + c.name + "\", _tr_obj_retain, _trrel_" + c.name + ", _trdrop_" + c.name + ", " + _ti_trace + ", " + _ti_flags + ", (uint32_t)sizeof(" + c.name + ") };\n")
+                # A cyclic class with `__del__`: the cycle collector runs it on a garbage instance BEFORE the cycle is
+                # torn down (see TrTypeInfo.finalize); the drop glue itself skips `__del__` while it collects.
+                mut _ti_fin = ""
+                mut _fin_owner = self.del_owner(c.name)
+                if self.cyclic_types.contains(c.name) and _fin_owner != "":
+                    mut _fin_fn = self.cls_method_c_call(_fin_owner, "__del__", "", "")
+                    _fin_fn = _fin_fn.slice(0, _fin_fn.len - 2)
+                    self.ws("static void _trfin_" + c.name + "(void* vp) { void " + _fin_fn + "(" + _fin_owner + "*); size_t _sv = *(size_t*)vp; _tr_del_enter(vp, \"" + c.name + "\"); " + _fin_fn + "((" + _fin_owner + "*)vp); _tr_del_leave_cc(vp, \"" + c.name + "\", _sv); }\n")
+                    _ti_fin = ", _trfin_" + c.name
+                self.ws("static const TrTypeInfo _trti_" + c.name + " = { \"" + c.name + "\", _tr_obj_retain, _trrel_" + c.name + ", _trdrop_" + c.name + ", " + _ti_trace + ", " + _ti_flags + ", (uint32_t)sizeof(" + c.name + ")" + _ti_fin + " };\n")
         self.ws("#endif\n\n")
 
     pub def _cls_has_method(self, c: HirClass, mn: str) -> bool:
@@ -3909,7 +3918,11 @@ pub class CGenerator:
         if _mono_cyc: _mti_flags = _mti_flags + " | TR_TI_CYCLIC"
         if self._cls_has_method(c, "__del__"): _mti_flags = _mti_flags + " | TR_TI_HAS_DEL"
         self.w("static void _trrel_" + mono + "(void* vp) { _tr_obj_release(vp, _trdrop_" + mono + "); }\n")
-        self.w("static const TrTypeInfo _trti_" + mono + " = { \"" + mono + "\", _tr_obj_retain, _trrel_" + mono + ", _trdrop_" + mono + ", " + _mti_trace + ", " + _mti_flags + ", (uint32_t)sizeof(" + mono + ") };\n\n")
+        mut _mti_fin = ""
+        if _mono_cyc and self._cls_has_method(c, "__del__"):
+            self.w("static void _trfin_" + mono + "(void* vp) { size_t _sv = *(size_t*)vp; _tr_del_enter(vp, \"" + mono + "\"); " + mono + "___del__((" + mono + "*)vp); _tr_del_leave_cc(vp, \"" + mono + "\", _sv); }\n")
+            _mti_fin = ", _trfin_" + mono
+        self.w("static const TrTypeInfo _trti_" + mono + " = { \"" + mono + "\", _tr_obj_retain, _trrel_" + mono + ", _trdrop_" + mono + ", " + _mti_trace + ", " + _mti_flags + ", (uint32_t)sizeof(" + mono + ")" + _mti_fin + " };\n\n")
 
     pub def gen_enum_struct(self, e: HirEnum):
         # Emit tag constants

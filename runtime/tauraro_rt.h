@@ -1151,6 +1151,9 @@ typedef struct TrTypeInfo {
     void  (*trace)(void* p, _TrTraceVisit visit, void* ctx);
     uint32_t flags;
     uint32_t size;
+    /* Stage 6: runs the class `__del__` of a cyclic-typed instance the cycle collector found to be garbage, while
+     * every member of the garbage set is still intact (NULL: none). Trailing, so an initialiser may omit it. */
+    void  (*finalize)(void* p);
 } TrTypeInfo;
 
 static inline void* _tr_ti_dup(void* p, const TrTypeInfo* ti) {
@@ -1770,7 +1773,7 @@ static void _tr_cycle_report(void) {
         if (k < nn) counts[k]++;
     }
     if (total > 0) {
-        fprintf(stderr, "tauraro --debug: %lld object%s kept alive only by reference cycles (never freed; __del__ never ran):\n", total, total == 1 ? " is" : "s are");
+        fprintf(stderr, "tauraro --debug: %lld object%s kept alive only by reference cycles (reference counting cannot free them; the cycle collector reclaims them at exit, running __del__ then):\n", total, total == 1 ? " is" : "s are");
         for (k = 0; k < nn; k++) fprintf(stderr, "    %lld x %s\n", counts[k], names[k]);
         fprintf(stderr, "  Reference counting cannot reclaim a strong cycle. Make the back-reference a Weak[T]\n"
                         "  (or clear it before the last owner goes away); --strict rejects strong cycles at compile time [S-2].\n");
@@ -1785,6 +1788,13 @@ static void _tr_cycle_report(void) {
 volatile int _tr_cc_active = 0;
 enum { _TR_CC_BLACK = 0, _TR_CC_PURPLE = 1, _TR_CC_GRAY = 2, _TR_CC_WHITE = 3 };
 #define _TR_CC_TOMB ((void*)1)
+/* The candidate table and the root buffer are the only long-lived structures that hold object addresses.
+ * They store them MASKED (XOR with a constant that sets the high bits, so a stored word is never a valid
+ * heap address): LeakSanitizer scans them for pointers, and raw entries made every cyclic-typed instance
+ * the collector still tracked look reachable, hiding its leak from the --debug LSan gate. Same scheme as
+ * the --debug object registry (_TR_OR_M). Every read unmasks; 0 and _TR_CC_TOMB stay as they are. */
+#define _TR_CC_K ((uintptr_t)0xA5A5A5A5A5A5A5A5ULL)
+#define _TR_CC_M(p) ((void*)((uintptr_t)(p) ^ _TR_CC_K))
 #define _TR_CC_THRESHOLD 256u
 
 typedef struct {
@@ -1793,6 +1803,7 @@ typedef struct {
     long long trial_rc;
     unsigned char color;
     unsigned char buffered;
+    unsigned char finalized;   /* the collector already ran this instance's __del__ (runs at most once) */
 } _TrCcEnt;
 
 static _TrCcEnt* _tr_cc_tab = 0;
@@ -1800,7 +1811,10 @@ static size_t _tr_cc_cap = 0, _tr_cc_used = 0, _tr_cc_live = 0;
 static void** _tr_cc_roots = 0;
 static size_t _tr_cc_nroots = 0, _tr_cc_rootcap = 0;
 static volatile int _tr_cc_lock_v = 0;
+/* 0 = idle, 1 = running finalizers on a garbage set (the set's members are held, nothing is freed), 2 = freeing it
+ * (releases of members are ignored, `__del__` is skipped). Non-zero also means "inside a collection": no locking. */
 static __thread int _tr_cc_in_collect_tl = 0;
+static __thread int _tr_cc_fin_depth = 0;
 
 static inline void _tr_cc_lock(void)   { while (__atomic_exchange_n(&_tr_cc_lock_v, 1, __ATOMIC_ACQUIRE)) { } }
 static inline void _tr_cc_unlock(void) { __atomic_store_n(&_tr_cc_lock_v, 0, __ATOMIC_RELEASE); }
@@ -1821,9 +1835,10 @@ static inline long long _tr_cc_real_rc(void* p, const TrTypeInfo* ti) {
 }
 static size_t _tr_cc_find(void* p) {
     if (!_tr_cc_cap || !p || p == _TR_CC_TOMB) return (size_t)-1;
+    void* q = _TR_CC_M(p);
     size_t h = _tr_cc_hash(p) & (_tr_cc_cap - 1);
     while (_tr_cc_tab[h].p) {
-        if (_tr_cc_tab[h].p == p) return h;
+        if (_tr_cc_tab[h].p == q) return h;
         h = (h + 1) & (_tr_cc_cap - 1);
     }
     return (size_t)-1;
@@ -1837,7 +1852,7 @@ static void _tr_cc_grow(void) {
     for (size_t i = 0; i < _tr_cc_cap; i++) {
         void* q = _tr_cc_tab[i].p;
         if (q && q != _TR_CC_TOMB) {
-            size_t h = _tr_cc_hash(q) & (ncap - 1);
+            size_t h = _tr_cc_hash(_TR_CC_M(q)) & (ncap - 1);
             while (nt[h].p) h = (h + 1) & (ncap - 1);
             nt[h] = _tr_cc_tab[i];
             live++;
@@ -1857,7 +1872,7 @@ static void _tr_cc_push_root_locked(void* p) {
         _tr_cc_roots = nr;
         _tr_cc_rootcap = ncap;
     }
-    _tr_cc_roots[_tr_cc_nroots++] = p;
+    _tr_cc_roots[_tr_cc_nroots++] = _TR_CC_M(p);
 }
 
 typedef struct {
@@ -1921,12 +1936,14 @@ static void _tr_cc_visit(void* vctx, void* child, int kind) {
     }
 }
 
+static void _tr_cc_collect_locked(void);
 static void _tr_cc_collect_locked(void) {
     if (_tr_cc_nroots == 0 || !_tr_cc_cap) return;
     size_t nr = _tr_cc_nroots;
     void** roots = (void**)malloc(nr * sizeof(void*));
     if (!roots) return;
     memcpy(roots, _tr_cc_roots, nr * sizeof(void*));
+    for (size_t ri = 0; ri < nr; ri++) roots[ri] = _TR_CC_M(roots[ri]);
     _tr_cc_nroots = 0;
 
     _TrCcCtx c;
@@ -1940,9 +1957,9 @@ static void _tr_cc_collect_locked(void) {
         _TrCcEnt* e = &_tr_cc_tab[idx];
         if (e->color == _TR_CC_PURPLE) {
             e->color = _TR_CC_GRAY;
-            e->trial_rc = _tr_cc_real_rc(e->p, e->ti);
-            _tr_cc_vec_push(&c.gray, &c.glen, &c.gcap, e->p);
-            _tr_cc_vec_push(&c.work, &c.wlen, &c.wcap, e->p);
+            e->trial_rc = _tr_cc_real_rc(_TR_CC_M(e->p), e->ti);
+            _tr_cc_vec_push(&c.gray, &c.glen, &c.gcap, _TR_CC_M(e->p));
+            _tr_cc_vec_push(&c.work, &c.wlen, &c.wcap, _TR_CC_M(e->p));
         } else if (e->color != _TR_CC_GRAY) {
             e->buffered = 0;
         }
@@ -1989,7 +2006,7 @@ static void _tr_cc_collect_locked(void) {
         _TrCcEnt* e = &_tr_cc_tab[idx];
         if (e->trial_rc > 0 && e->color != _TR_CC_BLACK) {
             e->color = _TR_CC_BLACK;
-            _tr_cc_vec_push(&c.work, &c.wlen, &c.wcap, e->p);
+            _tr_cc_vec_push(&c.work, &c.wlen, &c.wcap, _TR_CC_M(e->p));
         }
     }
     while (c.wlen > 0) {
@@ -2017,7 +2034,7 @@ static void _tr_cc_collect_locked(void) {
                 white_ti = (const TrTypeInfo**)realloc(white_ti, nc * sizeof(const TrTypeInfo*));
                 wcap = nc;
             }
-            white_p[wcnt] = e->p;
+            white_p[wcnt] = _TR_CC_M(e->p);
             white_ti[wcnt] = e->ti;
             wcnt++;
         }
@@ -2026,8 +2043,56 @@ static void _tr_cc_collect_locked(void) {
 
     if (wcnt == 0) { free(white_p); free(white_ti); return; }
 
+    /* Phase 2.5: finalizers. A garbage instance whose class defines `__del__` runs it exactly once, BEFORE any
+     * member of the set is torn down (so `__del__` may read its neighbours). Each member is held (+1) so a
+     * `__del__` that clears links cannot free one mid-run. A `__del__` can also resurrect (store `self`
+     * somewhere that outlives it) or change the graph, so the set is NOT freed on the strength of the earlier
+     * scan: after the finalizers the members are re-buffered as roots and the whole trial deletion runs again;
+     * only what is garbage on that second look is freed (a resurrected member, and everything it reaches, turns
+     * black and stays alive). Finalizers never run twice, and the re-check is capped (fail closed: past the cap
+     * nothing more is finalized, the second look still decides). */
+    if (_tr_cc_fin_depth < 8) {
+        int any_fin = 0;
+        for (size_t i = 0; i < wcnt; i++) {
+            if (white_ti[i] && white_ti[i]->finalize) {
+                size_t idx = _tr_cc_find(white_p[i]);
+                if (idx != (size_t)-1 && !_tr_cc_tab[idx].finalized) { any_fin = 1; break; }
+            }
+        }
+        if (any_fin) {
+            _tr_cc_in_collect_tl = 1;
+            for (size_t i = 0; i < wcnt; i++) {
+                size_t* rcp = _tr_cc_rc_ptr(white_p[i], white_ti[i]);
+                __atomic_add_fetch(rcp, 1, __ATOMIC_RELAXED);
+            }
+            for (size_t i = 0; i < wcnt; i++) {
+                if (!white_ti[i] || !white_ti[i]->finalize) continue;
+                size_t idx = _tr_cc_find(white_p[i]);
+                if (idx == (size_t)-1 || _tr_cc_tab[idx].finalized) continue;
+                _tr_cc_tab[idx].finalized = 1;
+                white_ti[i]->finalize(white_p[i]);
+            }
+            for (size_t i = 0; i < wcnt; i++) {
+                size_t* rcp = _tr_cc_rc_ptr(white_p[i], white_ti[i]);
+                __atomic_sub_fetch(rcp, 1, __ATOMIC_RELAXED);
+                size_t idx = _tr_cc_find(white_p[i]);
+                if (idx != (size_t)-1) {
+                    _tr_cc_tab[idx].color = _TR_CC_PURPLE;
+                    _tr_cc_tab[idx].buffered = 1;
+                    _tr_cc_push_root_locked(white_p[i]);
+                }
+            }
+            _tr_cc_in_collect_tl = 0;
+            free(white_p); free(white_ti);
+            _tr_cc_fin_depth++;
+            _tr_cc_collect_locked();
+            _tr_cc_fin_depth--;
+            return;
+        }
+    }
+
     /* Phase 3: CollectWhite (two-pass so white addresses cannot be recycled mid-drop) */
-    _tr_cc_in_collect_tl = 1;
+    _tr_cc_in_collect_tl = 2;
     for (size_t i = 0; i < wcnt; i++) {
         if (white_ti[i] && white_ti[i]->field_drop) {
             white_ti[i]->field_drop(white_p[i]);
@@ -2078,18 +2143,19 @@ void _tr_cc_register(void* p, const TrTypeInfo* ti) {
         size_t h = _tr_cc_hash(p) & (_tr_cc_cap - 1);
         size_t first_tomb = (size_t)-1;
         while (_tr_cc_tab[h].p) {
-            if (_tr_cc_tab[h].p == p) { first_tomb = h; break; }
+            if (_tr_cc_tab[h].p == _TR_CC_M(p)) { first_tomb = h; break; }
             if (_tr_cc_tab[h].p == _TR_CC_TOMB && first_tomb == (size_t)-1) first_tomb = h;
             h = (h + 1) & (_tr_cc_cap - 1);
         }
         size_t slot = (first_tomb != (size_t)-1) ? first_tomb : h;
         if (!_tr_cc_tab[slot].p) _tr_cc_used++;
-        if (_tr_cc_tab[slot].p != p) _tr_cc_live++;
-        _tr_cc_tab[slot].p = p;
+        if (_tr_cc_tab[slot].p != _TR_CC_M(p)) _tr_cc_live++;
+        _tr_cc_tab[slot].p = _TR_CC_M(p);
         _tr_cc_tab[slot].ti = ti;
         _tr_cc_tab[slot].trial_rc = 0;
         _tr_cc_tab[slot].color = _TR_CC_BLACK;
         _tr_cc_tab[slot].buffered = 0;
+        _tr_cc_tab[slot].finalized = 0;
         __atomic_store_n(&_tr_cc_active, 1, __ATOMIC_RELEASE);
     }
     if (!reent) _tr_cc_unlock();
@@ -2132,13 +2198,13 @@ void _tr_cc_possible_root(void* p) {
 }
 
 int _tr_cc_is_white_in_collect(void* p) {
-    if (!_tr_cc_in_collect_tl || !p) return 0;
+    if (_tr_cc_in_collect_tl != 2 || !p) return 0;
     size_t idx = _tr_cc_find(p);
     return (idx != (size_t)-1 && _tr_cc_tab[idx].color == _TR_CC_WHITE) ? 1 : 0;
 }
 
 int _tr_cc_is_collecting(void) {
-    return _tr_cc_in_collect_tl;
+    return _tr_cc_in_collect_tl == 2;
 }
 
 void _tr_cc_collect(void) {
@@ -7176,6 +7242,28 @@ static inline void _tr_del_enter(void* p, const char* cls) {
         ch->err_msg = NULL;
     }
     _tr_exc_push((jmp_buf*)0, (char**)(void*)cls);
+}
+/* The cycle collector's finalizer entry (TrTypeInfo.finalize): `__del__` of a live-counted member of a garbage cycle.
+ * _tr_del_enter pins the count at 1 for the call; the call's net retains/releases of `self` are re-applied on top of
+ * the count the instance had (`saved`), so the collector's re-check sees any resurrection. */
+static void _tr_del_leave_cc(void* p, const char* cls, size_t saved) {
+    _tr_exc_pop();
+    _TrExcChain* ch = _tr_exc_chain_get();
+    if (ch->has_err) {
+        char* em = ch->err_msg;
+        ch->err_msg = NULL;
+        ch->has_err = 0;
+        _TR_DIAG("fatal: exception escaped __del__ of class %s: %s\n", cls, em ? em : "(null)");
+        if (em) free(em);
+        _TR_TRAP();
+    }
+    if (ch->del_sp > 0) {
+        ch->del_sp--;
+        ch->has_err = ch->del_saved[ch->del_sp].has_err;
+        ch->err_msg = ch->del_saved[ch->del_sp].err_msg;
+    }
+    size_t now = _TR_RC_LOAD((size_t*)p);
+    *(size_t*)p = now >= 1 ? saved + (now - 1) : saved;
 }
 static int _tr_del_leave(void* p, const char* cls) {
     _tr_exc_pop();

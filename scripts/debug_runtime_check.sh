@@ -26,7 +26,10 @@ if build tests/debug/cycle_report.tr cyc; then
     want cyc "2 x Node"
     want cyc "del c"
     want cyc "del d"
-    dont cyc "del a"
+    # the Stage 6 cycle collector reclaims the cycle at exit AFTER the report, running each __del__ once
+    want cyc "del a"
+    want cyc "del b"
+    [ "$(grep -c '^del a' "$WORK/cyc.out")" = 1 ] || { echo "FAIL cyc: del a ran more than once"; fail=1; }
     dont cyc "x root"
 fi
 if build tests/debug/resurrect_runtime.tr res; then
