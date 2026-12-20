@@ -9,13 +9,13 @@ __attribute__((malloc,returns_nonnull,hot)) Parser* Parser_init(List_Token* toke
 #line 131 "src/parser.tr"
     p->tokens = ((List_Token*)_tr_coll_retain(tokens));
 #line 132 "src/parser.tr"
-    { void* _cfn_t950 = (void*)(((List_i64*)_tr_coll_retain(lines))); void* _cfo_t950 = (void*)(p->lines); p->lines = (List_i64*)_cfn_t950; _tr_ar_coll(_cfo_t950, ({ static const _TrDropDesc _tdd_t949 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t949; })); }
+    { void* _cfn_t951 = (void*)(((List_i64*)_tr_coll_retain(lines))); void* _cfo_t951 = (void*)(p->lines); p->lines = (List_i64*)_cfn_t951; _tr_ar_coll(_cfo_t951, ({ static const _TrDropDesc _tdd_t950 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t950; })); }
 #line 133 "src/parser.tr"
-    { void* _cfn_t952 = (void*)((void*)List_i64_new()); void* _cfo_t952 = (void*)(p->cols); p->cols = (List_i64*)_cfn_t952; _tr_ar_coll(_cfo_t952, ({ static const _TrDropDesc _tdd_t951 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t951; })); }
+    { void* _cfn_t953 = (void*)((void*)List_i64_new()); void* _cfo_t953 = (void*)(p->cols); p->cols = (List_i64*)_cfn_t953; _tr_ar_coll(_cfo_t953, ({ static const _TrDropDesc _tdd_t952 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t952; })); }
 #line 134 "src/parser.tr"
-    TrStr _sfo_t953 = p->src_text;
+    TrStr _sfo_t954 = p->src_text;
     p->src_text = _tr_str_lit_len("", 0LL);
-    _tr_str_release(_sfo_t953);
+    _tr_str_release(_sfo_t954);
 #line 135 "src/parser.tr"
     p->pos = 0LL;
 #line 136 "src/parser.tr"
@@ -23,13 +23,13 @@ __attribute__((malloc,returns_nonnull,hot)) Parser* Parser_init(List_Token* toke
 #line 137 "src/parser.tr"
     p->aug_ctr = 0LL;
 #line 138 "src/parser.tr"
-    TrStr _sfo_t954 = p->current_file;
+    TrStr _sfo_t955 = p->current_file;
     p->current_file = _tr_str_lit_len("", 0LL);
-    _tr_str_release(_sfo_t954);
+    _tr_str_release(_sfo_t955);
 #line 139 "src/parser.tr"
-    { void* _cfn_t957 = (void*)(_tr_dict_new(8LL)); void* _cfo_t957 = (void*)(p->import_aliases); p->import_aliases = (TrMap*)_cfn_t957; _tr_ar_coll(_cfo_t957, ({ static const _TrDropDesc _tdd_t955 = {_TR_DK_STRBOX, 0, 0}; static const _TrDropDesc _tdd_t956 = {_TR_DK_DICT, &_tdd_t955, 0}; &_tdd_t956; })); }
+    { void* _cfn_t958 = (void*)(_tr_dict_new(8LL)); void* _cfo_t958 = (void*)(p->import_aliases); p->import_aliases = (TrMap*)_cfn_t958; _tr_ar_coll(_cfo_t958, ({ static const _TrDropDesc _tdd_t956 = {_TR_DK_STRBOX, 0, 0}; static const _TrDropDesc _tdd_t957 = {_TR_DK_DICT, &_tdd_t956, 0}; &_tdd_t957; })); }
 #line 140 "src/parser.tr"
-    { void* _cfn_t959 = (void*)((void*)List_TrStr_new()); void* _cfo_t959 = (void*)(p->pub_globals); p->pub_globals = (List_TrStr*)_cfn_t959; _tr_ar_coll(_cfo_t959, ({ static const _TrDropDesc _tdd_t958 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t958; })); }
+    { void* _cfn_t960 = (void*)((void*)List_TrStr_new()); void* _cfo_t960 = (void*)(p->pub_globals); p->pub_globals = (List_TrStr*)_cfn_t960; _tr_ar_coll(_cfo_t960, ({ static const _TrDropDesc _tdd_t959 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t959; })); }
 #line 141 "src/parser.tr"
     p->pending_unsafe = false;
 #line 142 "src/parser.tr"
@@ -39,57 +39,57 @@ __attribute__((malloc,returns_nonnull,hot)) Parser* Parser_init(List_Token* toke
 #line 144 "src/parser.tr"
     while (((ubi + 1LL) < tokens->len)) {
 #line 145 "src/parser.tr"
-        __auto_type _t960 = List_Token_get(tokens, ubi);
-        if ((_t960.tag == Token_KwClass || _t960.tag == Token_KwEnum)) {
+        __auto_type _t961 = List_Token_get(tokens, ubi);
+        if ((_t961.tag == Token_KwClass || _t961.tag == Token_KwEnum)) {
 #line 147 "src/parser.tr"
-            __auto_type _t961 = List_Token_get(tokens, (ubi + 1LL));
-            if (_t961.tag == Token_Ident) {
-                __auto_type ubn = _t961.data.Ident.name;
+            __auto_type _t962 = List_Token_get(tokens, (ubi + 1LL));
+            if (_t962.tag == Token_Ident) {
+                __auto_type ubn = _t962.data.Ident.name;
 #line 149 "src/parser.tr"
                 if (_tr_str_eqv((ubn), (_tr_str_lit_len("Box", 3LL)))) {
 #line 149 "src/parser.tr"
                     p->user_box = true;
                 }
             } else if (1) {
-                __auto_type _ = _t961;
+                __auto_type _ = _t962;
                 /* pass */
             }
-        } else if (_t960.tag == Token_Ident) {
-            __auto_type ubt = _t960.data.Ident.name;
+        } else if (_t961.tag == Token_Ident) {
+            __auto_type ubt = _t961.data.Ident.name;
 #line 152 "src/parser.tr"
             if (_tr_str_eqv((ubt), (_tr_str_lit_len("type", 4LL)))) {
 #line 153 "src/parser.tr"
-                __auto_type _t962 = List_Token_get(tokens, (ubi + 1LL));
-                if (_t962.tag == Token_Ident) {
-                    __auto_type ubn2 = _t962.data.Ident.name;
+                __auto_type _t963 = List_Token_get(tokens, (ubi + 1LL));
+                if (_t963.tag == Token_Ident) {
+                    __auto_type ubn2 = _t963.data.Ident.name;
 #line 155 "src/parser.tr"
                     if (_tr_str_eqv((ubn2), (_tr_str_lit_len("Box", 3LL)))) {
 #line 155 "src/parser.tr"
                         p->user_box = true;
                     }
                 } else if (1) {
-                    __auto_type _ = _t962;
+                    __auto_type _ = _t963;
                     /* pass */
                 }
             }
         } else if (1) {
-            __auto_type _ = _t960;
+            __auto_type _ = _t961;
             /* pass */
         }
 #line 158 "src/parser.tr"
         ubi = (ubi + 1LL);
     }
 #line 159 "src/parser.tr"
-    { void* _cfn_t964 = (void*)((void*)List_i64_new()); void* _cfo_t964 = (void*)(p->decl_lines); p->decl_lines = (List_i64*)_cfn_t964; _tr_ar_coll(_cfo_t964, ({ static const _TrDropDesc _tdd_t963 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t963; })); }
+    { void* _cfn_t965 = (void*)((void*)List_i64_new()); void* _cfo_t965 = (void*)(p->decl_lines); p->decl_lines = (List_i64*)_cfn_t965; _tr_ar_coll(_cfo_t965, ({ static const _TrDropDesc _tdd_t964 = {_TR_DK_LIST_FLAT, 0, 0}; &_tdd_t964; })); }
 #line 160 "src/parser.tr"
     return p;
 }
 
 __attribute__((hot)) void Parser_take_unsafe_def(Parser* self) {
 #line 165 "src/parser.tr"
-    if ((({ __auto_type _ord_t965 = (Parser_peek(self)); __auto_type _wr = ((_ord_t965.tag == Token_make_KwUnsafe().tag)); _wr; }) && ((self->pos + 1LL) < self->tokens->len))) {
+    if ((({ __auto_type _ord_t966 = (Parser_peek(self)); __auto_type _wr = ((_ord_t966.tag == Token_make_KwUnsafe().tag)); _wr; }) && ((self->pos + 1LL) < self->tokens->len))) {
 #line 166 "src/parser.tr"
-        if (({ __auto_type _ord_t966 = (List_Token_get(self->tokens, (self->pos + 1LL))); __auto_type _wr = ((_ord_t966.tag == Token_make_KwDef().tag)); _wr; })) {
+        if (({ __auto_type _ord_t967 = (List_Token_get(self->tokens, (self->pos + 1LL))); __auto_type _wr = ((_ord_t967.tag == Token_make_KwDef().tag)); _wr; })) {
 #line 167 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 168 "src/parser.tr"
@@ -128,14 +128,14 @@ __attribute__((hot)) void Parser_skip_newlines(Parser* self) {
 #line 184 "src/parser.tr"
         going = false;
 #line 185 "src/parser.tr"
-        __auto_type _t967 = Parser_peek(self);
-        if (_t967.tag == Token_Newline) {
+        __auto_type _t968 = Parser_peek(self);
+        if (_t968.tag == Token_Newline) {
 #line 187 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 188 "src/parser.tr"
             going = true;
         } else if (1) {
-            __auto_type _ = _t967;
+            __auto_type _ = _t968;
 #line 191 "src/parser.tr"
             /* pass */
         }
@@ -150,14 +150,14 @@ __attribute__((hot)) void Parser_skip_newlines_and_indent(Parser* self) {
 #line 195 "src/parser.tr"
         going = false;
 #line 196 "src/parser.tr"
-        __auto_type _t968 = Parser_peek(self);
-        if ((_t968.tag == Token_Newline || _t968.tag == Token_Indent || _t968.tag == Token_Dedent)) {
+        __auto_type _t969 = Parser_peek(self);
+        if ((_t969.tag == Token_Newline || _t969.tag == Token_Indent || _t969.tag == Token_Dedent)) {
 #line 198 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 199 "src/parser.tr"
             going = true;
         } else if (1) {
-            __auto_type _ = _t968;
+            __auto_type _ = _t969;
 #line 202 "src/parser.tr"
             /* pass */
         }
@@ -166,30 +166,30 @@ __attribute__((hot)) void Parser_skip_newlines_and_indent(Parser* self) {
 
 __attribute__((hot)) void Parser_expect_newline(Parser* self) {
 #line 204 "src/parser.tr"
-    __auto_type _t969 = Parser_peek(self);
-    if ((_t969.tag == Token_Newline || _t969.tag == Token_Semicolon)) {
+    __auto_type _t970 = Parser_peek(self);
+    if ((_t970.tag == Token_Newline || _t970.tag == Token_Semicolon)) {
 #line 206 "src/parser.tr"
         self->pos = (self->pos + 1LL);
-    } else if ((_t969.tag == Token_Eof || _t969.tag == Token_Dedent || _t969.tag == Token_Indent || _t969.tag == Token_RBrace || _t969.tag == Token_RParen || _t969.tag == Token_RBracket || _t969.tag == Token_Comma)) {
+    } else if ((_t970.tag == Token_Eof || _t970.tag == Token_Dedent || _t970.tag == Token_Indent || _t970.tag == Token_RBrace || _t970.tag == Token_RParen || _t970.tag == Token_RBracket || _t970.tag == Token_Comma)) {
 #line 208 "src/parser.tr"
         /* pass */
-    } else if ((_t969.tag == Token_KwElse || _t969.tag == Token_KwElif || _t969.tag == Token_KwExcept || _t969.tag == Token_KwFinally || _t969.tag == Token_KwCase)) {
+    } else if ((_t970.tag == Token_KwElse || _t970.tag == Token_KwElif || _t970.tag == Token_KwExcept || _t970.tag == Token_KwFinally || _t970.tag == Token_KwCase)) {
 #line 210 "src/parser.tr"
         /* pass */
-    } else if (_t969.tag == Token_Error) {
-        __auto_type _ = _t969.data.Error.msg;
+    } else if (_t970.tag == Token_Error) {
+        __auto_type _ = _t970.data.Error.msg;
 #line 212 "src/parser.tr"
         /* pass */
     } else if (1) {
-        __auto_type _ = _t969;
+        __auto_type _ = _t970;
 #line 216 "src/parser.tr"
         if (((self->pos > 0LL) && (self->pos <= self->tokens->len))) {
 #line 217 "src/parser.tr"
-            __auto_type _t970 = List_Token_get(self->tokens, (self->pos - 1LL));
-            if ((_t970.tag == Token_Newline || _t970.tag == Token_Dedent || _t970.tag == Token_Semicolon)) {
+            __auto_type _t971 = List_Token_get(self->tokens, (self->pos - 1LL));
+            if ((_t971.tag == Token_Newline || _t971.tag == Token_Dedent || _t971.tag == Token_Semicolon)) {
                 return;
             } else if (1) {
-                __auto_type _ = _t970;
+                __auto_type _ = _t971;
                 /* pass */
             }
         }
@@ -198,12 +198,12 @@ __attribute__((hot)) void Parser_expect_newline(Parser* self) {
 #line 224 "src/parser.tr"
         while (true) {
 #line 225 "src/parser.tr"
-            __auto_type _t971 = Parser_peek(self);
-            if ((_t971.tag == Token_Newline || _t971.tag == Token_Eof || _t971.tag == Token_Dedent || _t971.tag == Token_Semicolon)) {
+            __auto_type _t972 = Parser_peek(self);
+            if ((_t972.tag == Token_Newline || _t972.tag == Token_Eof || _t972.tag == Token_Dedent || _t972.tag == Token_Semicolon)) {
 #line 227 "src/parser.tr"
                 break;
             } else if (1) {
-                __auto_type _ = _t971;
+                __auto_type _ = _t972;
                 self->pos = (self->pos + 1LL);
             }
         }
@@ -212,7 +212,7 @@ __attribute__((hot)) void Parser_expect_newline(Parser* self) {
 
 __attribute__((hot)) void Parser_close_params(Parser* self) {
 #line 233 "src/parser.tr"
-    if (({ __auto_type _ord_t972 = (Parser_peek(self)); __auto_type _wr = ((_ord_t972.tag == Token_make_RParen().tag)); _wr; })) {
+    if (({ __auto_type _ord_t973 = (Parser_peek(self)); __auto_type _wr = ((_ord_t973.tag == Token_make_RParen().tag)); _wr; })) {
 #line 234 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else {
@@ -238,12 +238,12 @@ __attribute__((hot)) void Parser_emit_diag_prev(Parser* self, TrStr msg, TrStr h
 
 __attribute__((hot)) bool Parser_at_end(Parser* self) {
 #line 249 "src/parser.tr"
-    __auto_type _t973 = Parser_peek(self);
-    if (_t973.tag == Token_Eof) {
+    __auto_type _t974 = Parser_peek(self);
+    if (_t974.tag == Token_Eof) {
 #line 251 "src/parser.tr"
         return true;
     } else if (1) {
-        __auto_type _ = _t973;
+        __auto_type _ = _t974;
 #line 253 "src/parser.tr"
         /* pass */
     }
@@ -287,37 +287,37 @@ __attribute__((hot)) void Parser_emit_diag(Parser* self, TrStr msg, TrStr hint) 
 #line 282 "src/parser.tr"
     long long col = Parser_cur_col(self);
 #line 283 "src/parser.tr"
-    ({ __auto_type _ord_t974 = (({ TrStr _tr_cl = (c_red(_tr_str_lit_len("error", 5LL))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": ", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); ({ ({ TrStr _ps = ({ TrStr _tr_cl = (_ord_t974); TrStr _tr_cr = (c_bold(msg)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; }); printf("%s", _tr_strz(_ps)); _tr_str_release(_ps); }); printf("\n"); }); });
+    ({ __auto_type _ord_t975 = (({ TrStr _tr_cl = (c_red(_tr_str_lit_len("error", 5LL))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": ", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); ({ ({ TrStr _ps = ({ TrStr _tr_cl = (_ord_t975); TrStr _tr_cr = (c_bold(msg)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; }); printf("%s", _tr_strz(_ps)); _tr_str_release(_ps); }); printf("\n"); }); });
 #line 284 "src/parser.tr"
     TrStr loc = _tr_str_lit_len("", 0LL);
 #line 285 "src/parser.tr"
     if ((_tr_str_lenv((self->current_file)) > 0LL)) {
 #line 286 "src/parser.tr"
-        TrStr _strtmp_t975 = _tr_str_retain(self->current_file);
+        TrStr _strtmp_t976 = _tr_str_retain(self->current_file);
         _tr_str_release(loc);
-        loc = _strtmp_t975;
+        loc = _strtmp_t976;
     }
 #line 287 "src/parser.tr"
     TrStr head = ({ TrStr _tr_cl = (_tr_strx_concatv((loc), (_tr_str_lit_len(":", 1LL)))); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(ln)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; });
 #line 288 "src/parser.tr"
     if ((col > 0LL)) {
 #line 289 "src/parser.tr"
-        ({ TrStr _ap_t976 = (_tr_str_lit_len(":", 1LL)); TrStr _ap_t977 = (_tr_str_wrap(_tr_int_to_str((long long)(col)))); _tr_str_append(&head, _ap_t976); _tr_str_append(&head, _ap_t977); _tr_str_release(_ap_t977); });
+        ({ TrStr _ap_t977 = (_tr_str_lit_len(":", 1LL)); TrStr _ap_t978 = (_tr_str_wrap(_tr_int_to_str((long long)(col)))); _tr_str_append(&head, _ap_t977); _tr_str_append(&head, _ap_t978); _tr_str_release(_ap_t978); });
     }
 #line 290 "src/parser.tr"
     ({ ({ TrStr _ps = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cr = (c_cyan(_tr_str_lit_len("-->", 3LL))); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("  ", 2LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" ", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (head)); _tr_str_release(_tr_cl); _tr_cres; }); printf("%s", _tr_strz(_ps)); _tr_str_release(_ps); }); printf("\n"); });
 #line 292 "src/parser.tr"
     if (((_tr_str_lenv((self->src_text)) > 0LL) && (ln > 0LL))) {
 #line 293 "src/parser.tr"
-        TrStr srcline = ({ TrStr _apt_t978 = _tr_str_retain(self->src_text); __auto_type _wr = (_nth_source_line(_apt_t978, ln)); _tr_str_release(_apt_t978); _wr; });
+        TrStr srcline = ({ TrStr _apt_t979 = _tr_str_retain(self->src_text); __auto_type _wr = (_nth_source_line(_apt_t979, ln)); _tr_str_release(_apt_t979); _wr; });
 #line 294 "src/parser.tr"
         long long full_col = col;
 #line 295 "src/parser.tr"
         long long col1 = _clip_col(srcline, full_col);
 #line 296 "src/parser.tr"
-        TrStr _strtmp_t979 = _clip_line(srcline, full_col);
+        TrStr _strtmp_t980 = _clip_line(srcline, full_col);
         _tr_str_release(srcline);
-        srcline = _strtmp_t979;
+        srcline = _strtmp_t980;
 #line 297 "src/parser.tr"
         if ((_tr_str_lenv((srcline)) > 0LL)) {
 #line 298 "src/parser.tr"
@@ -344,7 +344,7 @@ __attribute__((hot)) void Parser_emit_diag(Parser* self, TrStr msg, TrStr hint) 
                     }
                 }
 #line 310 "src/parser.tr"
-                ({ __auto_type _ord_t980 = (c_dim(gbar)); __auto_type _ord_t982 = (({ TrStr _tr_cl = (_ord_t980); TrStr _tr_cr = (_spaces((col1 - 1LL))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _at_t981 = (repeat_char(_tr_str_lit_len("^", 1LL), width)); ({ ({ TrStr _ps = ({ TrStr _tr_cl = (_ord_t982); TrStr _tr_cr = (c_red(_at_t981)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; }); printf("%s", _tr_strz(_ps)); _tr_str_release(_ps); }); printf("\n"); }); _tr_str_release(_at_t981); });
+                ({ __auto_type _ord_t981 = (c_dim(gbar)); __auto_type _ord_t983 = (({ TrStr _tr_cl = (_ord_t981); TrStr _tr_cr = (_spaces((col1 - 1LL))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _at_t982 = (repeat_char(_tr_str_lit_len("^", 1LL), width)); ({ ({ TrStr _ps = ({ TrStr _tr_cl = (_ord_t983); TrStr _tr_cr = (c_red(_at_t982)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; }); printf("%s", _tr_strz(_ps)); _tr_str_release(_ps); }); printf("\n"); }); _tr_str_release(_at_t982); });
             }
             _tr_str_release(gnum);
             _tr_str_release(gbar);
@@ -364,71 +364,71 @@ __attribute__((hot)) void Parser_emit_diag(Parser* self, TrStr msg, TrStr hint) 
 
 __attribute__((hot)) TrStr Parser_consume_ident(Parser* self) {
 #line 316 "src/parser.tr"
-    __auto_type _t983 = Parser_peek(self);
-    if (_t983.tag == Token_Ident) {
-        __auto_type name = _t983.data.Ident.name;
+    __auto_type _t984 = Parser_peek(self);
+    if (_t984.tag == Token_Ident) {
+        __auto_type name = _t984.data.Ident.name;
 #line 318 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 319 "src/parser.tr"
         TrStr _trret16 = _tr_str_retain(name);
         return _trret16;
-    } else if (_t983.tag == Token_KwInt) {
+    } else if (_t984.tag == Token_KwInt) {
 #line 321 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 322 "src/parser.tr"
         return _tr_str_lit_len("int", 3LL);
-    } else if (_t983.tag == Token_KwFloat) {
+    } else if (_t984.tag == Token_KwFloat) {
 #line 324 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 325 "src/parser.tr"
         return _tr_str_lit_len("float", 5LL);
-    } else if (_t983.tag == Token_KwBool) {
+    } else if (_t984.tag == Token_KwBool) {
 #line 327 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 328 "src/parser.tr"
         return _tr_str_lit_len("bool", 4LL);
-    } else if ((_t983.tag == Token_KwStr || _t983.tag == Token_KwString)) {
+    } else if ((_t984.tag == Token_KwStr || _t984.tag == Token_KwString)) {
 #line 330 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 331 "src/parser.tr"
         return _tr_str_lit_len("str", 3LL);
-    } else if (_t983.tag == Token_KwChar) {
+    } else if (_t984.tag == Token_KwChar) {
 #line 333 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 334 "src/parser.tr"
         return _tr_str_lit_len("char", 4LL);
-    } else if (_t983.tag == Token_KwVoid) {
+    } else if (_t984.tag == Token_KwVoid) {
 #line 336 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 337 "src/parser.tr"
         return _tr_str_lit_len("void", 4LL);
-    } else if (_t983.tag == Token_KwExtend) {
+    } else if (_t984.tag == Token_KwExtend) {
 #line 340 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 341 "src/parser.tr"
         return _tr_str_lit_len("extend", 6LL);
-    } else if (_t983.tag == Token_KwNone) {
+    } else if (_t984.tag == Token_KwNone) {
 #line 344 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 345 "src/parser.tr"
         return _tr_str_lit_len("None", 4LL);
-    } else if (_t983.tag == Token_KwLambda) {
+    } else if (_t984.tag == Token_KwLambda) {
 #line 348 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 349 "src/parser.tr"
         return _tr_str_lit_len("lambda", 6LL);
-    } else if (_t983.tag == Token_KwSpawn) {
+    } else if (_t984.tag == Token_KwSpawn) {
 #line 352 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 353 "src/parser.tr"
         return _tr_str_lit_len("spawn", 5LL);
-    } else if (_t983.tag == Token_KwAsync) {
+    } else if (_t984.tag == Token_KwAsync) {
 #line 356 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 357 "src/parser.tr"
         return _tr_str_lit_len("async", 5LL);
     } else if (1) {
-        __auto_type _ = _t983;
+        __auto_type _ = _t984;
 #line 359 "src/parser.tr"
         /* pass */
     }
@@ -447,339 +447,339 @@ __attribute__((hot)) TrStr Parser_consume_method_ident(Parser* self) {
         return _trret17;
     }
 #line 390 "src/parser.tr"
-    __auto_type _t984 = Parser_peek(self);
-    if (_t984.tag == Token_KwDef) {
+    __auto_type _t985 = Parser_peek(self);
+    if (_t985.tag == Token_KwDef) {
 #line 392 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 393 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("def", 3LL);
-    } else if (_t984.tag == Token_KwClass) {
+    } else if (_t985.tag == Token_KwClass) {
 #line 395 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 396 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("class", 5LL);
-    } else if (_t984.tag == Token_KwEnum) {
+    } else if (_t985.tag == Token_KwEnum) {
 #line 398 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 399 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("enum", 4LL);
-    } else if (_t984.tag == Token_KwInterface) {
+    } else if (_t985.tag == Token_KwInterface) {
 #line 401 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 402 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("interface", 9LL);
-    } else if (_t984.tag == Token_KwStruct) {
+    } else if (_t985.tag == Token_KwStruct) {
 #line 404 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 405 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("struct", 6LL);
-    } else if (_t984.tag == Token_KwIf) {
+    } else if (_t985.tag == Token_KwIf) {
 #line 407 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 408 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("if", 2LL);
-    } else if (_t984.tag == Token_KwElif) {
+    } else if (_t985.tag == Token_KwElif) {
 #line 410 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 411 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("elif", 4LL);
-    } else if (_t984.tag == Token_KwElse) {
+    } else if (_t985.tag == Token_KwElse) {
 #line 413 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 414 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("else", 4LL);
-    } else if (_t984.tag == Token_KwFor) {
+    } else if (_t985.tag == Token_KwFor) {
 #line 416 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 417 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("for", 3LL);
-    } else if (_t984.tag == Token_KwWhile) {
+    } else if (_t985.tag == Token_KwWhile) {
 #line 419 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 420 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("while", 5LL);
-    } else if (_t984.tag == Token_KwLoop) {
+    } else if (_t985.tag == Token_KwLoop) {
 #line 422 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 423 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("loop", 4LL);
-    } else if (_t984.tag == Token_KwReturn) {
+    } else if (_t985.tag == Token_KwReturn) {
 #line 425 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 426 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("return", 6LL);
-    } else if (_t984.tag == Token_KwBreak) {
+    } else if (_t985.tag == Token_KwBreak) {
 #line 428 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 429 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("break", 5LL);
-    } else if (_t984.tag == Token_KwContinue) {
+    } else if (_t985.tag == Token_KwContinue) {
 #line 431 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 432 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("continue", 8LL);
-    } else if (_t984.tag == Token_KwPass) {
+    } else if (_t985.tag == Token_KwPass) {
 #line 434 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 435 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("pass", 4LL);
-    } else if (_t984.tag == Token_KwMatch) {
+    } else if (_t985.tag == Token_KwMatch) {
 #line 437 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 438 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("match", 5LL);
-    } else if (_t984.tag == Token_KwCase) {
+    } else if (_t985.tag == Token_KwCase) {
 #line 440 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 441 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("case", 4LL);
-    } else if (_t984.tag == Token_KwTry) {
+    } else if (_t985.tag == Token_KwTry) {
 #line 443 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 444 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("try", 3LL);
-    } else if (_t984.tag == Token_KwExcept) {
+    } else if (_t985.tag == Token_KwExcept) {
 #line 446 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 447 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("except", 6LL);
-    } else if (_t984.tag == Token_KwFinally) {
+    } else if (_t985.tag == Token_KwFinally) {
 #line 449 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 450 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("finally", 7LL);
-    } else if (_t984.tag == Token_KwRaise) {
+    } else if (_t985.tag == Token_KwRaise) {
 #line 452 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 453 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("raise", 5LL);
-    } else if (_t984.tag == Token_KwAssert) {
+    } else if (_t985.tag == Token_KwAssert) {
 #line 455 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 456 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("assert", 6LL);
-    } else if (_t984.tag == Token_KwWith) {
+    } else if (_t985.tag == Token_KwWith) {
 #line 458 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 459 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("with", 4LL);
-    } else if (_t984.tag == Token_KwDefer) {
+    } else if (_t985.tag == Token_KwDefer) {
 #line 461 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 462 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("defer", 5LL);
-    } else if (_t984.tag == Token_KwAsm) {
+    } else if (_t985.tag == Token_KwAsm) {
 #line 464 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 465 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("asm", 3LL);
-    } else if (_t984.tag == Token_KwTaskGroup) {
+    } else if (_t985.tag == Token_KwTaskGroup) {
 #line 467 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 468 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("taskgroup", 9LL);
-    } else if (_t984.tag == Token_KwImplements) {
+    } else if (_t985.tag == Token_KwImplements) {
 #line 470 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 471 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("implements", 10LL);
-    } else if (_t984.tag == Token_KwImport) {
+    } else if (_t985.tag == Token_KwImport) {
 #line 473 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 474 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("import", 6LL);
-    } else if (_t984.tag == Token_KwFrom) {
+    } else if (_t985.tag == Token_KwFrom) {
 #line 476 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 477 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("from", 4LL);
-    } else if (_t984.tag == Token_KwAs) {
+    } else if (_t985.tag == Token_KwAs) {
 #line 479 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 480 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("as", 2LL);
-    } else if (_t984.tag == Token_KwIn) {
+    } else if (_t985.tag == Token_KwIn) {
 #line 482 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 483 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("in", 2LL);
-    } else if (_t984.tag == Token_KwMut) {
+    } else if (_t985.tag == Token_KwMut) {
 #line 485 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 486 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("mut", 3LL);
-    } else if (_t984.tag == Token_KwShared) {
+    } else if (_t985.tag == Token_KwShared) {
 #line 488 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 489 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("shared", 6LL);
-    } else if (_t984.tag == Token_KwExtern) {
+    } else if (_t985.tag == Token_KwExtern) {
 #line 491 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 492 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("extern", 6LL);
-    } else if (_t984.tag == Token_KwUnsafe) {
+    } else if (_t985.tag == Token_KwUnsafe) {
 #line 494 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 495 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("unsafe", 6LL);
-    } else if (_t984.tag == Token_KwThrows) {
+    } else if (_t985.tag == Token_KwThrows) {
 #line 497 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 498 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("throws", 6LL);
-    } else if (_t984.tag == Token_KwExtends) {
+    } else if (_t985.tag == Token_KwExtends) {
 #line 500 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 501 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("extends", 7LL);
-    } else if (_t984.tag == Token_KwAwait) {
+    } else if (_t985.tag == Token_KwAwait) {
 #line 503 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 504 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("await", 5LL);
-    } else if (_t984.tag == Token_KwYield) {
+    } else if (_t985.tag == Token_KwYield) {
 #line 506 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 507 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("yield", 5LL);
-    } else if (_t984.tag == Token_KwPub) {
+    } else if (_t985.tag == Token_KwPub) {
 #line 509 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 510 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("pub", 3LL);
-    } else if (_t984.tag == Token_KwStatic) {
+    } else if (_t985.tag == Token_KwStatic) {
 #line 512 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 513 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("static", 6LL);
-    } else if (_t984.tag == Token_KwConst) {
+    } else if (_t985.tag == Token_KwConst) {
 #line 515 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 516 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("const", 5LL);
-    } else if (_t984.tag == Token_KwActor) {
+    } else if (_t985.tag == Token_KwActor) {
 #line 518 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 519 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("actor", 5LL);
-    } else if (_t984.tag == Token_KwSuper) {
+    } else if (_t985.tag == Token_KwSuper) {
 #line 521 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 522 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("super", 5LL);
-    } else if (_t984.tag == Token_KwExport) {
+    } else if (_t985.tag == Token_KwExport) {
 #line 524 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 525 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("export", 6LL);
-    } else if (_t984.tag == Token_KwDecorator) {
+    } else if (_t985.tag == Token_KwDecorator) {
 #line 527 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 528 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("decorator", 9LL);
-    } else if (_t984.tag == Token_KwMacro) {
+    } else if (_t985.tag == Token_KwMacro) {
 #line 530 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 531 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("macro", 5LL);
-    } else if (_t984.tag == Token_KwDo) {
+    } else if (_t985.tag == Token_KwDo) {
 #line 533 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 534 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("do", 2LL);
-    } else if (_t984.tag == Token_KwSizeOf) {
+    } else if (_t985.tag == Token_KwSizeOf) {
 #line 536 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 537 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("sizeof", 6LL);
-    } else if (_t984.tag == Token_KwIs) {
+    } else if (_t985.tag == Token_KwIs) {
 #line 539 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 540 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("is", 2LL);
-    } else if (_t984.tag == Token_KwTrue) {
+    } else if (_t985.tag == Token_KwTrue) {
 #line 542 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 543 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("true", 4LL);
-    } else if (_t984.tag == Token_KwFalse) {
+    } else if (_t985.tag == Token_KwFalse) {
 #line 545 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 546 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("false", 5LL);
-    } else if (_t984.tag == Token_KwAnd) {
+    } else if (_t985.tag == Token_KwAnd) {
 #line 548 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 549 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("and", 3LL);
-    } else if (_t984.tag == Token_KwOr) {
+    } else if (_t985.tag == Token_KwOr) {
 #line 551 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 552 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("or", 2LL);
-    } else if (_t984.tag == Token_KwNot) {
+    } else if (_t985.tag == Token_KwNot) {
 #line 554 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 555 "src/parser.tr"
         _tr_str_release(base);
         return _tr_str_lit_len("not", 3LL);
     } else if (1) {
-        __auto_type _ = _t984;
+        __auto_type _ = _t985;
 #line 557 "src/parser.tr"
         /* pass */
     }
@@ -790,34 +790,34 @@ __attribute__((hot)) TrStr Parser_consume_method_ident(Parser* self) {
 
 __attribute__((hot)) TrStr Parser_consume_module_ident(Parser* self) {
 #line 563 "src/parser.tr"
-    __auto_type _t985 = Parser_peek(self);
-    if (_t985.tag == Token_KwAsync) {
+    __auto_type _t986 = Parser_peek(self);
+    if (_t986.tag == Token_KwAsync) {
 #line 565 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 566 "src/parser.tr"
         return _tr_str_lit_len("async", 5LL);
-    } else if (_t985.tag == Token_KwMatch) {
+    } else if (_t986.tag == Token_KwMatch) {
 #line 568 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 569 "src/parser.tr"
         return _tr_str_lit_len("match", 5LL);
-    } else if (_t985.tag == Token_KwFor) {
+    } else if (_t986.tag == Token_KwFor) {
 #line 571 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 572 "src/parser.tr"
         return _tr_str_lit_len("for", 3LL);
-    } else if (_t985.tag == Token_KwIn) {
+    } else if (_t986.tag == Token_KwIn) {
 #line 574 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 575 "src/parser.tr"
         return _tr_str_lit_len("in", 2LL);
-    } else if (_t985.tag == Token_KwIs) {
+    } else if (_t986.tag == Token_KwIs) {
 #line 577 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 578 "src/parser.tr"
         return _tr_str_lit_len("is", 2LL);
     } else if (1) {
-        __auto_type _ = _t985;
+        __auto_type _ = _t986;
 #line 580 "src/parser.tr"
         return Parser_consume_ident(self);
     }
@@ -829,28 +829,28 @@ __attribute__((hot)) AstType* Parser_parse_type(Parser* self) {
 #line 586 "src/parser.tr"
     TrStr name = _tr_str_lit_len("", 0LL);
 #line 587 "src/parser.tr"
-    __auto_type _t986 = Parser_peek(self);
-    if (_t986.tag == Token_KwNone) {
+    __auto_type _t987 = Parser_peek(self);
+    if (_t987.tag == Token_KwNone) {
 #line 589 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 590 "src/parser.tr"
         _tr_str_release(name);
         return AstType_init(_tr_str_lit_len("void", 4LL));
-    } else if (_t986.tag == Token_LParen) {
+    } else if (_t987.tag == Token_LParen) {
 #line 593 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 594 "src/parser.tr"
         AstType* tup_t = AstType_init(_tr_str_lit_len("Tuple", 5LL));
 #line 595 "src/parser.tr"
-        while (((({ __auto_type _ord_t987 = (Parser_peek(self)); __auto_type _wr = ((_ord_t987.tag != Token_make_RParen().tag)); _wr; }) && ({ __auto_type _ord_t988 = (Parser_peek(self)); __auto_type _wr = ((_ord_t988.tag != Token_make_Eof().tag)); _wr; })) && ({ __auto_type _ord_t989 = (Parser_peek(self)); __auto_type _wr = ((_ord_t989.tag != Token_make_Newline().tag)); _wr; }))) {
+        while (((({ __auto_type _ord_t988 = (Parser_peek(self)); __auto_type _wr = ((_ord_t988.tag != Token_make_RParen().tag)); _wr; }) && ({ __auto_type _ord_t989 = (Parser_peek(self)); __auto_type _wr = ((_ord_t989.tag != Token_make_Eof().tag)); _wr; })) && ({ __auto_type _ord_t990 = (Parser_peek(self)); __auto_type _wr = ((_ord_t990.tag != Token_make_Newline().tag)); _wr; }))) {
 #line 596 "src/parser.tr"
             long long tpos0 = self->pos;
 #line 597 "src/parser.tr"
             AstType* elem_t = Parser_parse_type(self);
 #line 598 "src/parser.tr"
-            ({ __auto_type _ord_t990 = (box_asttype(elem_t)); List_ptr_append(tup_t->args, _ord_t990); });
+            ({ __auto_type _ord_t991 = (box_asttype(elem_t)); List_ptr_append(tup_t->args, _ord_t991); });
 #line 599 "src/parser.tr"
-            if (({ __auto_type _ord_t991 = (Parser_peek(self)); __auto_type _wr = ((_ord_t991.tag == Token_make_Comma().tag)); _wr; })) {
+            if (({ __auto_type _ord_t992 = (Parser_peek(self)); __auto_type _wr = ((_ord_t992.tag == Token_make_Comma().tag)); _wr; })) {
 #line 599 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
             }
@@ -861,7 +861,7 @@ __attribute__((hot)) AstType* Parser_parse_type(Parser* self) {
             }
         }
 #line 601 "src/parser.tr"
-        if (({ __auto_type _ord_t992 = (Parser_peek(self)); __auto_type _wr = ((_ord_t992.tag == Token_make_RParen().tag)); _wr; })) {
+        if (({ __auto_type _ord_t993 = (Parser_peek(self)); __auto_type _wr = ((_ord_t993.tag == Token_make_RParen().tag)); _wr; })) {
 #line 601 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else {
@@ -871,7 +871,7 @@ __attribute__((hot)) AstType* Parser_parse_type(Parser* self) {
 #line 603 "src/parser.tr"
         _tr_str_release(name);
         return tup_t;
-    } else if (_t986.tag == Token_LBracket) {
+    } else if (_t987.tag == Token_LBracket) {
 #line 606 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 607 "src/parser.tr"
@@ -879,54 +879,54 @@ __attribute__((hot)) AstType* Parser_parse_type(Parser* self) {
 #line 608 "src/parser.tr"
         AstType* arr_elem = Parser_parse_type(self);
 #line 609 "src/parser.tr"
-        ({ __auto_type _ord_t993 = (box_asttype(arr_elem)); List_ptr_append(arr_t->args, _ord_t993); });
+        ({ __auto_type _ord_t994 = (box_asttype(arr_elem)); List_ptr_append(arr_t->args, _ord_t994); });
 #line 610 "src/parser.tr"
-        if (({ __auto_type _ord_t994 = (Parser_peek(self)); __auto_type _wr = ((_ord_t994.tag == Token_make_Semicolon().tag)); _wr; })) {
+        if (({ __auto_type _ord_t995 = (Parser_peek(self)); __auto_type _wr = ((_ord_t995.tag == Token_make_Semicolon().tag)); _wr; })) {
 #line 611 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 612 "src/parser.tr"
-            __auto_type _t995 = Parser_peek(self);
-            if (_t995.tag == Token_IntLit) {
-                __auto_type arr_sz = _t995.data.IntLit.val;
+            __auto_type _t996 = Parser_peek(self);
+            if (_t996.tag == Token_IntLit) {
+                __auto_type arr_sz = _t996.data.IntLit.val;
 #line 614 "src/parser.tr"
                 arr_t->array_size = arr_sz;
 #line 615 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
             } else if (1) {
-                __auto_type _ = _t995;
+                __auto_type _ = _t996;
                 /* pass */
             }
-        } else if (({ __auto_type _ord_t996 = (Parser_peek(self)); __auto_type _wr = ((_ord_t996.tag == Token_make_RBracket().tag)); _wr; })) {
+        } else if (({ __auto_type _ord_t997 = (Parser_peek(self)); __auto_type _wr = ((_ord_t997.tag == Token_make_RBracket().tag)); _wr; })) {
 #line 618 "src/parser.tr"
             Parser_emit_diag(self, _tr_str_lit_len("an array type needs a length", 28LL), _tr_str_lit_len("write a fixed-size array as '[T; N]' (e.g. '[u8; 16]'), or use List[T] for a growable list.", 91LL));
         }
 #line 619 "src/parser.tr"
-        if (({ __auto_type _ord_t997 = (Parser_peek(self)); __auto_type _wr = ((_ord_t997.tag == Token_make_RBracket().tag)); _wr; })) {
+        if (({ __auto_type _ord_t998 = (Parser_peek(self)); __auto_type _wr = ((_ord_t998.tag == Token_make_RBracket().tag)); _wr; })) {
 #line 619 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         }
 #line 620 "src/parser.tr"
         _tr_str_release(name);
         return arr_t;
-    } else if (_t986.tag == Token_KwDef) {
+    } else if (_t987.tag == Token_KwDef) {
 #line 625 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 626 "src/parser.tr"
         AstType* dfn_t = AstType_init(_tr_str_lit_len("def", 3LL));
 #line 627 "src/parser.tr"
-        if (({ __auto_type _ord_t998 = (Parser_peek(self)); __auto_type _wr = ((_ord_t998.tag == Token_make_LParen().tag)); _wr; })) {
+        if (({ __auto_type _ord_t999 = (Parser_peek(self)); __auto_type _wr = ((_ord_t999.tag == Token_make_LParen().tag)); _wr; })) {
 #line 628 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 629 "src/parser.tr"
-            while ((({ __auto_type _ord_t999 = (Parser_peek(self)); __auto_type _wr = ((_ord_t999.tag != Token_make_RParen().tag)); _wr; }) && ({ __auto_type _ord_t1000 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1000.tag != Token_make_Eof().tag)); _wr; }))) {
+            while ((({ __auto_type _ord_t1000 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1000.tag != Token_make_RParen().tag)); _wr; }) && ({ __auto_type _ord_t1001 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1001.tag != Token_make_Eof().tag)); _wr; }))) {
 #line 630 "src/parser.tr"
                 long long dpos0 = self->pos;
 #line 631 "src/parser.tr"
                 AstType* dpt = Parser_parse_type(self);
 #line 632 "src/parser.tr"
-                ({ __auto_type _ord_t1001 = (box_asttype(dpt)); List_ptr_append(dfn_t->args, _ord_t1001); });
+                ({ __auto_type _ord_t1002 = (box_asttype(dpt)); List_ptr_append(dfn_t->args, _ord_t1002); });
 #line 633 "src/parser.tr"
-                if (({ __auto_type _ord_t1002 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1002.tag == Token_make_Comma().tag)); _wr; })) {
+                if (({ __auto_type _ord_t1003 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1003.tag == Token_make_Comma().tag)); _wr; })) {
 #line 633 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
                 }
@@ -937,7 +937,7 @@ __attribute__((hot)) AstType* Parser_parse_type(Parser* self) {
                 }
             }
 #line 635 "src/parser.tr"
-            if (({ __auto_type _ord_t1003 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1003.tag == Token_make_RParen().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1004 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1004.tag == Token_make_RParen().tag)); _wr; })) {
 #line 635 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
             }
@@ -945,7 +945,7 @@ __attribute__((hot)) AstType* Parser_parse_type(Parser* self) {
 #line 638 "src/parser.tr"
         AstType** dthrows = (AstType**)(0LL);
 #line 639 "src/parser.tr"
-        if (({ __auto_type _ord_t1004 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1004.tag == Token_make_KwThrows().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1005 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1005.tag == Token_make_KwThrows().tag)); _wr; })) {
 #line 640 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 641 "src/parser.tr"
@@ -954,7 +954,7 @@ __attribute__((hot)) AstType* Parser_parse_type(Parser* self) {
 #line 642 "src/parser.tr"
         AstType* dret = AstType_init(_tr_str_lit_len("void", 4LL));
 #line 643 "src/parser.tr"
-        if (({ __auto_type _ord_t1005 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1005.tag == Token_make_Arrow().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1006 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1006.tag == Token_make_Arrow().tag)); _wr; })) {
 #line 644 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 645 "src/parser.tr"
@@ -966,11 +966,11 @@ __attribute__((hot)) AstType* Parser_parse_type(Parser* self) {
             dret = throws_result_type(dret, dthrows);
         }
 #line 648 "src/parser.tr"
-        ({ __auto_type _ord_t1006 = (box_asttype(dret)); List_ptr_append(dfn_t->args, _ord_t1006); });
+        ({ __auto_type _ord_t1007 = (box_asttype(dret)); List_ptr_append(dfn_t->args, _ord_t1007); });
 #line 649 "src/parser.tr"
         _tr_str_release(name);
         return dfn_t;
-    } else if (_t986.tag == Token_KwMut) {
+    } else if (_t987.tag == Token_KwMut) {
 #line 653 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 654 "src/parser.tr"
@@ -995,22 +995,22 @@ __attribute__((hot)) AstType* Parser_parse_type(Parser* self) {
         _tr_str_release(name);
         return AstType_init(_tr_str_lit_len("void", 4LL));
     } else if (1) {
-        __auto_type _ = _t986;
+        __auto_type _ = _t987;
 #line 664 "src/parser.tr"
-        TrStr _strtmp_t1007 = Parser_consume_ident(self);
+        TrStr _strtmp_t1008 = Parser_consume_ident(self);
         _tr_str_release(name);
-        name = _strtmp_t1007;
+        name = _strtmp_t1008;
     }
 #line 666 "src/parser.tr"
     if (_tr_str_eqv((name), (_tr_str_lit_len("", 0LL)))) {
 #line 667 "src/parser.tr"
         Parser_emit_diag_prev(self, _tr_str_lit_len("expected a type here", 20LL), _tr_str_lit_len("write a type name such as 'int', 'str', 'List[int]' or a class name.", 68LL));
 #line 669 "src/parser.tr"
-        __auto_type _t1008 = Parser_peek(self);
-        if ((_t1008.tag == Token_Eof || _t1008.tag == Token_RParen || _t1008.tag == Token_RBracket)) {
+        __auto_type _t1009 = Parser_peek(self);
+        if ((_t1009.tag == Token_Eof || _t1009.tag == Token_RParen || _t1009.tag == Token_RBracket)) {
             /* pass */
         } else if (1) {
-            __auto_type _ = _t1008;
+            __auto_type _ = _t1009;
             self->pos = (self->pos + 1LL);
         }
 #line 672 "src/parser.tr"
@@ -1028,28 +1028,28 @@ __attribute__((hot)) AstType* Parser_parse_type(Parser* self) {
         return ref_inner;
     }
 #line 684 "src/parser.tr"
-    __auto_type _t1009 = Parser_peek(self);
-    if (_t1009.tag == Token_LBracket) {
+    __auto_type _t1010 = Parser_peek(self);
+    if (_t1010.tag == Token_LBracket) {
 #line 686 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 687 "src/parser.tr"
         AstType* t = AstType_init(name);
 #line 688 "src/parser.tr"
-        if (({ __auto_type _ord_t1010 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1010.tag == Token_make_RBracket().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1011 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1011.tag == Token_make_RBracket().tag)); _wr; })) {
 #line 689 "src/parser.tr"
-            ({ TrStr _at_t1011 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("empty type argument list in '", 29LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("[]'", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t1012 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("name the type argument(s), e.g. ", 32LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("[int].", 6LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag(self, _at_t1011, _at_t1012); _tr_str_release(_at_t1011); _tr_str_release(_at_t1012); });
+            ({ TrStr _at_t1012 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("empty type argument list in '", 29LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("[]'", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t1013 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("name the type argument(s), e.g. ", 32LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("[int].", 6LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag(self, _at_t1012, _at_t1013); _tr_str_release(_at_t1012); _tr_str_release(_at_t1013); });
         }
 #line 690 "src/parser.tr"
         bool going = true;
 #line 691 "src/parser.tr"
         while (going) {
 #line 692 "src/parser.tr"
-            __auto_type _t1013 = Parser_peek(self);
-            if ((_t1013.tag == Token_RBracket || _t1013.tag == Token_Eof)) {
+            __auto_type _t1014 = Parser_peek(self);
+            if ((_t1014.tag == Token_RBracket || _t1014.tag == Token_Eof)) {
 #line 694 "src/parser.tr"
                 going = false;
             } else if (1) {
-                __auto_type _ = _t1013;
+                __auto_type _ = _t1014;
 #line 696 "src/parser.tr"
                 /* pass */
             }
@@ -1058,45 +1058,45 @@ __attribute__((hot)) AstType* Parser_parse_type(Parser* self) {
 #line 698 "src/parser.tr"
                 __auto_type arg_t = Parser_parse_type(self);
 #line 699 "src/parser.tr"
-                ({ __auto_type _ord_t1014 = (box_asttype(arg_t)); List_ptr_append(t->args, _ord_t1014); });
+                ({ __auto_type _ord_t1015 = (box_asttype(arg_t)); List_ptr_append(t->args, _ord_t1015); });
 #line 700 "src/parser.tr"
-                __auto_type _t1015 = Parser_peek(self);
-                if (_t1015.tag == Token_Comma) {
+                __auto_type _t1016 = Parser_peek(self);
+                if (_t1016.tag == Token_Comma) {
 #line 702 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
-                } else if (_t1015.tag == Token_Semicolon) {
+                } else if (_t1016.tag == Token_Semicolon) {
 #line 707 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
 #line 708 "src/parser.tr"
-                    __auto_type _t1016 = Parser_peek(self);
-                    if (_t1016.tag == Token_IntLit) {
-                        __auto_type gsz = _t1016.data.IntLit.val;
+                    __auto_type _t1017 = Parser_peek(self);
+                    if (_t1017.tag == Token_IntLit) {
+                        __auto_type gsz = _t1017.data.IntLit.val;
 #line 710 "src/parser.tr"
                         t->array_size = gsz;
 #line 711 "src/parser.tr"
                         self->pos = (self->pos + 1LL);
                     } else if (1) {
-                        __auto_type _ = _t1016;
+                        __auto_type _ = _t1017;
                         /* pass */
                     }
 #line 713 "src/parser.tr"
                     going = false;
                 } else if (1) {
-                    __auto_type _ = _t1015;
+                    __auto_type _ = _t1016;
 #line 715 "src/parser.tr"
                     going = false;
                 }
             }
         }
 #line 716 "src/parser.tr"
-        __auto_type _t1017 = Parser_peek(self);
-        if (_t1017.tag == Token_RBracket) {
+        __auto_type _t1018 = Parser_peek(self);
+        if (_t1018.tag == Token_RBracket) {
 #line 718 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else if (1) {
-            __auto_type _ = _t1017;
+            __auto_type _ = _t1018;
 #line 720 "src/parser.tr"
-            ({ TrStr _at_t1018 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("unclosed '[' in the type '", 26LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("[...]'", 6LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag(self, _at_t1018, _tr_str_lit_len("add the matching ']' after the type arguments.", 46LL)); _tr_str_release(_at_t1018); });
+            ({ TrStr _at_t1019 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("unclosed '[' in the type '", 26LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("[...]'", 6LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag(self, _at_t1019, _tr_str_lit_len("add the matching ']' after the type arguments.", 46LL)); _tr_str_release(_at_t1019); });
         }
 #line 725 "src/parser.tr"
         if (((_tr_str_eqv((name), (_tr_str_lit_len("Box", 3LL))) && (t->args->len == 1LL)) && (!self->user_box))) {
@@ -1112,7 +1112,7 @@ __attribute__((hot)) AstType* Parser_parse_type(Parser* self) {
         _tr_str_release(name);
         return t;
     } else if (1) {
-        __auto_type _ = _t1009;
+        __auto_type _ = _t1010;
 #line 731 "src/parser.tr"
         /* pass */
     }
@@ -1130,12 +1130,12 @@ __attribute__((hot)) List_ptr* Parser_parse_param_list(Parser* self) {
 #line 740 "src/parser.tr"
         Parser_skip_newlines_and_indent(self);
 #line 741 "src/parser.tr"
-        __auto_type _t1019 = Parser_peek(self);
-        if ((_t1019.tag == Token_RParen || _t1019.tag == Token_Eof)) {
+        __auto_type _t1020 = Parser_peek(self);
+        if ((_t1020.tag == Token_RParen || _t1020.tag == Token_Eof)) {
 #line 743 "src/parser.tr"
             going = false;
         } else if (1) {
-            __auto_type _ = _t1019;
+            __auto_type _ = _t1020;
 #line 745 "src/parser.tr"
             /* pass */
         }
@@ -1144,7 +1144,7 @@ __attribute__((hot)) List_ptr* Parser_parse_param_list(Parser* self) {
 #line 747 "src/parser.tr"
             TrStr item_name = Parser_consume_ident(self);
 #line 760 "src/parser.tr"
-            if (((_tr_str_eqv((item_name), (_tr_str_lit_len("", 0LL))) && ({ __auto_type _ord_t1020 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1020.tag != Token_make_RParen().tag)); _wr; })) && ({ __auto_type _ord_t1021 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1021.tag != Token_make_Eof().tag)); _wr; }))) {
+            if (((_tr_str_eqv((item_name), (_tr_str_lit_len("", 0LL))) && ({ __auto_type _ord_t1021 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1021.tag != Token_make_RParen().tag)); _wr; })) && ({ __auto_type _ord_t1022 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1022.tag != Token_make_Eof().tag)); _wr; }))) {
 #line 761 "src/parser.tr"
                 Parser_emit_diag(self, _tr_str_lit_len("expected a parameter name, found a reserved keyword", 51LL), _tr_str_lit_len("reserved words cannot be used as a parameter name (they introduce a new binding, same as a 'mut'/'let' variable) — rename this parameter.", 139LL));
 #line 762 "src/parser.tr"
@@ -1155,25 +1155,25 @@ __attribute__((hot)) List_ptr* Parser_parse_param_list(Parser* self) {
 #line 764 "src/parser.tr"
                 AstType** ty_ptr = (AstType**)(0LL);
 #line 765 "src/parser.tr"
-                __auto_type _t1022 = Parser_peek(self);
-                if (_t1022.tag == Token_Colon) {
+                __auto_type _t1023 = Parser_peek(self);
+                if (_t1023.tag == Token_Colon) {
 #line 767 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
 #line 768 "src/parser.tr"
                     __auto_type ty = Parser_parse_type(self);
 #line 771 "src/parser.tr"
-                    if (({ __auto_type _ord_t1023 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1023.tag == Token_make_KwFrom().tag)); _wr; })) {
+                    if (({ __auto_type _ord_t1024 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1024.tag == Token_make_KwFrom().tag)); _wr; })) {
 #line 772 "src/parser.tr"
                         self->pos = (self->pos + 1LL);
 #line 773 "src/parser.tr"
                         ty->from_param = Parser_consume_ident(self);
 #line 774 "src/parser.tr"
-                        ({ TrStr _apt_t1024 = _tr_str_retain(ty->from_param); List_TrStr_append(ty->from_regions, _apt_t1024); _tr_str_release(_apt_t1024); });
+                        ({ TrStr _apt_t1025 = _tr_str_retain(ty->from_param); List_TrStr_append(ty->from_regions, _apt_t1025); _tr_str_release(_apt_t1025); });
                     }
 #line 775 "src/parser.tr"
                     ty_ptr = box_asttype(ty);
                 } else if (1) {
-                    __auto_type _ = _t1022;
+                    __auto_type _ = _t1023;
 #line 781 "src/parser.tr"
                     if (_tr_str_eqv((item_name), (_tr_str_lit_len("ref", 3LL)))) {
 #line 782 "src/parser.tr"
@@ -1181,20 +1181,20 @@ __attribute__((hot)) List_ptr* Parser_parse_param_list(Parser* self) {
 #line 783 "src/parser.tr"
                         bt->is_borrow = true;
 #line 784 "src/parser.tr"
-                        if (({ __auto_type _ord_t1025 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1025.tag == Token_make_KwFrom().tag)); _wr; })) {
+                        if (({ __auto_type _ord_t1026 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1026.tag == Token_make_KwFrom().tag)); _wr; })) {
 #line 785 "src/parser.tr"
                             self->pos = (self->pos + 1LL);
 #line 786 "src/parser.tr"
                             bt->from_param = Parser_consume_ident(self);
 #line 787 "src/parser.tr"
-                            ({ TrStr _apt_t1026 = _tr_str_retain(bt->from_param); List_TrStr_append(bt->from_regions, _apt_t1026); _tr_str_release(_apt_t1026); });
+                            ({ TrStr _apt_t1027 = _tr_str_retain(bt->from_param); List_TrStr_append(bt->from_regions, _apt_t1027); _tr_str_release(_apt_t1027); });
                         }
 #line 788 "src/parser.tr"
                         ty_ptr = box_asttype(bt);
 #line 791 "src/parser.tr"
-                        TrStr _strtmp_t1027 = _tr_str_retain(bt->name);
+                        TrStr _strtmp_t1028 = _tr_str_retain(bt->name);
                         _tr_str_release(item_name);
-                        item_name = _strtmp_t1027;
+                        item_name = _strtmp_t1028;
                     }
                 }
 #line 792 "src/parser.tr"
@@ -1213,7 +1213,7 @@ __attribute__((hot)) List_ptr* Parser_parse_param_list(Parser* self) {
                     }
                 }
 #line 800 "src/parser.tr"
-                if (({ __auto_type _ord_t1028 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1028.tag == Token_make_DotDotDot().tag)); _wr; })) {
+                if (({ __auto_type _ord_t1029 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1029.tag == Token_make_DotDotDot().tag)); _wr; })) {
 #line 801 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
 #line 802 "src/parser.tr"
@@ -1222,14 +1222,14 @@ __attribute__((hot)) List_ptr* Parser_parse_param_list(Parser* self) {
 #line 803 "src/parser.tr"
                 List_ptr_append(pl, _tr_obj_retain(p));
 #line 804 "src/parser.tr"
-                __auto_type _t1029 = Parser_peek(self);
-                if (_t1029.tag == Token_Comma) {
+                __auto_type _t1030 = Parser_peek(self);
+                if (_t1030.tag == Token_Comma) {
 #line 806 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
 #line 807 "src/parser.tr"
                     Parser_skip_newlines_and_indent(self);
                 } else if (1) {
-                    __auto_type _ = _t1029;
+                    __auto_type _ = _t1030;
 #line 809 "src/parser.tr"
                     going = false;
                 }
@@ -1251,17 +1251,17 @@ __attribute__((hot)) Block* Parser_parse_block(Parser* self) {
 #line 818 "src/parser.tr"
     bool is_inline = false;
 #line 819 "src/parser.tr"
-    __auto_type _t1030 = Parser_peek(self);
-    if (_t1030.tag == Token_Indent) {
+    __auto_type _t1031 = Parser_peek(self);
+    if (_t1031.tag == Token_Indent) {
 #line 821 "src/parser.tr"
         self->pos = (self->pos + 1LL);
-    } else if (_t1030.tag == Token_Newline) {
+    } else if (_t1031.tag == Token_Newline) {
 #line 823 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 824 "src/parser.tr"
         Parser_skip_newlines_and_indent(self);
     } else if (1) {
-        __auto_type _ = _t1030;
+        __auto_type _ = _t1031;
 #line 826 "src/parser.tr"
         is_inline = true;
     }
@@ -1278,17 +1278,17 @@ __attribute__((hot)) Block* Parser_parse_block(Parser* self) {
 #line 833 "src/parser.tr"
             semi_going = false;
 #line 834 "src/parser.tr"
-            __auto_type _t1031 = Parser_peek(self);
-            if (_t1031.tag == Token_Semicolon) {
+            __auto_type _t1032 = Parser_peek(self);
+            if (_t1032.tag == Token_Semicolon) {
 #line 837 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 838 "src/parser.tr"
-                __auto_type _t1032 = Parser_peek(self);
-                if ((_t1032.tag == Token_Newline || _t1032.tag == Token_Eof || _t1032.tag == Token_Dedent)) {
+                __auto_type _t1033 = Parser_peek(self);
+                if ((_t1033.tag == Token_Newline || _t1033.tag == Token_Eof || _t1033.tag == Token_Dedent)) {
 #line 840 "src/parser.tr"
                     /* pass */
                 } else if (1) {
-                    __auto_type _ = _t1032;
+                    __auto_type _ = _t1033;
 #line 842 "src/parser.tr"
                     Block_push(b, box_stmt(Stmt_ctor_SLine(Parser_cur_line(self))));
 #line 843 "src/parser.tr"
@@ -1297,19 +1297,19 @@ __attribute__((hot)) Block* Parser_parse_block(Parser* self) {
                     semi_going = true;
                 }
             } else if (1) {
-                __auto_type _ = _t1031;
+                __auto_type _ = _t1032;
 #line 848 "src/parser.tr"
                 if ((self->pos > 0LL)) {
 #line 849 "src/parser.tr"
-                    __auto_type _t1033 = List_Token_get(self->tokens, (self->pos - 1LL));
-                    if (_t1033.tag == Token_Semicolon) {
+                    __auto_type _t1034 = List_Token_get(self->tokens, (self->pos - 1LL));
+                    if (_t1034.tag == Token_Semicolon) {
 #line 851 "src/parser.tr"
-                        __auto_type _t1034 = Parser_peek(self);
-                        if ((_t1034.tag == Token_Newline || _t1034.tag == Token_Eof || _t1034.tag == Token_Dedent)) {
+                        __auto_type _t1035 = Parser_peek(self);
+                        if ((_t1035.tag == Token_Newline || _t1035.tag == Token_Eof || _t1035.tag == Token_Dedent)) {
 #line 853 "src/parser.tr"
                             /* pass */
                         } else if (1) {
-                            __auto_type _ = _t1034;
+                            __auto_type _ = _t1035;
 #line 855 "src/parser.tr"
                             Block_push(b, box_stmt(Stmt_ctor_SLine(Parser_cur_line(self))));
 #line 856 "src/parser.tr"
@@ -1318,7 +1318,7 @@ __attribute__((hot)) Block* Parser_parse_block(Parser* self) {
                             semi_going = true;
                         }
                     } else if (1) {
-                        __auto_type _ = _t1033;
+                        __auto_type _ = _t1034;
 #line 859 "src/parser.tr"
                         /* pass */
                     }
@@ -1333,12 +1333,12 @@ __attribute__((hot)) Block* Parser_parse_block(Parser* self) {
 #line 863 "src/parser.tr"
     while (going) {
 #line 864 "src/parser.tr"
-        __auto_type _t1035 = Parser_peek(self);
-        if ((_t1035.tag == Token_Dedent || _t1035.tag == Token_Eof)) {
+        __auto_type _t1036 = Parser_peek(self);
+        if ((_t1036.tag == Token_Dedent || _t1036.tag == Token_Eof)) {
 #line 866 "src/parser.tr"
             going = false;
         } else if (1) {
-            __auto_type _ = _t1035;
+            __auto_type _ = _t1036;
 #line 868 "src/parser.tr"
             /* pass */
         }
@@ -1347,12 +1347,12 @@ __attribute__((hot)) Block* Parser_parse_block(Parser* self) {
 #line 870 "src/parser.tr"
             Parser_skip_newlines(self);
 #line 871 "src/parser.tr"
-            __auto_type _t1036 = Parser_peek(self);
-            if ((_t1036.tag == Token_Dedent || _t1036.tag == Token_Eof)) {
+            __auto_type _t1037 = Parser_peek(self);
+            if ((_t1037.tag == Token_Dedent || _t1037.tag == Token_Eof)) {
 #line 873 "src/parser.tr"
                 going = false;
             } else if (1) {
-                __auto_type _ = _t1036;
+                __auto_type _ = _t1037;
 #line 875 "src/parser.tr"
                 /* pass */
             }
@@ -1370,12 +1370,12 @@ __attribute__((hot)) Block* Parser_parse_block(Parser* self) {
         }
     }
 #line 881 "src/parser.tr"
-    __auto_type _t1037 = Parser_peek(self);
-    if (_t1037.tag == Token_Dedent) {
+    __auto_type _t1038 = Parser_peek(self);
+    if (_t1038.tag == Token_Dedent) {
 #line 883 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else if (1) {
-        __auto_type _ = _t1037;
+        __auto_type _ = _t1038;
 #line 885 "src/parser.tr"
         /* pass */
     }
@@ -1385,17 +1385,17 @@ __attribute__((hot)) Block* Parser_parse_block(Parser* self) {
 
 __attribute__((hot)) Stmt* Parser_parse_stmt(Parser* self) {
 #line 891 "src/parser.tr"
-    __auto_type _t1038 = Parser_peek(self);
-    if (_t1038.tag == Token_KwReturn) {
+    __auto_type _t1039 = Parser_peek(self);
+    if (_t1039.tag == Token_KwReturn) {
 #line 893 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 894 "src/parser.tr"
-        __auto_type _t1039 = Parser_peek(self);
-        if ((_t1039.tag == Token_Newline || _t1039.tag == Token_Dedent || _t1039.tag == Token_Eof)) {
+        __auto_type _t1040 = Parser_peek(self);
+        if ((_t1040.tag == Token_Newline || _t1040.tag == Token_Dedent || _t1040.tag == Token_Eof)) {
 #line 896 "src/parser.tr"
             return box_stmt(Stmt_ctor_SReturn((Expr*)(0LL)));
         } else if (1) {
-            __auto_type _ = _t1039;
+            __auto_type _ = _t1040;
 #line 898 "src/parser.tr"
             /* pass */
         }
@@ -1405,30 +1405,30 @@ __attribute__((hot)) Stmt* Parser_parse_stmt(Parser* self) {
         Parser_expect_newline(self);
 #line 901 "src/parser.tr"
         return box_stmt(Stmt_ctor_SReturn(e));
-    } else if (_t1038.tag == Token_KwPass) {
+    } else if (_t1039.tag == Token_KwPass) {
 #line 903 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 904 "src/parser.tr"
         Parser_expect_newline(self);
 #line 905 "src/parser.tr"
         return box_stmt(Stmt_make_SPass());
-    } else if (_t1038.tag == Token_KwBreak) {
+    } else if (_t1039.tag == Token_KwBreak) {
 #line 907 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 910 "src/parser.tr"
         Expr* brk_val = (Expr*)(0LL);
 #line 911 "src/parser.tr"
-        __auto_type _t1040 = Parser_peek(self);
-        if (_t1040.tag == Token_Newline) {
+        __auto_type _t1041 = Parser_peek(self);
+        if (_t1041.tag == Token_Newline) {
             /* pass */
-        } else if (_t1040.tag == Token_Dedent) {
+        } else if (_t1041.tag == Token_Dedent) {
             /* pass */
-        } else if (_t1040.tag == Token_Eof) {
+        } else if (_t1041.tag == Token_Eof) {
             /* pass */
-        } else if (_t1040.tag == Token_Semicolon) {
+        } else if (_t1041.tag == Token_Semicolon) {
             /* pass */
         } else if (1) {
-            __auto_type _ = _t1040;
+            __auto_type _ = _t1041;
 #line 917 "src/parser.tr"
             brk_val = Parser_parse_expr(self);
         }
@@ -1436,14 +1436,14 @@ __attribute__((hot)) Stmt* Parser_parse_stmt(Parser* self) {
         Parser_expect_newline(self);
 #line 919 "src/parser.tr"
         return box_stmt(Stmt_ctor_SBreak(brk_val));
-    } else if (_t1038.tag == Token_KwContinue) {
+    } else if (_t1039.tag == Token_KwContinue) {
 #line 921 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 922 "src/parser.tr"
         Parser_expect_newline(self);
 #line 923 "src/parser.tr"
         return box_stmt(Stmt_make_SContinue());
-    } else if (_t1038.tag == Token_KwRaise) {
+    } else if (_t1039.tag == Token_KwRaise) {
 #line 925 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 926 "src/parser.tr"
@@ -1452,52 +1452,52 @@ __attribute__((hot)) Stmt* Parser_parse_stmt(Parser* self) {
         Parser_expect_newline(self);
 #line 928 "src/parser.tr"
         return box_stmt(Stmt_ctor_SRaise(e));
-    } else if (_t1038.tag == Token_KwAsm) {
+    } else if (_t1039.tag == Token_KwAsm) {
 #line 930 "src/parser.tr"
         return Parser_parse_asm_stmt(self);
-    } else if (_t1038.tag == Token_KwSpawn) {
+    } else if (_t1039.tag == Token_KwSpawn) {
 #line 932 "src/parser.tr"
         return Parser_parse_spawn_stmt(self);
-    } else if (_t1038.tag == Token_KwTaskGroup) {
+    } else if (_t1039.tag == Token_KwTaskGroup) {
 #line 934 "src/parser.tr"
         return Parser_parse_taskgroup_stmt(self);
-    } else if (_t1038.tag == Token_KwGpu) {
+    } else if (_t1039.tag == Token_KwGpu) {
 #line 936 "src/parser.tr"
         return Parser_parse_gpu_stmt(self);
-    } else if (_t1038.tag == Token_KwIf) {
+    } else if (_t1039.tag == Token_KwIf) {
 #line 938 "src/parser.tr"
         return Parser_parse_if_stmt(self);
-    } else if (_t1038.tag == Token_KwWhile) {
+    } else if (_t1039.tag == Token_KwWhile) {
 #line 940 "src/parser.tr"
         return Parser_parse_while_stmt(self);
-    } else if (_t1038.tag == Token_KwLoop) {
+    } else if (_t1039.tag == Token_KwLoop) {
 #line 942 "src/parser.tr"
         return Parser_parse_loop_stmt(self);
-    } else if (_t1038.tag == Token_KwFor) {
+    } else if (_t1039.tag == Token_KwFor) {
 #line 944 "src/parser.tr"
         return Parser_parse_for_stmt(self);
-    } else if (_t1038.tag == Token_KwMatch) {
+    } else if (_t1039.tag == Token_KwMatch) {
 #line 946 "src/parser.tr"
         return Parser_parse_match_stmt(self);
-    } else if (_t1038.tag == Token_KwMut) {
+    } else if (_t1039.tag == Token_KwMut) {
 #line 948 "src/parser.tr"
         return Parser_parse_let_stmt(self, true);
-    } else if (_t1038.tag == Token_KwShared) {
+    } else if (_t1039.tag == Token_KwShared) {
 #line 950 "src/parser.tr"
         return Parser_parse_shared_let_stmt(self);
-    } else if (_t1038.tag == Token_KwConst) {
+    } else if (_t1039.tag == Token_KwConst) {
 #line 952 "src/parser.tr"
         return Parser_parse_const_let_stmt(self);
-    } else if (_t1038.tag == Token_KwUnsafe) {
+    } else if (_t1039.tag == Token_KwUnsafe) {
 #line 954 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 955 "src/parser.tr"
-        __auto_type _t1041 = Parser_peek(self);
-        if (_t1041.tag == Token_Colon) {
+        __auto_type _t1042 = Parser_peek(self);
+        if (_t1042.tag == Token_Colon) {
 #line 957 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else if (1) {
-            __auto_type _ = _t1041;
+            __auto_type _ = _t1042;
 #line 959 "src/parser.tr"
             /* pass */
         }
@@ -1506,45 +1506,45 @@ __attribute__((hot)) Stmt* Parser_parse_stmt(Parser* self) {
 #line 961 "src/parser.tr"
         Stmt* _trret18 = box_stmt(Stmt_ctor_SUnsafe(body));
         return _trret18;
-    } else if (_t1038.tag == Token_KwDefer) {
+    } else if (_t1039.tag == Token_KwDefer) {
 #line 964 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 965 "src/parser.tr"
         Stmt* deferred = Parser_parse_stmt(self);
 #line 966 "src/parser.tr"
         return box_stmt(Stmt_ctor_SDefer(deferred));
-    } else if (_t1038.tag == Token_KwWith) {
+    } else if (_t1039.tag == Token_KwWith) {
 #line 968 "src/parser.tr"
         return Parser_parse_with_stmt(self);
-    } else if (_t1038.tag == Token_KwTry) {
+    } else if (_t1039.tag == Token_KwTry) {
 #line 970 "src/parser.tr"
         return Parser_parse_try_stmt(self);
-    } else if (_t1038.tag == Token_KwAssert) {
+    } else if (_t1039.tag == Token_KwAssert) {
 #line 972 "src/parser.tr"
         return Parser_parse_assert_stmt(self);
-    } else if (_t1038.tag == Token_KwFrom) {
+    } else if (_t1039.tag == Token_KwFrom) {
 #line 975 "src/parser.tr"
         Parser_parse_from_import(self);
 #line 976 "src/parser.tr"
         return box_stmt(Stmt_make_SPass());
-    } else if (_t1038.tag == Token_KwImport) {
+    } else if (_t1039.tag == Token_KwImport) {
 #line 978 "src/parser.tr"
         Parser_parse_import(self);
 #line 979 "src/parser.tr"
         return box_stmt(Stmt_make_SPass());
-    } else if (_t1038.tag == Token_KwClass) {
+    } else if (_t1039.tag == Token_KwClass) {
 #line 985 "src/parser.tr"
         return box_stmt(Stmt_ctor_SLocalDecl(Parser_parse_decl(self)));
-    } else if (_t1038.tag == Token_KwEnum) {
+    } else if (_t1039.tag == Token_KwEnum) {
 #line 987 "src/parser.tr"
         return box_stmt(Stmt_ctor_SLocalDecl(Parser_parse_decl(self)));
-    } else if (_t1038.tag == Token_KwInterface) {
+    } else if (_t1039.tag == Token_KwInterface) {
 #line 989 "src/parser.tr"
         return box_stmt(Stmt_ctor_SLocalDecl(Parser_parse_decl(self)));
-    } else if (_t1038.tag == Token_KwExtend) {
+    } else if (_t1039.tag == Token_KwExtend) {
 #line 991 "src/parser.tr"
         return box_stmt(Stmt_ctor_SLocalDecl(Parser_parse_decl(self)));
-    } else if (_t1038.tag == Token_KwDef) {
+    } else if (_t1039.tag == Token_KwDef) {
 #line 993 "src/parser.tr"
         long long _ldline = Parser_cur_line(self);
 #line 994 "src/parser.tr"
@@ -1555,14 +1555,14 @@ __attribute__((hot)) Stmt* Parser_parse_stmt(Parser* self) {
         Stmt* _trret19 = box_stmt(Stmt_ctor_SLocalDecl(box_decl(Decl_ctor_DFunction(_ldf))));
         return _trret19;
     } else if (1) {
-        __auto_type _ = _t1038;
+        __auto_type _ = _t1039;
 #line 998 "src/parser.tr"
         /* pass */
     }
 #line 999 "src/parser.tr"
-    __auto_type _t1042 = Parser_peek(self);
-    if (_t1042.tag == Token_Ident) {
-        __auto_type cs_nm = _t1042.data.Ident.name;
+    __auto_type _t1043 = Parser_peek(self);
+    if (_t1043.tag == Token_Ident) {
+        __auto_type cs_nm = _t1043.data.Ident.name;
 #line 1001 "src/parser.tr"
         if (_tr_str_eqv((cs_nm), (_tr_str_lit_len("type", 4LL)))) {
 #line 1005 "src/parser.tr"
@@ -1570,7 +1570,7 @@ __attribute__((hot)) Stmt* Parser_parse_stmt(Parser* self) {
 #line 1006 "src/parser.tr"
             TrStr _ta_name = Parser_consume_ident(self);
 #line 1007 "src/parser.tr"
-            if (({ __auto_type _ord_t1043 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1043.tag == Token_make_Eq().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1044 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1044.tag == Token_make_Eq().tag)); _wr; })) {
 #line 1008 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 1009 "src/parser.tr"
@@ -1597,20 +1597,20 @@ __attribute__((hot)) Stmt* Parser_parse_stmt(Parser* self) {
 #line 1022 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 1023 "src/parser.tr"
-            __auto_type _t1044 = Parser_peek(self);
-            if (_t1044.tag == Token_Ident) {
-                __auto_type _ = _t1044.data.Ident.name;
+            __auto_type _t1045 = Parser_peek(self);
+            if (_t1045.tag == Token_Ident) {
+                __auto_type _ = _t1045.data.Ident.name;
 #line 1025 "src/parser.tr"
                 Stmt* _trret22 = Parser_parse_assign_or_expr_stmt(self);
                 return _trret22;
             } else if (1) {
-                __auto_type _ = _t1044;
+                __auto_type _ = _t1045;
 #line 1027 "src/parser.tr"
                 self->pos = _var_save;
             }
         }
     } else if (1) {
-        __auto_type _ = _t1042;
+        __auto_type _ = _t1043;
         /* pass */
     }
 #line 1029 "src/parser.tr"
@@ -1621,12 +1621,12 @@ __attribute__((hot)) Stmt* Parser_parse_try_stmt(Parser* self) {
 #line 1032 "src/parser.tr"
     self->pos = (self->pos + 1LL);
 #line 1033 "src/parser.tr"
-    __auto_type _t1045 = Parser_peek(self);
-    if (_t1045.tag == Token_Colon) {
+    __auto_type _t1046 = Parser_peek(self);
+    if (_t1046.tag == Token_Colon) {
 #line 1035 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else if (1) {
-        __auto_type _ = _t1045;
+        __auto_type _ = _t1046;
 #line 1037 "src/parser.tr"
         /* pass */
     }
@@ -1635,7 +1635,7 @@ __attribute__((hot)) Stmt* Parser_parse_try_stmt(Parser* self) {
 #line 1039 "src/parser.tr"
     List_ptr* catches = (void*)List_ptr_new();
 #line 1040 "src/parser.tr"
-    while (({ __auto_type _ord_t1046 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1046.tag == Token_make_KwExcept().tag)); _wr; })) {
+    while (({ __auto_type _ord_t1047 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1047.tag == Token_make_KwExcept().tag)); _wr; })) {
 #line 1041 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1042 "src/parser.tr"
@@ -1643,56 +1643,56 @@ __attribute__((hot)) Stmt* Parser_parse_try_stmt(Parser* self) {
 #line 1043 "src/parser.tr"
         TrStr err_name = _tr_str_lit_len("", 0LL);
 #line 1044 "src/parser.tr"
-        if (({ __auto_type _ord_t1047 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1047.tag != Token_make_Colon().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1048 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1048.tag != Token_make_Colon().tag)); _wr; })) {
 #line 1046 "src/parser.tr"
             bool is_bare_var = false;
 #line 1047 "src/parser.tr"
-            __auto_type _t1048 = Parser_peek(self);
-            if (_t1048.tag == Token_Ident) {
-                __auto_type _ = _t1048.data.Ident.name;
+            __auto_type _t1049 = Parser_peek(self);
+            if (_t1049.tag == Token_Ident) {
+                __auto_type _ = _t1049.data.Ident.name;
 #line 1049 "src/parser.tr"
                 long long save_pos = self->pos;
 #line 1050 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 1051 "src/parser.tr"
-                if (({ __auto_type _ord_t1049 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1049.tag == Token_make_Colon().tag)); _wr; })) {
+                if (({ __auto_type _ord_t1050 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1050.tag == Token_make_Colon().tag)); _wr; })) {
 #line 1052 "src/parser.tr"
                     is_bare_var = true;
                 }
 #line 1053 "src/parser.tr"
                 self->pos = save_pos;
             } else if (1) {
-                __auto_type _ = _t1048;
+                __auto_type _ = _t1049;
 #line 1055 "src/parser.tr"
                 /* pass */
             }
 #line 1056 "src/parser.tr"
             if (is_bare_var) {
 #line 1057 "src/parser.tr"
-                TrStr _strtmp_t1050 = Parser_consume_ident(self);
+                TrStr _strtmp_t1051 = Parser_consume_ident(self);
                 _tr_str_release(err_name);
-                err_name = _strtmp_t1050;
+                err_name = _strtmp_t1051;
             } else {
 #line 1059 "src/parser.tr"
                 err_type = box_asttype(Parser_parse_type(self));
 #line 1060 "src/parser.tr"
-                if (({ __auto_type _ord_t1051 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1051.tag == Token_make_KwAs().tag)); _wr; })) {
+                if (({ __auto_type _ord_t1052 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1052.tag == Token_make_KwAs().tag)); _wr; })) {
 #line 1061 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
 #line 1062 "src/parser.tr"
-                    TrStr _strtmp_t1052 = Parser_consume_ident(self);
+                    TrStr _strtmp_t1053 = Parser_consume_ident(self);
                     _tr_str_release(err_name);
-                    err_name = _strtmp_t1052;
+                    err_name = _strtmp_t1053;
                 }
             }
         }
 #line 1063 "src/parser.tr"
-        __auto_type _t1053 = Parser_peek(self);
-        if (_t1053.tag == Token_Colon) {
+        __auto_type _t1054 = Parser_peek(self);
+        if (_t1054.tag == Token_Colon) {
 #line 1065 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else if (1) {
-            __auto_type _ = _t1053;
+            __auto_type _ = _t1054;
 #line 1067 "src/parser.tr"
             /* pass */
         }
@@ -1725,16 +1725,16 @@ __attribute__((hot)) Stmt* Parser_parse_try_stmt(Parser* self) {
 #line 1080 "src/parser.tr"
     Block* finally_b = Block_init();
 #line 1081 "src/parser.tr"
-    if (({ __auto_type _ord_t1054 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1054.tag == Token_make_KwFinally().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1055 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1055.tag == Token_make_KwFinally().tag)); _wr; })) {
 #line 1082 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1083 "src/parser.tr"
-        __auto_type _t1055 = Parser_peek(self);
-        if (_t1055.tag == Token_Colon) {
+        __auto_type _t1056 = Parser_peek(self);
+        if (_t1056.tag == Token_Colon) {
 #line 1085 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else if (1) {
-            __auto_type _ = _t1055;
+            __auto_type _ = _t1056;
 #line 1087 "src/parser.tr"
             /* pass */
         }
@@ -1758,7 +1758,7 @@ __attribute__((hot)) Stmt* Parser_parse_assert_stmt(Parser* self) {
 #line 1096 "src/parser.tr"
     Expr* msg = (Expr*)(0LL);
 #line 1097 "src/parser.tr"
-    if (({ __auto_type _ord_t1056 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1056.tag == Token_make_Comma().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1057 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1057.tag == Token_make_Comma().tag)); _wr; })) {
 #line 1098 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1099 "src/parser.tr"
@@ -1788,21 +1788,21 @@ __attribute__((hot)) Stmt* Parser_parse_with_stmt(Parser* self) {
 #line 1112 "src/parser.tr"
         if ((((unsigned long long)(item_e)) != ((unsigned long long)(0LL)))) {
 #line 1113 "src/parser.tr"
-            __auto_type _t1057 = _TR_PTR_DEREF(item_e);
-            if (_t1057.tag == Expr_ECast) {
-                __auto_type cast_inner = _t1057.data.ECast.expr;
-__auto_type cast_ty_ptr = _t1057.data.ECast.ty;
+            __auto_type _t1058 = _TR_PTR_DEREF(item_e);
+            if (_t1058.tag == Expr_ECast) {
+                __auto_type cast_inner = _t1058.data.ECast.expr;
+__auto_type cast_ty_ptr = _t1058.data.ECast.ty;
 #line 1115 "src/parser.tr"
                 if ((((unsigned long long)(cast_ty_ptr)) != ((unsigned long long)(0LL)))) {
 #line 1116 "src/parser.tr"
-                    TrStr _strtmp_t1058 = _tr_str_retain(_TR_PTR_DEREF(cast_ty_ptr)->name);
+                    TrStr _strtmp_t1059 = _tr_str_retain(_TR_PTR_DEREF(cast_ty_ptr)->name);
                     _tr_str_release(alias);
-                    alias = _strtmp_t1058;
+                    alias = _strtmp_t1059;
                 }
 #line 1117 "src/parser.tr"
                 item_e = cast_inner;
             } else if (1) {
-                __auto_type _ = _t1057;
+                __auto_type _ = _t1058;
                 /* pass */
             }
         }
@@ -1811,7 +1811,7 @@ __auto_type cast_ty_ptr = _t1057.data.ECast.ty;
 #line 1120 "src/parser.tr"
         List_TrStr_append(aliases, alias);
 #line 1121 "src/parser.tr"
-        if (({ __auto_type _ord_t1059 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1059.tag == Token_make_Comma().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1060 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1060.tag == Token_make_Comma().tag)); _wr; })) {
 #line 1122 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else {
@@ -1821,12 +1821,12 @@ __auto_type cast_ty_ptr = _t1057.data.ECast.ty;
         _tr_str_release(alias);
     }
 #line 1125 "src/parser.tr"
-    __auto_type _t1060 = Parser_peek(self);
-    if (_t1060.tag == Token_Colon) {
+    __auto_type _t1061 = Parser_peek(self);
+    if (_t1061.tag == Token_Colon) {
 #line 1127 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else if (1) {
-        __auto_type _ = _t1060;
+        __auto_type _ = _t1061;
 #line 1129 "src/parser.tr"
         /* pass */
     }
@@ -1843,12 +1843,12 @@ __attribute__((hot)) Stmt* Parser_parse_asm_stmt(Parser* self) {
 #line 1134 "src/parser.tr"
     self->pos = (self->pos + 1LL);
 #line 1135 "src/parser.tr"
-    __auto_type _t1061 = Parser_peek(self);
-    if (_t1061.tag == Token_LParen) {
+    __auto_type _t1062 = Parser_peek(self);
+    if (_t1062.tag == Token_LParen) {
 #line 1137 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else if (1) {
-        __auto_type _ = _t1061;
+        __auto_type _ = _t1062;
 #line 1139 "src/parser.tr"
         /* pass */
     }
@@ -1859,34 +1859,34 @@ __attribute__((hot)) Stmt* Parser_parse_asm_stmt(Parser* self) {
 #line 1143 "src/parser.tr"
     while (reading) {
 #line 1144 "src/parser.tr"
-        __auto_type _t1062 = Parser_peek(self);
-        if (_t1062.tag == Token_StrLit) {
-            __auto_type s = _t1062.data.StrLit.val;
+        __auto_type _t1063 = Parser_peek(self);
+        if (_t1063.tag == Token_StrLit) {
+            __auto_type s = _t1063.data.StrLit.val;
 #line 1146 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 1147 "src/parser.tr"
             List_TrStr_append(parts, s);
 #line 1148 "src/parser.tr"
-            __auto_type _t1063 = Parser_peek(self);
-            if (_t1063.tag == Token_Comma) {
+            __auto_type _t1064 = Parser_peek(self);
+            if (_t1064.tag == Token_Comma) {
 #line 1150 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
             } else if (1) {
-                __auto_type _ = _t1063;
+                __auto_type _ = _t1064;
                 reading = false;
             }
         } else if (1) {
-            __auto_type _ = _t1062;
+            __auto_type _ = _t1063;
             reading = false;
         }
     }
 #line 1153 "src/parser.tr"
-    __auto_type _t1064 = Parser_peek(self);
-    if (_t1064.tag == Token_RParen) {
+    __auto_type _t1065 = Parser_peek(self);
+    if (_t1065.tag == Token_RParen) {
 #line 1155 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else if (1) {
-        __auto_type _ = _t1064;
+        __auto_type _ = _t1065;
 #line 1157 "src/parser.tr"
         /* pass */
     }
@@ -1903,30 +1903,30 @@ __attribute__((hot)) Stmt* Parser_parse_asm_stmt(Parser* self) {
 #line 1163 "src/parser.tr"
     if ((parts->len > 0LL)) {
 #line 1163 "src/parser.tr"
-        TrStr _strtmp_t1065 = List_TrStr_get(parts, 0LL);
+        TrStr _strtmp_t1066 = List_TrStr_get(parts, 0LL);
         _tr_str_release(code);
-        code = _strtmp_t1065;
+        code = _strtmp_t1066;
     }
 #line 1164 "src/parser.tr"
     if ((parts->len > 1LL)) {
 #line 1164 "src/parser.tr"
-        TrStr _strtmp_t1066 = List_TrStr_get(parts, 1LL);
+        TrStr _strtmp_t1067 = List_TrStr_get(parts, 1LL);
         _tr_str_release(outs);
-        outs = _strtmp_t1066;
+        outs = _strtmp_t1067;
     }
 #line 1165 "src/parser.tr"
     if ((parts->len > 2LL)) {
 #line 1165 "src/parser.tr"
-        TrStr _strtmp_t1067 = List_TrStr_get(parts, 2LL);
+        TrStr _strtmp_t1068 = List_TrStr_get(parts, 2LL);
         _tr_str_release(ins);
-        ins = _strtmp_t1067;
+        ins = _strtmp_t1068;
     }
 #line 1166 "src/parser.tr"
     if ((parts->len > 3LL)) {
 #line 1166 "src/parser.tr"
-        TrStr _strtmp_t1068 = List_TrStr_get(parts, 3LL);
+        TrStr _strtmp_t1069 = List_TrStr_get(parts, 3LL);
         _tr_str_release(clob);
-        clob = _strtmp_t1068;
+        clob = _strtmp_t1069;
     }
 #line 1167 "src/parser.tr"
     Stmt* _trret25 = box_stmt(Stmt_ctor_SAsm(code, outs, ins, clob));
@@ -1953,12 +1953,12 @@ __attribute__((hot)) Stmt* Parser_parse_taskgroup_stmt(Parser* self) {
 #line 1176 "src/parser.tr"
     self->pos = (self->pos + 1LL);
 #line 1177 "src/parser.tr"
-    __auto_type _t1069 = Parser_peek(self);
-    if (_t1069.tag == Token_Colon) {
+    __auto_type _t1070 = Parser_peek(self);
+    if (_t1070.tag == Token_Colon) {
 #line 1179 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else if (1) {
-        __auto_type _ = _t1069;
+        __auto_type _ = _t1070;
 #line 1181 "src/parser.tr"
         /* pass */
     }
@@ -1973,14 +1973,14 @@ __attribute__((hot)) Stmt* Parser_parse_chan_select_stmt(Parser* self) {
 #line 1191 "src/parser.tr"
     self->pos = (self->pos + 1LL);
 #line 1192 "src/parser.tr"
-    if (({ __auto_type _ord_t1070 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1070.tag == Token_make_Colon().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1071 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1071.tag == Token_make_Colon().tag)); _wr; })) {
 #line 1192 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     }
 #line 1193 "src/parser.tr"
     Parser_skip_newlines(self);
 #line 1194 "src/parser.tr"
-    if (({ __auto_type _ord_t1071 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1071.tag == Token_make_Indent().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1072 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1072.tag == Token_make_Indent().tag)); _wr; })) {
 #line 1194 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     }
@@ -1993,8 +1993,8 @@ __attribute__((hot)) Stmt* Parser_parse_chan_select_stmt(Parser* self) {
 #line 1198 "src/parser.tr"
     while (going) {
 #line 1199 "src/parser.tr"
-        __auto_type _t1072 = Parser_peek(self);
-        if (_t1072.tag == Token_KwCase) {
+        __auto_type _t1073 = Parser_peek(self);
+        if (_t1073.tag == Token_KwCase) {
 #line 1201 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 1203 "src/parser.tr"
@@ -2008,15 +2008,15 @@ __attribute__((hot)) Stmt* Parser_parse_chan_select_stmt(Parser* self) {
 #line 1207 "src/parser.tr"
             Expr* timeout_e = (Expr*)(0LL);
 #line 1209 "src/parser.tr"
-            __auto_type _t1073 = Parser_peek(self);
-            if (_t1073.tag == Token_Ident) {
-                __auto_type arm_nm = _t1073.data.Ident.name;
+            __auto_type _t1074 = Parser_peek(self);
+            if (_t1074.tag == Token_Ident) {
+                __auto_type arm_nm = _t1074.data.Ident.name;
 #line 1211 "src/parser.tr"
                 if (_tr_str_eqv((arm_nm), (_tr_str_lit_len("default", 7LL)))) {
 #line 1212 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
 #line 1213 "src/parser.tr"
-                    if (({ __auto_type _ord_t1074 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1074.tag == Token_make_Colon().tag)); _wr; })) {
+                    if (({ __auto_type _ord_t1075 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1075.tag == Token_make_Colon().tag)); _wr; })) {
 #line 1213 "src/parser.tr"
                         self->pos = (self->pos + 1LL);
                     }
@@ -2026,19 +2026,19 @@ __attribute__((hot)) Stmt* Parser_parse_chan_select_stmt(Parser* self) {
 #line 1217 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
 #line 1218 "src/parser.tr"
-                    if (({ __auto_type _ord_t1075 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1075.tag == Token_make_LParen().tag)); _wr; })) {
+                    if (({ __auto_type _ord_t1076 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1076.tag == Token_make_LParen().tag)); _wr; })) {
 #line 1218 "src/parser.tr"
                         self->pos = (self->pos + 1LL);
                     }
 #line 1219 "src/parser.tr"
                     timeout_e = Parser_parse_expr(self);
 #line 1220 "src/parser.tr"
-                    if (({ __auto_type _ord_t1076 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1076.tag == Token_make_RParen().tag)); _wr; })) {
+                    if (({ __auto_type _ord_t1077 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1077.tag == Token_make_RParen().tag)); _wr; })) {
 #line 1220 "src/parser.tr"
                         self->pos = (self->pos + 1LL);
                     }
 #line 1221 "src/parser.tr"
-                    if (({ __auto_type _ord_t1077 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1077.tag == Token_make_Colon().tag)); _wr; })) {
+                    if (({ __auto_type _ord_t1078 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1078.tag == Token_make_Colon().tag)); _wr; })) {
 #line 1221 "src/parser.tr"
                         self->pos = (self->pos + 1LL);
                     }
@@ -2050,31 +2050,31 @@ __attribute__((hot)) Stmt* Parser_parse_chan_select_stmt(Parser* self) {
 #line 1227 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
 #line 1228 "src/parser.tr"
-                    __auto_type _t1078 = Parser_peek(self);
-                    if (_t1078.tag == Token_Eq) {
+                    __auto_type _t1079 = Parser_peek(self);
+                    if (_t1079.tag == Token_Eq) {
 #line 1231 "src/parser.tr"
                         self->pos = (self->pos + 1LL);
 #line 1232 "src/parser.tr"
                         chan_e = Parser_parse_expr(self);
 #line 1233 "src/parser.tr"
-                        if (({ __auto_type _ord_t1079 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1079.tag == Token_make_Colon().tag)); _wr; })) {
+                        if (({ __auto_type _ord_t1080 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1080.tag == Token_make_Colon().tag)); _wr; })) {
 #line 1233 "src/parser.tr"
                             self->pos = (self->pos + 1LL);
                         }
 #line 1234 "src/parser.tr"
-                        TrStr _strtmp_t1080 = _tr_str_retain(arm_nm);
+                        TrStr _strtmp_t1081 = _tr_str_retain(arm_nm);
                         _tr_str_release(var_nm);
-                        var_nm = _strtmp_t1080;
+                        var_nm = _strtmp_t1081;
 #line 1235 "src/parser.tr"
                         arm_kind = 0LL;
                     } else if (1) {
-                        __auto_type _ = _t1078;
+                        __auto_type _ = _t1079;
 #line 1238 "src/parser.tr"
                         self->pos = saved;
 #line 1239 "src/parser.tr"
                         chan_e = Parser_parse_expr(self);
 #line 1240 "src/parser.tr"
-                        if (({ __auto_type _ord_t1081 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1081.tag == Token_make_Colon().tag)); _wr; })) {
+                        if (({ __auto_type _ord_t1082 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1082.tag == Token_make_Colon().tag)); _wr; })) {
 #line 1240 "src/parser.tr"
                             self->pos = (self->pos + 1LL);
                         }
@@ -2083,11 +2083,11 @@ __attribute__((hot)) Stmt* Parser_parse_chan_select_stmt(Parser* self) {
                     }
                 }
             } else if (1) {
-                __auto_type _ = _t1073;
+                __auto_type _ = _t1074;
 #line 1244 "src/parser.tr"
                 chan_e = Parser_parse_expr(self);
 #line 1245 "src/parser.tr"
-                if (({ __auto_type _ord_t1082 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1082.tag == Token_make_Colon().tag)); _wr; })) {
+                if (({ __auto_type _ord_t1083 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1083.tag == Token_make_Colon().tag)); _wr; })) {
 #line 1245 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
                 }
@@ -2118,20 +2118,20 @@ __attribute__((hot)) Stmt* Parser_parse_chan_select_stmt(Parser* self) {
                 List_ptr_append(cases, arm_p);
             }
             _tr_str_release(var_nm);
-        } else if ((_t1072.tag == Token_Dedent || _t1072.tag == Token_Eof)) {
+        } else if ((_t1073.tag == Token_Dedent || _t1073.tag == Token_Eof)) {
 #line 1260 "src/parser.tr"
             going = false;
-        } else if (_t1072.tag == Token_Newline) {
+        } else if (_t1073.tag == Token_Newline) {
 #line 1262 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else if (1) {
-            __auto_type _ = _t1072;
+            __auto_type _ = _t1073;
 #line 1264 "src/parser.tr"
             going = false;
         }
     }
 #line 1265 "src/parser.tr"
-    if (({ __auto_type _ord_t1083 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1083.tag == Token_make_Dedent().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1084 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1084.tag == Token_make_Dedent().tag)); _wr; })) {
 #line 1265 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     }
@@ -2143,12 +2143,12 @@ __attribute__((hot)) Stmt* Parser_parse_gpu_stmt(Parser* self) {
 #line 1269 "src/parser.tr"
     self->pos = (self->pos + 1LL);
 #line 1270 "src/parser.tr"
-    __auto_type _t1084 = Parser_peek(self);
-    if (_t1084.tag == Token_Colon) {
+    __auto_type _t1085 = Parser_peek(self);
+    if (_t1085.tag == Token_Colon) {
 #line 1272 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else if (1) {
-        __auto_type _ = _t1084;
+        __auto_type _ = _t1085;
 #line 1274 "src/parser.tr"
         /* pass */
     }
@@ -2166,32 +2166,32 @@ __attribute__((hot)) Stmt* Parser_parse_let_stmt(Parser* self, bool is_mut) {
         self->pos = (self->pos + 1LL);
     }
 #line 1282 "src/parser.tr"
-    if (({ __auto_type _ord_t1085 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1085.tag == Token_make_LParen().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1086 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1086.tag == Token_make_LParen().tag)); _wr; })) {
 #line 1283 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1284 "src/parser.tr"
         List_TrStr* pnames = (void*)List_TrStr_new();
 #line 1285 "src/parser.tr"
-        ({ TrStr _at_t1086 = (Parser_consume_ident(self)); List_TrStr_append(pnames, _at_t1086); _tr_str_release(_at_t1086); });
+        ({ TrStr _at_t1087 = (Parser_consume_ident(self)); List_TrStr_append(pnames, _at_t1087); _tr_str_release(_at_t1087); });
 #line 1286 "src/parser.tr"
-        while (({ __auto_type _ord_t1087 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1087.tag == Token_make_Comma().tag)); _wr; })) {
+        while (({ __auto_type _ord_t1088 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1088.tag == Token_make_Comma().tag)); _wr; })) {
 #line 1287 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 1288 "src/parser.tr"
-            if (({ __auto_type _ord_t1088 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1088.tag == Token_make_RParen().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1089 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1089.tag == Token_make_RParen().tag)); _wr; })) {
 #line 1288 "src/parser.tr"
                 break;
             }
 #line 1289 "src/parser.tr"
-            ({ TrStr _at_t1089 = (Parser_consume_ident(self)); List_TrStr_append(pnames, _at_t1089); _tr_str_release(_at_t1089); });
+            ({ TrStr _at_t1090 = (Parser_consume_ident(self)); List_TrStr_append(pnames, _at_t1090); _tr_str_release(_at_t1090); });
         }
 #line 1290 "src/parser.tr"
-        if (({ __auto_type _ord_t1090 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1090.tag == Token_make_RParen().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1091 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1091.tag == Token_make_RParen().tag)); _wr; })) {
 #line 1290 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         }
 #line 1291 "src/parser.tr"
-        if (({ __auto_type _ord_t1091 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1091.tag == Token_make_Eq().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1092 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1092.tag == Token_make_Eq().tag)); _wr; })) {
 #line 1291 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         }
@@ -2205,25 +2205,25 @@ __attribute__((hot)) Stmt* Parser_parse_let_stmt(Parser* self, bool is_mut) {
 #line 1295 "src/parser.tr"
     TrStr name = Parser_consume_ident(self);
 #line 1297 "src/parser.tr"
-    if (({ __auto_type _ord_t1092 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1092.tag == Token_make_Comma().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1093 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1093.tag == Token_make_Comma().tag)); _wr; })) {
 #line 1298 "src/parser.tr"
         List_TrStr* names = (void*)List_TrStr_new();
 #line 1299 "src/parser.tr"
         List_TrStr_append(names, name);
 #line 1300 "src/parser.tr"
-        while (({ __auto_type _ord_t1093 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1093.tag == Token_make_Comma().tag)); _wr; })) {
+        while (({ __auto_type _ord_t1094 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1094.tag == Token_make_Comma().tag)); _wr; })) {
 #line 1301 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 1302 "src/parser.tr"
-            ({ TrStr _at_t1094 = (Parser_consume_ident(self)); List_TrStr_append(names, _at_t1094); _tr_str_release(_at_t1094); });
+            ({ TrStr _at_t1095 = (Parser_consume_ident(self)); List_TrStr_append(names, _at_t1095); _tr_str_release(_at_t1095); });
         }
 #line 1303 "src/parser.tr"
-        __auto_type _t1095 = Parser_peek(self);
-        if (_t1095.tag == Token_Eq) {
+        __auto_type _t1096 = Parser_peek(self);
+        if (_t1096.tag == Token_Eq) {
 #line 1305 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else if (1) {
-            __auto_type _ = _t1095;
+            __auto_type _ = _t1096;
 #line 1307 "src/parser.tr"
             /* pass */
         }
@@ -2240,8 +2240,8 @@ __attribute__((hot)) Stmt* Parser_parse_let_stmt(Parser* self, bool is_mut) {
 #line 1311 "src/parser.tr"
     AstType** ty_ptr = (AstType**)(0LL);
 #line 1312 "src/parser.tr"
-    __auto_type _t1096 = Parser_peek(self);
-    if (_t1096.tag == Token_Colon) {
+    __auto_type _t1097 = Parser_peek(self);
+    if (_t1097.tag == Token_Colon) {
 #line 1314 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1315 "src/parser.tr"
@@ -2249,28 +2249,28 @@ __attribute__((hot)) Stmt* Parser_parse_let_stmt(Parser* self, bool is_mut) {
 #line 1316 "src/parser.tr"
         ty_ptr = box_asttype(ty);
     } else if (1) {
-        __auto_type _ = _t1096;
+        __auto_type _ = _t1097;
 #line 1318 "src/parser.tr"
         /* pass */
     }
 #line 1319 "src/parser.tr"
     Expr* val_ptr = (Expr*)(0LL);
 #line 1320 "src/parser.tr"
-    __auto_type _t1097 = Parser_peek(self);
-    if (_t1097.tag == Token_Eq) {
+    __auto_type _t1098 = Parser_peek(self);
+    if (_t1098.tag == Token_Eq) {
 #line 1322 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1323 "src/parser.tr"
         val_ptr = Parser_parse_expr(self);
     } else if (1) {
-        __auto_type _ = _t1097;
+        __auto_type _ = _t1098;
 #line 1325 "src/parser.tr"
         /* pass */
     }
 #line 1326 "src/parser.tr"
     if (((((unsigned long long)(ty_ptr)) == ((unsigned long long)(0LL))) && (((unsigned long long)(val_ptr)) == ((unsigned long long)(0LL))))) {
 #line 1327 "src/parser.tr"
-        ({ TrStr _at_t1098 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("variable '", 10LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("' has neither a type nor an initial value", 41LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t1099 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("write 'mut ", 11LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": Type' or 'mut ", 16LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (name)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" = value'.", 10LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag_prev(self, _at_t1098, _at_t1099); _tr_str_release(_at_t1098); _tr_str_release(_at_t1099); });
+        ({ TrStr _at_t1099 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("variable '", 10LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("' has neither a type nor an initial value", 41LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t1100 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("write 'mut ", 11LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": Type' or 'mut ", 16LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (name)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" = value'.", 10LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag_prev(self, _at_t1099, _at_t1100); _tr_str_release(_at_t1099); _tr_str_release(_at_t1100); });
     }
 #line 1328 "src/parser.tr"
     Parser_expect_newline(self);
@@ -2288,8 +2288,8 @@ __attribute__((hot)) Stmt* Parser_parse_shared_let_stmt(Parser* self) {
 #line 1334 "src/parser.tr"
     AstType** ty_ptr = (AstType**)(0LL);
 #line 1335 "src/parser.tr"
-    __auto_type _t1100 = Parser_peek(self);
-    if (_t1100.tag == Token_Colon) {
+    __auto_type _t1101 = Parser_peek(self);
+    if (_t1101.tag == Token_Colon) {
 #line 1337 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1338 "src/parser.tr"
@@ -2297,21 +2297,21 @@ __attribute__((hot)) Stmt* Parser_parse_shared_let_stmt(Parser* self) {
 #line 1339 "src/parser.tr"
         ty_ptr = box_asttype(ty);
     } else if (1) {
-        __auto_type _ = _t1100;
+        __auto_type _ = _t1101;
 #line 1341 "src/parser.tr"
         /* pass */
     }
 #line 1342 "src/parser.tr"
     Expr* val_ptr = (Expr*)(0LL);
 #line 1343 "src/parser.tr"
-    __auto_type _t1101 = Parser_peek(self);
-    if (_t1101.tag == Token_Eq) {
+    __auto_type _t1102 = Parser_peek(self);
+    if (_t1102.tag == Token_Eq) {
 #line 1345 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1346 "src/parser.tr"
         val_ptr = Parser_parse_expr(self);
     } else if (1) {
-        __auto_type _ = _t1101;
+        __auto_type _ = _t1102;
 #line 1348 "src/parser.tr"
         /* pass */
     }
@@ -2331,8 +2331,8 @@ __attribute__((hot)) Stmt* Parser_parse_const_let_stmt(Parser* self) {
 #line 1355 "src/parser.tr"
     AstType** ty_ptr = (AstType**)(0LL);
 #line 1356 "src/parser.tr"
-    __auto_type _t1102 = Parser_peek(self);
-    if (_t1102.tag == Token_Colon) {
+    __auto_type _t1103 = Parser_peek(self);
+    if (_t1103.tag == Token_Colon) {
 #line 1358 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1359 "src/parser.tr"
@@ -2340,21 +2340,21 @@ __attribute__((hot)) Stmt* Parser_parse_const_let_stmt(Parser* self) {
 #line 1360 "src/parser.tr"
         ty_ptr = box_asttype(ty);
     } else if (1) {
-        __auto_type _ = _t1102;
+        __auto_type _ = _t1103;
 #line 1362 "src/parser.tr"
         /* pass */
     }
 #line 1363 "src/parser.tr"
     Expr* val_ptr = (Expr*)(0LL);
 #line 1364 "src/parser.tr"
-    __auto_type _t1103 = Parser_peek(self);
-    if (_t1103.tag == Token_Eq) {
+    __auto_type _t1104 = Parser_peek(self);
+    if (_t1104.tag == Token_Eq) {
 #line 1366 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1367 "src/parser.tr"
         val_ptr = Parser_parse_expr(self);
     } else if (1) {
-        __auto_type _ = _t1103;
+        __auto_type _ = _t1104;
 #line 1369 "src/parser.tr"
         /* pass */
     }
@@ -2377,14 +2377,14 @@ __attribute__((hot)) void Parser_require_colon_after_cond(Parser* self, TrStr kw
 #line 1377 "src/parser.tr"
     Parser_skip_newlines(self);
 #line 1378 "src/parser.tr"
-    __auto_type _t1104 = Parser_peek(self);
-    if (_t1104.tag == Token_Colon) {
+    __auto_type _t1105 = Parser_peek(self);
+    if (_t1105.tag == Token_Colon) {
 #line 1380 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else if (1) {
-        __auto_type _ = _t1104;
+        __auto_type _ = _t1105;
 #line 1382 "src/parser.tr"
-        ({ TrStr _at_t1105 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("expected ':' after the condition of '", 37LL)), (kw))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("'", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t1106 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("write '", 7LL)), (kw))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" condition:' followed by an indented block.", 43LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag_at(self, _cc_ln, 0LL, _at_t1105, _at_t1106); _tr_str_release(_at_t1105); _tr_str_release(_at_t1106); });
+        ({ TrStr _at_t1106 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("expected ':' after the condition of '", 37LL)), (kw))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("'", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t1107 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("write '", 7LL)), (kw))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" condition:' followed by an indented block.", 43LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag_at(self, _cc_ln, 0LL, _at_t1106, _at_t1107); _tr_str_release(_at_t1106); _tr_str_release(_at_t1107); });
     }
 }
 
@@ -2410,8 +2410,8 @@ __attribute__((hot)) Stmt* Parser_parse_if_stmt(Parser* self) {
 #line 1394 "src/parser.tr"
         Parser_skip_newlines(self);
 #line 1395 "src/parser.tr"
-        __auto_type _t1107 = Parser_peek(self);
-        if (_t1107.tag == Token_KwElif) {
+        __auto_type _t1108 = Parser_peek(self);
+        if (_t1108.tag == Token_KwElif) {
 #line 1397 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 1398 "src/parser.tr"
@@ -2431,25 +2431,25 @@ __attribute__((hot)) Stmt* Parser_parse_if_stmt(Parser* self) {
             }
 #line 1405 "src/parser.tr"
             going = true;
-        } else if (_t1107.tag == Token_KwElse) {
+        } else if (_t1108.tag == Token_KwElse) {
 #line 1407 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 1408 "src/parser.tr"
             Parser_skip_newlines(self);
 #line 1409 "src/parser.tr"
-            __auto_type _t1108 = Parser_peek(self);
-            if (_t1108.tag == Token_Colon) {
+            __auto_type _t1109 = Parser_peek(self);
+            if (_t1109.tag == Token_Colon) {
 #line 1411 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
             } else if (1) {
-                __auto_type _ = _t1108;
+                __auto_type _ = _t1109;
 #line 1413 "src/parser.tr"
                 /* pass */
             }
 #line 1414 "src/parser.tr"
             else_b = Parser_parse_block(self);
         } else if (1) {
-            __auto_type _ = _t1107;
+            __auto_type _ = _t1108;
 #line 1416 "src/parser.tr"
             /* pass */
         }
@@ -2470,7 +2470,7 @@ __attribute__((hot)) Stmt* Parser_parse_while_stmt(Parser* self) {
 #line 1423 "src/parser.tr"
     __auto_type body = Parser_parse_block(self);
 #line 1424 "src/parser.tr"
-    Stmt* _trret33 = ({ List_ptr* _act_t1111 = ((void*)List_ptr_new()); __auto_type _wr = (box_stmt(Stmt_ctor_SWhile(cond, body, _act_t1111))); _tr_drop_val((void*)_act_t1111, ({ static const _TrDropDesc _tdd_t1112 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1113 = {_TR_DK_LIST_PTR, &_tdd_t1112, 0}; &_tdd_t1113; })); _wr; });
+    Stmt* _trret33 = ({ List_ptr* _act_t1112 = ((void*)List_ptr_new()); __auto_type _wr = (box_stmt(Stmt_ctor_SWhile(cond, body, _act_t1112))); _tr_drop_val((void*)_act_t1112, ({ static const _TrDropDesc _tdd_t1113 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1114 = {_TR_DK_LIST_PTR, &_tdd_t1113, 0}; &_tdd_t1114; })); _wr; });
     return _trret33;
 }
 
@@ -2480,14 +2480,14 @@ __attribute__((hot)) Stmt* Parser_parse_loop_stmt(Parser* self) {
 #line 1429 "src/parser.tr"
     Parser_skip_newlines(self);
 #line 1430 "src/parser.tr"
-    if (({ __auto_type _ord_t1114 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1114.tag == Token_make_Colon().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1115 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1115.tag == Token_make_Colon().tag)); _wr; })) {
 #line 1430 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     }
 #line 1431 "src/parser.tr"
     Block* body = Parser_parse_block(self);
 #line 1432 "src/parser.tr"
-    Stmt* _trret34 = ({ __auto_type _ord_t1115 = (box_expr(Expr_ctor_ELitBool(true))); __auto_type _ordc_t1117 = ((void*)List_ptr_new()); List_ptr* _act_t1120 = (_ordc_t1117); __auto_type _wr = (box_stmt(Stmt_ctor_SWhile(_ord_t1115, body, _act_t1120))); _tr_drop_val((void*)_act_t1120, ({ static const _TrDropDesc _tdd_t1121 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1122 = {_TR_DK_LIST_PTR, &_tdd_t1121, 0}; &_tdd_t1122; })); _wr; });
+    Stmt* _trret34 = ({ __auto_type _ord_t1116 = (box_expr(Expr_ctor_ELitBool(true))); __auto_type _ordc_t1118 = ((void*)List_ptr_new()); List_ptr* _act_t1121 = (_ordc_t1118); __auto_type _wr = (box_stmt(Stmt_ctor_SWhile(_ord_t1116, body, _act_t1121))); _tr_drop_val((void*)_act_t1121, ({ static const _TrDropDesc _tdd_t1122 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1123 = {_TR_DK_LIST_PTR, &_tdd_t1122, 0}; &_tdd_t1123; })); _wr; });
     return _trret34;
 }
 
@@ -2497,7 +2497,7 @@ __attribute__((hot)) Stmt* Parser_parse_for_stmt(Parser* self) {
 #line 1438 "src/parser.tr"
     bool for_is_ref = false;
 #line 1439 "src/parser.tr"
-    if (({ __auto_type _ord_t1123 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1123.tag == Token_make_KwMut().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1124 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1124.tag == Token_make_KwMut().tag)); _wr; })) {
 #line 1440 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1441 "src/parser.tr"
@@ -2511,36 +2511,36 @@ __attribute__((hot)) Stmt* Parser_parse_for_stmt(Parser* self) {
 #line 1444 "src/parser.tr"
     if (((!for_is_ref) && _tr_str_eqv((var), (_tr_str_lit_len("ref", 3LL))))) {
 #line 1445 "src/parser.tr"
-        __auto_type _t1124 = Parser_peek(self);
-        if (_t1124.tag == Token_KwIn) {
+        __auto_type _t1125 = Parser_peek(self);
+        if (_t1125.tag == Token_KwIn) {
             /* pass */
-        } else if (_t1124.tag == Token_Comma) {
+        } else if (_t1125.tag == Token_Comma) {
             /* pass */
         } else if (1) {
-            __auto_type _ = _t1124;
+            __auto_type _ = _t1125;
 #line 1449 "src/parser.tr"
             for_is_ref = true;
 #line 1450 "src/parser.tr"
-            TrStr _strtmp_t1125 = Parser_consume_ident(self);
+            TrStr _strtmp_t1126 = Parser_consume_ident(self);
             _tr_str_release(var);
-            var = _strtmp_t1125;
+            var = _strtmp_t1126;
         }
     }
 #line 1452 "src/parser.tr"
-    if (({ __auto_type _ord_t1126 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1126.tag == Token_make_Comma().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1127 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1127.tag == Token_make_Comma().tag)); _wr; })) {
 #line 1453 "src/parser.tr"
         List_TrStr* unpack_vars = (void*)List_TrStr_new();
 #line 1454 "src/parser.tr"
         List_TrStr_append(unpack_vars, var);
 #line 1455 "src/parser.tr"
-        while (({ __auto_type _ord_t1127 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1127.tag == Token_make_Comma().tag)); _wr; })) {
+        while (({ __auto_type _ord_t1128 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1128.tag == Token_make_Comma().tag)); _wr; })) {
 #line 1456 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 1457 "src/parser.tr"
-            ({ TrStr _at_t1128 = (Parser_consume_ident(self)); List_TrStr_append(unpack_vars, _at_t1128); _tr_str_release(_at_t1128); });
+            ({ TrStr _at_t1129 = (Parser_consume_ident(self)); List_TrStr_append(unpack_vars, _at_t1129); _tr_str_release(_at_t1129); });
         }
 #line 1458 "src/parser.tr"
-        if (({ __auto_type _ord_t1129 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1129.tag == Token_make_KwIn().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1130 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1130.tag == Token_make_KwIn().tag)); _wr; })) {
 #line 1458 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         }
@@ -2549,7 +2549,7 @@ __attribute__((hot)) Stmt* Parser_parse_for_stmt(Parser* self) {
 #line 1460 "src/parser.tr"
         Parser_skip_newlines(self);
 #line 1461 "src/parser.tr"
-        if (({ __auto_type _ord_t1130 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1130.tag == Token_make_Colon().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1131 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1131.tag == Token_make_Colon().tag)); _wr; })) {
 #line 1461 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         }
@@ -2562,12 +2562,12 @@ __attribute__((hot)) Stmt* Parser_parse_for_stmt(Parser* self) {
         return _trret35;
     }
 #line 1464 "src/parser.tr"
-    __auto_type _t1131 = Parser_peek(self);
-    if (_t1131.tag == Token_KwIn) {
+    __auto_type _t1132 = Parser_peek(self);
+    if (_t1132.tag == Token_KwIn) {
 #line 1466 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else if (1) {
-        __auto_type _ = _t1131;
+        __auto_type _ = _t1132;
 #line 1468 "src/parser.tr"
         /* pass */
     }
@@ -2576,19 +2576,19 @@ __attribute__((hot)) Stmt* Parser_parse_for_stmt(Parser* self) {
 #line 1470 "src/parser.tr"
     Parser_skip_newlines(self);
 #line 1471 "src/parser.tr"
-    __auto_type _t1132 = Parser_peek(self);
-    if (_t1132.tag == Token_Colon) {
+    __auto_type _t1133 = Parser_peek(self);
+    if (_t1133.tag == Token_Colon) {
 #line 1473 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else if (1) {
-        __auto_type _ = _t1132;
+        __auto_type _ = _t1133;
 #line 1475 "src/parser.tr"
         /* pass */
     }
 #line 1476 "src/parser.tr"
     __auto_type body = Parser_parse_block(self);
 #line 1477 "src/parser.tr"
-    Stmt* _trret36 = ({ List_ptr* _act_t1135 = ((void*)List_ptr_new()); __auto_type _wr = (box_stmt(Stmt_ctor_SFor(var, iter_e, body, _act_t1135, for_is_ref))); _tr_drop_val((void*)_act_t1135, ({ static const _TrDropDesc _tdd_t1136 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1137 = {_TR_DK_LIST_PTR, &_tdd_t1136, 0}; &_tdd_t1137; })); _wr; });
+    Stmt* _trret36 = ({ List_ptr* _act_t1136 = ((void*)List_ptr_new()); __auto_type _wr = (box_stmt(Stmt_ctor_SFor(var, iter_e, body, _act_t1136, for_is_ref))); _tr_drop_val((void*)_act_t1136, ({ static const _TrDropDesc _tdd_t1137 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1138 = {_TR_DK_LIST_PTR, &_tdd_t1137, 0}; &_tdd_t1138; })); _wr; });
     _tr_str_release(var);
     return _trret36;
 }
@@ -2601,12 +2601,12 @@ __attribute__((hot)) Stmt* Parser_parse_match_stmt(Parser* self) {
 #line 1482 "src/parser.tr"
     Parser_skip_newlines(self);
 #line 1483 "src/parser.tr"
-    __auto_type _t1138 = Parser_peek(self);
-    if (_t1138.tag == Token_Colon) {
+    __auto_type _t1139 = Parser_peek(self);
+    if (_t1139.tag == Token_Colon) {
 #line 1485 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else if (1) {
-        __auto_type _ = _t1138;
+        __auto_type _ = _t1139;
 #line 1487 "src/parser.tr"
         /* pass */
     }
@@ -2620,12 +2620,12 @@ __attribute__((hot)) List_ptr* Parser_parse_match_arms(Parser* self) {
 #line 1494 "src/parser.tr"
     Parser_skip_newlines(self);
 #line 1495 "src/parser.tr"
-    __auto_type _t1139 = Parser_peek(self);
-    if (_t1139.tag == Token_Indent) {
+    __auto_type _t1140 = Parser_peek(self);
+    if (_t1140.tag == Token_Indent) {
 #line 1497 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else if (1) {
-        __auto_type _ = _t1139;
+        __auto_type _ = _t1140;
 #line 1499 "src/parser.tr"
         /* pass */
     }
@@ -2638,12 +2638,12 @@ __attribute__((hot)) List_ptr* Parser_parse_match_arms(Parser* self) {
 #line 1503 "src/parser.tr"
         Parser_skip_newlines(self);
 #line 1504 "src/parser.tr"
-        __auto_type _t1140 = Parser_peek(self);
-        if ((_t1140.tag == Token_Dedent || _t1140.tag == Token_Eof || _t1140.tag == Token_RParen || _t1140.tag == Token_RBracket || _t1140.tag == Token_RBrace)) {
+        __auto_type _t1141 = Parser_peek(self);
+        if ((_t1141.tag == Token_Dedent || _t1141.tag == Token_Eof || _t1141.tag == Token_RParen || _t1141.tag == Token_RBracket || _t1141.tag == Token_RBrace)) {
 #line 1509 "src/parser.tr"
             going = false;
         } else if (1) {
-            __auto_type _ = _t1140;
+            __auto_type _ = _t1141;
 #line 1511 "src/parser.tr"
             /* pass */
         }
@@ -2652,13 +2652,13 @@ __attribute__((hot)) List_ptr* Parser_parse_match_arms(Parser* self) {
 #line 1513 "src/parser.tr"
             Pattern pat = Parser_parse_pattern(self);
 #line 1514 "src/parser.tr"
-            if (({ __auto_type _ord_t1141 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1141.tag == Token_make_Pipe().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1142 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1142.tag == Token_make_Pipe().tag)); _wr; })) {
 #line 1515 "src/parser.tr"
                 List_Pattern* or_pats = (void*)List_Pattern_new();
 #line 1516 "src/parser.tr"
                 List_Pattern_append(or_pats, pat);
 #line 1517 "src/parser.tr"
-                while (({ __auto_type _ord_t1142 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1142.tag == Token_make_Pipe().tag)); _wr; })) {
+                while (({ __auto_type _ord_t1143 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1143.tag == Token_make_Pipe().tag)); _wr; })) {
 #line 1518 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
 #line 1519 "src/parser.tr"
@@ -2671,19 +2671,19 @@ __attribute__((hot)) List_ptr* Parser_parse_match_arms(Parser* self) {
 #line 1522 "src/parser.tr"
             Expr* guard_expr = (Expr*)(0LL);
 #line 1523 "src/parser.tr"
-            if (({ __auto_type _ord_t1143 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1143.tag == Token_make_KwIf().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1144 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1144.tag == Token_make_KwIf().tag)); _wr; })) {
 #line 1524 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 1525 "src/parser.tr"
                 guard_expr = Parser_parse_expr(self);
             }
 #line 1526 "src/parser.tr"
-            __auto_type _t1144 = Parser_peek(self);
-            if (_t1144.tag == Token_Colon) {
+            __auto_type _t1145 = Parser_peek(self);
+            if (_t1145.tag == Token_Colon) {
 #line 1528 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
             } else if (1) {
-                __auto_type _ = _t1144;
+                __auto_type _ = _t1145;
 #line 1530 "src/parser.tr"
                 /* pass */
             }
@@ -2692,14 +2692,14 @@ __attribute__((hot)) List_ptr* Parser_parse_match_arms(Parser* self) {
 #line 1532 "src/parser.tr"
             bool is_block_arm = false;
 #line 1533 "src/parser.tr"
-            __auto_type _t1145 = Parser_peek(self);
-            if ((_t1145.tag == Token_Newline || _t1145.tag == Token_Indent)) {
+            __auto_type _t1146 = Parser_peek(self);
+            if ((_t1146.tag == Token_Newline || _t1146.tag == Token_Indent)) {
 #line 1535 "src/parser.tr"
                 arm_block = Parser_parse_block(self);
 #line 1536 "src/parser.tr"
                 is_block_arm = true;
             } else if (1) {
-                __auto_type _ = _t1145;
+                __auto_type _ = _t1146;
 #line 1538 "src/parser.tr"
                 /* pass */
             }
@@ -2727,12 +2727,12 @@ __attribute__((hot)) List_ptr* Parser_parse_match_arms(Parser* self) {
         }
     }
 #line 1548 "src/parser.tr"
-    __auto_type _t1146 = Parser_peek(self);
-    if (_t1146.tag == Token_Dedent) {
+    __auto_type _t1147 = Parser_peek(self);
+    if (_t1147.tag == Token_Dedent) {
 #line 1550 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else if (1) {
-        __auto_type _ = _t1146;
+        __auto_type _ = _t1147;
 #line 1552 "src/parser.tr"
         /* pass */
     }
@@ -2742,31 +2742,31 @@ __attribute__((hot)) List_ptr* Parser_parse_match_arms(Parser* self) {
 
 __attribute__((hot)) Pattern Parser_parse_pattern(Parser* self) {
 #line 1556 "src/parser.tr"
-    __auto_type _t1147 = Parser_peek(self);
-    if (_t1147.tag == Token_KwCase) {
+    __auto_type _t1148 = Parser_peek(self);
+    if (_t1148.tag == Token_KwCase) {
 #line 1558 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else if (1) {
-        __auto_type _ = _t1147;
+        __auto_type _ = _t1148;
 #line 1560 "src/parser.tr"
         /* pass */
     }
 #line 1561 "src/parser.tr"
-    __auto_type _t1148 = Parser_peek(self);
-    if (_t1148.tag == Token_Ident) {
-        __auto_type type_name = _t1148.data.Ident.name;
+    __auto_type _t1149 = Parser_peek(self);
+    if (_t1149.tag == Token_Ident) {
+        __auto_type type_name = _t1149.data.Ident.name;
 #line 1563 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1564 "src/parser.tr"
-        __auto_type _t1149 = Parser_peek(self);
-        if (_t1149.tag == Token_Dot) {
+        __auto_type _t1150 = Parser_peek(self);
+        if (_t1150.tag == Token_Dot) {
 #line 1566 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 1567 "src/parser.tr"
             TrStr variant = Parser_consume_ident(self);
 #line 1568 "src/parser.tr"
-            __auto_type _t1150 = Parser_peek(self);
-            if (_t1150.tag == Token_LParen) {
+            __auto_type _t1151 = Parser_peek(self);
+            if (_t1151.tag == Token_LParen) {
 #line 1570 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 1571 "src/parser.tr"
@@ -2776,7 +2776,7 @@ __attribute__((hot)) Pattern Parser_parse_pattern(Parser* self) {
 #line 1573 "src/parser.tr"
                 bool nested = false;
 #line 1574 "src/parser.tr"
-                while ((({ __auto_type _ord_t1151 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1151.tag != Token_make_RParen().tag)); _wr; }) && ({ __auto_type _ord_t1152 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1152.tag != Token_make_Eof().tag)); _wr; }))) {
+                while ((({ __auto_type _ord_t1152 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1152.tag != Token_make_RParen().tag)); _wr; }) && ({ __auto_type _ord_t1153 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1153.tag != Token_make_Eof().tag)); _wr; }))) {
 #line 1575 "src/parser.tr"
                     long long sp_start = self->pos;
 #line 1576 "src/parser.tr"
@@ -2789,12 +2789,12 @@ __attribute__((hot)) Pattern Parser_parse_pattern(Parser* self) {
                         self->pos = (self->pos + 1LL);
                     } else {
 #line 1582 "src/parser.tr"
-                        __auto_type _t1153 = sp;
-                        if (_t1153.tag == Pattern_PBind) {
-                            __auto_type fname = _t1153.data.PBind.name;
+                        __auto_type _t1154 = sp;
+                        if (_t1154.tag == Pattern_PBind) {
+                            __auto_type fname = _t1154.data.PBind.name;
                             List_TrStr_append(fields, fname);
                         } else if (1) {
-                            __auto_type _ = _t1153;
+                            __auto_type _ = _t1154;
 #line 1585 "src/parser.tr"
                             nested = true;
 #line 1586 "src/parser.tr"
@@ -2804,13 +2804,13 @@ __attribute__((hot)) Pattern Parser_parse_pattern(Parser* self) {
                         List_Pattern_append(subs, sp);
                     }
 #line 1588 "src/parser.tr"
-                    if (({ __auto_type _ord_t1154 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1154.tag == Token_make_Comma().tag)); _wr; })) {
+                    if (({ __auto_type _ord_t1155 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1155.tag == Token_make_Comma().tag)); _wr; })) {
 #line 1589 "src/parser.tr"
                         self->pos = (self->pos + 1LL);
                     }
                 }
 #line 1590 "src/parser.tr"
-                if (({ __auto_type _ord_t1155 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1155.tag == Token_make_RParen().tag)); _wr; })) {
+                if (({ __auto_type _ord_t1156 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1156.tag == Token_make_RParen().tag)); _wr; })) {
 #line 1591 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
                 }
@@ -2823,49 +2823,49 @@ __attribute__((hot)) Pattern Parser_parse_pattern(Parser* self) {
 #line 1594 "src/parser.tr"
                 if ((fields->len == 1LL)) {
 #line 1595 "src/parser.tr"
-                    return ({ TrStr _at_t1156 = (List_TrStr_get(fields, 0LL)); __auto_type _wr = (Pattern_ctor_PVariantBind(type_name, variant, _at_t1156)); _tr_str_release(_at_t1156); _wr; });
+                    return ({ TrStr _at_t1157 = (List_TrStr_get(fields, 0LL)); __auto_type _wr = (Pattern_ctor_PVariantBind(type_name, variant, _at_t1157)); _tr_str_release(_at_t1157); _wr; });
                 }
 #line 1596 "src/parser.tr"
                 return Pattern_ctor_PVariantBindMany(type_name, variant, fields);
             } else if (1) {
-                __auto_type _ = _t1150;
+                __auto_type _ = _t1151;
 #line 1598 "src/parser.tr"
                 /* pass */
             }
 #line 1599 "src/parser.tr"
             return Pattern_ctor_PVariant(type_name, variant);
         } else if (1) {
-            __auto_type _ = _t1149;
+            __auto_type _ = _t1150;
 #line 1601 "src/parser.tr"
             /* pass */
         }
 #line 1602 "src/parser.tr"
         return Pattern_ctor_PBind(type_name);
-    } else if (_t1148.tag == Token_IntLit) {
-        __auto_type v = _t1148.data.IntLit.val;
+    } else if (_t1149.tag == Token_IntLit) {
+        __auto_type v = _t1149.data.IntLit.val;
 #line 1604 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1605 "src/parser.tr"
         return Pattern_ctor_PLitInt(v);
-    } else if (_t1148.tag == Token_KwTrue) {
+    } else if (_t1149.tag == Token_KwTrue) {
 #line 1607 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1608 "src/parser.tr"
         return Pattern_ctor_PLitBool(true);
-    } else if (_t1148.tag == Token_KwFalse) {
+    } else if (_t1149.tag == Token_KwFalse) {
 #line 1610 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1611 "src/parser.tr"
         return Pattern_ctor_PLitBool(false);
-    } else if (_t1148.tag == Token_StrLit) {
-        __auto_type s = _t1148.data.StrLit.val;
-__auto_type blen = _t1148.data.StrLit.blen;
+    } else if (_t1149.tag == Token_StrLit) {
+        __auto_type s = _t1149.data.StrLit.val;
+__auto_type blen = _t1149.data.StrLit.blen;
 #line 1613 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1614 "src/parser.tr"
         return Pattern_ctor_PLitStr(s, blen);
     } else if (1) {
-        __auto_type _ = _t1148;
+        __auto_type _ = _t1149;
 #line 1616 "src/parser.tr"
         /* pass */
     }
@@ -2875,11 +2875,11 @@ __auto_type blen = _t1148.data.StrLit.blen;
 
 __attribute__((hot)) Pattern Parser_parse_sub_pattern(Parser* self) {
 #line 1623 "src/parser.tr"
-    __auto_type _t1157 = Parser_peek(self);
-    if (_t1157.tag == Token_Ident) {
-        __auto_type _ = _t1157.data.Ident.name;
+    __auto_type _t1158 = Parser_peek(self);
+    if (_t1158.tag == Token_Ident) {
+        __auto_type _ = _t1158.data.Ident.name;
 #line 1625 "src/parser.tr"
-        if ((((self->pos + 1LL) < self->tokens->len) && ({ __auto_type _ord_t1158 = (List_Token_get(self->tokens, (self->pos + 1LL))); __auto_type _wr = ((_ord_t1158.tag == Token_make_Dot().tag)); _wr; }))) {
+        if ((((self->pos + 1LL) < self->tokens->len) && ({ __auto_type _ord_t1159 = (List_Token_get(self->tokens, (self->pos + 1LL))); __auto_type _wr = ((_ord_t1159.tag == Token_make_Dot().tag)); _wr; }))) {
 #line 1626 "src/parser.tr"
             return Parser_parse_pattern(self);
         }
@@ -2887,35 +2887,35 @@ __attribute__((hot)) Pattern Parser_parse_sub_pattern(Parser* self) {
         TrStr nm = Parser_consume_ident(self);
 #line 1628 "src/parser.tr"
         return Pattern_ctor_PBind(nm);
-    } else if (_t1157.tag == Token_Minus) {
+    } else if (_t1158.tag == Token_Minus) {
 #line 1630 "src/parser.tr"
         if (((self->pos + 1LL) < self->tokens->len)) {
 #line 1631 "src/parser.tr"
-            __auto_type _t1159 = List_Token_get(self->tokens, (self->pos + 1LL));
-            if (_t1159.tag == Token_IntLit) {
-                __auto_type nv = _t1159.data.IntLit.val;
+            __auto_type _t1160 = List_Token_get(self->tokens, (self->pos + 1LL));
+            if (_t1160.tag == Token_IntLit) {
+                __auto_type nv = _t1160.data.IntLit.val;
 #line 1633 "src/parser.tr"
                 self->pos = (self->pos + 2LL);
 #line 1634 "src/parser.tr"
                 return Pattern_ctor_PLitInt((0LL - nv));
             } else if (1) {
-                __auto_type _ = _t1159;
+                __auto_type _ = _t1160;
                 /* pass */
             }
         }
 #line 1636 "src/parser.tr"
         return Pattern_make_PWild();
-    } else if (_t1157.tag == Token_IntLit) {
-        __auto_type _ = _t1157.data.IntLit.val;
+    } else if (_t1158.tag == Token_IntLit) {
+        __auto_type _ = _t1158.data.IntLit.val;
         return Parser_parse_pattern(self);
-    } else if (_t1157.tag == Token_StrLit) {
+    } else if (_t1158.tag == Token_StrLit) {
         return Parser_parse_pattern(self);
-    } else if (_t1157.tag == Token_KwTrue) {
+    } else if (_t1158.tag == Token_KwTrue) {
         return Parser_parse_pattern(self);
-    } else if (_t1157.tag == Token_KwFalse) {
+    } else if (_t1158.tag == Token_KwFalse) {
         return Parser_parse_pattern(self);
     } else if (1) {
-        __auto_type _ = _t1157;
+        __auto_type _ = _t1158;
         /* pass */
     }
 #line 1642 "src/parser.tr"
@@ -2937,34 +2937,34 @@ __attribute__((hot)) bool Parser__ast_simple(Parser* self, Expr* e) {
         return true;
     }
 #line 1649 "src/parser.tr"
-    __auto_type _t1160 = _TR_PTR_DEREF(e);
-    if (_t1160.tag == Expr_EIdent) {
-        __auto_type _ = _t1160.data.EIdent.name;
+    __auto_type _t1161 = _TR_PTR_DEREF(e);
+    if (_t1161.tag == Expr_EIdent) {
+        __auto_type _ = _t1161.data.EIdent.name;
         return true;
-    } else if (_t1160.tag == Expr_ELitInt) {
-        __auto_type _ = _t1160.data.ELitInt.val;
+    } else if (_t1161.tag == Expr_ELitInt) {
+        __auto_type _ = _t1161.data.ELitInt.val;
         return true;
-    } else if (_t1160.tag == Expr_ELitStr) {
+    } else if (_t1161.tag == Expr_ELitStr) {
         return true;
-    } else if (_t1160.tag == Expr_ELitBool) {
-        __auto_type _ = _t1160.data.ELitBool.val;
+    } else if (_t1161.tag == Expr_ELitBool) {
+        __auto_type _ = _t1161.data.ELitBool.val;
         return true;
-    } else if (_t1160.tag == Expr_EPropAccess) {
-        __auto_type o = _t1160.data.EPropAccess.obj;
+    } else if (_t1161.tag == Expr_EPropAccess) {
+        __auto_type o = _t1161.data.EPropAccess.obj;
         return Parser__ast_simple(self, o);
-    } else if (_t1160.tag == Expr_EIndex) {
-        __auto_type o = _t1160.data.EIndex.obj;
-__auto_type i = _t1160.data.EIndex._tr_v_index;
+    } else if (_t1161.tag == Expr_EIndex) {
+        __auto_type o = _t1161.data.EIndex.obj;
+__auto_type i = _t1161.data.EIndex._tr_v_index;
         return (Parser__ast_simple(self, o) && Parser__ast_simple(self, i));
-    } else if (_t1160.tag == Expr_EBinOp) {
-        __auto_type a = _t1160.data.EBinOp.left;
-__auto_type b = _t1160.data.EBinOp.right;
+    } else if (_t1161.tag == Expr_EBinOp) {
+        __auto_type a = _t1161.data.EBinOp.left;
+__auto_type b = _t1161.data.EBinOp.right;
         return (Parser__ast_simple(self, a) && Parser__ast_simple(self, b));
-    } else if (_t1160.tag == Expr_EUnaryOp) {
-        __auto_type a = _t1160.data.EUnaryOp.expr;
+    } else if (_t1161.tag == Expr_EUnaryOp) {
+        __auto_type a = _t1161.data.EUnaryOp.expr;
         return Parser__ast_simple(self, a);
     } else if (1) {
-        __auto_type _ = _t1160;
+        __auto_type _ = _t1161;
         return false;
     }
 }
@@ -2975,10 +2975,10 @@ __attribute__((hot)) Stmt* Parser_mk_aug(Parser* self, Expr* lhs, TrStr op, Expr
 #line 1666 "src/parser.tr"
     List_ptr* stmts = (void*)List_ptr_new();
 #line 1667 "src/parser.tr"
-    __auto_type _t1161 = _TR_PTR_DEREF(lhs);
-    if (_t1161.tag == Expr_EIndex) {
-        __auto_type o = _t1161.data.EIndex.obj;
-__auto_type i = _t1161.data.EIndex._tr_v_index;
+    __auto_type _t1162 = _TR_PTR_DEREF(lhs);
+    if (_t1162.tag == Expr_EIndex) {
+        __auto_type o = _t1162.data.EIndex.obj;
+__auto_type i = _t1162.data.EIndex._tr_v_index;
 #line 1669 "src/parser.tr"
         if ((Parser__ast_simple(self, o) && Parser__ast_simple(self, i))) {
 #line 1669 "src/parser.tr"
@@ -2996,7 +2996,7 @@ __auto_type i = _t1161.data.EIndex._tr_v_index;
 #line 1674 "src/parser.tr"
             TrStr on = ({ TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(self->aug_ctr)))); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("_aug", 4LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; });
 #line 1675 "src/parser.tr"
-            ({ __auto_type _ord_t1162 = (Ownership_make_Own()); __auto_type _ord_t1163 = ((AstType**)(0LL)); List_ptr_append(stmts, box_stmt(Stmt_ctor_SLet(on, _ord_t1162, true, false, false, _ord_t1163, o))); });
+            ({ __auto_type _ord_t1163 = (Ownership_make_Own()); __auto_type _ord_t1164 = ((AstType**)(0LL)); List_ptr_append(stmts, box_stmt(Stmt_ctor_SLet(on, _ord_t1163, true, false, false, _ord_t1164, o))); });
 #line 1676 "src/parser.tr"
             o2 = box_expr(Expr_ctor_EIdent(on));
             _tr_str_release(on);
@@ -3008,7 +3008,7 @@ __auto_type i = _t1161.data.EIndex._tr_v_index;
 #line 1679 "src/parser.tr"
             TrStr inm = ({ TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(self->aug_ctr)))); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("_aug", 4LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; });
 #line 1680 "src/parser.tr"
-            ({ __auto_type _ord_t1164 = (Ownership_make_Own()); __auto_type _ord_t1165 = ((AstType**)(0LL)); List_ptr_append(stmts, box_stmt(Stmt_ctor_SLet(inm, _ord_t1164, true, false, false, _ord_t1165, i))); });
+            ({ __auto_type _ord_t1165 = (Ownership_make_Own()); __auto_type _ord_t1166 = ((AstType**)(0LL)); List_ptr_append(stmts, box_stmt(Stmt_ctor_SLet(inm, _ord_t1165, true, false, false, _ord_t1166, i))); });
 #line 1681 "src/parser.tr"
             i2 = box_expr(Expr_ctor_EIdent(inm));
             _tr_str_release(inm);
@@ -3019,9 +3019,9 @@ __auto_type i = _t1161.data.EIndex._tr_v_index;
         Expr* r_node = box_expr(Expr_ctor_EIndex(o2, i2));
 #line 1684 "src/parser.tr"
         List_ptr_append(stmts, box_stmt(Stmt_ctor_SAssign(t_node, box_expr(Expr_ctor_EBinOp(op, r_node, rhs)))));
-    } else if (_t1161.tag == Expr_EPropAccess) {
-        __auto_type o = _t1161.data.EPropAccess.obj;
-__auto_type f = _t1161.data.EPropAccess.prop;
+    } else if (_t1162.tag == Expr_EPropAccess) {
+        __auto_type o = _t1162.data.EPropAccess.obj;
+__auto_type f = _t1162.data.EPropAccess.prop;
 #line 1686 "src/parser.tr"
         if (Parser__ast_simple(self, o)) {
 #line 1686 "src/parser.tr"
@@ -3034,7 +3034,7 @@ __auto_type f = _t1161.data.EPropAccess.prop;
 #line 1688 "src/parser.tr"
         TrStr pn = ({ TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(self->aug_ctr)))); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("_aug", 4LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; });
 #line 1689 "src/parser.tr"
-        ({ __auto_type _ord_t1166 = (Ownership_make_Own()); __auto_type _ord_t1167 = ((AstType**)(0LL)); List_ptr_append(stmts, box_stmt(Stmt_ctor_SLet(pn, _ord_t1166, true, false, false, _ord_t1167, o))); });
+        ({ __auto_type _ord_t1167 = (Ownership_make_Own()); __auto_type _ord_t1168 = ((AstType**)(0LL)); List_ptr_append(stmts, box_stmt(Stmt_ctor_SLet(pn, _ord_t1167, true, false, false, _ord_t1168, o))); });
 #line 1690 "src/parser.tr"
         Expr* o3 = box_expr(Expr_ctor_EIdent(pn));
 #line 1691 "src/parser.tr"
@@ -3045,7 +3045,7 @@ __auto_type f = _t1161.data.EPropAccess.prop;
         List_ptr_append(stmts, box_stmt(Stmt_ctor_SAssign(t_node2, box_expr(Expr_ctor_EBinOp(op, r_node2, rhs)))));
         _tr_str_release(pn);
     } else if (1) {
-        __auto_type _ = _t1161;
+        __auto_type _ = _t1162;
         List_ptr_free(stmts);
         return plain;
     }
@@ -3056,12 +3056,12 @@ __auto_type f = _t1161.data.EPropAccess.prop;
 #line 1697 "src/parser.tr"
     while ((si < stmts->len)) {
 #line 1698 "src/parser.tr"
-        ({ __auto_type _ord_t1168 = (((Stmt*)List_ptr_get(stmts, si))); List_ptr_append(blk->stmts, _ord_t1168); });
+        ({ __auto_type _ord_t1169 = (((Stmt*)List_ptr_get(stmts, si))); List_ptr_append(blk->stmts, _ord_t1169); });
 #line 1699 "src/parser.tr"
         si = (si + 1LL);
     }
 #line 1700 "src/parser.tr"
-    Stmt* _trret38 = ({ __auto_type _ord_t1169 = (box_expr(Expr_ctor_ELitBool(true))); __auto_type _ordc_t1171 = ((void*)List_ptr_new()); __auto_type _ord_t1172 = (Block_init()); List_ptr* _act_t1175 = (_ordc_t1171); __auto_type _wr = (box_stmt(Stmt_ctor_SIf(_ord_t1169, blk, _act_t1175, _ord_t1172))); _tr_drop_val((void*)_act_t1175, ({ static const _TrDropDesc _tdd_t1176 = {_TR_DK_OBJ, 0, _trdrop_ElifClause}; static const _TrDropDesc _tdd_t1177 = {_TR_DK_LIST_PTR, &_tdd_t1176, 0}; &_tdd_t1177; })); _wr; });
+    Stmt* _trret38 = ({ __auto_type _ord_t1170 = (box_expr(Expr_ctor_ELitBool(true))); __auto_type _ordc_t1172 = ((void*)List_ptr_new()); __auto_type _ord_t1173 = (Block_init()); List_ptr* _act_t1176 = (_ordc_t1172); __auto_type _wr = (box_stmt(Stmt_ctor_SIf(_ord_t1170, blk, _act_t1176, _ord_t1173))); _tr_drop_val((void*)_act_t1176, ({ static const _TrDropDesc _tdd_t1177 = {_TR_DK_OBJ, 0, _trdrop_ElifClause}; static const _TrDropDesc _tdd_t1178 = {_TR_DK_LIST_PTR, &_tdd_t1177, 0}; &_tdd_t1178; })); _wr; });
     List_ptr_free(stmts);
     return _trret38;
 }
@@ -3071,18 +3071,18 @@ __attribute__((hot)) List_ptr* Parser_parse_comp_generators(Parser* self) {
 #line 1704 "src/parser.tr"
     List_ptr* generators = (void*)List_ptr_new();
 #line 1705 "src/parser.tr"
-    while (({ __auto_type _ord_t1178 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1178.tag == Token_make_KwFor().tag)); _wr; })) {
+    while (({ __auto_type _ord_t1179 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1179.tag == Token_make_KwFor().tag)); _wr; })) {
 #line 1706 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1707 "src/parser.tr"
         TrStr target = Parser_consume_ident(self);
 #line 1708 "src/parser.tr"
-        __auto_type _t1179 = Parser_peek(self);
-        if (_t1179.tag == Token_KwIn) {
+        __auto_type _t1180 = Parser_peek(self);
+        if (_t1180.tag == Token_KwIn) {
 #line 1710 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else if (1) {
-            __auto_type _ = _t1179;
+            __auto_type _ = _t1180;
 #line 1712 "src/parser.tr"
             /* pass */
         }
@@ -3091,7 +3091,7 @@ __attribute__((hot)) List_ptr* Parser_parse_comp_generators(Parser* self) {
 #line 1714 "src/parser.tr"
         List_ptr* ifs = (void*)List_ptr_new();
 #line 1715 "src/parser.tr"
-        while (({ __auto_type _ord_t1180 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1180.tag == Token_make_KwIf().tag)); _wr; })) {
+        while (({ __auto_type _ord_t1181 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1181.tag == Token_make_KwIf().tag)); _wr; })) {
 #line 1716 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 1717 "src/parser.tr"
@@ -3100,7 +3100,7 @@ __attribute__((hot)) List_ptr* Parser_parse_comp_generators(Parser* self) {
 #line 1718 "src/parser.tr"
         Comprehension* c = Comprehension_init(target, iter);
 #line 1719 "src/parser.tr"
-        { void* _cfn_t1182 = (void*)(((List_ptr*)_tr_coll_retain(ifs))); void* _cfo_t1182 = (void*)(c->ifs); c->ifs = (List_ptr*)_cfn_t1182; _tr_ar_coll(_cfo_t1182, ({ static const _TrDropDesc _tdd_t1181 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1181; })); }
+        { void* _cfn_t1183 = (void*)(((List_ptr*)_tr_coll_retain(ifs))); void* _cfo_t1183 = (void*)(c->ifs); c->ifs = (List_ptr*)_cfn_t1183; _tr_ar_coll(_cfo_t1183, ({ static const _TrDropDesc _tdd_t1182 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1182; })); }
 #line 1720 "src/parser.tr"
         { /* unsafe block */
 #line 1721 "src/parser.tr"
@@ -3123,11 +3123,11 @@ __attribute__((hot)) Expr* Parser_desugar_collection_comp(Parser* self, Expr* ke
 #line 1730 "src/parser.tr"
     Stmt* body_stmt = box_stmt(Stmt_make_SPass());
 #line 1731 "src/parser.tr"
-    Expr* empty = ({ List_ptr* _act_t1184 = ((void*)List_ptr_new()); __auto_type _wr = (box_expr(Expr_ctor_ESet(_act_t1184))); _tr_drop_val((void*)_act_t1184, ({ static const _TrDropDesc _tdd_t1185 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1185; })); _wr; });
+    Expr* empty = ({ List_ptr* _act_t1185 = ((void*)List_ptr_new()); __auto_type _wr = (box_expr(Expr_ctor_ESet(_act_t1185))); _tr_drop_val((void*)_act_t1185, ({ static const _TrDropDesc _tdd_t1186 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1186; })); _wr; });
 #line 1732 "src/parser.tr"
     if ((((unsigned long long)(val)) != ((unsigned long long)(0LL)))) {
 #line 1733 "src/parser.tr"
-        empty = ({ __auto_type _ordc_t1187 = ((void*)List_ptr_new()); __auto_type _ordc_t1189 = ((void*)List_ptr_new()); List_ptr* _act_t1191 = (_ordc_t1187); List_ptr* _act_t1194 = (_ordc_t1189); __auto_type _wr = (box_expr(Expr_ctor_EDict(_act_t1191, _act_t1194))); _tr_drop_val((void*)_act_t1191, ({ static const _TrDropDesc _tdd_t1192 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1192; })); _tr_drop_val((void*)_act_t1194, ({ static const _TrDropDesc _tdd_t1195 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1195; })); _wr; });
+        empty = ({ __auto_type _ordc_t1188 = ((void*)List_ptr_new()); __auto_type _ordc_t1190 = ((void*)List_ptr_new()); List_ptr* _act_t1192 = (_ordc_t1188); List_ptr* _act_t1195 = (_ordc_t1190); __auto_type _wr = (box_expr(Expr_ctor_EDict(_act_t1192, _act_t1195))); _tr_drop_val((void*)_act_t1192, ({ static const _TrDropDesc _tdd_t1193 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1193; })); _tr_drop_val((void*)_act_t1195, ({ static const _TrDropDesc _tdd_t1196 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1196; })); _wr; });
 #line 1734 "src/parser.tr"
         body_stmt = box_stmt(Stmt_ctor_SAssign(box_expr(Expr_ctor_EIndex(box_expr(Expr_ctor_EIdent(tmp)), key)), val));
     } else {
@@ -3160,14 +3160,14 @@ __attribute__((hot)) Expr* Parser_desugar_collection_comp(Parser* self, Expr* ke
 #line 1748 "src/parser.tr"
             Block* outer = Block_init();
 #line 1749 "src/parser.tr"
-            ({ __auto_type _ord_t1196 = (((Expr*)List_ptr_get(g->ifs, ci))); __auto_type _ordc_t1198 = ((void*)List_ptr_new()); __auto_type _ord_t1199 = (Block_init()); List_ptr* _act_t1202 = (_ordc_t1198); Block_push(outer, box_stmt(Stmt_ctor_SIf(_ord_t1196, guarded, _act_t1202, _ord_t1199))); _tr_drop_val((void*)_act_t1202, ({ static const _TrDropDesc _tdd_t1203 = {_TR_DK_OBJ, 0, _trdrop_ElifClause}; static const _TrDropDesc _tdd_t1204 = {_TR_DK_LIST_PTR, &_tdd_t1203, 0}; &_tdd_t1204; })); });
+            ({ __auto_type _ord_t1197 = (((Expr*)List_ptr_get(g->ifs, ci))); __auto_type _ordc_t1199 = ((void*)List_ptr_new()); __auto_type _ord_t1200 = (Block_init()); List_ptr* _act_t1203 = (_ordc_t1199); Block_push(outer, box_stmt(Stmt_ctor_SIf(_ord_t1197, guarded, _act_t1203, _ord_t1200))); _tr_drop_val((void*)_act_t1203, ({ static const _TrDropDesc _tdd_t1204 = {_TR_DK_OBJ, 0, _trdrop_ElifClause}; static const _TrDropDesc _tdd_t1205 = {_TR_DK_LIST_PTR, &_tdd_t1204, 0}; &_tdd_t1205; })); });
 #line 1750 "src/parser.tr"
             guarded = outer;
 #line 1751 "src/parser.tr"
             ci = (ci - 1LL);
         }
 #line 1752 "src/parser.tr"
-        cur = ({ __auto_type _ord_t1205 = (g->target); __auto_type _ord_t1206 = (g->iter); __auto_type _ordc_t1208 = ((void*)List_ptr_new()); List_ptr* _act_t1211 = (_ordc_t1208); __auto_type _wr = (box_stmt(Stmt_ctor_SFor(_ord_t1205, _ord_t1206, guarded, _act_t1211, false))); _tr_drop_val((void*)_act_t1211, ({ static const _TrDropDesc _tdd_t1212 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1213 = {_TR_DK_LIST_PTR, &_tdd_t1212, 0}; &_tdd_t1213; })); _wr; });
+        cur = ({ __auto_type _ord_t1206 = (g->target); __auto_type _ord_t1207 = (g->iter); __auto_type _ordc_t1209 = ((void*)List_ptr_new()); List_ptr* _act_t1212 = (_ordc_t1209); __auto_type _wr = (box_stmt(Stmt_ctor_SFor(_ord_t1206, _ord_t1207, guarded, _act_t1212, false))); _tr_drop_val((void*)_act_t1212, ({ static const _TrDropDesc _tdd_t1213 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1214 = {_TR_DK_LIST_PTR, &_tdd_t1213, 0}; &_tdd_t1214; })); _wr; });
 #line 1753 "src/parser.tr"
         body_stmt = cur;
 #line 1754 "src/parser.tr"
@@ -3176,7 +3176,7 @@ __attribute__((hot)) Expr* Parser_desugar_collection_comp(Parser* self, Expr* ke
 #line 1755 "src/parser.tr"
     Block* blk = Block_init();
 #line 1756 "src/parser.tr"
-    ({ __auto_type _ord_t1214 = (Ownership_make_Own()); __auto_type _ord_t1215 = ((AstType**)(0LL)); Block_push(blk, box_stmt(Stmt_ctor_SLet(tmp, _ord_t1214, true, false, false, _ord_t1215, empty))); });
+    ({ __auto_type _ord_t1215 = (Ownership_make_Own()); __auto_type _ord_t1216 = ((AstType**)(0LL)); Block_push(blk, box_stmt(Stmt_ctor_SLet(tmp, _ord_t1215, true, false, false, _ord_t1216, empty))); });
 #line 1757 "src/parser.tr"
     Block_push(blk, body_stmt);
 #line 1758 "src/parser.tr"
@@ -3191,36 +3191,36 @@ __attribute__((hot)) Stmt* Parser_parse_assign_or_expr_stmt(Parser* self) {
 #line 1762 "src/parser.tr"
     __auto_type lhs = Parser_parse_expr(self);
 #line 1764 "src/parser.tr"
-    if (({ __auto_type _ord_t1216 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1216.tag == Token_make_Comma().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1217 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1217.tag == Token_make_Comma().tag)); _wr; })) {
 #line 1765 "src/parser.tr"
-        __auto_type _t1217 = _TR_PTR_DEREF(lhs);
-        if (_t1217.tag == Expr_EIdent) {
-            __auto_type mn0 = _t1217.data.EIdent.name;
+        __auto_type _t1218 = _TR_PTR_DEREF(lhs);
+        if (_t1218.tag == Expr_EIdent) {
+            __auto_type mn0 = _t1218.data.EIdent.name;
 #line 1767 "src/parser.tr"
             List_TrStr* mnames = (void*)List_TrStr_new();
 #line 1768 "src/parser.tr"
             List_TrStr_append(mnames, mn0);
 #line 1769 "src/parser.tr"
-            while (({ __auto_type _ord_t1218 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1218.tag == Token_make_Comma().tag)); _wr; })) {
+            while (({ __auto_type _ord_t1219 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1219.tag == Token_make_Comma().tag)); _wr; })) {
 #line 1770 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 1771 "src/parser.tr"
-                ({ TrStr _at_t1219 = (Parser_consume_ident(self)); List_TrStr_append(mnames, _at_t1219); _tr_str_release(_at_t1219); });
+                ({ TrStr _at_t1220 = (Parser_consume_ident(self)); List_TrStr_append(mnames, _at_t1220); _tr_str_release(_at_t1220); });
             }
 #line 1772 "src/parser.tr"
-            if (({ __auto_type _ord_t1220 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1220.tag == Token_make_Eq().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1221 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1221.tag == Token_make_Eq().tag)); _wr; })) {
 #line 1773 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 1774 "src/parser.tr"
                 Expr* mrhs = Parser_parse_expr(self);
 #line 1775 "src/parser.tr"
-                if (({ __auto_type _ord_t1221 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1221.tag == Token_make_Comma().tag)); _wr; })) {
+                if (({ __auto_type _ord_t1222 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1222.tag == Token_make_Comma().tag)); _wr; })) {
 #line 1776 "src/parser.tr"
                     List_ptr* mitems = (void*)List_ptr_new();
 #line 1777 "src/parser.tr"
                     List_ptr_append(mitems, mrhs);
 #line 1778 "src/parser.tr"
-                    while (({ __auto_type _ord_t1222 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1222.tag == Token_make_Comma().tag)); _wr; })) {
+                    while (({ __auto_type _ord_t1223 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1223.tag == Token_make_Comma().tag)); _wr; })) {
 #line 1779 "src/parser.tr"
                         self->pos = (self->pos + 1LL);
 #line 1780 "src/parser.tr"
@@ -3239,17 +3239,17 @@ __attribute__((hot)) Stmt* Parser_parse_assign_or_expr_stmt(Parser* self) {
             }
             List_TrStr_free(mnames);
         } else if (1) {
-            __auto_type _ = _t1217;
+            __auto_type _ = _t1218;
             /* pass */
         }
     }
 #line 1785 "src/parser.tr"
-    __auto_type _t1223 = Parser_peek(self);
-    if (_t1223.tag == Token_Colon) {
+    __auto_type _t1224 = Parser_peek(self);
+    if (_t1224.tag == Token_Colon) {
 #line 1788 "src/parser.tr"
-        __auto_type _t1224 = _TR_PTR_DEREF(lhs);
-        if (_t1224.tag == Expr_EIdent) {
-            __auto_type name = _t1224.data.EIdent.name;
+        __auto_type _t1225 = _TR_PTR_DEREF(lhs);
+        if (_t1225.tag == Expr_EIdent) {
+            __auto_type name = _t1225.data.EIdent.name;
 #line 1790 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 1791 "src/parser.tr"
@@ -3257,7 +3257,7 @@ __attribute__((hot)) Stmt* Parser_parse_assign_or_expr_stmt(Parser* self) {
 #line 1792 "src/parser.tr"
             Expr* val = (Expr*)(0LL);
 #line 1793 "src/parser.tr"
-            if (({ __auto_type _ord_t1225 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1225.tag == Token_make_Eq().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1226 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1226.tag == Token_make_Eq().tag)); _wr; })) {
 #line 1794 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 1795 "src/parser.tr"
@@ -3266,13 +3266,13 @@ __attribute__((hot)) Stmt* Parser_parse_assign_or_expr_stmt(Parser* self) {
 #line 1796 "src/parser.tr"
             Parser_expect_newline(self);
 #line 1797 "src/parser.tr"
-            Stmt* _trret41 = ({ __auto_type _ord_t1226 = (Ownership_make_Own()); __auto_type _ord_t1227 = (box_asttype(ty)); __auto_type _wr = (box_stmt(Stmt_ctor_SLet(name, _ord_t1226, false, false, false, _ord_t1227, val))); _wr; });
+            Stmt* _trret41 = ({ __auto_type _ord_t1227 = (Ownership_make_Own()); __auto_type _ord_t1228 = (box_asttype(ty)); __auto_type _wr = (box_stmt(Stmt_ctor_SLet(name, _ord_t1227, false, false, false, _ord_t1228, val))); _wr; });
             return _trret41;
         } else if (1) {
-            __auto_type _ = _t1224;
+            __auto_type _ = _t1225;
             /* pass */
         }
-    } else if (_t1223.tag == Token_Eq) {
+    } else if (_t1224.tag == Token_Eq) {
 #line 1800 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1801 "src/parser.tr"
@@ -3281,7 +3281,7 @@ __attribute__((hot)) Stmt* Parser_parse_assign_or_expr_stmt(Parser* self) {
         Parser_expect_newline(self);
 #line 1803 "src/parser.tr"
         return box_stmt(Stmt_ctor_SAssign(lhs, rhs));
-    } else if (_t1223.tag == Token_PlusEq) {
+    } else if (_t1224.tag == Token_PlusEq) {
 #line 1805 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1806 "src/parser.tr"
@@ -3290,7 +3290,7 @@ __attribute__((hot)) Stmt* Parser_parse_assign_or_expr_stmt(Parser* self) {
         Parser_expect_newline(self);
 #line 1808 "src/parser.tr"
         return Parser_mk_aug(self, lhs, _tr_str_lit_len("+", 1LL), rhs);
-    } else if (_t1223.tag == Token_MinusEq) {
+    } else if (_t1224.tag == Token_MinusEq) {
 #line 1810 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1811 "src/parser.tr"
@@ -3299,7 +3299,7 @@ __attribute__((hot)) Stmt* Parser_parse_assign_or_expr_stmt(Parser* self) {
         Parser_expect_newline(self);
 #line 1813 "src/parser.tr"
         return Parser_mk_aug(self, lhs, _tr_str_lit_len("-", 1LL), rhs);
-    } else if (_t1223.tag == Token_StarEq) {
+    } else if (_t1224.tag == Token_StarEq) {
 #line 1815 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1816 "src/parser.tr"
@@ -3308,7 +3308,7 @@ __attribute__((hot)) Stmt* Parser_parse_assign_or_expr_stmt(Parser* self) {
         Parser_expect_newline(self);
 #line 1818 "src/parser.tr"
         return Parser_mk_aug(self, lhs, _tr_str_lit_len("*", 1LL), rhs);
-    } else if (_t1223.tag == Token_SlashEq) {
+    } else if (_t1224.tag == Token_SlashEq) {
 #line 1820 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1821 "src/parser.tr"
@@ -3317,7 +3317,7 @@ __attribute__((hot)) Stmt* Parser_parse_assign_or_expr_stmt(Parser* self) {
         Parser_expect_newline(self);
 #line 1823 "src/parser.tr"
         return Parser_mk_aug(self, lhs, _tr_str_lit_len("/", 1LL), rhs);
-    } else if (_t1223.tag == Token_PercentEq) {
+    } else if (_t1224.tag == Token_PercentEq) {
 #line 1825 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1826 "src/parser.tr"
@@ -3326,7 +3326,7 @@ __attribute__((hot)) Stmt* Parser_parse_assign_or_expr_stmt(Parser* self) {
         Parser_expect_newline(self);
 #line 1828 "src/parser.tr"
         return Parser_mk_aug(self, lhs, _tr_str_lit_len("%", 1LL), rhs);
-    } else if (_t1223.tag == Token_FloorDivEq) {
+    } else if (_t1224.tag == Token_FloorDivEq) {
 #line 1830 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1831 "src/parser.tr"
@@ -3335,7 +3335,7 @@ __attribute__((hot)) Stmt* Parser_parse_assign_or_expr_stmt(Parser* self) {
         Parser_expect_newline(self);
 #line 1833 "src/parser.tr"
         return Parser_mk_aug(self, lhs, _tr_str_lit_len("//", 2LL), rhs);
-    } else if (_t1223.tag == Token_StarStarEq) {
+    } else if (_t1224.tag == Token_StarStarEq) {
 #line 1835 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1836 "src/parser.tr"
@@ -3344,7 +3344,7 @@ __attribute__((hot)) Stmt* Parser_parse_assign_or_expr_stmt(Parser* self) {
         Parser_expect_newline(self);
 #line 1838 "src/parser.tr"
         return Parser_mk_aug(self, lhs, _tr_str_lit_len("**", 2LL), rhs);
-    } else if (_t1223.tag == Token_AmpEq) {
+    } else if (_t1224.tag == Token_AmpEq) {
 #line 1840 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1841 "src/parser.tr"
@@ -3353,7 +3353,7 @@ __attribute__((hot)) Stmt* Parser_parse_assign_or_expr_stmt(Parser* self) {
         Parser_expect_newline(self);
 #line 1843 "src/parser.tr"
         return Parser_mk_aug(self, lhs, _tr_str_lit_len("&", 1LL), rhs);
-    } else if (_t1223.tag == Token_PipeEq) {
+    } else if (_t1224.tag == Token_PipeEq) {
 #line 1845 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1846 "src/parser.tr"
@@ -3362,7 +3362,7 @@ __attribute__((hot)) Stmt* Parser_parse_assign_or_expr_stmt(Parser* self) {
         Parser_expect_newline(self);
 #line 1848 "src/parser.tr"
         return Parser_mk_aug(self, lhs, _tr_str_lit_len("|", 1LL), rhs);
-    } else if (_t1223.tag == Token_CaretEq) {
+    } else if (_t1224.tag == Token_CaretEq) {
 #line 1850 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1851 "src/parser.tr"
@@ -3371,7 +3371,7 @@ __attribute__((hot)) Stmt* Parser_parse_assign_or_expr_stmt(Parser* self) {
         Parser_expect_newline(self);
 #line 1853 "src/parser.tr"
         return Parser_mk_aug(self, lhs, _tr_str_lit_len("^", 1LL), rhs);
-    } else if (_t1223.tag == Token_LtLtEq) {
+    } else if (_t1224.tag == Token_LtLtEq) {
 #line 1855 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1856 "src/parser.tr"
@@ -3380,7 +3380,7 @@ __attribute__((hot)) Stmt* Parser_parse_assign_or_expr_stmt(Parser* self) {
         Parser_expect_newline(self);
 #line 1858 "src/parser.tr"
         return Parser_mk_aug(self, lhs, _tr_str_lit_len("<<", 2LL), rhs);
-    } else if (_t1223.tag == Token_GtGtEq) {
+    } else if (_t1224.tag == Token_GtGtEq) {
 #line 1860 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1861 "src/parser.tr"
@@ -3390,7 +3390,7 @@ __attribute__((hot)) Stmt* Parser_parse_assign_or_expr_stmt(Parser* self) {
 #line 1863 "src/parser.tr"
         return Parser_mk_aug(self, lhs, _tr_str_lit_len(">>", 2LL), rhs);
     } else if (1) {
-        __auto_type _ = _t1223;
+        __auto_type _ = _t1224;
 #line 1865 "src/parser.tr"
         /* pass */
     }
@@ -3402,11 +3402,11 @@ __attribute__((hot)) Stmt* Parser_parse_assign_or_expr_stmt(Parser* self) {
 
 __attribute__((hot)) Expr* Parser_parse_expr(Parser* self) {
 #line 1873 "src/parser.tr"
-    if (({ __auto_type _ord_t1228 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1228.tag == Token_make_KwDo().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1229 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1229.tag == Token_make_KwDo().tag)); _wr; })) {
 #line 1874 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1875 "src/parser.tr"
-        if (({ __auto_type _ord_t1229 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1229.tag == Token_make_Colon().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1230 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1230.tag == Token_make_Colon().tag)); _wr; })) {
 #line 1875 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         }
@@ -3417,23 +3417,23 @@ __attribute__((hot)) Expr* Parser_parse_expr(Parser* self) {
         return _trret42;
     }
 #line 1884 "src/parser.tr"
-    if (({ __auto_type _ord_t1230 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1230.tag == Token_make_KwIf().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1231 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1231.tag == Token_make_KwIf().tag)); _wr; })) {
 #line 1885 "src/parser.tr"
         return Parser_parse_if_expr(self);
     }
 #line 1889 "src/parser.tr"
-    if (({ __auto_type _ord_t1231 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1231.tag == Token_make_KwMatch().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1232 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1232.tag == Token_make_KwMatch().tag)); _wr; })) {
 #line 1890 "src/parser.tr"
         return Parser_parse_match_expr(self);
     }
 #line 1894 "src/parser.tr"
-    if (({ __auto_type _ord_t1232 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1232.tag == Token_make_KwLoop().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1233 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1233.tag == Token_make_KwLoop().tag)); _wr; })) {
 #line 1895 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1896 "src/parser.tr"
         Parser_skip_newlines(self);
 #line 1897 "src/parser.tr"
-        if (({ __auto_type _ord_t1233 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1233.tag == Token_make_Colon().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1234 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1234.tag == Token_make_Colon().tag)); _wr; })) {
 #line 1897 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         }
@@ -3444,7 +3444,7 @@ __attribute__((hot)) Expr* Parser_parse_expr(Parser* self) {
         return _trret43;
     }
 #line 1900 "src/parser.tr"
-    if (({ __auto_type _ord_t1234 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1234.tag == Token_make_KwWhile().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1235 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1235.tag == Token_make_KwWhile().tag)); _wr; })) {
 #line 1901 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1902 "src/parser.tr"
@@ -3452,7 +3452,7 @@ __attribute__((hot)) Expr* Parser_parse_expr(Parser* self) {
 #line 1903 "src/parser.tr"
         Parser_skip_newlines(self);
 #line 1904 "src/parser.tr"
-        if (({ __auto_type _ord_t1235 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1235.tag == Token_make_Colon().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1236 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1236.tag == Token_make_Colon().tag)); _wr; })) {
 #line 1904 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         }
@@ -3463,13 +3463,13 @@ __attribute__((hot)) Expr* Parser_parse_expr(Parser* self) {
 #line 1907 "src/parser.tr"
         Parser_skip_newlines(self);
 #line 1908 "src/parser.tr"
-        if (({ __auto_type _ord_t1236 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1236.tag == Token_make_KwElse().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1237 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1237.tag == Token_make_KwElse().tag)); _wr; })) {
 #line 1909 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 1910 "src/parser.tr"
             Parser_skip_newlines(self);
 #line 1911 "src/parser.tr"
-            if (({ __auto_type _ord_t1237 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1237.tag == Token_make_Colon().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1238 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1238.tag == Token_make_Colon().tag)); _wr; })) {
 #line 1911 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
             }
@@ -3492,7 +3492,7 @@ __attribute__((hot)) Expr* Parser_parse_match_expr(Parser* self) {
 #line 1919 "src/parser.tr"
     Parser_skip_newlines(self);
 #line 1920 "src/parser.tr"
-    if (({ __auto_type _ord_t1238 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1238.tag == Token_make_Colon().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1239 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1239.tag == Token_make_Colon().tag)); _wr; })) {
 #line 1920 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else {
@@ -3513,7 +3513,7 @@ __attribute__((hot)) Expr* Parser_parse_if_expr(Parser* self) {
 #line 1932 "src/parser.tr"
     Parser_skip_newlines(self);
 #line 1933 "src/parser.tr"
-    if (({ __auto_type _ord_t1239 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1239.tag == Token_make_Colon().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1240 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1240.tag == Token_make_Colon().tag)); _wr; })) {
 #line 1933 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     }
@@ -3526,17 +3526,17 @@ __attribute__((hot)) Expr* Parser_parse_if_expr(Parser* self) {
 #line 1937 "src/parser.tr"
     Expr* else_e = box_expr(Expr_ctor_EDo(Block_init()));
 #line 1938 "src/parser.tr"
-    __auto_type _t1240 = Parser_peek(self);
-    if (_t1240.tag == Token_KwElif) {
+    __auto_type _t1241 = Parser_peek(self);
+    if (_t1241.tag == Token_KwElif) {
 #line 1940 "src/parser.tr"
         else_e = Parser_parse_if_expr(self);
-    } else if (_t1240.tag == Token_KwElse) {
+    } else if (_t1241.tag == Token_KwElse) {
 #line 1942 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1943 "src/parser.tr"
         Parser_skip_newlines(self);
 #line 1944 "src/parser.tr"
-        if (({ __auto_type _ord_t1241 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1241.tag == Token_make_Colon().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1242 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1242.tag == Token_make_Colon().tag)); _wr; })) {
 #line 1944 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         }
@@ -3545,7 +3545,7 @@ __attribute__((hot)) Expr* Parser_parse_if_expr(Parser* self) {
 #line 1946 "src/parser.tr"
         else_e = box_expr(Expr_ctor_EDo(else_b));
     } else if (1) {
-        __auto_type _ = _t1240;
+        __auto_type _ = _t1241;
         /* pass */
     }
 #line 1948 "src/parser.tr"
@@ -3557,27 +3557,27 @@ __attribute__((hot)) Expr* Parser_parse_ternary(Parser* self) {
 #line 1951 "src/parser.tr"
     Expr* left = Parser_parse_or_expr(self);
 #line 1952 "src/parser.tr"
-    if (({ __auto_type _ord_t1242 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1242.tag == Token_make_Newline().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1243 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1243.tag == Token_make_Newline().tag)); _wr; })) {
 #line 1953 "src/parser.tr"
         return left;
     }
 #line 1956 "src/parser.tr"
-    __auto_type _t1243 = _TR_PTR_DEREF(left);
-    if (_t1243.tag == Expr_EClosure) {
+    __auto_type _t1244 = _TR_PTR_DEREF(left);
+    if (_t1244.tag == Expr_EClosure) {
 #line 1958 "src/parser.tr"
         return left;
     } else if (1) {
-        __auto_type _ = _t1243;
+        __auto_type _ = _t1244;
         /* pass */
     }
 #line 1960 "src/parser.tr"
-    if (({ __auto_type _ord_t1244 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1244.tag == Token_make_KwIf().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1245 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1245.tag == Token_make_KwIf().tag)); _wr; })) {
 #line 1961 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1962 "src/parser.tr"
         Expr* cond = Parser_parse_or_expr(self);
 #line 1963 "src/parser.tr"
-        if (({ __auto_type _ord_t1245 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1245.tag == Token_make_KwElse().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1246 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1246.tag == Token_make_KwElse().tag)); _wr; })) {
 #line 1964 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         }
@@ -3594,7 +3594,7 @@ __attribute__((hot)) Expr* Parser_parse_or_expr(Parser* self) {
 #line 1970 "src/parser.tr"
     Expr* left = Parser_parse_and_expr(self);
 #line 1971 "src/parser.tr"
-    while (({ __auto_type _ord_t1246 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1246.tag == Token_make_KwOr().tag)); _wr; })) {
+    while (({ __auto_type _ord_t1247 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1247.tag == Token_make_KwOr().tag)); _wr; })) {
 #line 1972 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1973 "src/parser.tr"
@@ -3612,7 +3612,7 @@ __attribute__((hot)) Expr* Parser_parse_and_expr(Parser* self) {
 #line 1979 "src/parser.tr"
     Expr* left = Parser_parse_not_expr(self);
 #line 1980 "src/parser.tr"
-    while (({ __auto_type _ord_t1247 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1247.tag == Token_make_KwAnd().tag)); _wr; })) {
+    while (({ __auto_type _ord_t1248 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1248.tag == Token_make_KwAnd().tag)); _wr; })) {
 #line 1981 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1982 "src/parser.tr"
@@ -3628,14 +3628,14 @@ __attribute__((hot)) Expr* Parser_parse_and_expr(Parser* self) {
 
 __attribute__((hot)) Expr* Parser_parse_not_expr(Parser* self) {
 #line 1988 "src/parser.tr"
-    __auto_type _t1248 = Parser_peek(self);
-    if (_t1248.tag == Token_KwNot) {
+    __auto_type _t1249 = Parser_peek(self);
+    if (_t1249.tag == Token_KwNot) {
 #line 1990 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 1991 "src/parser.tr"
         return box_expr(Expr_ctor_EUnaryOp(_tr_str_lit_len("not", 3LL), Parser_parse_not_expr(self)));
     } else if (1) {
-        __auto_type _ = _t1248;
+        __auto_type _ = _t1249;
 #line 1993 "src/parser.tr"
         /* pass */
     }
@@ -3647,13 +3647,13 @@ __attribute__((hot)) Expr* Parser_parse_comparison(Parser* self) {
 #line 1997 "src/parser.tr"
     Expr* left = Parser_parse_bitor_expr(self);
 #line 1999 "src/parser.tr"
-    if (({ __auto_type _ord_t1249 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1249.tag == Token_make_KwNot().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1250 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1250.tag == Token_make_KwNot().tag)); _wr; })) {
 #line 2000 "src/parser.tr"
         long long saved_pos = self->pos;
 #line 2001 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2002 "src/parser.tr"
-        if (({ __auto_type _ord_t1250 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1250.tag == Token_make_KwIn().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1251 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1251.tag == Token_make_KwIn().tag)); _wr; })) {
 #line 2003 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2004 "src/parser.tr"
@@ -3701,13 +3701,13 @@ __attribute__((hot)) Expr* Parser_parse_comparison(Parser* self) {
         return _trret46;
     }
 #line 2019 "src/parser.tr"
-    Expr* result = ({ TrStr _ord_t1251 = (List_TrStr_get(ops, 0LL)); __auto_type _ord_t1252 = (((Expr*)List_ptr_get(operands, 0LL))); __auto_type _ord_t1253 = (((Expr*)List_ptr_get(operands, 1LL))); __auto_type _wr = (box_expr(Expr_ctor_EBinOp(_ord_t1251, _ord_t1252, _ord_t1253))); _tr_str_release(_ord_t1251); _wr; });
+    Expr* result = ({ TrStr _ord_t1252 = (List_TrStr_get(ops, 0LL)); __auto_type _ord_t1253 = (((Expr*)List_ptr_get(operands, 0LL))); __auto_type _ord_t1254 = (((Expr*)List_ptr_get(operands, 1LL))); __auto_type _wr = (box_expr(Expr_ctor_EBinOp(_ord_t1252, _ord_t1253, _ord_t1254))); _tr_str_release(_ord_t1252); _wr; });
 #line 2020 "src/parser.tr"
     long long ci = 1LL;
 #line 2021 "src/parser.tr"
     while ((ci < ops->len)) {
 #line 2022 "src/parser.tr"
-        Expr* cmp = ({ TrStr _ord_t1254 = (List_TrStr_get(ops, ci)); __auto_type _ord_t1255 = (((Expr*)List_ptr_get(operands, ci))); __auto_type _ord_t1256 = (((Expr*)List_ptr_get(operands, (ci + 1LL)))); __auto_type _wr = (box_expr(Expr_ctor_EBinOp(_ord_t1254, _ord_t1255, _ord_t1256))); _tr_str_release(_ord_t1254); _wr; });
+        Expr* cmp = ({ TrStr _ord_t1255 = (List_TrStr_get(ops, ci)); __auto_type _ord_t1256 = (((Expr*)List_ptr_get(operands, ci))); __auto_type _ord_t1257 = (((Expr*)List_ptr_get(operands, (ci + 1LL)))); __auto_type _wr = (box_expr(Expr_ctor_EBinOp(_ord_t1255, _ord_t1256, _ord_t1257))); _tr_str_release(_ord_t1255); _wr; });
 #line 2023 "src/parser.tr"
         result = box_expr(Expr_ctor_EBinOp(_tr_str_lit_len("and", 3LL), result, cmp));
 #line 2024 "src/parser.tr"
@@ -3722,25 +3722,25 @@ __attribute__((hot)) Expr* Parser_parse_comparison(Parser* self) {
 
 __attribute__((hot)) TrStr Parser__peek_cmp_op(Parser* self) {
 #line 2028 "src/parser.tr"
-    __auto_type _t1257 = Parser_peek(self);
-    if (_t1257.tag == Token_EqEq) {
+    __auto_type _t1258 = Parser_peek(self);
+    if (_t1258.tag == Token_EqEq) {
         return _tr_str_lit_len("==", 2LL);
-    } else if (_t1257.tag == Token_NotEq) {
+    } else if (_t1258.tag == Token_NotEq) {
         return _tr_str_lit_len("!=", 2LL);
-    } else if (_t1257.tag == Token_Lt) {
+    } else if (_t1258.tag == Token_Lt) {
         return _tr_str_lit_len("<", 1LL);
-    } else if (_t1257.tag == Token_Gt) {
+    } else if (_t1258.tag == Token_Gt) {
         return _tr_str_lit_len(">", 1LL);
-    } else if (_t1257.tag == Token_LtEq) {
+    } else if (_t1258.tag == Token_LtEq) {
         return _tr_str_lit_len("<=", 2LL);
-    } else if (_t1257.tag == Token_GtEq) {
+    } else if (_t1258.tag == Token_GtEq) {
         return _tr_str_lit_len(">=", 2LL);
-    } else if (_t1257.tag == Token_KwIs) {
+    } else if (_t1258.tag == Token_KwIs) {
         return _tr_str_lit_len("is", 2LL);
-    } else if (_t1257.tag == Token_KwIn) {
+    } else if (_t1258.tag == Token_KwIn) {
         return _tr_str_lit_len("in", 2LL);
     } else if (1) {
-        __auto_type _ = _t1257;
+        __auto_type _ = _t1258;
         return _tr_str_lit_len("", 0LL);
     }
 }
@@ -3749,7 +3749,7 @@ __attribute__((hot)) Expr* Parser_parse_bitor_expr(Parser* self) {
 #line 2040 "src/parser.tr"
     Expr* left = Parser_parse_bitxor_expr(self);
 #line 2041 "src/parser.tr"
-    while (({ __auto_type _ord_t1258 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1258.tag == Token_make_Pipe().tag)); _wr; })) {
+    while (({ __auto_type _ord_t1259 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1259.tag == Token_make_Pipe().tag)); _wr; })) {
 #line 2042 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2043 "src/parser.tr"
@@ -3763,7 +3763,7 @@ __attribute__((hot)) Expr* Parser_parse_bitxor_expr(Parser* self) {
 #line 2047 "src/parser.tr"
     Expr* left = Parser_parse_bitand_expr(self);
 #line 2048 "src/parser.tr"
-    while (({ __auto_type _ord_t1259 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1259.tag == Token_make_Caret().tag)); _wr; })) {
+    while (({ __auto_type _ord_t1260 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1260.tag == Token_make_Caret().tag)); _wr; })) {
 #line 2049 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2050 "src/parser.tr"
@@ -3777,7 +3777,7 @@ __attribute__((hot)) Expr* Parser_parse_bitand_expr(Parser* self) {
 #line 2054 "src/parser.tr"
     Expr* left = Parser_parse_shift_expr(self);
 #line 2055 "src/parser.tr"
-    while (({ __auto_type _ord_t1260 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1260.tag == Token_make_Amp().tag)); _wr; })) {
+    while (({ __auto_type _ord_t1261 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1261.tag == Token_make_Amp().tag)); _wr; })) {
 #line 2056 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2057 "src/parser.tr"
@@ -3793,19 +3793,19 @@ __attribute__((hot)) Expr* Parser_parse_shift_expr(Parser* self) {
 #line 2062 "src/parser.tr"
     while (true) {
 #line 2063 "src/parser.tr"
-        __auto_type _t1261 = Parser_peek(self);
-        if (_t1261.tag == Token_LtLt) {
+        __auto_type _t1262 = Parser_peek(self);
+        if (_t1262.tag == Token_LtLt) {
 #line 2065 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2066 "src/parser.tr"
             left = box_expr(Expr_ctor_EBinOp(_tr_str_lit_len("<<", 2LL), left, Parser_parse_additive(self)));
-        } else if (_t1261.tag == Token_GtGt) {
+        } else if (_t1262.tag == Token_GtGt) {
 #line 2068 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2069 "src/parser.tr"
             left = box_expr(Expr_ctor_EBinOp(_tr_str_lit_len(">>", 2LL), left, Parser_parse_additive(self)));
         } else if (1) {
-            __auto_type _ = _t1261;
+            __auto_type _ = _t1262;
             break;
         }
     }
@@ -3819,15 +3819,15 @@ __attribute__((hot)) Expr* Parser_parse_additive(Parser* self) {
 #line 2075 "src/parser.tr"
     while (true) {
 #line 2076 "src/parser.tr"
-        __auto_type _t1262 = Parser_peek(self);
-        if (_t1262.tag == Token_Plus) {
+        __auto_type _t1263 = Parser_peek(self);
+        if (_t1263.tag == Token_Plus) {
 #line 2078 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2079 "src/parser.tr"
             Parser_skip_newlines_and_indent(self);
 #line 2080 "src/parser.tr"
             left = box_expr(Expr_ctor_EBinOp(_tr_str_lit_len("+", 1LL), left, Parser_parse_multiplicative(self)));
-        } else if (_t1262.tag == Token_Minus) {
+        } else if (_t1263.tag == Token_Minus) {
 #line 2082 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2083 "src/parser.tr"
@@ -3835,7 +3835,7 @@ __attribute__((hot)) Expr* Parser_parse_additive(Parser* self) {
 #line 2084 "src/parser.tr"
             left = box_expr(Expr_ctor_EBinOp(_tr_str_lit_len("-", 1LL), left, Parser_parse_multiplicative(self)));
         } else if (1) {
-            __auto_type _ = _t1262;
+            __auto_type _ = _t1263;
             break;
         }
     }
@@ -3849,29 +3849,29 @@ __attribute__((hot)) Expr* Parser_parse_multiplicative(Parser* self) {
 #line 2090 "src/parser.tr"
     while (true) {
 #line 2091 "src/parser.tr"
-        __auto_type _t1263 = Parser_peek(self);
-        if (_t1263.tag == Token_Star) {
+        __auto_type _t1264 = Parser_peek(self);
+        if (_t1264.tag == Token_Star) {
 #line 2093 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2094 "src/parser.tr"
             left = box_expr(Expr_ctor_EBinOp(_tr_str_lit_len("*", 1LL), left, Parser_parse_unary(self)));
-        } else if (_t1263.tag == Token_Slash) {
+        } else if (_t1264.tag == Token_Slash) {
 #line 2096 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2097 "src/parser.tr"
             left = box_expr(Expr_ctor_EBinOp(_tr_str_lit_len("/", 1LL), left, Parser_parse_unary(self)));
-        } else if (_t1263.tag == Token_Percent) {
+        } else if (_t1264.tag == Token_Percent) {
 #line 2099 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2100 "src/parser.tr"
             left = box_expr(Expr_ctor_EBinOp(_tr_str_lit_len("%", 1LL), left, Parser_parse_unary(self)));
-        } else if (_t1263.tag == Token_FloorDiv) {
+        } else if (_t1264.tag == Token_FloorDiv) {
 #line 2102 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2103 "src/parser.tr"
             left = box_expr(Expr_ctor_EBinOp(_tr_str_lit_len("//", 2LL), left, Parser_parse_unary(self)));
         } else if (1) {
-            __auto_type _ = _t1263;
+            __auto_type _ = _t1264;
             break;
         }
     }
@@ -3883,7 +3883,7 @@ __attribute__((hot)) Expr* Parser_parse_power(Parser* self) {
 #line 2108 "src/parser.tr"
     Expr* base = Parser_parse_postfix(self);
 #line 2109 "src/parser.tr"
-    if (({ __auto_type _ord_t1264 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1264.tag == Token_make_StarStar().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1265 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1265.tag == Token_make_StarStar().tag)); _wr; })) {
 #line 2110 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2112 "src/parser.tr"
@@ -3897,29 +3897,29 @@ __attribute__((hot)) Expr* Parser_parse_power(Parser* self) {
 
 __attribute__((hot)) Expr* Parser_parse_unary(Parser* self) {
 #line 2117 "src/parser.tr"
-    __auto_type _t1265 = Parser_peek(self);
-    if (_t1265.tag == Token_Minus) {
+    __auto_type _t1266 = Parser_peek(self);
+    if (_t1266.tag == Token_Minus) {
 #line 2119 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2120 "src/parser.tr"
         return box_expr(Expr_ctor_EUnaryOp(_tr_str_lit_len("-", 1LL), Parser_parse_unary(self)));
-    } else if (_t1265.tag == Token_Tilde) {
+    } else if (_t1266.tag == Token_Tilde) {
 #line 2122 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2123 "src/parser.tr"
         return box_expr(Expr_ctor_EUnaryOp(_tr_str_lit_len("~", 1LL), Parser_parse_unary(self)));
-    } else if (_t1265.tag == Token_Amp) {
+    } else if (_t1266.tag == Token_Amp) {
 #line 2125 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2126 "src/parser.tr"
         return box_expr(Expr_ctor_EUnaryOp(_tr_str_lit_len("&", 1LL), Parser_parse_unary(self)));
-    } else if (_t1265.tag == Token_Star) {
+    } else if (_t1266.tag == Token_Star) {
 #line 2128 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2129 "src/parser.tr"
         return box_expr(Expr_ctor_EUnaryOp(_tr_str_lit_len("*", 1LL), Parser_parse_unary(self)));
     } else if (1) {
-        __auto_type _ = _t1265;
+        __auto_type _ = _t1266;
 #line 2131 "src/parser.tr"
         /* pass */
     }
@@ -3933,8 +3933,8 @@ __attribute__((hot)) Expr* Parser_parse_postfix(Parser* self) {
 #line 2136 "src/parser.tr"
     while (true) {
 #line 2137 "src/parser.tr"
-        __auto_type _t1266 = Parser_peek(self);
-        if (_t1266.tag == Token_Dot) {
+        __auto_type _t1267 = Parser_peek(self);
+        if (_t1267.tag == Token_Dot) {
 #line 2139 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2140 "src/parser.tr"
@@ -3945,38 +3945,38 @@ __attribute__((hot)) Expr* Parser_parse_postfix(Parser* self) {
                 Parser_emit_diag(self, _tr_str_lit_len("expected a field or method name after '.'", 41LL), _tr_str_lit_len("write the member name right after the dot, e.g. 'value.len' or 'value.method()'.", 80LL));
             }
 #line 2143 "src/parser.tr"
-            __auto_type _t1267 = Parser_peek(self);
-            if (_t1267.tag == Token_LParen) {
+            __auto_type _t1268 = Parser_peek(self);
+            if (_t1268.tag == Token_LParen) {
 #line 2145 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 2146 "src/parser.tr"
-                e = ({ List_ptr* _act_t1269 = (Parser_parse_arg_list(self)); __auto_type _wr = (box_expr(Expr_ctor_EMethodCall(e, attr, _act_t1269))); _tr_drop_val((void*)_act_t1269, ({ static const _TrDropDesc _tdd_t1270 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1270; })); _wr; });
+                e = ({ List_ptr* _act_t1270 = (Parser_parse_arg_list(self)); __auto_type _wr = (box_expr(Expr_ctor_EMethodCall(e, attr, _act_t1270))); _tr_drop_val((void*)_act_t1270, ({ static const _TrDropDesc _tdd_t1271 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1271; })); _wr; });
             } else if (1) {
-                __auto_type _ = _t1267;
+                __auto_type _ = _t1268;
 #line 2148 "src/parser.tr"
                 e = box_expr(Expr_ctor_EPropAccess(e, attr));
             }
             _tr_str_release(attr);
-        } else if (_t1266.tag == Token_LParen) {
+        } else if (_t1267.tag == Token_LParen) {
 #line 2150 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2155 "src/parser.tr"
-            __auto_type _t1271 = _TR_PTR_DEREF(e);
-            if (_t1271.tag == Expr_EIdent) {
-                __auto_type _pf_nm = _t1271.data.EIdent.name;
+            __auto_type _t1272 = _TR_PTR_DEREF(e);
+            if (_t1272.tag == Expr_EIdent) {
+                __auto_type _pf_nm = _t1272.data.EIdent.name;
 #line 2157 "src/parser.tr"
                 if (_tr_dict_contains(self->import_aliases, _tr_strz(_pf_nm))) {
 #line 2158 "src/parser.tr"
-                    e = ({ TrStr _at_t1272 = (_tr_str_retain(_tr_str_unbox(_tr_dict_get(self->import_aliases, _tr_strz(_pf_nm))))); __auto_type _wr = (box_expr(Expr_ctor_EIdent(_at_t1272))); _tr_str_release(_at_t1272); _wr; });
+                    e = ({ TrStr _at_t1273 = (_tr_str_retain(_tr_str_unbox(_tr_dict_get(self->import_aliases, _tr_strz(_pf_nm))))); __auto_type _wr = (box_expr(Expr_ctor_EIdent(_at_t1273))); _tr_str_release(_at_t1273); _wr; });
                 }
             } else if (1) {
-                __auto_type _ = _t1271;
+                __auto_type _ = _t1272;
 #line 2160 "src/parser.tr"
                 /* pass */
             }
 #line 2161 "src/parser.tr"
-            e = ({ List_ptr* _act_t1274 = (Parser_parse_arg_list(self)); __auto_type _wr = (box_expr(Expr_ctor_ECall(e, _act_t1274))); _tr_drop_val((void*)_act_t1274, ({ static const _TrDropDesc _tdd_t1275 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1275; })); _wr; });
-        } else if (_t1266.tag == Token_LBracket) {
+            e = ({ List_ptr* _act_t1275 = (Parser_parse_arg_list(self)); __auto_type _wr = (box_expr(Expr_ctor_ECall(e, _act_t1275))); _tr_drop_val((void*)_act_t1275, ({ static const _TrDropDesc _tdd_t1276 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1276; })); _wr; });
+        } else if (_t1267.tag == Token_LBracket) {
 #line 2163 "src/parser.tr"
             long long ix_oln = Parser_cur_line(self);
 #line 2164 "src/parser.tr"
@@ -3986,7 +3986,7 @@ __attribute__((hot)) Expr* Parser_parse_postfix(Parser* self) {
 #line 2170 "src/parser.tr"
             Expr* idx = ((Expr*)(0LL));
 #line 2171 "src/parser.tr"
-            if (({ __auto_type _ord_t1276 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1276.tag == Token_make_KwDef().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1277 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1277.tag == Token_make_KwDef().tag)); _wr; })) {
 #line 2172 "src/parser.tr"
                 idx = box_expr(Expr_ctor_ETypeArg(box_asttype(Parser_parse_type(self))));
             } else {
@@ -3996,13 +3996,13 @@ __attribute__((hot)) Expr* Parser_parse_postfix(Parser* self) {
 #line 2184 "src/parser.tr"
             List_ptr* _ti_extra = (void*)List_ptr_new();
 #line 2185 "src/parser.tr"
-            while (({ __auto_type _ord_t1277 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1277.tag == Token_make_Comma().tag)); _wr; })) {
+            while (({ __auto_type _ord_t1278 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1278.tag == Token_make_Comma().tag)); _wr; })) {
 #line 2186 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 2187 "src/parser.tr"
                 Parser_skip_newlines_and_indent(self);
 #line 2188 "src/parser.tr"
-                if (({ __auto_type _ord_t1278 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1278.tag == Token_make_KwDef().tag)); _wr; })) {
+                if (({ __auto_type _ord_t1279 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1279.tag == Token_make_KwDef().tag)); _wr; })) {
 #line 2189 "src/parser.tr"
                     List_ptr_append(_ti_extra, box_expr(Expr_ctor_ETypeArg(box_asttype(Parser_parse_type(self)))));
                 } else {
@@ -4034,18 +4034,18 @@ __attribute__((hot)) Expr* Parser_parse_postfix(Parser* self) {
 #line 2201 "src/parser.tr"
             e = box_expr(Expr_ctor_EIndex(e, idx));
             List_ptr_free(_ti_extra);
-        } else if (_t1266.tag == Token_Question) {
+        } else if (_t1267.tag == Token_Question) {
 #line 2203 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2204 "src/parser.tr"
             e = box_expr(Expr_ctor_ETryExpr(e));
-        } else if (_t1266.tag == Token_KwAs) {
+        } else if (_t1267.tag == Token_KwAs) {
 #line 2206 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2207 "src/parser.tr"
             e = box_expr(Expr_ctor_ECast(e, box_asttype(Parser_parse_type(self))));
         } else if (1) {
-            __auto_type _ = _t1266;
+            __auto_type _ = _t1267;
             break;
         }
     }
@@ -4055,37 +4055,37 @@ __attribute__((hot)) Expr* Parser_parse_postfix(Parser* self) {
 
 __attribute__((hot)) void Parser_emit_diag_at(Parser* self, long long ln, long long col, TrStr msg, TrStr hint) {
 #line 2215 "src/parser.tr"
-    ({ __auto_type _ord_t1279 = (({ TrStr _tr_cl = (c_red(_tr_str_lit_len("error", 5LL))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": ", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); ({ ({ TrStr _ps = ({ TrStr _tr_cl = (_ord_t1279); TrStr _tr_cr = (c_bold(msg)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; }); printf("%s", _tr_strz(_ps)); _tr_str_release(_ps); }); printf("\n"); }); });
+    ({ __auto_type _ord_t1280 = (({ TrStr _tr_cl = (c_red(_tr_str_lit_len("error", 5LL))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": ", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); ({ ({ TrStr _ps = ({ TrStr _tr_cl = (_ord_t1280); TrStr _tr_cr = (c_bold(msg)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; }); printf("%s", _tr_strz(_ps)); _tr_str_release(_ps); }); printf("\n"); }); });
 #line 2216 "src/parser.tr"
     TrStr loc = _tr_str_lit_len("", 0LL);
 #line 2217 "src/parser.tr"
     if ((_tr_str_lenv((self->current_file)) > 0LL)) {
 #line 2218 "src/parser.tr"
-        TrStr _strtmp_t1280 = _tr_str_retain(self->current_file);
+        TrStr _strtmp_t1281 = _tr_str_retain(self->current_file);
         _tr_str_release(loc);
-        loc = _strtmp_t1280;
+        loc = _strtmp_t1281;
     }
 #line 2219 "src/parser.tr"
     TrStr head = ({ TrStr _tr_cl = (_tr_strx_concatv((loc), (_tr_str_lit_len(":", 1LL)))); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(ln)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; });
 #line 2220 "src/parser.tr"
     if ((col > 0LL)) {
 #line 2221 "src/parser.tr"
-        ({ TrStr _ap_t1281 = (_tr_str_lit_len(":", 1LL)); TrStr _ap_t1282 = (_tr_str_wrap(_tr_int_to_str((long long)(col)))); _tr_str_append(&head, _ap_t1281); _tr_str_append(&head, _ap_t1282); _tr_str_release(_ap_t1282); });
+        ({ TrStr _ap_t1282 = (_tr_str_lit_len(":", 1LL)); TrStr _ap_t1283 = (_tr_str_wrap(_tr_int_to_str((long long)(col)))); _tr_str_append(&head, _ap_t1282); _tr_str_append(&head, _ap_t1283); _tr_str_release(_ap_t1283); });
     }
 #line 2222 "src/parser.tr"
     ({ ({ TrStr _ps = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cr = (c_cyan(_tr_str_lit_len("-->", 3LL))); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("  ", 2LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" ", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (head)); _tr_str_release(_tr_cl); _tr_cres; }); printf("%s", _tr_strz(_ps)); _tr_str_release(_ps); }); printf("\n"); });
 #line 2223 "src/parser.tr"
     if (((_tr_str_lenv((self->src_text)) > 0LL) && (ln > 0LL))) {
 #line 2224 "src/parser.tr"
-        TrStr srcline = ({ TrStr _apt_t1283 = _tr_str_retain(self->src_text); __auto_type _wr = (_nth_source_line(_apt_t1283, ln)); _tr_str_release(_apt_t1283); _wr; });
+        TrStr srcline = ({ TrStr _apt_t1284 = _tr_str_retain(self->src_text); __auto_type _wr = (_nth_source_line(_apt_t1284, ln)); _tr_str_release(_apt_t1284); _wr; });
 #line 2225 "src/parser.tr"
         long long full_col2 = col;
 #line 2226 "src/parser.tr"
         long long col2 = _clip_col(srcline, full_col2);
 #line 2227 "src/parser.tr"
-        TrStr _strtmp_t1284 = _clip_line(srcline, full_col2);
+        TrStr _strtmp_t1285 = _clip_line(srcline, full_col2);
         _tr_str_release(srcline);
-        srcline = _strtmp_t1284;
+        srcline = _strtmp_t1285;
 #line 2228 "src/parser.tr"
         if ((_tr_str_lenv((srcline)) > 0LL)) {
 #line 2229 "src/parser.tr"
@@ -4097,7 +4097,7 @@ __attribute__((hot)) void Parser_emit_diag_at(Parser* self, long long ln, long l
 #line 2232 "src/parser.tr"
             if ((col > 0LL)) {
 #line 2233 "src/parser.tr"
-                ({ __auto_type _ord_t1285 = (c_dim(gbar)); __auto_type _ord_t1286 = (({ TrStr _tr_cl = (_ord_t1285); TrStr _tr_cr = (_spaces((col2 - 1LL))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); ({ ({ TrStr _ps = ({ TrStr _tr_cl = (_ord_t1286); TrStr _tr_cr = (c_red(_tr_str_lit_len("^", 1LL))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; }); printf("%s", _tr_strz(_ps)); _tr_str_release(_ps); }); printf("\n"); }); });
+                ({ __auto_type _ord_t1286 = (c_dim(gbar)); __auto_type _ord_t1287 = (({ TrStr _tr_cl = (_ord_t1286); TrStr _tr_cr = (_spaces((col2 - 1LL))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); ({ ({ TrStr _ps = ({ TrStr _tr_cl = (_ord_t1287); TrStr _tr_cr = (c_red(_tr_str_lit_len("^", 1LL))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; }); printf("%s", _tr_strz(_ps)); _tr_str_release(_ps); }); printf("\n"); }); });
             }
             _tr_str_release(gnum);
             _tr_str_release(gbar);
@@ -4117,40 +4117,40 @@ __attribute__((hot)) void Parser_emit_diag_at(Parser* self, long long ln, long l
 
 __attribute__((hot)) void Parser_expect_rparen(Parser* self, long long oln, long long ocol, TrStr what) {
 #line 2243 "src/parser.tr"
-    __auto_type _t1287 = Parser_peek(self);
-    if (_t1287.tag == Token_RParen) {
+    __auto_type _t1288 = Parser_peek(self);
+    if (_t1288.tag == Token_RParen) {
 #line 2245 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else if (1) {
-        __auto_type _ = _t1287;
+        __auto_type _ = _t1288;
 #line 2247 "src/parser.tr"
-        ({ TrStr _at_t1288 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("unclosed '(' — ", 17LL)), (what))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" is never closed", 16LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag_at(self, oln, ocol, _at_t1288, _tr_str_lit_len("add the matching ')'.", 21LL)); _tr_str_release(_at_t1288); });
+        ({ TrStr _at_t1289 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("unclosed '(' — ", 17LL)), (what))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" is never closed", 16LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag_at(self, oln, ocol, _at_t1289, _tr_str_lit_len("add the matching ')'.", 21LL)); _tr_str_release(_at_t1289); });
     }
 }
 
 __attribute__((hot)) void Parser_expect_rbracket(Parser* self, long long oln, long long ocol, TrStr what) {
 #line 2249 "src/parser.tr"
-    __auto_type _t1289 = Parser_peek(self);
-    if (_t1289.tag == Token_RBracket) {
+    __auto_type _t1290 = Parser_peek(self);
+    if (_t1290.tag == Token_RBracket) {
 #line 2251 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else if (1) {
-        __auto_type _ = _t1289;
+        __auto_type _ = _t1290;
 #line 2253 "src/parser.tr"
-        ({ TrStr _at_t1290 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("unclosed '[' — ", 17LL)), (what))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" is never closed", 16LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag_at(self, oln, ocol, _at_t1290, _tr_str_lit_len("add the matching ']'.", 21LL)); _tr_str_release(_at_t1290); });
+        ({ TrStr _at_t1291 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("unclosed '[' — ", 17LL)), (what))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" is never closed", 16LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag_at(self, oln, ocol, _at_t1291, _tr_str_lit_len("add the matching ']'.", 21LL)); _tr_str_release(_at_t1291); });
     }
 }
 
 __attribute__((hot)) void Parser_expect_rbrace(Parser* self, long long oln, long long ocol, TrStr what) {
 #line 2255 "src/parser.tr"
-    __auto_type _t1291 = Parser_peek(self);
-    if (_t1291.tag == Token_RBrace) {
+    __auto_type _t1292 = Parser_peek(self);
+    if (_t1292.tag == Token_RBrace) {
 #line 2257 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else if (1) {
-        __auto_type _ = _t1291;
+        __auto_type _ = _t1292;
 #line 2259 "src/parser.tr"
-        ({ TrStr _at_t1292 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("unclosed '{' — ", 17LL)), (what))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" is never closed", 16LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag_at(self, oln, ocol, _at_t1292, _tr_str_lit_len("add the matching '}'.", 21LL)); _tr_str_release(_at_t1292); });
+        ({ TrStr _at_t1293 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("unclosed '{' — ", 17LL)), (what))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" is never closed", 16LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag_at(self, oln, ocol, _at_t1293, _tr_str_lit_len("add the matching '}'.", 21LL)); _tr_str_release(_at_t1293); });
     }
 }
 
@@ -4175,12 +4175,12 @@ __attribute__((hot)) List_ptr* Parser_parse_arg_list(Parser* self) {
 #line 2272 "src/parser.tr"
         Parser_skip_newlines_and_indent(self);
 #line 2273 "src/parser.tr"
-        __auto_type _t1293 = Parser_peek(self);
-        if ((_t1293.tag == Token_RParen || _t1293.tag == Token_Eof)) {
+        __auto_type _t1294 = Parser_peek(self);
+        if ((_t1294.tag == Token_RParen || _t1294.tag == Token_Eof)) {
 #line 2275 "src/parser.tr"
             going = false;
         } else if (1) {
-            __auto_type _ = _t1293;
+            __auto_type _ = _t1294;
 #line 2277 "src/parser.tr"
             /* pass */
         }
@@ -4189,14 +4189,14 @@ __attribute__((hot)) List_ptr* Parser_parse_arg_list(Parser* self) {
 #line 2279 "src/parser.tr"
             List_ptr_append(el, Parser_parse_expr(self));
 #line 2280 "src/parser.tr"
-            __auto_type _t1294 = Parser_peek(self);
-            if (_t1294.tag == Token_Comma) {
+            __auto_type _t1295 = Parser_peek(self);
+            if (_t1295.tag == Token_Comma) {
 #line 2282 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 2283 "src/parser.tr"
                 Parser_skip_newlines_and_indent(self);
             } else if (1) {
-                __auto_type _ = _t1294;
+                __auto_type _ = _t1295;
 #line 2285 "src/parser.tr"
                 going = false;
             }
@@ -4211,142 +4211,142 @@ __attribute__((hot)) List_ptr* Parser_parse_arg_list(Parser* self) {
 __attribute__((hot)) Expr* Parser_parse_primary(Parser* self) {
     size_t _tr_armark __attribute__((cleanup(_tr_ar_cleanup))) = _tr_ar_mark();
 #line 2290 "src/parser.tr"
-    __auto_type _t1295 = Parser_peek(self);
-    if (_t1295.tag == Token_IntLit) {
-        __auto_type v = _t1295.data.IntLit.val;
+    __auto_type _t1296 = Parser_peek(self);
+    if (_t1296.tag == Token_IntLit) {
+        __auto_type v = _t1296.data.IntLit.val;
 #line 2292 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2293 "src/parser.tr"
         return box_expr(Expr_ctor_ELitInt(v));
-    } else if (_t1295.tag == Token_FloatLit) {
-        __auto_type v = _t1295.data.FloatLit.val;
+    } else if (_t1296.tag == Token_FloatLit) {
+        __auto_type v = _t1296.data.FloatLit.val;
 #line 2295 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2296 "src/parser.tr"
         return box_expr(Expr_ctor_ELitFloat(v));
-    } else if (_t1295.tag == Token_StrLit) {
-        __auto_type s = _t1295.data.StrLit.val;
-__auto_type blen = _t1295.data.StrLit.blen;
+    } else if (_t1296.tag == Token_StrLit) {
+        __auto_type s = _t1296.data.StrLit.val;
+__auto_type blen = _t1296.data.StrLit.blen;
 #line 2298 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2299 "src/parser.tr"
         Expr* _trret48 = box_expr(Expr_ctor_ELitStr(s, blen));
         return _trret48;
-    } else if (_t1295.tag == Token_TripleStrLit) {
-        __auto_type s = _t1295.data.TripleStrLit.val;
-__auto_type blen = _t1295.data.TripleStrLit.blen;
+    } else if (_t1296.tag == Token_TripleStrLit) {
+        __auto_type s = _t1296.data.TripleStrLit.val;
+__auto_type blen = _t1296.data.TripleStrLit.blen;
 #line 2301 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2302 "src/parser.tr"
         Expr* _trret49 = box_expr(Expr_ctor_ELitStr(s, blen));
         return _trret49;
-    } else if (_t1295.tag == Token_RawStrLit) {
-        __auto_type s = _t1295.data.RawStrLit.val;
-__auto_type blen = _t1295.data.RawStrLit.blen;
+    } else if (_t1296.tag == Token_RawStrLit) {
+        __auto_type s = _t1296.data.RawStrLit.val;
+__auto_type blen = _t1296.data.RawStrLit.blen;
 #line 2304 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2305 "src/parser.tr"
         Expr* _trret50 = box_expr(Expr_ctor_ERawStr(s, blen));
         return _trret50;
-    } else if (_t1295.tag == Token_ByteStrLit) {
-        __auto_type s = _t1295.data.ByteStrLit.val;
-__auto_type blen = _t1295.data.ByteStrLit.blen;
+    } else if (_t1296.tag == Token_ByteStrLit) {
+        __auto_type s = _t1296.data.ByteStrLit.val;
+__auto_type blen = _t1296.data.ByteStrLit.blen;
 #line 2307 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2308 "src/parser.tr"
         Expr* _trret51 = box_expr(Expr_ctor_ELitBytes(s, blen));
         return _trret51;
-    } else if (_t1295.tag == Token_FStrLit) {
-        __auto_type s = _t1295.data.FStrLit.val;
-__auto_type blen = _t1295.data.FStrLit.blen;
+    } else if (_t1296.tag == Token_FStrLit) {
+        __auto_type s = _t1296.data.FStrLit.val;
+__auto_type blen = _t1296.data.FStrLit.blen;
 #line 2310 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2311 "src/parser.tr"
         Expr* _trret52 = Parser_parse_fstring(self, s, blen);
         return _trret52;
-    } else if (_t1295.tag == Token_CharLit) {
-        __auto_type v = _t1295.data.CharLit.val;
+    } else if (_t1296.tag == Token_CharLit) {
+        __auto_type v = _t1296.data.CharLit.val;
 #line 2313 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2314 "src/parser.tr"
         return box_expr(Expr_ctor_ELitChar(v));
-    } else if (_t1295.tag == Token_BoolLit) {
-        __auto_type v = _t1295.data.BoolLit.val;
+    } else if (_t1296.tag == Token_BoolLit) {
+        __auto_type v = _t1296.data.BoolLit.val;
 #line 2316 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2317 "src/parser.tr"
         return box_expr(Expr_ctor_ELitBool(v));
-    } else if (_t1295.tag == Token_KwTrue) {
+    } else if (_t1296.tag == Token_KwTrue) {
 #line 2319 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2320 "src/parser.tr"
         return box_expr(Expr_ctor_ELitBool(true));
-    } else if (_t1295.tag == Token_KwFalse) {
+    } else if (_t1296.tag == Token_KwFalse) {
 #line 2322 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2323 "src/parser.tr"
         return box_expr(Expr_ctor_ELitBool(false));
-    } else if (_t1295.tag == Token_KwNone) {
+    } else if (_t1296.tag == Token_KwNone) {
 #line 2325 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2326 "src/parser.tr"
         return box_expr(Expr_make_ELitNone());
-    } else if (_t1295.tag == Token_KwInt) {
+    } else if (_t1296.tag == Token_KwInt) {
 #line 2328 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2329 "src/parser.tr"
         return box_expr(Expr_ctor_EIdent(_tr_str_lit_len("int", 3LL)));
-    } else if (_t1295.tag == Token_KwFloat) {
+    } else if (_t1296.tag == Token_KwFloat) {
 #line 2331 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2332 "src/parser.tr"
         return box_expr(Expr_ctor_EIdent(_tr_str_lit_len("float", 5LL)));
-    } else if (_t1295.tag == Token_KwBool) {
+    } else if (_t1296.tag == Token_KwBool) {
 #line 2334 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2335 "src/parser.tr"
         return box_expr(Expr_ctor_EIdent(_tr_str_lit_len("bool", 4LL)));
-    } else if ((_t1295.tag == Token_KwStr || _t1295.tag == Token_KwString)) {
+    } else if ((_t1296.tag == Token_KwStr || _t1296.tag == Token_KwString)) {
 #line 2337 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2338 "src/parser.tr"
         return box_expr(Expr_ctor_EIdent(_tr_str_lit_len("str", 3LL)));
-    } else if (_t1295.tag == Token_KwChar) {
+    } else if (_t1296.tag == Token_KwChar) {
 #line 2340 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2341 "src/parser.tr"
         return box_expr(Expr_ctor_EIdent(_tr_str_lit_len("char", 4LL)));
-    } else if (_t1295.tag == Token_KwVoid) {
+    } else if (_t1296.tag == Token_KwVoid) {
 #line 2343 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2344 "src/parser.tr"
         return box_expr(Expr_ctor_EIdent(_tr_str_lit_len("void", 4LL)));
-    } else if (_t1295.tag == Token_KwSuper) {
+    } else if (_t1296.tag == Token_KwSuper) {
 #line 2346 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2347 "src/parser.tr"
         TrStr super_base = _tr_str_lit_len("", 0LL);
 #line 2348 "src/parser.tr"
-        if (({ __auto_type _ord_t1296 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1296.tag == Token_make_LParen().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1297 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1297.tag == Token_make_LParen().tag)); _wr; })) {
 #line 2349 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2350 "src/parser.tr"
-            TrStr _strtmp_t1297 = Parser_consume_ident(self);
+            TrStr _strtmp_t1298 = Parser_consume_ident(self);
             _tr_str_release(super_base);
-            super_base = _strtmp_t1297;
+            super_base = _strtmp_t1298;
 #line 2351 "src/parser.tr"
-            if (({ __auto_type _ord_t1298 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1298.tag == Token_make_RParen().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1299 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1299.tag == Token_make_RParen().tag)); _wr; })) {
 #line 2352 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
             }
 #line 2353 "src/parser.tr"
-            if (({ __auto_type _ord_t1299 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1299.tag == Token_make_Dot().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1300 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1300.tag == Token_make_Dot().tag)); _wr; })) {
 #line 2354 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 2355 "src/parser.tr"
                 TrStr super_method = Parser_consume_ident(self);
 #line 2356 "src/parser.tr"
-                if (({ __auto_type _ord_t1300 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1300.tag == Token_make_LParen().tag)); _wr; })) {
+                if (({ __auto_type _ord_t1301 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1301.tag == Token_make_LParen().tag)); _wr; })) {
 #line 2357 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
 #line 2358 "src/parser.tr"
@@ -4368,23 +4368,23 @@ __auto_type blen = _t1295.data.FStrLit.blen;
             }
         }
 #line 2362 "src/parser.tr"
-        if (({ __auto_type _ord_t1301 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1301.tag == Token_make_Dot().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1302 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1302.tag == Token_make_Dot().tag)); _wr; })) {
 #line 2363 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2364 "src/parser.tr"
             TrStr super_next = Parser_consume_ident(self);
 #line 2365 "src/parser.tr"
-            if (({ __auto_type _ord_t1302 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1302.tag == Token_make_Dot().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1303 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1303.tag == Token_make_Dot().tag)); _wr; })) {
 #line 2366 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 2367 "src/parser.tr"
-                TrStr _strtmp_t1303 = _tr_str_retain(super_next);
+                TrStr _strtmp_t1304 = _tr_str_retain(super_next);
                 _tr_str_release(super_base);
-                super_base = _strtmp_t1303;
+                super_base = _strtmp_t1304;
 #line 2368 "src/parser.tr"
                 TrStr super_method2 = Parser_consume_ident(self);
 #line 2369 "src/parser.tr"
-                if (({ __auto_type _ord_t1304 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1304.tag == Token_make_LParen().tag)); _wr; })) {
+                if (({ __auto_type _ord_t1305 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1305.tag == Token_make_LParen().tag)); _wr; })) {
 #line 2370 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
 #line 2371 "src/parser.tr"
@@ -4407,7 +4407,7 @@ __auto_type blen = _t1295.data.FStrLit.blen;
                 _tr_str_release(super_method2);
             } else {
 #line 2376 "src/parser.tr"
-                if (({ __auto_type _ord_t1305 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1305.tag == Token_make_LParen().tag)); _wr; })) {
+                if (({ __auto_type _ord_t1306 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1306.tag == Token_make_LParen().tag)); _wr; })) {
 #line 2377 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
 #line 2378 "src/parser.tr"
@@ -4432,16 +4432,16 @@ __auto_type blen = _t1295.data.FStrLit.blen;
         Expr* _trret59 = box_expr(Expr_ctor_EIdent(_tr_str_lit_len("super", 5LL)));
         _tr_str_release(super_base);
         return _trret59;
-    } else if (_t1295.tag == Token_Ident) {
-        __auto_type name = _t1295.data.Ident.name;
+    } else if (_t1296.tag == Token_Ident) {
+        __auto_type name = _t1296.data.Ident.name;
 #line 2384 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2387 "src/parser.tr"
-        if (({ __auto_type _ord_t1306 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1306.tag == Token_make_Bang().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1307 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1307.tag == Token_make_Bang().tag)); _wr; })) {
 #line 2388 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2389 "src/parser.tr"
-            if (({ __auto_type _ord_t1307 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1307.tag == Token_make_LParen().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1308 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1308.tag == Token_make_LParen().tag)); _wr; })) {
 #line 2390 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 2391 "src/parser.tr"
@@ -4455,34 +4455,34 @@ __auto_type blen = _t1295.data.FStrLit.blen;
 #line 2393 "src/parser.tr"
         Expr* _trret61 = box_expr(Expr_ctor_EIdent(name));
         return _trret61;
-    } else if (_t1295.tag == Token_KwSizeOf) {
+    } else if (_t1296.tag == Token_KwSizeOf) {
 #line 2395 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2396 "src/parser.tr"
-        __auto_type _t1308 = Parser_peek(self);
-        if (_t1308.tag == Token_LParen) {
+        __auto_type _t1309 = Parser_peek(self);
+        if (_t1309.tag == Token_LParen) {
 #line 2398 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else if (1) {
-            __auto_type _ = _t1308;
+            __auto_type _ = _t1309;
 #line 2400 "src/parser.tr"
             /* pass */
         }
 #line 2401 "src/parser.tr"
         AstType** ty = box_asttype(Parser_parse_type(self));
 #line 2402 "src/parser.tr"
-        __auto_type _t1309 = Parser_peek(self);
-        if (_t1309.tag == Token_RParen) {
+        __auto_type _t1310 = Parser_peek(self);
+        if (_t1310.tag == Token_RParen) {
 #line 2404 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else if (1) {
-            __auto_type _ = _t1309;
+            __auto_type _ = _t1310;
 #line 2406 "src/parser.tr"
             /* pass */
         }
 #line 2407 "src/parser.tr"
         return box_expr(Expr_ctor_ESizeOf(ty));
-    } else if (_t1295.tag == Token_LParen) {
+    } else if (_t1296.tag == Token_LParen) {
 #line 2409 "src/parser.tr"
         long long p_oln = Parser_cur_line(self);
 #line 2410 "src/parser.tr"
@@ -4492,18 +4492,18 @@ __auto_type blen = _t1295.data.FStrLit.blen;
 #line 2412 "src/parser.tr"
         Parser_skip_newlines(self);
 #line 2413 "src/parser.tr"
-        if (({ __auto_type _ord_t1310 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1310.tag == Token_make_RParen().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1311 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1311.tag == Token_make_RParen().tag)); _wr; })) {
 #line 2414 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2415 "src/parser.tr"
-            return ({ List_ptr* _act_t1312 = ((void*)List_ptr_new()); __auto_type _wr = (box_expr(Expr_ctor_ETuple(_act_t1312))); _tr_drop_val((void*)_act_t1312, ({ static const _TrDropDesc _tdd_t1313 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1313; })); _wr; });
+            return ({ List_ptr* _act_t1313 = ((void*)List_ptr_new()); __auto_type _wr = (box_expr(Expr_ctor_ETuple(_act_t1313))); _tr_drop_val((void*)_act_t1313, ({ static const _TrDropDesc _tdd_t1314 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1314; })); _wr; });
         }
 #line 2416 "src/parser.tr"
         Expr* e = Parser_parse_expr(self);
 #line 2417 "src/parser.tr"
         Parser_skip_newlines(self);
 #line 2418 "src/parser.tr"
-        if (({ __auto_type _ord_t1314 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1314.tag == Token_make_Comma().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1315 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1315.tag == Token_make_Comma().tag)); _wr; })) {
 #line 2419 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2420 "src/parser.tr"
@@ -4513,13 +4513,13 @@ __auto_type blen = _t1295.data.FStrLit.blen;
 #line 2422 "src/parser.tr"
             List_ptr_append(items, e);
 #line 2423 "src/parser.tr"
-            while ((({ __auto_type _ord_t1315 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1315.tag != Token_make_RParen().tag)); _wr; }) && ({ __auto_type _ord_t1316 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1316.tag != Token_make_Eof().tag)); _wr; }))) {
+            while ((({ __auto_type _ord_t1316 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1316.tag != Token_make_RParen().tag)); _wr; }) && ({ __auto_type _ord_t1317 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1317.tag != Token_make_Eof().tag)); _wr; }))) {
 #line 2424 "src/parser.tr"
                 List_ptr_append(items, Parser_parse_expr(self));
 #line 2425 "src/parser.tr"
                 Parser_skip_newlines(self);
 #line 2426 "src/parser.tr"
-                if (({ __auto_type _ord_t1317 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1317.tag == Token_make_Comma().tag)); _wr; })) {
+                if (({ __auto_type _ord_t1318 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1318.tag == Token_make_Comma().tag)); _wr; })) {
 #line 2427 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
 #line 2428 "src/parser.tr"
@@ -4539,7 +4539,7 @@ __auto_type blen = _t1295.data.FStrLit.blen;
 #line 2435 "src/parser.tr"
             return e;
         }
-    } else if (_t1295.tag == Token_LBracket) {
+    } else if (_t1296.tag == Token_LBracket) {
 #line 2437 "src/parser.tr"
         long long lb_oln = Parser_cur_line(self);
 #line 2438 "src/parser.tr"
@@ -4549,33 +4549,33 @@ __auto_type blen = _t1295.data.FStrLit.blen;
 #line 2440 "src/parser.tr"
         Parser_skip_newlines(self);
 #line 2441 "src/parser.tr"
-        if (({ __auto_type _ord_t1318 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1318.tag == Token_make_RBracket().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1319 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1319.tag == Token_make_RBracket().tag)); _wr; })) {
 #line 2442 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2443 "src/parser.tr"
-            return ({ List_ptr* _act_t1320 = ((void*)List_ptr_new()); __auto_type _wr = (box_expr(Expr_ctor_EList(_act_t1320))); _tr_drop_val((void*)_act_t1320, ({ static const _TrDropDesc _tdd_t1321 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1321; })); _wr; });
+            return ({ List_ptr* _act_t1321 = ((void*)List_ptr_new()); __auto_type _wr = (box_expr(Expr_ctor_EList(_act_t1321))); _tr_drop_val((void*)_act_t1321, ({ static const _TrDropDesc _tdd_t1322 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1322; })); _wr; });
         }
 #line 2444 "src/parser.tr"
         Expr* first = Parser_parse_or_expr(self);
 #line 2445 "src/parser.tr"
         Parser_skip_newlines(self);
 #line 2446 "src/parser.tr"
-        if (({ __auto_type _ord_t1322 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1322.tag == Token_make_KwFor().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1323 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1323.tag == Token_make_KwFor().tag)); _wr; })) {
 #line 2447 "src/parser.tr"
             List_ptr* generators = (void*)List_ptr_new();
 #line 2448 "src/parser.tr"
-            while (({ __auto_type _ord_t1323 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1323.tag == Token_make_KwFor().tag)); _wr; })) {
+            while (({ __auto_type _ord_t1324 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1324.tag == Token_make_KwFor().tag)); _wr; })) {
 #line 2449 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 2450 "src/parser.tr"
                 TrStr target = Parser_consume_ident(self);
 #line 2451 "src/parser.tr"
-                __auto_type _t1324 = Parser_peek(self);
-                if (_t1324.tag == Token_KwIn) {
+                __auto_type _t1325 = Parser_peek(self);
+                if (_t1325.tag == Token_KwIn) {
 #line 2453 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
                 } else if (1) {
-                    __auto_type _ = _t1324;
+                    __auto_type _ = _t1325;
 #line 2455 "src/parser.tr"
                     /* pass */
                 }
@@ -4584,7 +4584,7 @@ __auto_type blen = _t1295.data.FStrLit.blen;
 #line 2457 "src/parser.tr"
                 List_ptr* ifs = (void*)List_ptr_new();
 #line 2458 "src/parser.tr"
-                while (({ __auto_type _ord_t1325 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1325.tag == Token_make_KwIf().tag)); _wr; })) {
+                while (({ __auto_type _ord_t1326 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1326.tag == Token_make_KwIf().tag)); _wr; })) {
 #line 2459 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
 #line 2460 "src/parser.tr"
@@ -4593,7 +4593,7 @@ __auto_type blen = _t1295.data.FStrLit.blen;
 #line 2461 "src/parser.tr"
                 Comprehension* c = Comprehension_init(target, iter);
 #line 2462 "src/parser.tr"
-                { void* _cfn_t1327 = (void*)(((List_ptr*)_tr_coll_retain(ifs))); void* _cfo_t1327 = (void*)(c->ifs); c->ifs = (List_ptr*)_cfn_t1327; _tr_ar_coll(_cfo_t1327, ({ static const _TrDropDesc _tdd_t1326 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1326; })); }
+                { void* _cfn_t1328 = (void*)(((List_ptr*)_tr_coll_retain(ifs))); void* _cfo_t1328 = (void*)(c->ifs); c->ifs = (List_ptr*)_cfn_t1328; _tr_ar_coll(_cfo_t1328, ({ static const _TrDropDesc _tdd_t1327 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1327; })); }
 #line 2463 "src/parser.tr"
                 { /* unsafe block */
 #line 2464 "src/parser.tr"
@@ -4616,19 +4616,19 @@ __auto_type blen = _t1295.data.FStrLit.blen;
 #line 2470 "src/parser.tr"
         List_ptr_append(items, first);
 #line 2471 "src/parser.tr"
-        if (({ __auto_type _ord_t1328 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1328.tag == Token_make_Comma().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1329 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1329.tag == Token_make_Comma().tag)); _wr; })) {
 #line 2472 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2473 "src/parser.tr"
             Parser_skip_newlines(self);
 #line 2474 "src/parser.tr"
-            while ((({ __auto_type _ord_t1329 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1329.tag != Token_make_RBracket().tag)); _wr; }) && ({ __auto_type _ord_t1330 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1330.tag != Token_make_Eof().tag)); _wr; }))) {
+            while ((({ __auto_type _ord_t1330 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1330.tag != Token_make_RBracket().tag)); _wr; }) && ({ __auto_type _ord_t1331 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1331.tag != Token_make_Eof().tag)); _wr; }))) {
 #line 2475 "src/parser.tr"
                 List_ptr_append(items, Parser_parse_expr(self));
 #line 2476 "src/parser.tr"
                 Parser_skip_newlines(self);
 #line 2477 "src/parser.tr"
-                if (({ __auto_type _ord_t1331 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1331.tag == Token_make_Comma().tag)); _wr; })) {
+                if (({ __auto_type _ord_t1332 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1332.tag == Token_make_Comma().tag)); _wr; })) {
 #line 2478 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
 #line 2479 "src/parser.tr"
@@ -4643,7 +4643,7 @@ __auto_type blen = _t1295.data.FStrLit.blen;
         Parser_expect_rbracket(self, lb_oln, lb_ocol, _tr_str_lit_len("this list", 9LL));
 #line 2483 "src/parser.tr"
         return box_expr(Expr_ctor_EList(items));
-    } else if (_t1295.tag == Token_LBrace) {
+    } else if (_t1296.tag == Token_LBrace) {
 #line 2485 "src/parser.tr"
         long long br_oln = Parser_cur_line(self);
 #line 2486 "src/parser.tr"
@@ -4661,13 +4661,13 @@ __auto_type blen = _t1295.data.FStrLit.blen;
 #line 2492 "src/parser.tr"
         bool is_set = false;
 #line 2493 "src/parser.tr"
-        if (({ __auto_type _ord_t1332 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1332.tag != Token_make_RBrace().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1333 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1333.tag != Token_make_RBrace().tag)); _wr; })) {
 #line 2494 "src/parser.tr"
             Expr* first = Parser_parse_expr(self);
 #line 2495 "src/parser.tr"
             Parser_skip_newlines(self);
 #line 2496 "src/parser.tr"
-            if (({ __auto_type _ord_t1333 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1333.tag == Token_make_KwFor().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1334 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1334.tag == Token_make_KwFor().tag)); _wr; })) {
 #line 2497 "src/parser.tr"
                 List_ptr* sgens = Parser_parse_comp_generators(self);
 #line 2498 "src/parser.tr"
@@ -4678,7 +4678,7 @@ __auto_type blen = _t1295.data.FStrLit.blen;
                 return Parser_desugar_collection_comp(self, first, (Expr*)(0LL), sgens);
             }
 #line 2501 "src/parser.tr"
-            if (({ __auto_type _ord_t1334 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1334.tag == Token_make_Colon().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1335 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1335.tag == Token_make_Colon().tag)); _wr; })) {
 #line 2502 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 2503 "src/parser.tr"
@@ -4686,7 +4686,7 @@ __auto_type blen = _t1295.data.FStrLit.blen;
 #line 2504 "src/parser.tr"
                 Expr* value = Parser_parse_expr(self);
 #line 2505 "src/parser.tr"
-                if (({ __auto_type _ord_t1335 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1335.tag == Token_make_KwFor().tag)); _wr; })) {
+                if (({ __auto_type _ord_t1336 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1336.tag == Token_make_KwFor().tag)); _wr; })) {
 #line 2506 "src/parser.tr"
                     List_ptr* dgens = Parser_parse_comp_generators(self);
 #line 2507 "src/parser.tr"
@@ -4703,25 +4703,25 @@ __auto_type blen = _t1295.data.FStrLit.blen;
 #line 2512 "src/parser.tr"
                 Parser_skip_newlines(self);
 #line 2513 "src/parser.tr"
-                if (({ __auto_type _ord_t1336 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1336.tag == Token_make_Comma().tag)); _wr; })) {
+                if (({ __auto_type _ord_t1337 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1337.tag == Token_make_Comma().tag)); _wr; })) {
 #line 2514 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
                 }
 #line 2515 "src/parser.tr"
                 Parser_skip_newlines(self);
 #line 2516 "src/parser.tr"
-                while ((({ __auto_type _ord_t1337 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1337.tag != Token_make_RBrace().tag)); _wr; }) && ({ __auto_type _ord_t1338 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1338.tag != Token_make_Eof().tag)); _wr; }))) {
+                while ((({ __auto_type _ord_t1338 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1338.tag != Token_make_RBrace().tag)); _wr; }) && ({ __auto_type _ord_t1339 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1339.tag != Token_make_Eof().tag)); _wr; }))) {
 #line 2517 "src/parser.tr"
                     Expr* key = Parser_parse_expr(self);
 #line 2518 "src/parser.tr"
                     Parser_skip_newlines(self);
 #line 2519 "src/parser.tr"
-                    __auto_type _t1339 = Parser_peek(self);
-                    if (_t1339.tag == Token_Colon) {
+                    __auto_type _t1340 = Parser_peek(self);
+                    if (_t1340.tag == Token_Colon) {
 #line 2521 "src/parser.tr"
                         self->pos = (self->pos + 1LL);
                     } else if (1) {
-                        __auto_type _ = _t1339;
+                        __auto_type _ = _t1340;
 #line 2523 "src/parser.tr"
                         /* pass */
                     }
@@ -4736,7 +4736,7 @@ __auto_type blen = _t1295.data.FStrLit.blen;
 #line 2528 "src/parser.tr"
                     Parser_skip_newlines(self);
 #line 2529 "src/parser.tr"
-                    if (({ __auto_type _ord_t1340 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1340.tag == Token_make_Comma().tag)); _wr; })) {
+                    if (({ __auto_type _ord_t1341 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1341.tag == Token_make_Comma().tag)); _wr; })) {
 #line 2530 "src/parser.tr"
                         self->pos = (self->pos + 1LL);
                     } else {
@@ -4754,20 +4754,20 @@ __auto_type blen = _t1295.data.FStrLit.blen;
 #line 2537 "src/parser.tr"
                 Parser_skip_newlines(self);
 #line 2538 "src/parser.tr"
-                if (({ __auto_type _ord_t1341 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1341.tag == Token_make_Comma().tag)); _wr; })) {
+                if (({ __auto_type _ord_t1342 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1342.tag == Token_make_Comma().tag)); _wr; })) {
 #line 2539 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
                 }
 #line 2540 "src/parser.tr"
                 Parser_skip_newlines(self);
 #line 2541 "src/parser.tr"
-                while ((({ __auto_type _ord_t1342 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1342.tag != Token_make_RBrace().tag)); _wr; }) && ({ __auto_type _ord_t1343 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1343.tag != Token_make_Eof().tag)); _wr; }))) {
+                while ((({ __auto_type _ord_t1343 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1343.tag != Token_make_RBrace().tag)); _wr; }) && ({ __auto_type _ord_t1344 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1344.tag != Token_make_Eof().tag)); _wr; }))) {
 #line 2542 "src/parser.tr"
                     List_ptr_append(set_items, Parser_parse_expr(self));
 #line 2543 "src/parser.tr"
                     Parser_skip_newlines(self);
 #line 2544 "src/parser.tr"
-                    if (({ __auto_type _ord_t1344 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1344.tag == Token_make_Comma().tag)); _wr; })) {
+                    if (({ __auto_type _ord_t1345 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1345.tag == Token_make_Comma().tag)); _wr; })) {
 #line 2545 "src/parser.tr"
                         self->pos = (self->pos + 1LL);
                     } else {
@@ -4791,60 +4791,60 @@ __auto_type blen = _t1295.data.FStrLit.blen;
 #line 2554 "src/parser.tr"
             return box_expr(Expr_ctor_EDict(keys, vals));
         }
-    } else if (_t1295.tag == Token_KwTry) {
+    } else if (_t1296.tag == Token_KwTry) {
 #line 2556 "src/parser.tr"
         Stmt* st = Parser_parse_try_stmt(self);
 #line 2557 "src/parser.tr"
-        __auto_type _t1345 = _TR_PTR_DEREF(st);
-        if (_t1345.tag == Stmt_STry) {
-            __auto_type try_body = _t1345.data.STry.try_body;
-__auto_type catches = _t1345.data.STry.catches;
-__auto_type finally_b = _t1345.data.STry.finally_b;
+        __auto_type _t1346 = _TR_PTR_DEREF(st);
+        if (_t1346.tag == Stmt_STry) {
+            __auto_type try_body = _t1346.data.STry.try_body;
+__auto_type catches = _t1346.data.STry.catches;
+__auto_type finally_b = _t1346.data.STry.finally_b;
 #line 2559 "src/parser.tr"
             Expr* _trret62 = box_expr(Expr_ctor_ETry(try_body, catches, finally_b));
             return _trret62;
         } else if (1) {
-            __auto_type _ = _t1345;
+            __auto_type _ = _t1346;
 #line 2561 "src/parser.tr"
             /* pass */
         }
-    } else if (_t1295.tag == Token_KwAwait) {
+    } else if (_t1296.tag == Token_KwAwait) {
 #line 2563 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2564 "src/parser.tr"
         return box_expr(Expr_ctor_EAwait(Parser_parse_expr(self)));
-    } else if (_t1295.tag == Token_KwYield) {
+    } else if (_t1296.tag == Token_KwYield) {
 #line 2566 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2567 "src/parser.tr"
         return box_expr(Expr_ctor_EYield(Parser_parse_expr(self)));
-    } else if ((_t1295.tag == Token_KwDef || _t1295.tag == Token_KwAsync)) {
+    } else if ((_t1296.tag == Token_KwDef || _t1296.tag == Token_KwAsync)) {
 #line 2569 "src/parser.tr"
         bool is_async = false;
 #line 2570 "src/parser.tr"
-        if (({ __auto_type _ord_t1346 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1346.tag == Token_make_KwAsync().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1347 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1347.tag == Token_make_KwAsync().tag)); _wr; })) {
 #line 2571 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2572 "src/parser.tr"
             is_async = true;
         }
 #line 2573 "src/parser.tr"
-        __auto_type _t1347 = Parser_peek(self);
-        if (_t1347.tag == Token_KwDef) {
+        __auto_type _t1348 = Parser_peek(self);
+        if (_t1348.tag == Token_KwDef) {
 #line 2575 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else if (1) {
-            __auto_type _ = _t1347;
+            __auto_type _ = _t1348;
 #line 2577 "src/parser.tr"
             /* pass */
         }
 #line 2578 "src/parser.tr"
-        __auto_type _t1348 = Parser_peek(self);
-        if (_t1348.tag == Token_LParen) {
+        __auto_type _t1349 = Parser_peek(self);
+        if (_t1349.tag == Token_LParen) {
 #line 2580 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else if (1) {
-            __auto_type _ = _t1348;
+            __auto_type _ = _t1349;
 #line 2582 "src/parser.tr"
             /* pass */
         }
@@ -4857,14 +4857,14 @@ __auto_type finally_b = _t1345.data.STry.finally_b;
 #line 2586 "src/parser.tr"
         AstType** clo_throws = (AstType**)(0LL);
 #line 2587 "src/parser.tr"
-        if (({ __auto_type _ord_t1349 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1349.tag == Token_make_KwThrows().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1350 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1350.tag == Token_make_KwThrows().tag)); _wr; })) {
 #line 2588 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2589 "src/parser.tr"
             clo_throws = box_asttype(Parser_parse_type(self));
         }
 #line 2590 "src/parser.tr"
-        if (({ __auto_type _ord_t1350 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1350.tag == Token_make_Arrow().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1351 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1351.tag == Token_make_Arrow().tag)); _wr; })) {
 #line 2591 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2592 "src/parser.tr"
@@ -4883,12 +4883,12 @@ __auto_type finally_b = _t1345.data.STry.finally_b;
             return_type = box_asttype(throws_result_type(clo_rt, clo_throws));
         }
 #line 2597 "src/parser.tr"
-        __auto_type _t1351 = Parser_peek(self);
-        if (_t1351.tag == Token_Colon) {
+        __auto_type _t1352 = Parser_peek(self);
+        if (_t1352.tag == Token_Colon) {
 #line 2599 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else if (1) {
-            __auto_type _ = _t1351;
+            __auto_type _ = _t1352;
 #line 2601 "src/parser.tr"
             /* pass */
         }
@@ -4898,13 +4898,13 @@ __auto_type finally_b = _t1345.data.STry.finally_b;
         Expr* _trret63 = box_expr(Expr_ctor_EClosure(params, return_type, body, is_async));
         List_ptr_free_obj(params, _trdrop_Param);
         return _trret63;
-    } else if (_t1295.tag == Token_KwLambda) {
+    } else if (_t1296.tag == Token_KwLambda) {
 #line 2607 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2608 "src/parser.tr"
         List_ptr* lparams = (void*)List_ptr_new();
 #line 2609 "src/parser.tr"
-        while (((({ __auto_type _ord_t1352 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1352.tag != Token_make_Colon().tag)); _wr; }) && ({ __auto_type _ord_t1353 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1353.tag != Token_make_Eof().tag)); _wr; })) && ({ __auto_type _ord_t1354 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1354.tag != Token_make_Newline().tag)); _wr; }))) {
+        while (((({ __auto_type _ord_t1353 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1353.tag != Token_make_Colon().tag)); _wr; }) && ({ __auto_type _ord_t1354 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1354.tag != Token_make_Eof().tag)); _wr; })) && ({ __auto_type _ord_t1355 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1355.tag != Token_make_Newline().tag)); _wr; }))) {
 #line 2610 "src/parser.tr"
             TrStr lpn = Parser_consume_ident(self);
 #line 2611 "src/parser.tr"
@@ -4916,19 +4916,19 @@ __auto_type finally_b = _t1345.data.STry.finally_b;
 #line 2612 "src/parser.tr"
             List_ptr_append(lparams, Param_init(lpn, (AstType**)(0LL)));
 #line 2613 "src/parser.tr"
-            if (({ __auto_type _ord_t1355 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1355.tag == Token_make_Comma().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1356 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1356.tag == Token_make_Comma().tag)); _wr; })) {
 #line 2614 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
             }
             _tr_str_release(lpn);
         }
 #line 2615 "src/parser.tr"
-        __auto_type _t1356 = Parser_peek(self);
-        if (_t1356.tag == Token_Colon) {
+        __auto_type _t1357 = Parser_peek(self);
+        if (_t1357.tag == Token_Colon) {
 #line 2617 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else if (1) {
-            __auto_type _ = _t1356;
+            __auto_type _ = _t1357;
 #line 2619 "src/parser.tr"
             Parser_emit_diag(self, _tr_str_lit_len("expected ':' after the parameters of a 'lambda'", 47LL), _tr_str_lit_len("write `lambda x, y: expr`", 25LL));
         }
@@ -4942,16 +4942,16 @@ __auto_type finally_b = _t1345.data.STry.finally_b;
         Expr* _trret64 = box_expr(Expr_ctor_EClosure(lparams, (AstType**)(0LL), lbody, false));
         List_ptr_free_obj(lparams, _trdrop_Param);
         return _trret64;
-    } else if (_t1295.tag == Token_FStrLit) {
-        __auto_type raw = _t1295.data.FStrLit.val;
-__auto_type raw_blen = _t1295.data.FStrLit.blen;
+    } else if (_t1296.tag == Token_FStrLit) {
+        __auto_type raw = _t1296.data.FStrLit.val;
+__auto_type raw_blen = _t1296.data.FStrLit.blen;
 #line 2625 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2626 "src/parser.tr"
         Expr* _trret65 = Parser_parse_fstring(self, raw, raw_blen);
         return _trret65;
     } else if (1) {
-        __auto_type _ = _t1295;
+        __auto_type _ = _t1296;
 #line 2628 "src/parser.tr"
         /* pass */
     }
@@ -4962,115 +4962,115 @@ __auto_type raw_blen = _t1295.data.FStrLit.blen;
 #line 2631 "src/parser.tr"
         TrStr hint = _tr_str_lit_len("check for a typo, a missing ':' or unbalanced parentheses/brackets near this point.", 83LL);
 #line 2632 "src/parser.tr"
-        __auto_type _t1357 = Parser_peek(self);
-        if (_t1357.tag == Token_Newline) {
+        __auto_type _t1358 = Parser_peek(self);
+        if (_t1358.tag == Token_Newline) {
 #line 2634 "src/parser.tr"
-            TrStr _strtmp_t1358 = _tr_str_lit_len("end of line", 11LL);
+            TrStr _strtmp_t1359 = _tr_str_lit_len("end of line", 11LL);
             _tr_str_release(tok_desc);
-            tok_desc = _strtmp_t1358;
+            tok_desc = _strtmp_t1359;
 #line 2635 "src/parser.tr"
-            TrStr _strtmp_t1359 = _tr_str_lit_len("an expression was expected before the end of this line - check for a missing value or trailing operator.", 104LL);
+            TrStr _strtmp_t1360 = _tr_str_lit_len("an expression was expected before the end of this line - check for a missing value or trailing operator.", 104LL);
             _tr_str_release(hint);
-            hint = _strtmp_t1359;
-        } else if (_t1357.tag == Token_Indent) {
+            hint = _strtmp_t1360;
+        } else if (_t1358.tag == Token_Indent) {
 #line 2637 "src/parser.tr"
-            TrStr _strtmp_t1360 = _tr_str_lit_len("indentation", 11LL);
+            TrStr _strtmp_t1361 = _tr_str_lit_len("indentation", 11LL);
             _tr_str_release(tok_desc);
-            tok_desc = _strtmp_t1360;
+            tok_desc = _strtmp_t1361;
 #line 2638 "src/parser.tr"
-            TrStr _strtmp_t1361 = _tr_str_lit_len("check that this line's indentation matches the surrounding block.", 65LL);
+            TrStr _strtmp_t1362 = _tr_str_lit_len("check that this line's indentation matches the surrounding block.", 65LL);
             _tr_str_release(hint);
-            hint = _strtmp_t1361;
-        } else if (_t1357.tag == Token_Dedent) {
+            hint = _strtmp_t1362;
+        } else if (_t1358.tag == Token_Dedent) {
 #line 2640 "src/parser.tr"
-            TrStr _strtmp_t1362 = _tr_str_lit_len("dedent", 6LL);
+            TrStr _strtmp_t1363 = _tr_str_lit_len("dedent", 6LL);
             _tr_str_release(tok_desc);
-            tok_desc = _strtmp_t1362;
+            tok_desc = _strtmp_t1363;
 #line 2641 "src/parser.tr"
-            TrStr _strtmp_t1363 = _tr_str_lit_len("check that this block is properly indented and closed.", 54LL);
+            TrStr _strtmp_t1364 = _tr_str_lit_len("check that this block is properly indented and closed.", 54LL);
             _tr_str_release(hint);
-            hint = _strtmp_t1363;
-        } else if (_t1357.tag == Token_Ident) {
-            __auto_type n = _t1357.data.Ident.name;
+            hint = _strtmp_t1364;
+        } else if (_t1358.tag == Token_Ident) {
+            __auto_type n = _t1358.data.Ident.name;
 #line 2643 "src/parser.tr"
-            TrStr _strtmp_t1364 = ({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("identifier '", 12LL)), (n))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("'", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
+            TrStr _strtmp_t1365 = ({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("identifier '", 12LL)), (n))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("'", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
             _tr_str_release(tok_desc);
-            tok_desc = _strtmp_t1364;
+            tok_desc = _strtmp_t1365;
 #line 2644 "src/parser.tr"
-            TrStr _strtmp_t1365 = ({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("an operator, ':' or end of statement was expected before '", 58LL)), (n))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("'.", 2LL))); _tr_str_release(_tr_cl); _tr_cres; });
+            TrStr _strtmp_t1366 = ({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("an operator, ':' or end of statement was expected before '", 58LL)), (n))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("'.", 2LL))); _tr_str_release(_tr_cl); _tr_cres; });
             _tr_str_release(hint);
-            hint = _strtmp_t1365;
-        } else if (_t1357.tag == Token_KwMut) {
-            TrStr _strtmp_t1366 = _tr_str_lit_len("keyword 'mut'", 13LL);
-            _tr_str_release(tok_desc);
-            tok_desc = _strtmp_t1366;
-        } else if (_t1357.tag == Token_KwConst) {
-            TrStr _strtmp_t1367 = _tr_str_lit_len("keyword 'const'", 15LL);
+            hint = _strtmp_t1366;
+        } else if (_t1358.tag == Token_KwMut) {
+            TrStr _strtmp_t1367 = _tr_str_lit_len("keyword 'mut'", 13LL);
             _tr_str_release(tok_desc);
             tok_desc = _strtmp_t1367;
-        } else if (_t1357.tag == Token_KwPub) {
-            TrStr _strtmp_t1368 = _tr_str_lit_len("keyword 'pub'", 13LL);
+        } else if (_t1358.tag == Token_KwConst) {
+            TrStr _strtmp_t1368 = _tr_str_lit_len("keyword 'const'", 15LL);
             _tr_str_release(tok_desc);
             tok_desc = _strtmp_t1368;
-        } else if (_t1357.tag == Token_KwReturn) {
-            TrStr _strtmp_t1369 = _tr_str_lit_len("keyword 'return'", 16LL);
+        } else if (_t1358.tag == Token_KwPub) {
+            TrStr _strtmp_t1369 = _tr_str_lit_len("keyword 'pub'", 13LL);
             _tr_str_release(tok_desc);
             tok_desc = _strtmp_t1369;
-        } else if (_t1357.tag == Token_KwIf) {
-            TrStr _strtmp_t1370 = _tr_str_lit_len("keyword 'if'", 12LL);
+        } else if (_t1358.tag == Token_KwReturn) {
+            TrStr _strtmp_t1370 = _tr_str_lit_len("keyword 'return'", 16LL);
             _tr_str_release(tok_desc);
             tok_desc = _strtmp_t1370;
-        } else if (_t1357.tag == Token_KwWhile) {
-            TrStr _strtmp_t1371 = _tr_str_lit_len("keyword 'while'", 15LL);
+        } else if (_t1358.tag == Token_KwIf) {
+            TrStr _strtmp_t1371 = _tr_str_lit_len("keyword 'if'", 12LL);
             _tr_str_release(tok_desc);
             tok_desc = _strtmp_t1371;
-        } else if (_t1357.tag == Token_Comma) {
-#line 2652 "src/parser.tr"
-            TrStr _strtmp_t1372 = _tr_str_lit_len("','", 3LL);
+        } else if (_t1358.tag == Token_KwWhile) {
+            TrStr _strtmp_t1372 = _tr_str_lit_len("keyword 'while'", 15LL);
             _tr_str_release(tok_desc);
             tok_desc = _strtmp_t1372;
+        } else if (_t1358.tag == Token_Comma) {
+#line 2652 "src/parser.tr"
+            TrStr _strtmp_t1373 = _tr_str_lit_len("','", 3LL);
+            _tr_str_release(tok_desc);
+            tok_desc = _strtmp_t1373;
 #line 2653 "src/parser.tr"
-            TrStr _strtmp_t1373 = _tr_str_lit_len("remove the extra ',' or add the missing item before it.", 55LL);
+            TrStr _strtmp_t1374 = _tr_str_lit_len("remove the extra ',' or add the missing item before it.", 55LL);
             _tr_str_release(hint);
-            hint = _strtmp_t1373;
-        } else if (_t1357.tag == Token_Colon) {
+            hint = _strtmp_t1374;
+        } else if (_t1358.tag == Token_Colon) {
 #line 2655 "src/parser.tr"
-            TrStr _strtmp_t1374 = _tr_str_lit_len("':'", 3LL);
+            TrStr _strtmp_t1375 = _tr_str_lit_len("':'", 3LL);
             _tr_str_release(tok_desc);
-            tok_desc = _strtmp_t1374;
+            tok_desc = _strtmp_t1375;
 #line 2656 "src/parser.tr"
-            TrStr _strtmp_t1375 = _tr_str_lit_len("remove the extra ':' or check the statement before it is complete.", 66LL);
+            TrStr _strtmp_t1376 = _tr_str_lit_len("remove the extra ':' or check the statement before it is complete.", 66LL);
             _tr_str_release(hint);
-            hint = _strtmp_t1375;
-        } else if (_t1357.tag == Token_RParen) {
+            hint = _strtmp_t1376;
+        } else if (_t1358.tag == Token_RParen) {
 #line 2658 "src/parser.tr"
-            TrStr _strtmp_t1376 = _tr_str_lit_len("')'", 3LL);
+            TrStr _strtmp_t1377 = _tr_str_lit_len("')'", 3LL);
             _tr_str_release(tok_desc);
-            tok_desc = _strtmp_t1376;
+            tok_desc = _strtmp_t1377;
 #line 2659 "src/parser.tr"
-            TrStr _strtmp_t1377 = _tr_str_lit_len("check for an extra ')' or a missing matching '('.", 49LL);
+            TrStr _strtmp_t1378 = _tr_str_lit_len("check for an extra ')' or a missing matching '('.", 49LL);
             _tr_str_release(hint);
-            hint = _strtmp_t1377;
-        } else if (_t1357.tag == Token_RBracket) {
+            hint = _strtmp_t1378;
+        } else if (_t1358.tag == Token_RBracket) {
 #line 2661 "src/parser.tr"
-            TrStr _strtmp_t1378 = _tr_str_lit_len("']'", 3LL);
+            TrStr _strtmp_t1379 = _tr_str_lit_len("']'", 3LL);
             _tr_str_release(tok_desc);
-            tok_desc = _strtmp_t1378;
+            tok_desc = _strtmp_t1379;
 #line 2662 "src/parser.tr"
-            TrStr _strtmp_t1379 = _tr_str_lit_len("check for an extra ']' or a missing matching '['.", 49LL);
+            TrStr _strtmp_t1380 = _tr_str_lit_len("check for an extra ']' or a missing matching '['.", 49LL);
             _tr_str_release(hint);
-            hint = _strtmp_t1379;
-        } else if (_t1357.tag == Token_RBrace) {
+            hint = _strtmp_t1380;
+        } else if (_t1358.tag == Token_RBrace) {
 #line 2664 "src/parser.tr"
-            TrStr _strtmp_t1380 = _tr_str_lit_len("'}'", 3LL);
+            TrStr _strtmp_t1381 = _tr_str_lit_len("'}'", 3LL);
             _tr_str_release(tok_desc);
-            tok_desc = _strtmp_t1380;
+            tok_desc = _strtmp_t1381;
 #line 2665 "src/parser.tr"
-            TrStr _strtmp_t1381 = _tr_str_lit_len("check for an extra '}' or a missing matching '{'.", 49LL);
+            TrStr _strtmp_t1382 = _tr_str_lit_len("check for an extra '}' or a missing matching '{'.", 49LL);
             _tr_str_release(hint);
-            hint = _strtmp_t1381;
-        } else if (_t1357.tag == Token_Error) {
-            __auto_type em = _t1357.data.Error.msg;
+            hint = _strtmp_t1382;
+        } else if (_t1358.tag == Token_Error) {
+            __auto_type em = _t1358.data.Error.msg;
 #line 2670 "src/parser.tr"
             if ((!_tr_str_eqv((em), (_tr_str_lit_len("?", 1LL))))) {
 #line 2670 "src/parser.tr"
@@ -5080,9 +5080,9 @@ __auto_type raw_blen = _t1295.data.FStrLit.blen;
             self->pos = (self->pos + 1LL);
 #line 2672 "src/parser.tr"
             Expr* _trret66 = box_expr(Expr_make_ELitNone());
-            { Expr* _pr_ret_t1382 = (_trret66); _tr_str_release(hint); _tr_str_release(tok_desc); return _pr_ret_t1382; }
+            { Expr* _pr_ret_t1383 = (_trret66); _tr_str_release(hint); _tr_str_release(tok_desc); return _pr_ret_t1383; }
         } else if (1) {
-            __auto_type _ = _t1357;
+            __auto_type _ = _t1358;
             /* pass */
         }
 #line 2674 "src/parser.tr"
@@ -5096,7 +5096,7 @@ __auto_type raw_blen = _t1295.data.FStrLit.blen;
 #line 2680 "src/parser.tr"
             if ((((_tr_str_lenv((self->src_text)) > 0LL) && (kln > 0LL)) && (kcol > 0LL))) {
 #line 2681 "src/parser.tr"
-                TrStr ksrc = ({ TrStr _apt_t1383 = _tr_str_retain(self->src_text); __auto_type _wr = (_nth_source_line(_apt_t1383, kln)); _tr_str_release(_apt_t1383); _wr; });
+                TrStr ksrc = ({ TrStr _apt_t1384 = _tr_str_retain(self->src_text); __auto_type _wr = (_nth_source_line(_apt_t1384, kln)); _tr_str_release(_apt_t1384); _wr; });
 #line 2682 "src/parser.tr"
                 long long kend = (kcol - 1LL);
 #line 2683 "src/parser.tr"
@@ -5107,9 +5107,9 @@ __auto_type raw_blen = _t1295.data.FStrLit.blen;
 #line 2685 "src/parser.tr"
                 if ((kend > (kcol - 1LL))) {
 #line 2685 "src/parser.tr"
-                    TrStr _strtmp_t1384 = _tr_str_slicev((ksrc), (kcol - 1LL), kend);
+                    TrStr _strtmp_t1385 = _tr_str_slicev((ksrc), (kcol - 1LL), kend);
                     _tr_str_release(kw);
-                    kw = _strtmp_t1384;
+                    kw = _strtmp_t1385;
                 }
                 _tr_str_release(ksrc);
             }
@@ -5132,18 +5132,18 @@ __auto_type raw_blen = _t1295.data.FStrLit.blen;
 #line 2692 "src/parser.tr"
             if (kw_ok) {
 #line 2693 "src/parser.tr"
-                TrStr _strtmp_t1385 = ({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("keyword '", 9LL)), (kw))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("'", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
+                TrStr _strtmp_t1386 = ({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("keyword '", 9LL)), (kw))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("'", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
                 _tr_str_release(tok_desc);
-                tok_desc = _strtmp_t1385;
+                tok_desc = _strtmp_t1386;
 #line 2694 "src/parser.tr"
-                TrStr _strtmp_t1386 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("'", 1LL)), (kw))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("' is a reserved word and cannot be used as a name or value here - rename it (for example '", 90LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (kw)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("_').", 4LL))); _tr_str_release(_tr_cl); _tr_cres; });
+                TrStr _strtmp_t1387 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("'", 1LL)), (kw))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("' is a reserved word and cannot be used as a name or value here - rename it (for example '", 90LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (kw)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("_').", 4LL))); _tr_str_release(_tr_cl); _tr_cres; });
                 _tr_str_release(hint);
-                hint = _strtmp_t1386;
+                hint = _strtmp_t1387;
             }
             _tr_str_release(kw);
         }
 #line 2695 "src/parser.tr"
-        ({ TrStr _at_t1387 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("unexpected ", 11LL)), (tok_desc))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" in expression", 14LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag(self, _at_t1387, hint); _tr_str_release(_at_t1387); });
+        ({ TrStr _at_t1388 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("unexpected ", 11LL)), (tok_desc))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" in expression", 14LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag(self, _at_t1388, hint); _tr_str_release(_at_t1388); });
 #line 2696 "src/parser.tr"
         self->pos = (self->pos + 1LL);
         _tr_str_release(tok_desc);
@@ -5183,7 +5183,7 @@ __attribute__((hot)) Expr* Parser_parse_fstring(Parser* self, TrStr raw, long lo
 #line 2735 "src/parser.tr"
             if ((sb->buf->len > 0LL)) {
 #line 2736 "src/parser.tr"
-                ({ TrStr _ord_t1388 = (StringBuilder_to_owned(sb)); __auto_type _ord_t1389 = (sb->buf->len); List_ptr_append(fl, FStringPart_init_text(_ord_t1388, _ord_t1389)); _tr_str_release(_ord_t1388); });
+                ({ TrStr _ord_t1389 = (StringBuilder_to_owned(sb)); __auto_type _ord_t1390 = (sb->buf->len); List_ptr_append(fl, FStringPart_init_text(_ord_t1389, _ord_t1390)); _tr_str_release(_ord_t1389); });
 #line 2737 "src/parser.tr"
                 sb = StringBuilder_init(64LL);
             }
@@ -5258,15 +5258,15 @@ __attribute__((hot)) Expr* Parser_parse_fstring(Parser* self, TrStr raw, long lo
 #line 2771 "src/parser.tr"
                 TrStr _fs = _tr_str_slicev((expr_str), (colon_pos + 1LL), _tr_str_lenv((expr_str)));
 #line 2772 "src/parser.tr"
-                TrStr _strtmp_t1390 = _tr_str_stripv((_fs));
+                TrStr _strtmp_t1391 = _tr_str_stripv((_fs));
                 _tr_str_release(fmt_spec);
-                fmt_spec = _strtmp_t1390;
+                fmt_spec = _strtmp_t1391;
 #line 2773 "src/parser.tr"
                 TrStr _es = _tr_str_slicev((expr_str), 0LL, colon_pos);
 #line 2774 "src/parser.tr"
-                TrStr _strtmp_t1391 = _tr_str_stripv((_es));
+                TrStr _strtmp_t1392 = _tr_str_stripv((_es));
                 _tr_str_release(expr_str);
-                expr_str = _strtmp_t1391;
+                expr_str = _strtmp_t1392;
                 _tr_str_release(_fs);
                 _tr_str_release(_es);
             }
@@ -5315,7 +5315,7 @@ __attribute__((hot)) Expr* Parser_parse_fstring(Parser* self, TrStr raw, long lo
 #line 2794 "src/parser.tr"
                                 Parser* sparser = Parser_init(stoks, slex->token_lines);
 #line 2795 "src/parser.tr"
-                                ({ __auto_type _ord_t1392 = (Parser_parse_expr(sparser)); List_ptr_append(fpart->spec_args, _ord_t1392); });
+                                ({ __auto_type _ord_t1393 = (Parser_parse_expr(sparser)); List_ptr_append(fpart->spec_args, _ord_t1393); });
                                 _tr_obj_release(sparser, _trdrop_Parser);
                             }
 #line 2796 "src/parser.tr"
@@ -5420,7 +5420,7 @@ __attribute__((hot)) Expr* Parser_parse_fstring(Parser* self, TrStr raw, long lo
 #line 2834 "src/parser.tr"
     if ((sb->buf->len > 0LL)) {
 #line 2835 "src/parser.tr"
-        ({ TrStr _ord_t1393 = (StringBuilder_to_owned(sb)); __auto_type _ord_t1394 = (sb->buf->len); List_ptr_append(fl, FStringPart_init_text(_ord_t1393, _ord_t1394)); _tr_str_release(_ord_t1393); });
+        ({ TrStr _ord_t1394 = (StringBuilder_to_owned(sb)); __auto_type _ord_t1395 = (sb->buf->len); List_ptr_append(fl, FStringPart_init_text(_ord_t1394, _ord_t1395)); _tr_str_release(_ord_t1394); });
     }
 #line 2837 "src/parser.tr"
     StringBuilder__tr_fn_free(sb);
@@ -5445,8 +5445,8 @@ __attribute__((hot)) long long Parser_nesting_too_deep(Parser* self) {
 #line 2850 "src/parser.tr"
         bool is_prefix = false;
 #line 2851 "src/parser.tr"
-        __auto_type _t1395 = List_Token_get(self->tokens, i);
-        if (_t1395.tag == Token_KwLambda) {
+        __auto_type _t1396 = List_Token_get(self->tokens, i);
+        if (_t1396.tag == Token_KwLambda) {
 #line 2853 "src/parser.tr"
             if (prev_colon) {
 #line 2853 "src/parser.tr"
@@ -5455,41 +5455,41 @@ __attribute__((hot)) long long Parser_nesting_too_deep(Parser* self) {
 #line 2854 "src/parser.tr"
                 lam = 0LL;
             }
-        } else if (_t1395.tag == Token_Colon) {
+        } else if (_t1396.tag == Token_Colon) {
             /* pass */
-        } else if ((_t1395.tag == Token_Newline || _t1395.tag == Token_Comma || _t1395.tag == Token_RParen || _t1395.tag == Token_RBracket || _t1395.tag == Token_RBrace)) {
+        } else if ((_t1396.tag == Token_Newline || _t1396.tag == Token_Comma || _t1396.tag == Token_RParen || _t1396.tag == Token_RBracket || _t1396.tag == Token_RBrace)) {
             lam = 0LL;
         } else if (1) {
-            __auto_type _ = _t1395;
+            __auto_type _ = _t1396;
             /* pass */
         }
 #line 2858 "src/parser.tr"
-        prev_colon = ({ __auto_type _ord_t1396 = (List_Token_get(self->tokens, i)); __auto_type _wr = ((_ord_t1396.tag == Token_make_Colon().tag)); _wr; });
+        prev_colon = ({ __auto_type _ord_t1397 = (List_Token_get(self->tokens, i)); __auto_type _wr = ((_ord_t1397.tag == Token_make_Colon().tag)); _wr; });
 #line 2859 "src/parser.tr"
-        __auto_type _t1397 = List_Token_get(self->tokens, i);
-        if ((_t1397.tag == Token_LParen || _t1397.tag == Token_LBracket || _t1397.tag == Token_LBrace)) {
+        __auto_type _t1398 = List_Token_get(self->tokens, i);
+        if ((_t1398.tag == Token_LParen || _t1398.tag == Token_LBracket || _t1398.tag == Token_LBrace)) {
 #line 2861 "src/parser.tr"
             depth = (depth + 1LL);
-        } else if ((_t1397.tag == Token_RParen || _t1397.tag == Token_RBracket || _t1397.tag == Token_RBrace)) {
+        } else if ((_t1398.tag == Token_RParen || _t1398.tag == Token_RBracket || _t1398.tag == Token_RBrace)) {
 #line 2863 "src/parser.tr"
             if ((depth > 0LL)) {
 #line 2863 "src/parser.tr"
                 depth = (depth - 1LL);
             }
-        } else if (_t1397.tag == Token_Indent) {
+        } else if (_t1398.tag == Token_Indent) {
 #line 2865 "src/parser.tr"
             indent = (indent + 1LL);
-        } else if (_t1397.tag == Token_Dedent) {
+        } else if (_t1398.tag == Token_Dedent) {
 #line 2867 "src/parser.tr"
             if ((indent > 0LL)) {
 #line 2867 "src/parser.tr"
                 indent = (indent - 1LL);
             }
-        } else if ((_t1397.tag == Token_Minus || _t1397.tag == Token_Tilde || _t1397.tag == Token_KwNot || _t1397.tag == Token_KwAwait || _t1397.tag == Token_Bang)) {
+        } else if ((_t1398.tag == Token_Minus || _t1398.tag == Token_Tilde || _t1398.tag == Token_KwNot || _t1398.tag == Token_KwAwait || _t1398.tag == Token_Bang)) {
 #line 2869 "src/parser.tr"
             is_prefix = true;
         } else if (1) {
-            __auto_type _ = _t1397;
+            __auto_type _ = _t1398;
 #line 2871 "src/parser.tr"
             /* pass */
         }
@@ -5536,9 +5536,9 @@ __attribute__((hot)) Program* Parser_parse_program(Parser* self) {
 #line 2890 "src/parser.tr"
     while ((ue < self->tokens->len)) {
 #line 2891 "src/parser.tr"
-        __auto_type _t1398 = List_Token_get(self->tokens, ue);
-        if (_t1398.tag == Token_Error) {
-            __auto_type uem = _t1398.data.Error.msg;
+        __auto_type _t1399 = List_Token_get(self->tokens, ue);
+        if (_t1399.tag == Token_Error) {
+            __auto_type uem = _t1399.data.Error.msg;
 #line 2893 "src/parser.tr"
             if (_tr_str_eqv((uem), (_tr_str_lit_len("?", 1LL)))) {
 #line 2894 "src/parser.tr"
@@ -5547,7 +5547,7 @@ __attribute__((hot)) Program* Parser_parse_program(Parser* self) {
                 Parser_emit_diag(self, _tr_str_lit_len("[LEX-2] unexpected character in the source", 42LL), _tr_str_lit_len("remove it, or check the encoding (a stray byte from a bad copy/paste is the usual cause); only identifiers, operators and punctuation may appear outside strings and comments.", 174LL));
             }
         } else if (1) {
-            __auto_type _ = _t1398;
+            __auto_type _ = _t1399;
             /* pass */
         }
 #line 2897 "src/parser.tr"
@@ -5566,13 +5566,13 @@ __attribute__((hot)) Program* Parser_parse_program(Parser* self) {
 #line 2907 "src/parser.tr"
             sk = false;
 #line 2908 "src/parser.tr"
-            __auto_type _t1399 = Parser_peek(self);
-            if ((_t1399.tag == Token_Newline || _t1399.tag == Token_Dedent)) {
+            __auto_type _t1400 = Parser_peek(self);
+            if ((_t1400.tag == Token_Newline || _t1400.tag == Token_Dedent)) {
 #line 2910 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 2911 "src/parser.tr"
                 sk = true;
-            } else if (_t1399.tag == Token_Indent) {
+            } else if (_t1400.tag == Token_Indent) {
 #line 2913 "src/parser.tr"
                 Parser_emit_diag(self, _tr_str_lit_len("unexpected indentation", 22LL), _tr_str_lit_len("this line is indented but no block was opened above it (a statement ending in ':' and its own line) — remove the extra indentation.", 133LL));
 #line 2914 "src/parser.tr"
@@ -5580,7 +5580,7 @@ __attribute__((hot)) Program* Parser_parse_program(Parser* self) {
 #line 2915 "src/parser.tr"
                 sk = true;
             } else if (1) {
-                __auto_type _ = _t1399;
+                __auto_type _ = _t1400;
 #line 2917 "src/parser.tr"
                 /* pass */
             }
@@ -5588,7 +5588,7 @@ __attribute__((hot)) Program* Parser_parse_program(Parser* self) {
 #line 2918 "src/parser.tr"
         if ((!Parser_at_end(self))) {
 #line 2919 "src/parser.tr"
-            ({ __auto_type _ord_t1400 = (Parser_cur_line(self)); List_i64_append(self->decl_lines, _ord_t1400); });
+            ({ __auto_type _ord_t1401 = (Parser_cur_line(self)); List_i64_append(self->decl_lines, _ord_t1401); });
 #line 2920 "src/parser.tr"
             Program_push(prog, Parser_parse_decl(self));
         }
@@ -5602,7 +5602,7 @@ __attribute__((hot)) Decl* Parser_parse_decl(Parser* self) {
 #line 2924 "src/parser.tr"
     List_ptr* decorators = (void*)List_ptr_new();
 #line 2925 "src/parser.tr"
-    while (({ __auto_type _ord_t1401 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1401.tag == Token_make_At().tag)); _wr; })) {
+    while (({ __auto_type _ord_t1402 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1402.tag == Token_make_At().tag)); _wr; })) {
 #line 2926 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 2927 "src/parser.tr"
@@ -5610,11 +5610,11 @@ __attribute__((hot)) Decl* Parser_parse_decl(Parser* self) {
 #line 2928 "src/parser.tr"
         Decorator* d = Decorator_init(name);
 #line 2929 "src/parser.tr"
-        if (({ __auto_type _ord_t1402 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1402.tag == Token_make_LParen().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1403 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1403.tag == Token_make_LParen().tag)); _wr; })) {
 #line 2930 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2931 "src/parser.tr"
-            { void* _cfn_t1404 = (void*)(Parser_parse_arg_list(self)); void* _cfo_t1404 = (void*)(d->args); d->args = (List_ptr*)_cfn_t1404; _tr_ar_coll(_cfo_t1404, ({ static const _TrDropDesc _tdd_t1403 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1403; })); }
+            { void* _cfn_t1405 = (void*)(Parser_parse_arg_list(self)); void* _cfo_t1405 = (void*)(d->args); d->args = (List_ptr*)_cfn_t1405; _tr_ar_coll(_cfo_t1405, ({ static const _TrDropDesc _tdd_t1404 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1404; })); }
         }
 #line 2932 "src/parser.tr"
         List_ptr_append(decorators, _tr_obj_retain(d));
@@ -5634,15 +5634,15 @@ __attribute__((hot)) Decl* Parser_parse_decl(Parser* self) {
 #line 2941 "src/parser.tr"
         _scan_mods = false;
 #line 2942 "src/parser.tr"
-        __auto_type _t1405 = Parser_peek(self);
-        if (_t1405.tag == Token_KwPub) {
+        __auto_type _t1406 = Parser_peek(self);
+        if (_t1406.tag == Token_KwPub) {
 #line 2944 "src/parser.tr"
             is_public = true;
 #line 2945 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 2946 "src/parser.tr"
             _scan_mods = true;
-        } else if (_t1405.tag == Token_KwExport) {
+        } else if (_t1406.tag == Token_KwExport) {
 #line 2948 "src/parser.tr"
             is_export = true;
 #line 2949 "src/parser.tr"
@@ -5652,7 +5652,7 @@ __attribute__((hot)) Decl* Parser_parse_decl(Parser* self) {
 #line 2951 "src/parser.tr"
             _scan_mods = true;
         } else if (1) {
-            __auto_type _ = _t1405;
+            __auto_type _ = _t1406;
 #line 2953 "src/parser.tr"
             /* pass */
         }
@@ -5660,34 +5660,34 @@ __attribute__((hot)) Decl* Parser_parse_decl(Parser* self) {
 #line 2954 "src/parser.tr"
     Parser_take_unsafe_def(self);
 #line 2955 "src/parser.tr"
-    __auto_type _t1406 = Parser_peek(self);
-    if (_t1406.tag == Token_KwFrom) {
+    __auto_type _t1407 = Parser_peek(self);
+    if (_t1407.tag == Token_KwFrom) {
 #line 2957 "src/parser.tr"
         Decl* _trret67 = Parser_parse_from_import(self);
         List_ptr_free_obj(decorators, _trdrop_Decorator);
         return _trret67;
-    } else if (_t1406.tag == Token_KwImport) {
+    } else if (_t1407.tag == Token_KwImport) {
 #line 2959 "src/parser.tr"
         Decl* _trret68 = Parser_parse_import(self);
         List_ptr_free_obj(decorators, _trdrop_Decorator);
         return _trret68;
-    } else if (_t1406.tag == Token_Ident) {
-        __auto_type type_kw = _t1406.data.Ident.name;
+    } else if (_t1407.tag == Token_Ident) {
+        __auto_type type_kw = _t1407.data.Ident.name;
 #line 2964 "src/parser.tr"
         if ((_tr_str_eqv((type_kw), (_tr_str_lit_len("newtype", 7LL))) && ((self->pos + 2LL) < self->tokens->len))) {
 #line 2965 "src/parser.tr"
-            __auto_type _t1407 = List_Token_get(self->tokens, (self->pos + 1LL));
-            if (_t1407.tag == Token_Ident) {
-                __auto_type _ntpk = _t1407.data.Ident.name;
+            __auto_type _t1408 = List_Token_get(self->tokens, (self->pos + 1LL));
+            if (_t1408.tag == Token_Ident) {
+                __auto_type _ntpk = _t1408.data.Ident.name;
 #line 2967 "src/parser.tr"
-                if (({ __auto_type _ord_t1408 = (List_Token_get(self->tokens, (self->pos + 2LL))); __auto_type _wr = ((_ord_t1408.tag == Token_make_Eq().tag)); _wr; })) {
+                if (({ __auto_type _ord_t1409 = (List_Token_get(self->tokens, (self->pos + 2LL))); __auto_type _wr = ((_ord_t1409.tag == Token_make_Eq().tag)); _wr; })) {
 #line 2968 "src/parser.tr"
                     Decl* _trret69 = Parser_parse_newtype_decl(self, is_public, decorators);
                     List_ptr_free_obj(decorators, _trdrop_Decorator);
                     return _trret69;
                 }
             } else if (1) {
-                __auto_type _ = _t1407;
+                __auto_type _ = _t1408;
                 /* pass */
             }
         }
@@ -5698,7 +5698,7 @@ __attribute__((hot)) Decl* Parser_parse_decl(Parser* self) {
 #line 2973 "src/parser.tr"
             TrStr alias_name = Parser_consume_ident(self);
 #line 2974 "src/parser.tr"
-            if (({ __auto_type _ord_t1409 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1409.tag == Token_make_Eq().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1410 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1410.tag == Token_make_Eq().tag)); _wr; })) {
 #line 2975 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 2976 "src/parser.tr"
@@ -5713,7 +5713,7 @@ __attribute__((hot)) Decl* Parser_parse_decl(Parser* self) {
             }
             _tr_str_release(alias_name);
         }
-    } else if (_t1406.tag == Token_KwDef) {
+    } else if (_t1407.tag == Token_KwDef) {
 #line 2980 "src/parser.tr"
         long long _fline = Parser_cur_line(self);
 #line 2981 "src/parser.tr"
@@ -5727,7 +5727,7 @@ __attribute__((hot)) Decl* Parser_parse_decl(Parser* self) {
 #line 2987 "src/parser.tr"
             self->pos = _fpos;
 #line 2988 "src/parser.tr"
-            ({ TrStr _at_t1410 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("function '", 10LL)), (f->name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("' has no body", 13LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag(self, _at_t1410, _tr_str_lit_len("add ':' and an indented body (use 'pass' for an empty one), or declare it inside an 'extern \"C\":' block if it is defined in C.", 126LL)); _tr_str_release(_at_t1410); });
+            ({ TrStr _at_t1411 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("function '", 10LL)), (f->name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("' has no body", 13LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag(self, _at_t1411, _tr_str_lit_len("add ':' and an indented body (use 'pass' for an empty one), or declare it inside an 'extern \"C\":' block if it is defined in C.", 126LL)); _tr_str_release(_at_t1411); });
 #line 2989 "src/parser.tr"
             self->pos = _fend;
         }
@@ -5738,20 +5738,20 @@ __attribute__((hot)) Decl* Parser_parse_decl(Parser* self) {
 #line 2992 "src/parser.tr"
         f->is_export = is_export;
 #line 2993 "src/parser.tr"
-        { void* _cfn_t1413 = (void*)(((List_ptr*)_tr_coll_retain(decorators))); void* _cfo_t1413 = (void*)(f->decorators); f->decorators = (List_ptr*)_cfn_t1413; _tr_ar_coll(_cfo_t1413, ({ static const _TrDropDesc _tdd_t1411 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1412 = {_TR_DK_LIST_PTR, &_tdd_t1411, 0}; &_tdd_t1412; })); }
+        { void* _cfn_t1414 = (void*)(((List_ptr*)_tr_coll_retain(decorators))); void* _cfo_t1414 = (void*)(f->decorators); f->decorators = (List_ptr*)_cfn_t1414; _tr_ar_coll(_cfo_t1414, ({ static const _TrDropDesc _tdd_t1412 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1413 = {_TR_DK_LIST_PTR, &_tdd_t1412, 0}; &_tdd_t1413; })); }
 #line 2994 "src/parser.tr"
         Decl* _trret71 = box_decl(Decl_ctor_DFunction(f));
         List_ptr_free_obj(decorators, _trdrop_Decorator);
         return _trret71;
-    } else if (_t1406.tag == Token_KwClass) {
+    } else if (_t1407.tag == Token_KwClass) {
 #line 2996 "src/parser.tr"
         long long _cline = Parser_cur_line(self);
 #line 2997 "src/parser.tr"
         Decl* c_ptr = Parser_parse_class_decl(self);
 #line 2998 "src/parser.tr"
-        __auto_type _t1414 = _TR_PTR_DEREF(c_ptr);
-        if (_t1414.tag == Decl_DClass) {
-            __auto_type c = _t1414.data.DClass.cls;
+        __auto_type _t1415 = _TR_PTR_DEREF(c_ptr);
+        if (_t1415.tag == Decl_DClass) {
+            __auto_type c = _t1415.data.DClass.cls;
 #line 3000 "src/parser.tr"
             c->line = _cline;
 #line 3001 "src/parser.tr"
@@ -5776,81 +5776,81 @@ __attribute__((hot)) Decl* Parser_parse_decl(Parser* self) {
 #line 3014 "src/parser.tr"
             c->is_class = (!_is_vt);
 #line 3015 "src/parser.tr"
-            { void* _cfn_t1417 = (void*)(((List_ptr*)_tr_coll_retain(decorators))); void* _cfo_t1417 = (void*)(c->decorators); c->decorators = (List_ptr*)_cfn_t1417; _tr_ar_coll(_cfo_t1417, ({ static const _TrDropDesc _tdd_t1415 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1416 = {_TR_DK_LIST_PTR, &_tdd_t1415, 0}; &_tdd_t1416; })); }
+            { void* _cfn_t1418 = (void*)(((List_ptr*)_tr_coll_retain(decorators))); void* _cfo_t1418 = (void*)(c->decorators); c->decorators = (List_ptr*)_cfn_t1418; _tr_ar_coll(_cfo_t1418, ({ static const _TrDropDesc _tdd_t1416 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1417 = {_TR_DK_LIST_PTR, &_tdd_t1416, 0}; &_tdd_t1417; })); }
 #line 3016 "src/parser.tr"
             { /* unsafe block */
 #line 3016 "src/parser.tr"
                 (_TR_PTR_DEREF(c_ptr) = Decl_ctor_DClass(c));
             }
         } else if (1) {
-            __auto_type _ = _t1414;
+            __auto_type _ = _t1415;
 #line 3018 "src/parser.tr"
             /* pass */
         }
 #line 3019 "src/parser.tr"
         List_ptr_free_obj(decorators, _trdrop_Decorator);
         return c_ptr;
-    } else if (_t1406.tag == Token_KwEnum) {
+    } else if (_t1407.tag == Token_KwEnum) {
 #line 3021 "src/parser.tr"
         long long _eline = Parser_cur_line(self);
 #line 3022 "src/parser.tr"
         Decl* e_ptr = Parser_parse_enum_decl(self);
 #line 3023 "src/parser.tr"
-        __auto_type _t1418 = _TR_PTR_DEREF(e_ptr);
-        if (_t1418.tag == Decl_DEnum) {
-            __auto_type e = _t1418.data.DEnum.enm;
+        __auto_type _t1419 = _TR_PTR_DEREF(e_ptr);
+        if (_t1419.tag == Decl_DEnum) {
+            __auto_type e = _t1419.data.DEnum.enm;
 #line 3025 "src/parser.tr"
             e->line = _eline;
 #line 3026 "src/parser.tr"
             e->is_public = is_public;
 #line 3027 "src/parser.tr"
-            { void* _cfn_t1421 = (void*)(((List_ptr*)_tr_coll_retain(decorators))); void* _cfo_t1421 = (void*)(e->decorators); e->decorators = (List_ptr*)_cfn_t1421; _tr_ar_coll(_cfo_t1421, ({ static const _TrDropDesc _tdd_t1419 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1420 = {_TR_DK_LIST_PTR, &_tdd_t1419, 0}; &_tdd_t1420; })); }
+            { void* _cfn_t1422 = (void*)(((List_ptr*)_tr_coll_retain(decorators))); void* _cfo_t1422 = (void*)(e->decorators); e->decorators = (List_ptr*)_cfn_t1422; _tr_ar_coll(_cfo_t1422, ({ static const _TrDropDesc _tdd_t1420 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1421 = {_TR_DK_LIST_PTR, &_tdd_t1420, 0}; &_tdd_t1421; })); }
 #line 3028 "src/parser.tr"
             { /* unsafe block */
 #line 3028 "src/parser.tr"
                 (_TR_PTR_DEREF(e_ptr) = Decl_ctor_DEnum(e));
             }
         } else if (1) {
-            __auto_type _ = _t1418;
+            __auto_type _ = _t1419;
 #line 3030 "src/parser.tr"
             /* pass */
         }
 #line 3031 "src/parser.tr"
         List_ptr_free_obj(decorators, _trdrop_Decorator);
         return e_ptr;
-    } else if (_t1406.tag == Token_KwInterface) {
+    } else if (_t1407.tag == Token_KwInterface) {
 #line 3033 "src/parser.tr"
         long long _iline = Parser_cur_line(self);
 #line 3034 "src/parser.tr"
         Decl* i_ptr = Parser_parse_interface_decl(self);
 #line 3035 "src/parser.tr"
-        __auto_type _t1422 = _TR_PTR_DEREF(i_ptr);
-        if (_t1422.tag == Decl_DInterface) {
-            __auto_type i = _t1422.data.DInterface.iface;
+        __auto_type _t1423 = _TR_PTR_DEREF(i_ptr);
+        if (_t1423.tag == Decl_DInterface) {
+            __auto_type i = _t1423.data.DInterface.iface;
 #line 3037 "src/parser.tr"
             i->line = _iline;
 #line 3038 "src/parser.tr"
             i->is_public = is_public;
 #line 3039 "src/parser.tr"
-            { void* _cfn_t1425 = (void*)(((List_ptr*)_tr_coll_retain(decorators))); void* _cfo_t1425 = (void*)(i->decorators); i->decorators = (List_ptr*)_cfn_t1425; _tr_ar_coll(_cfo_t1425, ({ static const _TrDropDesc _tdd_t1423 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1424 = {_TR_DK_LIST_PTR, &_tdd_t1423, 0}; &_tdd_t1424; })); }
+            { void* _cfn_t1426 = (void*)(((List_ptr*)_tr_coll_retain(decorators))); void* _cfo_t1426 = (void*)(i->decorators); i->decorators = (List_ptr*)_cfn_t1426; _tr_ar_coll(_cfo_t1426, ({ static const _TrDropDesc _tdd_t1424 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1425 = {_TR_DK_LIST_PTR, &_tdd_t1424, 0}; &_tdd_t1425; })); }
 #line 3040 "src/parser.tr"
             { /* unsafe block */
 #line 3040 "src/parser.tr"
                 (_TR_PTR_DEREF(i_ptr) = Decl_ctor_DInterface(i));
             }
         } else if (1) {
-            __auto_type _ = _t1422;
+            __auto_type _ = _t1423;
 #line 3042 "src/parser.tr"
             /* pass */
         }
 #line 3043 "src/parser.tr"
         List_ptr_free_obj(decorators, _trdrop_Decorator);
         return i_ptr;
-    } else if (_t1406.tag == Token_KwExtend) {
+    } else if (_t1407.tag == Token_KwExtend) {
 #line 3045 "src/parser.tr"
         List_ptr_free_obj(decorators, _trdrop_Decorator);
         return Parser_parse_extend_decl(self);
-    } else if (_t1406.tag == Token_KwDecorator) {
+    } else if (_t1407.tag == Token_KwDecorator) {
 #line 3047 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3048 "src/parser.tr"
@@ -5865,7 +5865,7 @@ __attribute__((hot)) Decl* Parser_parse_decl(Parser* self) {
         Decl* _trret72 = box_decl(Decl_ctor_DDecoratorDef(_df));
         List_ptr_free_obj(decorators, _trdrop_Decorator);
         return _trret72;
-    } else if (_t1406.tag == Token_KwMacro) {
+    } else if (_t1407.tag == Token_KwMacro) {
 #line 3057 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3058 "src/parser.tr"
@@ -5882,16 +5882,16 @@ __attribute__((hot)) Decl* Parser_parse_decl(Parser* self) {
         Decl* _trret73 = box_decl(Decl_ctor_DDecoratorDef(_mf));
         List_ptr_free_obj(decorators, _trdrop_Decorator);
         return _trret73;
-    } else if (_t1406.tag == Token_KwExtern) {
+    } else if (_t1407.tag == Token_KwExtern) {
 #line 3065 "src/parser.tr"
         List_ptr_free_obj(decorators, _trdrop_Decorator);
         return Parser_parse_extern_decl(self);
-    } else if (_t1406.tag == Token_KwAsync) {
+    } else if (_t1407.tag == Token_KwAsync) {
 #line 3067 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3068 "src/parser.tr"
-        __auto_type _t1426 = Parser_peek(self);
-        if (_t1426.tag == Token_KwDef) {
+        __auto_type _t1427 = Parser_peek(self);
+        if (_t1427.tag == Token_KwDef) {
 #line 3070 "src/parser.tr"
             FunctionDef* f = Parser_parse_function_def(self, false);
 #line 3071 "src/parser.tr"
@@ -5901,18 +5901,18 @@ __attribute__((hot)) Decl* Parser_parse_decl(Parser* self) {
 #line 3073 "src/parser.tr"
             f->is_export = is_export;
 #line 3074 "src/parser.tr"
-            { void* _cfn_t1429 = (void*)(((List_ptr*)_tr_coll_retain(decorators))); void* _cfo_t1429 = (void*)(f->decorators); f->decorators = (List_ptr*)_cfn_t1429; _tr_ar_coll(_cfo_t1429, ({ static const _TrDropDesc _tdd_t1427 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1428 = {_TR_DK_LIST_PTR, &_tdd_t1427, 0}; &_tdd_t1428; })); }
+            { void* _cfn_t1430 = (void*)(((List_ptr*)_tr_coll_retain(decorators))); void* _cfo_t1430 = (void*)(f->decorators); f->decorators = (List_ptr*)_cfn_t1430; _tr_ar_coll(_cfo_t1430, ({ static const _TrDropDesc _tdd_t1428 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1429 = {_TR_DK_LIST_PTR, &_tdd_t1428, 0}; &_tdd_t1429; })); }
 #line 3075 "src/parser.tr"
             Decl* _trret74 = box_decl(Decl_ctor_DFunction(f));
             List_ptr_free_obj(decorators, _trdrop_Decorator);
             return _trret74;
         } else if (1) {
-            __auto_type _ = _t1426;
+            __auto_type _ = _t1427;
 #line 3077 "src/parser.tr"
             /* pass */
         }
     } else if (1) {
-        __auto_type _ = _t1406;
+        __auto_type _ = _t1407;
 #line 3079 "src/parser.tr"
         /* pass */
     }
@@ -5921,23 +5921,23 @@ __attribute__((hot)) Decl* Parser_parse_decl(Parser* self) {
 #line 3081 "src/parser.tr"
     if ((is_public && (((unsigned long long)(tl_stmt)) != ((unsigned long long)(0LL))))) {
 #line 3082 "src/parser.tr"
-        __auto_type _t1430 = _TR_PTR_DEREF(tl_stmt);
-        if (_t1430.tag == Stmt_SLet) {
-            __auto_type pg_name = _t1430.data.SLet.name;
+        __auto_type _t1431 = _TR_PTR_DEREF(tl_stmt);
+        if (_t1431.tag == Stmt_SLet) {
+            __auto_type pg_name = _t1431.data.SLet.name;
             List_TrStr_append(self->pub_globals, pg_name);
-        } else if (_t1430.tag == Stmt_SAssign) {
-            __auto_type pg_t = _t1430.data.SAssign.target;
+        } else if (_t1431.tag == Stmt_SAssign) {
+            __auto_type pg_t = _t1431.data.SAssign.target;
 #line 3085 "src/parser.tr"
-            __auto_type _t1431 = _TR_PTR_DEREF(pg_t);
-            if (_t1431.tag == Expr_EIdent) {
-                __auto_type pg_n = _t1431.data.EIdent.name;
+            __auto_type _t1432 = _TR_PTR_DEREF(pg_t);
+            if (_t1432.tag == Expr_EIdent) {
+                __auto_type pg_n = _t1432.data.EIdent.name;
                 List_TrStr_append(self->pub_globals, pg_n);
             } else if (1) {
-                __auto_type _ = _t1431;
+                __auto_type _ = _t1432;
                 /* pass */
             }
         } else if (1) {
-            __auto_type _ = _t1430;
+            __auto_type _ = _t1431;
             /* pass */
         }
     }
@@ -5952,35 +5952,35 @@ __attribute__((hot)) Decl* Parser_parse_from_import(Parser* self) {
 #line 3103 "src/parser.tr"
     TrStr path = Parser_consume_module_ident(self);
 #line 3104 "src/parser.tr"
-    while (({ __auto_type _ord_t1432 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1432.tag == Token_make_Dot().tag)); _wr; })) {
+    while (({ __auto_type _ord_t1433 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1433.tag == Token_make_Dot().tag)); _wr; })) {
 #line 3105 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3106 "src/parser.tr"
-        ({ TrStr _ap_t1433 = (_tr_str_lit_len(".", 1LL)); TrStr _ap_t1434 = (Parser_consume_module_ident(self)); _tr_str_append(&path, _ap_t1433); _tr_str_append(&path, _ap_t1434); _tr_str_release(_ap_t1434); });
+        ({ TrStr _ap_t1434 = (_tr_str_lit_len(".", 1LL)); TrStr _ap_t1435 = (Parser_consume_module_ident(self)); _tr_str_append(&path, _ap_t1434); _tr_str_append(&path, _ap_t1435); _tr_str_release(_ap_t1435); });
     }
 #line 3107 "src/parser.tr"
-    __auto_type _t1435 = Parser_peek(self);
-    if (_t1435.tag == Token_KwImport) {
+    __auto_type _t1436 = Parser_peek(self);
+    if (_t1436.tag == Token_KwImport) {
 #line 3109 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else if (1) {
-        __auto_type _ = _t1435;
+        __auto_type _ = _t1436;
 #line 3112 "src/parser.tr"
-        ({ TrStr _at_t1436 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("write `from ", 12LL)), (path))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" import Name`.", 14LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag(self, _tr_str_lit_len("expected 'import' after the module path in a 'from' import", 58LL), _at_t1436); _tr_str_release(_at_t1436); });
+        ({ TrStr _at_t1437 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("write `from ", 12LL)), (path))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" import Name`.", 14LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag(self, _tr_str_lit_len("expected 'import' after the module path in a 'from' import", 58LL), _at_t1437); _tr_str_release(_at_t1437); });
     }
 #line 3113 "src/parser.tr"
     List_ptr* il = (void*)List_ptr_new();
 #line 3114 "src/parser.tr"
     bool multi = false;
 #line 3115 "src/parser.tr"
-    __auto_type _t1437 = Parser_peek(self);
-    if ((_t1437.tag == Token_LParen || _t1437.tag == Token_LBracket)) {
+    __auto_type _t1438 = Parser_peek(self);
+    if ((_t1438.tag == Token_LParen || _t1438.tag == Token_LBracket)) {
 #line 3117 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3118 "src/parser.tr"
         multi = true;
     } else if (1) {
-        __auto_type _ = _t1437;
+        __auto_type _ = _t1438;
 #line 3120 "src/parser.tr"
         /* pass */
     }
@@ -5997,31 +5997,31 @@ __attribute__((hot)) Decl* Parser_parse_from_import(Parser* self) {
             Parser_skip_newlines(self);
         }
 #line 3129 "src/parser.tr"
-        __auto_type _t1438 = Parser_peek(self);
-        if ((_t1438.tag == Token_RParen || _t1438.tag == Token_RBracket || _t1438.tag == Token_Eof)) {
+        __auto_type _t1439 = Parser_peek(self);
+        if ((_t1439.tag == Token_RParen || _t1439.tag == Token_RBracket || _t1439.tag == Token_Eof)) {
 #line 3131 "src/parser.tr"
             going = false;
-        } else if ((_t1438.tag == Token_Newline || _t1438.tag == Token_Dedent)) {
+        } else if ((_t1439.tag == Token_Newline || _t1439.tag == Token_Dedent)) {
 #line 3133 "src/parser.tr"
             if ((!multi)) {
 #line 3134 "src/parser.tr"
                 going = false;
             }
         } else if (1) {
-            __auto_type _ = _t1438;
+            __auto_type _ = _t1439;
 #line 3136 "src/parser.tr"
             /* pass */
         }
 #line 3137 "src/parser.tr"
         if (going) {
 #line 3141 "src/parser.tr"
-            if (({ __auto_type _ord_t1439 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1439.tag == Token_make_Star().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1440 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1440.tag == Token_make_Star().tag)); _wr; })) {
 #line 3142 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 3143 "src/parser.tr"
                 List_ptr_append(il, ImportItem_init(_tr_str_lit_len("*", 1LL)));
 #line 3144 "src/parser.tr"
-                if (({ __auto_type _ord_t1440 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1440.tag == Token_make_Comma().tag)); _wr; })) {
+                if (({ __auto_type _ord_t1441 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1441.tag == Token_make_Comma().tag)); _wr; })) {
 #line 3145 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
                 } else if ((!multi)) {
@@ -6036,13 +6036,13 @@ __attribute__((hot)) Decl* Parser_parse_from_import(Parser* self) {
 #line 3151 "src/parser.tr"
                     ImportItem* item = ImportItem_init(item_name);
 #line 3153 "src/parser.tr"
-                    if (({ __auto_type _ord_t1441 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1441.tag == Token_make_KwAs().tag)); _wr; })) {
+                    if (({ __auto_type _ord_t1442 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1442.tag == Token_make_KwAs().tag)); _wr; })) {
 #line 3154 "src/parser.tr"
                         self->pos = (self->pos + 1LL);
 #line 3155 "src/parser.tr"
-                        TrStr _sfo_t1442 = item->alias;
+                        TrStr _sfo_t1443 = item->alias;
                         item->alias = Parser_consume_ident(self);
-                        _tr_str_release(_sfo_t1442);
+                        _tr_str_release(_sfo_t1443);
 #line 3156 "src/parser.tr"
                         if ((!_tr_str_eqv((item->alias), (_tr_str_lit_len("", 0LL))))) {
 #line 3159 "src/parser.tr"
@@ -6052,7 +6052,7 @@ __attribute__((hot)) Decl* Parser_parse_from_import(Parser* self) {
 #line 3160 "src/parser.tr"
                     List_ptr_append(il, _tr_obj_retain(item));
 #line 3161 "src/parser.tr"
-                    if (({ __auto_type _ord_t1443 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1443.tag == Token_make_Comma().tag)); _wr; })) {
+                    if (({ __auto_type _ord_t1444 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1444.tag == Token_make_Comma().tag)); _wr; })) {
 #line 3162 "src/parser.tr"
                         self->pos = (self->pos + 1LL);
                     } else if ((!multi)) {
@@ -6071,12 +6071,12 @@ __attribute__((hot)) Decl* Parser_parse_from_import(Parser* self) {
 #line 3168 "src/parser.tr"
     if (multi) {
 #line 3169 "src/parser.tr"
-        __auto_type _t1444 = Parser_peek(self);
-        if ((_t1444.tag == Token_RParen || _t1444.tag == Token_RBracket)) {
+        __auto_type _t1445 = Parser_peek(self);
+        if ((_t1445.tag == Token_RParen || _t1445.tag == Token_RBracket)) {
 #line 3171 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else if (1) {
-            __auto_type _ = _t1444;
+            __auto_type _ = _t1445;
 #line 3173 "src/parser.tr"
             /* pass */
         }
@@ -6096,11 +6096,11 @@ __attribute__((hot)) Decl* Parser_parse_import(Parser* self) {
 #line 3179 "src/parser.tr"
     TrStr path = Parser_consume_module_ident(self);
 #line 3180 "src/parser.tr"
-    while (({ __auto_type _ord_t1445 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1445.tag == Token_make_Dot().tag)); _wr; })) {
+    while (({ __auto_type _ord_t1446 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1446.tag == Token_make_Dot().tag)); _wr; })) {
 #line 3181 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3184 "src/parser.tr"
-        if (({ __auto_type _ord_t1446 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1446.tag == Token_make_Star().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1447 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1447.tag == Token_make_Star().tag)); _wr; })) {
 #line 3185 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 3186 "src/parser.tr"
@@ -6116,18 +6116,18 @@ __attribute__((hot)) Decl* Parser_parse_import(Parser* self) {
             return _trret76;
         }
 #line 3190 "src/parser.tr"
-        ({ TrStr _ap_t1447 = (_tr_str_lit_len(".", 1LL)); TrStr _ap_t1448 = (Parser_consume_module_ident(self)); _tr_str_append(&path, _ap_t1447); _tr_str_append(&path, _ap_t1448); _tr_str_release(_ap_t1448); });
+        ({ TrStr _ap_t1448 = (_tr_str_lit_len(".", 1LL)); TrStr _ap_t1449 = (Parser_consume_module_ident(self)); _tr_str_append(&path, _ap_t1448); _tr_str_append(&path, _ap_t1449); _tr_str_release(_ap_t1449); });
     }
 #line 3191 "src/parser.tr"
     TrStr alias = _tr_str_lit_len("", 0LL);
 #line 3192 "src/parser.tr"
-    if (({ __auto_type _ord_t1449 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1449.tag == Token_make_KwAs().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1450 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1450.tag == Token_make_KwAs().tag)); _wr; })) {
 #line 3193 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3194 "src/parser.tr"
-        TrStr _strtmp_t1450 = Parser_consume_ident(self);
+        TrStr _strtmp_t1451 = Parser_consume_ident(self);
         _tr_str_release(alias);
-        alias = _strtmp_t1450;
+        alias = _strtmp_t1451;
     }
 #line 3195 "src/parser.tr"
     Parser_expect_newline(self);
@@ -6140,19 +6140,19 @@ __attribute__((hot)) Decl* Parser_parse_import(Parser* self) {
 
 __attribute__((hot)) void Parser_parse_generic_bound(Parser* self, TrStr gname, List_ptr* constraints) {
 #line 3202 "src/parser.tr"
-    if (({ __auto_type _ord_t1451 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1451.tag == Token_make_Colon().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1452 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1452.tag == Token_make_Colon().tag)); _wr; })) {
 #line 3203 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3204 "src/parser.tr"
         GenericConstraint* gc = GenericConstraint_init(gname);
 #line 3205 "src/parser.tr"
-        ({ __auto_type _ord_t1452 = (box_asttype(Parser_parse_type(self))); List_ptr_append(gc->bounds, _ord_t1452); });
+        ({ __auto_type _ord_t1453 = (box_asttype(Parser_parse_type(self))); List_ptr_append(gc->bounds, _ord_t1453); });
 #line 3206 "src/parser.tr"
-        while (({ __auto_type _ord_t1453 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1453.tag == Token_make_Plus().tag)); _wr; })) {
+        while (({ __auto_type _ord_t1454 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1454.tag == Token_make_Plus().tag)); _wr; })) {
 #line 3207 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 3208 "src/parser.tr"
-            ({ __auto_type _ord_t1454 = (box_asttype(Parser_parse_type(self))); List_ptr_append(gc->bounds, _ord_t1454); });
+            ({ __auto_type _ord_t1455 = (box_asttype(Parser_parse_type(self))); List_ptr_append(gc->bounds, _ord_t1455); });
         }
 #line 3209 "src/parser.tr"
         List_ptr_append(constraints, _tr_obj_retain(gc));
@@ -6167,12 +6167,12 @@ __attribute__((hot)) FunctionDef* Parser_parse_function_def(Parser* self, bool i
 #line 3213 "src/parser.tr"
     if ((!is_method)) {
 #line 3214 "src/parser.tr"
-        __auto_type _t1455 = Parser_peek(self);
-        if (_t1455.tag == Token_Ident) {
-            __auto_type _ = _t1455.data.Ident.name;
+        __auto_type _t1456 = Parser_peek(self);
+        if (_t1456.tag == Token_Ident) {
+            __auto_type _ = _t1456.data.Ident.name;
             /* pass */
         } else if (1) {
-            __auto_type _ = _t1455;
+            __auto_type _ = _t1456;
 #line 3217 "src/parser.tr"
             Parser_emit_diag(self, _tr_str_lit_len("expected a function name after 'def'", 36LL), _tr_str_lit_len("write 'def name(params) -> Type:' - the name must be an identifier, not a keyword or symbol.", 92LL));
         }
@@ -6194,11 +6194,11 @@ _dores;
 #line 3221 "src/parser.tr"
     self->pending_unsafe = false;
 #line 3222 "src/parser.tr"
-    if (({ __auto_type _ord_t1456 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1456.tag == Token_make_LBracket().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1457 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1457.tag == Token_make_LBracket().tag)); _wr; })) {
 #line 3223 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3224 "src/parser.tr"
-        while ((((({ __auto_type _ord_t1457 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1457.tag != Token_make_RBracket().tag)); _wr; }) && ({ __auto_type _ord_t1458 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1458.tag != Token_make_Eof().tag)); _wr; })) && ({ __auto_type _ord_t1459 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1459.tag != Token_make_Newline().tag)); _wr; })) && ({ __auto_type _ord_t1460 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1460.tag != Token_make_LParen().tag)); _wr; }))) {
+        while ((((({ __auto_type _ord_t1458 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1458.tag != Token_make_RBracket().tag)); _wr; }) && ({ __auto_type _ord_t1459 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1459.tag != Token_make_Eof().tag)); _wr; })) && ({ __auto_type _ord_t1460 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1460.tag != Token_make_Newline().tag)); _wr; })) && ({ __auto_type _ord_t1461 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1461.tag != Token_make_LParen().tag)); _wr; }))) {
 #line 3225 "src/parser.tr"
             TrStr _gpn = Parser_consume_ident(self);
 #line 3226 "src/parser.tr"
@@ -6214,58 +6214,58 @@ _dores;
 #line 3230 "src/parser.tr"
             Parser_parse_generic_bound(self, _gpn, f->constraints);
 #line 3231 "src/parser.tr"
-            if (({ __auto_type _ord_t1461 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1461.tag == Token_make_Comma().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1462 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1462.tag == Token_make_Comma().tag)); _wr; })) {
 #line 3232 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
             }
             _tr_str_release(_gpn);
         }
 #line 3233 "src/parser.tr"
-        if (({ __auto_type _ord_t1462 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1462.tag == Token_make_RBracket().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1463 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1463.tag == Token_make_RBracket().tag)); _wr; })) {
 #line 3234 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else {
 #line 3236 "src/parser.tr"
-            ({ TrStr _at_t1463 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("unclosed '[' in the generic parameter list of '", 47LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("'", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag(self, _at_t1463, _tr_str_lit_len("add the matching ']'.", 21LL)); _tr_str_release(_at_t1463); });
+            ({ TrStr _at_t1464 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("unclosed '[' in the generic parameter list of '", 47LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("'", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag(self, _at_t1464, _tr_str_lit_len("add the matching ']'.", 21LL)); _tr_str_release(_at_t1464); });
         }
     }
 #line 3237 "src/parser.tr"
-    if (({ __auto_type _ord_t1464 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1464.tag == Token_make_LParen().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1465 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1465.tag == Token_make_LParen().tag)); _wr; })) {
 #line 3238 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3239 "src/parser.tr"
-        { void* _cfn_t1467 = (void*)(Parser_parse_param_list(self)); void* _cfo_t1467 = (void*)(f->params); f->params = (List_ptr*)_cfn_t1467; _tr_ar_coll(_cfo_t1467, ({ static const _TrDropDesc _tdd_t1465 = {_TR_DK_OBJ, 0, _trdrop_Param}; static const _TrDropDesc _tdd_t1466 = {_TR_DK_LIST_PTR, &_tdd_t1465, 0}; &_tdd_t1466; })); }
+        { void* _cfn_t1468 = (void*)(Parser_parse_param_list(self)); void* _cfo_t1468 = (void*)(f->params); f->params = (List_ptr*)_cfn_t1468; _tr_ar_coll(_cfo_t1468, ({ static const _TrDropDesc _tdd_t1466 = {_TR_DK_OBJ, 0, _trdrop_Param}; static const _TrDropDesc _tdd_t1467 = {_TR_DK_LIST_PTR, &_tdd_t1466, 0}; &_tdd_t1467; })); }
 #line 3240 "src/parser.tr"
         Parser_close_params(self);
     }
 #line 3241 "src/parser.tr"
-    __auto_type _t1468 = Parser_peek(self);
-    if (_t1468.tag == Token_KwThrows) {
+    __auto_type _t1469 = Parser_peek(self);
+    if (_t1469.tag == Token_KwThrows) {
 #line 3243 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3244 "src/parser.tr"
         f->throws_ty = box_asttype(Parser_parse_type(self));
     } else if (1) {
-        __auto_type _ = _t1468;
+        __auto_type _ = _t1469;
 #line 3246 "src/parser.tr"
         /* pass */
     }
 #line 3247 "src/parser.tr"
-    if (({ __auto_type _ord_t1469 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1469.tag == Token_make_Arrow().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1470 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1470.tag == Token_make_Arrow().tag)); _wr; })) {
 #line 3248 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3249 "src/parser.tr"
         AstType* ret_t = Parser_parse_type(self);
 #line 3250 "src/parser.tr"
-        if (({ __auto_type _ord_t1470 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1470.tag == Token_make_KwFrom().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1471 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1471.tag == Token_make_KwFrom().tag)); _wr; })) {
 #line 3254 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 3255 "src/parser.tr"
             ret_t->from_param = Parser_consume_ident(self);
 #line 3256 "src/parser.tr"
-            ({ TrStr _apt_t1471 = _tr_str_retain(ret_t->from_param); List_TrStr_append(ret_t->from_regions, _apt_t1471); _tr_str_release(_apt_t1471); });
+            ({ TrStr _apt_t1472 = _tr_str_retain(ret_t->from_param); List_TrStr_append(ret_t->from_regions, _apt_t1472); _tr_str_release(_apt_t1472); });
 #line 3257 "src/parser.tr"
-            while (({ __auto_type _ord_t1472 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1472.tag == Token_make_Comma().tag)); _wr; })) {
+            while (({ __auto_type _ord_t1473 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1473.tag == Token_make_Comma().tag)); _wr; })) {
 #line 3258 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 3259 "src/parser.tr"
@@ -6283,20 +6283,20 @@ _dores;
 #line 3270 "src/parser.tr"
     bool w_is = false;
 #line 3271 "src/parser.tr"
-    __auto_type _t1473 = Parser_peek(self);
-    if (_t1473.tag == Token_Ident) {
-        __auto_type wkw0 = _t1473.data.Ident.name;
+    __auto_type _t1474 = Parser_peek(self);
+    if (_t1474.tag == Token_Ident) {
+        __auto_type wkw0 = _t1474.data.Ident.name;
 #line 3273 "src/parser.tr"
         if (_tr_str_eqv((wkw0), (_tr_str_lit_len("where", 5LL)))) {
 #line 3273 "src/parser.tr"
             w_is = true;
         }
     } else if (1) {
-        __auto_type _ = _t1473;
+        __auto_type _ = _t1474;
         /* pass */
     }
 #line 3275 "src/parser.tr"
-    if (((!w_is) && ({ __auto_type _ord_t1474 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1474.tag == Token_make_Newline().tag)); _wr; }))) {
+    if (((!w_is) && ({ __auto_type _ord_t1475 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1475.tag == Token_make_Newline().tag)); _wr; }))) {
 #line 3279 "src/parser.tr"
         long long scan = self->pos;
 #line 3280 "src/parser.tr"
@@ -6304,20 +6304,20 @@ _dores;
 #line 3281 "src/parser.tr"
         while (scanning) {
 #line 3282 "src/parser.tr"
-            __auto_type _t1475 = List_Token_get(self->tokens, scan);
-            if ((_t1475.tag == Token_Newline || _t1475.tag == Token_Indent)) {
+            __auto_type _t1476 = List_Token_get(self->tokens, scan);
+            if ((_t1476.tag == Token_Newline || _t1476.tag == Token_Indent)) {
 #line 3284 "src/parser.tr"
                 scan = (scan + 1LL);
             } else if (1) {
-                __auto_type _ = _t1475;
+                __auto_type _ = _t1476;
 #line 3286 "src/parser.tr"
                 scanning = false;
             }
         }
 #line 3287 "src/parser.tr"
-        __auto_type _t1476 = List_Token_get(self->tokens, scan);
-        if (_t1476.tag == Token_Ident) {
-            __auto_type wkw1 = _t1476.data.Ident.name;
+        __auto_type _t1477 = List_Token_get(self->tokens, scan);
+        if (_t1477.tag == Token_Ident) {
+            __auto_type wkw1 = _t1477.data.Ident.name;
 #line 3289 "src/parser.tr"
             if (_tr_str_eqv((wkw1), (_tr_str_lit_len("where", 5LL)))) {
 #line 3290 "src/parser.tr"
@@ -6326,7 +6326,7 @@ _dores;
                 self->pos = scan;
             }
         } else if (1) {
-            __auto_type _ = _t1476;
+            __auto_type _ = _t1477;
             /* pass */
         }
     }
@@ -6337,7 +6337,7 @@ _dores;
 #line 3295 "src/parser.tr"
         bool w_paren = false;
 #line 3296 "src/parser.tr"
-        if (({ __auto_type _ord_t1477 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1477.tag == Token_make_LParen().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1478 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1478.tag == Token_make_LParen().tag)); _wr; })) {
 #line 3297 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 3298 "src/parser.tr"
@@ -6355,7 +6355,7 @@ _dores;
                 Parser_skip_newlines_and_indent(self);
             }
 #line 3303 "src/parser.tr"
-            if ((w_paren && ({ __auto_type _ord_t1478 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1478.tag == Token_make_RParen().tag)); _wr; }))) {
+            if ((w_paren && ({ __auto_type _ord_t1479 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1479.tag == Token_make_RParen().tag)); _wr; }))) {
 #line 3304 "src/parser.tr"
                 w_more = false;
             } else {
@@ -6375,7 +6375,7 @@ _dores;
                     Parser_skip_newlines_and_indent(self);
                 }
 #line 3312 "src/parser.tr"
-                if ((w_paren && ({ __auto_type _ord_t1479 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1479.tag == Token_make_Comma().tag)); _wr; }))) {
+                if ((w_paren && ({ __auto_type _ord_t1480 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1480.tag == Token_make_Comma().tag)); _wr; }))) {
 #line 3313 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
                 } else {
@@ -6392,23 +6392,23 @@ _dores;
 #line 3317 "src/parser.tr"
             Parser_skip_newlines_and_indent(self);
 #line 3318 "src/parser.tr"
-            if (({ __auto_type _ord_t1480 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1480.tag == Token_make_RParen().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1481 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1481.tag == Token_make_RParen().tag)); _wr; })) {
 #line 3319 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
             }
         }
     }
 #line 3320 "src/parser.tr"
-    if (({ __auto_type _ord_t1481 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1481.tag == Token_make_Colon().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1482 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1482.tag == Token_make_Colon().tag)); _wr; })) {
 #line 3321 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3322 "src/parser.tr"
         f->body = Parser_parse_block(self);
     } else {
 #line 3324 "src/parser.tr"
-        if (((({ __auto_type _ord_t1482 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1482.tag == Token_make_Newline().tag)); _wr; }) && ((self->pos + 1LL) < self->tokens->len)) && ({ __auto_type _ord_t1483 = (List_Token_get(self->tokens, (self->pos + 1LL))); __auto_type _wr = ((_ord_t1483.tag == Token_make_Indent().tag)); _wr; }))) {
+        if (((({ __auto_type _ord_t1483 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1483.tag == Token_make_Newline().tag)); _wr; }) && ((self->pos + 1LL) < self->tokens->len)) && ({ __auto_type _ord_t1484 = (List_Token_get(self->tokens, (self->pos + 1LL))); __auto_type _wr = ((_ord_t1484.tag == Token_make_Indent().tag)); _wr; }))) {
 #line 3325 "src/parser.tr"
-            ({ TrStr _at_t1484 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("add ':' after the parameter list / return type, e.g. `def ", 58LL)), (f->name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(...) -> int:`.", 15LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag_prev(self, _tr_str_lit_len("missing ':' at the end of this function header", 46LL), _at_t1484); _tr_str_release(_at_t1484); });
+            ({ TrStr _at_t1485 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("add ':' after the parameter list / return type, e.g. `def ", 58LL)), (f->name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(...) -> int:`.", 15LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag_prev(self, _tr_str_lit_len("missing ':' at the end of this function header", 46LL), _at_t1485); _tr_str_release(_at_t1485); });
         }
 #line 3326 "src/parser.tr"
         Parser_expect_newline(self);
@@ -6446,14 +6446,14 @@ __attribute__((hot)) Decl* Parser_parse_newtype_decl(Parser* self, bool is_publi
 #line 3344 "src/parser.tr"
     while ((ndi < decorators->len)) {
 #line 3345 "src/parser.tr"
-        ({ __auto_type _ord_t1485 = (((Decorator*)List_ptr_get(decorators, ndi))); List_ptr_append(c->decorators, _tr_obj_retain(_ord_t1485)); });
+        ({ __auto_type _ord_t1486 = (((Decorator*)List_ptr_get(decorators, ndi))); List_ptr_append(c->decorators, _tr_obj_retain(_ord_t1486)); });
 #line 3346 "src/parser.tr"
         ndi = (ndi + 1LL);
     }
 #line 3347 "src/parser.tr"
-    ({ Decorator* _ord_t1486 = (Decorator_init(_tr_str_lit_len("value_type", 10LL))); List_ptr_append(c->decorators, _tr_obj_retain(_ord_t1486)); _tr_obj_release(_ord_t1486, _trdrop_Decorator); });
+    ({ Decorator* _ord_t1487 = (Decorator_init(_tr_str_lit_len("value_type", 10LL))); List_ptr_append(c->decorators, _tr_obj_retain(_ord_t1487)); _tr_obj_release(_ord_t1487, _trdrop_Decorator); });
 #line 3348 "src/parser.tr"
-    ({ Decorator* _ord_t1487 = (Decorator_init(_tr_str_lit_len("newtype", 7LL))); List_ptr_append(c->decorators, _tr_obj_retain(_ord_t1487)); _tr_obj_release(_ord_t1487, _trdrop_Decorator); });
+    ({ Decorator* _ord_t1488 = (Decorator_init(_tr_str_lit_len("newtype", 7LL))); List_ptr_append(c->decorators, _tr_obj_retain(_ord_t1488)); _tr_obj_release(_ord_t1488, _trdrop_Decorator); });
 #line 3349 "src/parser.tr"
     FieldDef* fld = FieldDef_init(_tr_str_lit_len("value", 5LL), box_asttype(nty));
 #line 3350 "src/parser.tr"
@@ -6467,15 +6467,15 @@ __attribute__((hot)) Decl* Parser_parse_newtype_decl(Parser* self, bool is_publi
 #line 3355 "src/parser.tr"
     fi->is_public = is_public;
 #line 3356 "src/parser.tr"
-    ({ Param* _ord_t1488 = (Param_init(_tr_str_lit_len("value", 5LL), box_asttype(nty))); List_ptr_append(fi->params, _tr_obj_retain(_ord_t1488)); _tr_obj_release(_ord_t1488, _trdrop_Param); });
+    ({ Param* _ord_t1489 = (Param_init(_tr_str_lit_len("value", 5LL), box_asttype(nty))); List_ptr_append(fi->params, _tr_obj_retain(_ord_t1489)); _tr_obj_release(_ord_t1489, _trdrop_Param); });
 #line 3357 "src/parser.tr"
     fi->ret_ty = box_asttype(AstType_init(nn));
 #line 3358 "src/parser.tr"
-    ({ __auto_type _ord_t1489 = (Ownership_make_Own()); __auto_type _ord_t1490 = ((AstType**)(0LL)); __auto_type _ord_t1491 = (box_expr(Expr_ctor_EIdent(nn))); __auto_type _ordc_t1493 = ((void*)List_ptr_new()); List_ptr* _act_t1495 = (_ordc_t1493); __auto_type _ord_t1497 = (box_expr(Expr_ctor_ECall(_ord_t1491, _act_t1495))); __auto_type _ord_t1498 = (box_stmt(Stmt_ctor_SLet(_tr_str_lit_len("_nt", 3LL), _ord_t1489, true, false, false, _ord_t1490, _ord_t1497))); List_ptr_append(fi->body->stmts, _ord_t1498); _tr_drop_val((void*)_act_t1495, ({ static const _TrDropDesc _tdd_t1496 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1496; })); });
+    ({ __auto_type _ord_t1490 = (Ownership_make_Own()); __auto_type _ord_t1491 = ((AstType**)(0LL)); __auto_type _ord_t1492 = (box_expr(Expr_ctor_EIdent(nn))); __auto_type _ordc_t1494 = ((void*)List_ptr_new()); List_ptr* _act_t1496 = (_ordc_t1494); __auto_type _ord_t1498 = (box_expr(Expr_ctor_ECall(_ord_t1492, _act_t1496))); __auto_type _ord_t1499 = (box_stmt(Stmt_ctor_SLet(_tr_str_lit_len("_nt", 3LL), _ord_t1490, true, false, false, _ord_t1491, _ord_t1498))); List_ptr_append(fi->body->stmts, _ord_t1499); _tr_drop_val((void*)_act_t1496, ({ static const _TrDropDesc _tdd_t1497 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1497; })); });
 #line 3359 "src/parser.tr"
-    ({ __auto_type _ord_t1499 = (box_expr(Expr_ctor_EPropAccess(box_expr(Expr_ctor_EIdent(_tr_str_lit_len("_nt", 3LL))), _tr_str_lit_len("value", 5LL)))); __auto_type _ord_t1500 = (box_expr(Expr_ctor_EIdent(_tr_str_lit_len("value", 5LL)))); __auto_type _ord_t1501 = (box_stmt(Stmt_ctor_SAssign(_ord_t1499, _ord_t1500))); List_ptr_append(fi->body->stmts, _ord_t1501); });
+    ({ __auto_type _ord_t1500 = (box_expr(Expr_ctor_EPropAccess(box_expr(Expr_ctor_EIdent(_tr_str_lit_len("_nt", 3LL))), _tr_str_lit_len("value", 5LL)))); __auto_type _ord_t1501 = (box_expr(Expr_ctor_EIdent(_tr_str_lit_len("value", 5LL)))); __auto_type _ord_t1502 = (box_stmt(Stmt_ctor_SAssign(_ord_t1500, _ord_t1501))); List_ptr_append(fi->body->stmts, _ord_t1502); });
 #line 3360 "src/parser.tr"
-    ({ __auto_type _ord_t1502 = (box_stmt(Stmt_ctor_SReturn(box_expr(Expr_ctor_EIdent(_tr_str_lit_len("_nt", 3LL)))))); List_ptr_append(fi->body->stmts, _ord_t1502); });
+    ({ __auto_type _ord_t1503 = (box_stmt(Stmt_ctor_SReturn(box_expr(Expr_ctor_EIdent(_tr_str_lit_len("_nt", 3LL)))))); List_ptr_append(fi->body->stmts, _ord_t1503); });
 #line 3361 "src/parser.tr"
     List_ptr_append(c->methods, fi);
 #line 3362 "src/parser.tr"
@@ -6513,37 +6513,37 @@ __attribute__((hot)) Decl* Parser_parse_newtype_decl(Parser* self, bool is_publi
 #line 3377 "src/parser.tr"
         if (_tr_str_eqv((op), (_tr_str_lit_len("!=", 2LL)))) {
 #line 3377 "src/parser.tr"
-            TrStr _strtmp_t1503 = _tr_str_lit_len("__ne__", 6LL);
+            TrStr _strtmp_t1504 = _tr_str_lit_len("__ne__", 6LL);
             _tr_str_release(dn);
-            dn = _strtmp_t1503;
+            dn = _strtmp_t1504;
         }
 #line 3378 "src/parser.tr"
         if (_tr_str_eqv((op), (_tr_str_lit_len("<", 1LL)))) {
 #line 3378 "src/parser.tr"
-            TrStr _strtmp_t1504 = _tr_str_lit_len("__lt__", 6LL);
+            TrStr _strtmp_t1505 = _tr_str_lit_len("__lt__", 6LL);
             _tr_str_release(dn);
-            dn = _strtmp_t1504;
+            dn = _strtmp_t1505;
         }
 #line 3379 "src/parser.tr"
         if (_tr_str_eqv((op), (_tr_str_lit_len("<=", 2LL)))) {
 #line 3379 "src/parser.tr"
-            TrStr _strtmp_t1505 = _tr_str_lit_len("__le__", 6LL);
+            TrStr _strtmp_t1506 = _tr_str_lit_len("__le__", 6LL);
             _tr_str_release(dn);
-            dn = _strtmp_t1505;
+            dn = _strtmp_t1506;
         }
 #line 3380 "src/parser.tr"
         if (_tr_str_eqv((op), (_tr_str_lit_len(">", 1LL)))) {
 #line 3380 "src/parser.tr"
-            TrStr _strtmp_t1506 = _tr_str_lit_len("__gt__", 6LL);
+            TrStr _strtmp_t1507 = _tr_str_lit_len("__gt__", 6LL);
             _tr_str_release(dn);
-            dn = _strtmp_t1506;
+            dn = _strtmp_t1507;
         }
 #line 3381 "src/parser.tr"
         if (_tr_str_eqv((op), (_tr_str_lit_len(">=", 2LL)))) {
 #line 3381 "src/parser.tr"
-            TrStr _strtmp_t1507 = _tr_str_lit_len("__ge__", 6LL);
+            TrStr _strtmp_t1508 = _tr_str_lit_len("__ge__", 6LL);
             _tr_str_release(dn);
-            dn = _strtmp_t1507;
+            dn = _strtmp_t1508;
         }
 #line 3382 "src/parser.tr"
         FunctionDef* fm = FunctionDef_init(dn);
@@ -6552,9 +6552,9 @@ __attribute__((hot)) Decl* Parser_parse_newtype_decl(Parser* self, bool is_publi
 #line 3384 "src/parser.tr"
         fm->is_public = is_public;
 #line 3385 "src/parser.tr"
-        ({ Param* _ord_t1508 = (Param_init(_tr_str_lit_len("self", 4LL), (AstType**)(0LL))); List_ptr_append(fm->params, _tr_obj_retain(_ord_t1508)); _tr_obj_release(_ord_t1508, _trdrop_Param); });
+        ({ Param* _ord_t1509 = (Param_init(_tr_str_lit_len("self", 4LL), (AstType**)(0LL))); List_ptr_append(fm->params, _tr_obj_retain(_ord_t1509)); _tr_obj_release(_ord_t1509, _trdrop_Param); });
 #line 3386 "src/parser.tr"
-        ({ Param* _ord_t1509 = (Param_init(_tr_str_lit_len("other", 5LL), box_asttype(AstType_init(nn)))); List_ptr_append(fm->params, _tr_obj_retain(_ord_t1509)); _tr_obj_release(_ord_t1509, _trdrop_Param); });
+        ({ Param* _ord_t1510 = (Param_init(_tr_str_lit_len("other", 5LL), box_asttype(AstType_init(nn)))); List_ptr_append(fm->params, _tr_obj_retain(_ord_t1510)); _tr_obj_release(_ord_t1510, _trdrop_Param); });
 #line 3387 "src/parser.tr"
         fm->ret_ty = box_asttype(AstType_init(_tr_str_lit_len("bool", 4LL)));
 #line 3388 "src/parser.tr"
@@ -6562,7 +6562,7 @@ __attribute__((hot)) Decl* Parser_parse_newtype_decl(Parser* self, bool is_publi
 #line 3389 "src/parser.tr"
         Expr* rhs = box_expr(Expr_ctor_EPropAccess(box_expr(Expr_ctor_EIdent(_tr_str_lit_len("other", 5LL))), _tr_str_lit_len("value", 5LL)));
 #line 3390 "src/parser.tr"
-        ({ __auto_type _ord_t1510 = (box_stmt(Stmt_ctor_SReturn(box_expr(Expr_ctor_EBinOp(op, lhs, rhs))))); List_ptr_append(fm->body->stmts, _ord_t1510); });
+        ({ __auto_type _ord_t1511 = (box_stmt(Stmt_ctor_SReturn(box_expr(Expr_ctor_EBinOp(op, lhs, rhs))))); List_ptr_append(fm->body->stmts, _ord_t1511); });
 #line 3391 "src/parser.tr"
         List_ptr_append(c->methods, fm);
 #line 3392 "src/parser.tr"
@@ -6594,11 +6594,11 @@ __attribute__((hot)) Decl* Parser_parse_class_decl(Parser* self) {
 #line 3399 "src/parser.tr"
     ClassDef* c = ClassDef_init(name);
 #line 3400 "src/parser.tr"
-    if (({ __auto_type _ord_t1511 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1511.tag == Token_make_LBracket().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1512 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1512.tag == Token_make_LBracket().tag)); _wr; })) {
 #line 3401 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3402 "src/parser.tr"
-        while ((((({ __auto_type _ord_t1512 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1512.tag != Token_make_RBracket().tag)); _wr; }) && ({ __auto_type _ord_t1513 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1513.tag != Token_make_Eof().tag)); _wr; })) && ({ __auto_type _ord_t1514 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1514.tag != Token_make_Newline().tag)); _wr; })) && ({ __auto_type _ord_t1515 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1515.tag != Token_make_Colon().tag)); _wr; }))) {
+        while ((((({ __auto_type _ord_t1513 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1513.tag != Token_make_RBracket().tag)); _wr; }) && ({ __auto_type _ord_t1514 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1514.tag != Token_make_Eof().tag)); _wr; })) && ({ __auto_type _ord_t1515 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1515.tag != Token_make_Newline().tag)); _wr; })) && ({ __auto_type _ord_t1516 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1516.tag != Token_make_Colon().tag)); _wr; }))) {
 #line 3403 "src/parser.tr"
             TrStr _cgpn = Parser_consume_ident(self);
 #line 3404 "src/parser.tr"
@@ -6614,70 +6614,70 @@ __attribute__((hot)) Decl* Parser_parse_class_decl(Parser* self) {
 #line 3408 "src/parser.tr"
             Parser_parse_generic_bound(self, _cgpn, c->constraints);
 #line 3409 "src/parser.tr"
-            if (({ __auto_type _ord_t1516 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1516.tag == Token_make_Comma().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1517 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1517.tag == Token_make_Comma().tag)); _wr; })) {
 #line 3410 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
             }
             _tr_str_release(_cgpn);
         }
 #line 3411 "src/parser.tr"
-        if (({ __auto_type _ord_t1517 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1517.tag == Token_make_RBracket().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1518 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1518.tag == Token_make_RBracket().tag)); _wr; })) {
 #line 3412 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else {
 #line 3414 "src/parser.tr"
-            ({ TrStr _at_t1518 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("unclosed '[' in the generic parameter list of class '", 53LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("'", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag(self, _at_t1518, _tr_str_lit_len("add the matching ']'.", 21LL)); _tr_str_release(_at_t1518); });
+            ({ TrStr _at_t1519 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("unclosed '[' in the generic parameter list of class '", 53LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("'", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag(self, _at_t1519, _tr_str_lit_len("add the matching ']'.", 21LL)); _tr_str_release(_at_t1519); });
         }
     }
 #line 3418 "src/parser.tr"
-    if (({ __auto_type _ord_t1519 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1519.tag == Token_make_KwFrom().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1520 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1520.tag == Token_make_KwFrom().tag)); _wr; })) {
 #line 3419 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3420 "src/parser.tr"
-        ({ TrStr _ord_t1520 = (Parser_consume_ident(self)); List_TrStr_append(c->region_params, _ord_t1520); _tr_str_release(_ord_t1520); });
+        ({ TrStr _ord_t1521 = (Parser_consume_ident(self)); List_TrStr_append(c->region_params, _ord_t1521); _tr_str_release(_ord_t1521); });
 #line 3421 "src/parser.tr"
-        while (({ __auto_type _ord_t1521 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1521.tag == Token_make_Comma().tag)); _wr; })) {
+        while (({ __auto_type _ord_t1522 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1522.tag == Token_make_Comma().tag)); _wr; })) {
 #line 3422 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 3423 "src/parser.tr"
-            ({ TrStr _ord_t1522 = (Parser_consume_ident(self)); List_TrStr_append(c->region_params, _ord_t1522); _tr_str_release(_ord_t1522); });
+            ({ TrStr _ord_t1523 = (Parser_consume_ident(self)); List_TrStr_append(c->region_params, _ord_t1523); _tr_str_release(_ord_t1523); });
         }
     }
 #line 3425 "src/parser.tr"
-    if (({ __auto_type _ord_t1523 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1523.tag == Token_make_LParen().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1524 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1524.tag == Token_make_LParen().tag)); _wr; })) {
 #line 3426 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3427 "src/parser.tr"
-        ({ TrStr _ord_t1524 = (Parser_consume_ident(self)); List_TrStr_append(c->base_classes, _ord_t1524); _tr_str_release(_ord_t1524); });
+        ({ TrStr _ord_t1525 = (Parser_consume_ident(self)); List_TrStr_append(c->base_classes, _ord_t1525); _tr_str_release(_ord_t1525); });
 #line 3428 "src/parser.tr"
-        while (({ __auto_type _ord_t1525 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1525.tag == Token_make_Comma().tag)); _wr; })) {
+        while (({ __auto_type _ord_t1526 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1526.tag == Token_make_Comma().tag)); _wr; })) {
 #line 3429 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 3430 "src/parser.tr"
-            ({ TrStr _ord_t1526 = (Parser_consume_ident(self)); List_TrStr_append(c->base_classes, _ord_t1526); _tr_str_release(_ord_t1526); });
+            ({ TrStr _ord_t1527 = (Parser_consume_ident(self)); List_TrStr_append(c->base_classes, _ord_t1527); _tr_str_release(_ord_t1527); });
         }
 #line 3431 "src/parser.tr"
-        if (({ __auto_type _ord_t1527 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1527.tag == Token_make_RParen().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1528 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1528.tag == Token_make_RParen().tag)); _wr; })) {
 #line 3432 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         }
     }
 #line 3433 "src/parser.tr"
-    if (({ __auto_type _ord_t1528 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1528.tag == Token_make_KwExtends().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1529 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1529.tag == Token_make_KwExtends().tag)); _wr; })) {
 #line 3434 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3435 "src/parser.tr"
-        ({ TrStr _ord_t1529 = (Parser_consume_ident(self)); List_TrStr_append(c->base_classes, _ord_t1529); _tr_str_release(_ord_t1529); });
+        ({ TrStr _ord_t1530 = (Parser_consume_ident(self)); List_TrStr_append(c->base_classes, _ord_t1530); _tr_str_release(_ord_t1530); });
 #line 3436 "src/parser.tr"
-        while (({ __auto_type _ord_t1530 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1530.tag == Token_make_Comma().tag)); _wr; })) {
+        while (({ __auto_type _ord_t1531 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1531.tag == Token_make_Comma().tag)); _wr; })) {
 #line 3437 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 3438 "src/parser.tr"
-            ({ TrStr _ord_t1531 = (Parser_consume_ident(self)); List_TrStr_append(c->base_classes, _ord_t1531); _tr_str_release(_ord_t1531); });
+            ({ TrStr _ord_t1532 = (Parser_consume_ident(self)); List_TrStr_append(c->base_classes, _ord_t1532); _tr_str_release(_ord_t1532); });
         }
     }
 #line 3439 "src/parser.tr"
-    if (({ __auto_type _ord_t1532 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1532.tag == Token_make_KwImplements().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1533 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1533.tag == Token_make_KwImplements().tag)); _wr; })) {
 #line 3440 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3441 "src/parser.tr"
@@ -6689,17 +6689,17 @@ __attribute__((hot)) Decl* Parser_parse_class_decl(Parser* self) {
 #line 3444 "src/parser.tr"
             AstType* _im_ty = AstType_init(_im_name);
 #line 3445 "src/parser.tr"
-            if (({ __auto_type _ord_t1533 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1533.tag == Token_make_LBracket().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1534 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1534.tag == Token_make_LBracket().tag)); _wr; })) {
 #line 3446 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 3447 "src/parser.tr"
-                while ((({ __auto_type _ord_t1534 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1534.tag != Token_make_RBracket().tag)); _wr; }) && ({ __auto_type _ord_t1535 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1535.tag != Token_make_Eof().tag)); _wr; }))) {
+                while ((({ __auto_type _ord_t1535 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1535.tag != Token_make_RBracket().tag)); _wr; }) && ({ __auto_type _ord_t1536 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1536.tag != Token_make_Eof().tag)); _wr; }))) {
 #line 3448 "src/parser.tr"
                     long long _impos0 = self->pos;
 #line 3449 "src/parser.tr"
-                    ({ __auto_type _ord_t1536 = (box_asttype(Parser_parse_type(self))); List_ptr_append(_im_ty->args, _ord_t1536); });
+                    ({ __auto_type _ord_t1537 = (box_asttype(Parser_parse_type(self))); List_ptr_append(_im_ty->args, _ord_t1537); });
 #line 3450 "src/parser.tr"
-                    if (({ __auto_type _ord_t1537 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1537.tag == Token_make_Comma().tag)); _wr; })) {
+                    if (({ __auto_type _ord_t1538 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1538.tag == Token_make_Comma().tag)); _wr; })) {
 #line 3450 "src/parser.tr"
                         self->pos = (self->pos + 1LL);
                     }
@@ -6710,7 +6710,7 @@ __attribute__((hot)) Decl* Parser_parse_class_decl(Parser* self) {
                     }
                 }
 #line 3452 "src/parser.tr"
-                if (({ __auto_type _ord_t1538 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1538.tag == Token_make_RBracket().tag)); _wr; })) {
+                if (({ __auto_type _ord_t1539 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1539.tag == Token_make_RBracket().tag)); _wr; })) {
 #line 3452 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
                 } else {
@@ -6719,9 +6719,9 @@ __attribute__((hot)) Decl* Parser_parse_class_decl(Parser* self) {
                 }
             }
 #line 3454 "src/parser.tr"
-            ({ __auto_type _ord_t1539 = (box_asttype(_im_ty)); List_ptr_append(c->iface_targs, _ord_t1539); });
+            ({ __auto_type _ord_t1540 = (box_asttype(_im_ty)); List_ptr_append(c->iface_targs, _ord_t1540); });
 #line 3455 "src/parser.tr"
-            if (({ __auto_type _ord_t1540 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1540.tag == Token_make_Comma().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1541 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1541.tag == Token_make_Comma().tag)); _wr; })) {
 #line 3456 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
             } else {
@@ -6735,30 +6735,30 @@ __attribute__((hot)) Decl* Parser_parse_class_decl(Parser* self) {
 #line 3462 "src/parser.tr"
     bool inline_body = false;
 #line 3463 "src/parser.tr"
-    if (({ __auto_type _ord_t1541 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1541.tag == Token_make_Colon().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1542 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1542.tag == Token_make_Colon().tag)); _wr; })) {
 #line 3464 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3465 "src/parser.tr"
-        __auto_type _t1542 = Parser_peek(self);
-        if ((_t1542.tag == Token_Newline || _t1542.tag == Token_Eof)) {
+        __auto_type _t1543 = Parser_peek(self);
+        if ((_t1543.tag == Token_Newline || _t1543.tag == Token_Eof)) {
 #line 3467 "src/parser.tr"
             /* pass */
         } else if (1) {
-            __auto_type _ = _t1542;
+            __auto_type _ = _t1543;
 #line 3469 "src/parser.tr"
             inline_body = true;
         }
     } else {
 #line 3471 "src/parser.tr"
-        ({ TrStr _at_t1543 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("expected ':' after the header of class '", 40LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("'", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag(self, _at_t1543, _tr_str_lit_len("a class header is 'class Name[T]:' (optionally followed by '(Base)'), with the members indented on the following lines.", 119LL)); _tr_str_release(_at_t1543); });
+        ({ TrStr _at_t1544 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("expected ':' after the header of class '", 40LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("'", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag(self, _at_t1544, _tr_str_lit_len("a class header is 'class Name[T]:' (optionally followed by '(Base)'), with the members indented on the following lines.", 119LL)); _tr_str_release(_at_t1544); });
 #line 3472 "src/parser.tr"
         while (true) {
 #line 3473 "src/parser.tr"
-            __auto_type _t1544 = Parser_peek(self);
-            if ((_t1544.tag == Token_Newline || _t1544.tag == Token_Eof || _t1544.tag == Token_Colon)) {
+            __auto_type _t1545 = Parser_peek(self);
+            if ((_t1545.tag == Token_Newline || _t1545.tag == Token_Eof || _t1545.tag == Token_Colon)) {
                 break;
             } else if (1) {
-                __auto_type _ = _t1544;
+                __auto_type _ = _t1545;
                 self->pos = (self->pos + 1LL);
             }
         }
@@ -6772,23 +6772,23 @@ __attribute__((hot)) Decl* Parser_parse_class_decl(Parser* self) {
 #line 3479 "src/parser.tr"
             bool in_pub = false;
 #line 3480 "src/parser.tr"
-            __auto_type _t1545 = Parser_peek(self);
-            if (_t1545.tag == Token_KwPub) {
+            __auto_type _t1546 = Parser_peek(self);
+            if (_t1546.tag == Token_KwPub) {
 #line 3482 "src/parser.tr"
                 in_pub = true;
 #line 3483 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
             } else if (1) {
-                __auto_type _ = _t1545;
+                __auto_type _ = _t1546;
 #line 3485 "src/parser.tr"
                 /* pass */
             }
 #line 3486 "src/parser.tr"
-            __auto_type _t1546 = Parser_peek(self);
-            if (_t1546.tag == Token_KwPass) {
+            __auto_type _t1547 = Parser_peek(self);
+            if (_t1547.tag == Token_KwPass) {
 #line 3488 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
-            } else if (_t1546.tag == Token_KwDef) {
+            } else if (_t1547.tag == Token_KwDef) {
 #line 3490 "src/parser.tr"
                 long long _iml = Parser_cur_line(self);
 #line 3491 "src/parser.tr"
@@ -6799,14 +6799,14 @@ __attribute__((hot)) Decl* Parser_parse_class_decl(Parser* self) {
                 im->is_public = in_pub;
 #line 3494 "src/parser.tr"
                 List_ptr_append(c->methods, im);
-            } else if (_t1546.tag == Token_Ident) {
-                __auto_type ifn = _t1546.data.Ident.name;
+            } else if (_t1547.tag == Token_Ident) {
+                __auto_type ifn = _t1547.data.Ident.name;
 #line 3496 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 3497 "src/parser.tr"
                 AstType** ity = (AstType**)(0LL);
 #line 3498 "src/parser.tr"
-                if (({ __auto_type _ord_t1547 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1547.tag == Token_make_Colon().tag)); _wr; })) {
+                if (({ __auto_type _ord_t1548 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1548.tag == Token_make_Colon().tag)); _wr; })) {
 #line 3499 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
 #line 3500 "src/parser.tr"
@@ -6820,23 +6820,23 @@ __attribute__((hot)) Decl* Parser_parse_class_decl(Parser* self) {
                 List_ptr_append(c->fields, _tr_obj_retain(ifd));
                 _tr_obj_release(ifd, _trdrop_FieldDef);
             } else if (1) {
-                __auto_type _ = _t1546;
+                __auto_type _ = _t1547;
 #line 3505 "src/parser.tr"
                 inl = false;
             }
 #line 3506 "src/parser.tr"
-            __auto_type _t1548 = Parser_peek(self);
-            if (_t1548.tag == Token_Semicolon) {
+            __auto_type _t1549 = Parser_peek(self);
+            if (_t1549.tag == Token_Semicolon) {
 #line 3508 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
             } else if (1) {
-                __auto_type _ = _t1548;
+                __auto_type _ = _t1549;
 #line 3510 "src/parser.tr"
                 inl = false;
             }
         }
 #line 3511 "src/parser.tr"
-        if (({ __auto_type _ord_t1549 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1549.tag == Token_make_Newline().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1550 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1550.tag == Token_make_Newline().tag)); _wr; })) {
 #line 3512 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         }
@@ -6849,12 +6849,12 @@ __attribute__((hot)) Decl* Parser_parse_class_decl(Parser* self) {
 #line 3514 "src/parser.tr"
     Parser_skip_newlines(self);
 #line 3515 "src/parser.tr"
-    __auto_type _t1550 = Parser_peek(self);
-    if (_t1550.tag == Token_Indent) {
+    __auto_type _t1551 = Parser_peek(self);
+    if (_t1551.tag == Token_Indent) {
 #line 3517 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else if (1) {
-        __auto_type _ = _t1550;
+        __auto_type _ = _t1551;
 #line 3519 "src/parser.tr"
         /* pass */
     }
@@ -6867,19 +6867,19 @@ __attribute__((hot)) Decl* Parser_parse_class_decl(Parser* self) {
 #line 3525 "src/parser.tr"
         if (_tr_str_eqv((c->docstring), (_tr_str_lit_len("", 0LL)))) {
 #line 3526 "src/parser.tr"
-            __auto_type _t1551 = Parser_peek(self);
-            if (_t1551.tag == Token_TripleStrLit) {
-                __auto_type _ds = _t1551.data.TripleStrLit.val;
+            __auto_type _t1552 = Parser_peek(self);
+            if (_t1552.tag == Token_TripleStrLit) {
+                __auto_type _ds = _t1552.data.TripleStrLit.val;
 #line 3528 "src/parser.tr"
-                TrStr _sfo_t1552 = c->docstring;
+                TrStr _sfo_t1553 = c->docstring;
                 c->docstring = _tr_str_retain(_ds);
-                _tr_str_release(_sfo_t1552);
+                _tr_str_release(_sfo_t1553);
 #line 3529 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 3530 "src/parser.tr"
                 Parser_skip_newlines(self);
             } else if (1) {
-                __auto_type _ = _t1551;
+                __auto_type _ = _t1552;
 #line 3532 "src/parser.tr"
                 /* pass */
             }
@@ -6887,7 +6887,7 @@ __attribute__((hot)) Decl* Parser_parse_class_decl(Parser* self) {
 #line 3533 "src/parser.tr"
         List_ptr* decorators = (void*)List_ptr_new();
 #line 3534 "src/parser.tr"
-        while (({ __auto_type _ord_t1553 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1553.tag == Token_make_At().tag)); _wr; })) {
+        while (({ __auto_type _ord_t1554 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1554.tag == Token_make_At().tag)); _wr; })) {
 #line 3535 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 3536 "src/parser.tr"
@@ -6895,11 +6895,11 @@ __attribute__((hot)) Decl* Parser_parse_class_decl(Parser* self) {
 #line 3537 "src/parser.tr"
             Decorator* d = Decorator_init(dname);
 #line 3538 "src/parser.tr"
-            if (({ __auto_type _ord_t1554 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1554.tag == Token_make_LParen().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1555 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1555.tag == Token_make_LParen().tag)); _wr; })) {
 #line 3539 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 3540 "src/parser.tr"
-                { void* _cfn_t1556 = (void*)(Parser_parse_arg_list(self)); void* _cfo_t1556 = (void*)(d->args); d->args = (List_ptr*)_cfn_t1556; _tr_ar_coll(_cfo_t1556, ({ static const _TrDropDesc _tdd_t1555 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1555; })); }
+                { void* _cfn_t1557 = (void*)(Parser_parse_arg_list(self)); void* _cfo_t1557 = (void*)(d->args); d->args = (List_ptr*)_cfn_t1557; _tr_ar_coll(_cfo_t1557, ({ static const _TrDropDesc _tdd_t1556 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1556; })); }
             }
 #line 3541 "src/parser.tr"
             List_ptr_append(decorators, _tr_obj_retain(d));
@@ -6911,25 +6911,25 @@ __attribute__((hot)) Decl* Parser_parse_class_decl(Parser* self) {
 #line 3544 "src/parser.tr"
         bool is_p = false;
 #line 3545 "src/parser.tr"
-        __auto_type _t1557 = Parser_peek(self);
-        if (_t1557.tag == Token_KwPub) {
+        __auto_type _t1558 = Parser_peek(self);
+        if (_t1558.tag == Token_KwPub) {
 #line 3547 "src/parser.tr"
             is_p = true;
 #line 3548 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else if (1) {
-            __auto_type _ = _t1557;
+            __auto_type _ = _t1558;
 #line 3550 "src/parser.tr"
             /* pass */
         }
 #line 3551 "src/parser.tr"
         Parser_take_unsafe_def(self);
 #line 3552 "src/parser.tr"
-        __auto_type _t1558 = Parser_peek(self);
-        if ((_t1558.tag == Token_Dedent || _t1558.tag == Token_Eof)) {
+        __auto_type _t1559 = Parser_peek(self);
+        if ((_t1559.tag == Token_Dedent || _t1559.tag == Token_Eof)) {
 #line 3554 "src/parser.tr"
             going = false;
-        } else if (_t1558.tag == Token_KwDef) {
+        } else if (_t1559.tag == Token_KwDef) {
 #line 3556 "src/parser.tr"
             long long _mline = Parser_cur_line(self);
 #line 3557 "src/parser.tr"
@@ -6939,15 +6939,15 @@ __attribute__((hot)) Decl* Parser_parse_class_decl(Parser* self) {
 #line 3559 "src/parser.tr"
             m->is_public = is_p;
 #line 3560 "src/parser.tr"
-            { void* _cfn_t1561 = (void*)(((List_ptr*)_tr_coll_retain(decorators))); void* _cfo_t1561 = (void*)(m->decorators); m->decorators = (List_ptr*)_cfn_t1561; _tr_ar_coll(_cfo_t1561, ({ static const _TrDropDesc _tdd_t1559 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1560 = {_TR_DK_LIST_PTR, &_tdd_t1559, 0}; &_tdd_t1560; })); }
+            { void* _cfn_t1562 = (void*)(((List_ptr*)_tr_coll_retain(decorators))); void* _cfo_t1562 = (void*)(m->decorators); m->decorators = (List_ptr*)_cfn_t1562; _tr_ar_coll(_cfo_t1562, ({ static const _TrDropDesc _tdd_t1560 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1561 = {_TR_DK_LIST_PTR, &_tdd_t1560, 0}; &_tdd_t1561; })); }
 #line 3561 "src/parser.tr"
             List_ptr_append(c->methods, m);
-        } else if (_t1558.tag == Token_KwAsync) {
+        } else if (_t1559.tag == Token_KwAsync) {
 #line 3563 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 3564 "src/parser.tr"
-            __auto_type _t1562 = Parser_peek(self);
-            if (_t1562.tag == Token_KwDef) {
+            __auto_type _t1563 = Parser_peek(self);
+            if (_t1563.tag == Token_KwDef) {
 #line 3566 "src/parser.tr"
                 long long _mline = Parser_cur_line(self);
 #line 3567 "src/parser.tr"
@@ -6959,36 +6959,36 @@ __attribute__((hot)) Decl* Parser_parse_class_decl(Parser* self) {
 #line 3570 "src/parser.tr"
                 m->is_public = is_p;
 #line 3571 "src/parser.tr"
-                { void* _cfn_t1565 = (void*)(((List_ptr*)_tr_coll_retain(decorators))); void* _cfo_t1565 = (void*)(m->decorators); m->decorators = (List_ptr*)_cfn_t1565; _tr_ar_coll(_cfo_t1565, ({ static const _TrDropDesc _tdd_t1563 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1564 = {_TR_DK_LIST_PTR, &_tdd_t1563, 0}; &_tdd_t1564; })); }
+                { void* _cfn_t1566 = (void*)(((List_ptr*)_tr_coll_retain(decorators))); void* _cfo_t1566 = (void*)(m->decorators); m->decorators = (List_ptr*)_cfn_t1566; _tr_ar_coll(_cfo_t1566, ({ static const _TrDropDesc _tdd_t1564 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1565 = {_TR_DK_LIST_PTR, &_tdd_t1564, 0}; &_tdd_t1565; })); }
 #line 3572 "src/parser.tr"
                 List_ptr_append(c->methods, m);
             } else if (1) {
-                __auto_type _ = _t1562;
+                __auto_type _ = _t1563;
 #line 3574 "src/parser.tr"
                 /* pass */
             }
-        } else if (_t1558.tag == Token_Ident) {
-            __auto_type fname = _t1558.data.Ident.name;
+        } else if (_t1559.tag == Token_Ident) {
+            __auto_type fname = _t1559.data.Ident.name;
 #line 3576 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 3577 "src/parser.tr"
             AstType** ty_ptr = (AstType**)(0LL);
 #line 3578 "src/parser.tr"
-            if (({ __auto_type _ord_t1566 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1566.tag == Token_make_Colon().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1567 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1567.tag == Token_make_Colon().tag)); _wr; })) {
 #line 3579 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 3580 "src/parser.tr"
                 AstType* fty = Parser_parse_type(self);
 #line 3585 "src/parser.tr"
-                if (({ __auto_type _ord_t1567 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1567.tag == Token_make_KwFrom().tag)); _wr; })) {
+                if (({ __auto_type _ord_t1568 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1568.tag == Token_make_KwFrom().tag)); _wr; })) {
 #line 3586 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
 #line 3587 "src/parser.tr"
                     fty->from_param = Parser_consume_ident(self);
 #line 3588 "src/parser.tr"
-                    ({ TrStr _apt_t1568 = _tr_str_retain(fty->from_param); List_TrStr_append(fty->from_regions, _apt_t1568); _tr_str_release(_apt_t1568); });
+                    ({ TrStr _apt_t1569 = _tr_str_retain(fty->from_param); List_TrStr_append(fty->from_regions, _apt_t1569); _tr_str_release(_apt_t1569); });
 #line 3589 "src/parser.tr"
-                    while (({ __auto_type _ord_t1569 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1569.tag == Token_make_Comma().tag)); _wr; })) {
+                    while (({ __auto_type _ord_t1570 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1570.tag == Token_make_Comma().tag)); _wr; })) {
 #line 3590 "src/parser.tr"
                         self->pos = (self->pos + 1LL);
 #line 3591 "src/parser.tr"
@@ -7010,31 +7010,31 @@ __attribute__((hot)) Decl* Parser_parse_class_decl(Parser* self) {
 #line 3597 "src/parser.tr"
             List_ptr_append(c->fields, _tr_obj_retain(fld));
 #line 3598 "src/parser.tr"
-            __auto_type _t1570 = Parser_peek(self);
-            if ((_t1570.tag == Token_RParen || _t1570.tag == Token_RBracket || _t1570.tag == Token_RBrace)) {
+            __auto_type _t1571 = Parser_peek(self);
+            if ((_t1571.tag == Token_RParen || _t1571.tag == Token_RBracket || _t1571.tag == Token_RBrace)) {
 #line 3601 "src/parser.tr"
                 Parser_emit_diag(self, _tr_str_lit_len("unexpected closing bracket in a field type", 42LL), _tr_str_lit_len("write the field as `name: Type[Arg]` on its own line.", 53LL));
             } else if (1) {
-                __auto_type _ = _t1570;
+                __auto_type _ = _t1571;
                 /* pass */
             }
 #line 3603 "src/parser.tr"
             Parser_expect_newline(self);
             _tr_obj_release(fld, _trdrop_FieldDef);
-        } else if (_t1558.tag == Token_KwPass) {
+        } else if (_t1559.tag == Token_KwPass) {
 #line 3605 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 3606 "src/parser.tr"
             Parser_expect_newline(self);
         } else if (1) {
-            __auto_type _ = _t1558;
+            __auto_type _ = _t1559;
 #line 3608 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         }
         List_ptr_free_obj(decorators, _trdrop_Decorator);
     }
 #line 3609 "src/parser.tr"
-    if (({ __auto_type _ord_t1571 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1571.tag == Token_make_Dedent().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1572 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1572.tag == Token_make_Dedent().tag)); _wr; })) {
 #line 3610 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     }
@@ -7054,29 +7054,29 @@ __attribute__((hot)) Decl* Parser_parse_enum_decl(Parser* self) {
 #line 3616 "src/parser.tr"
     EnumDef* e = EnumDef_init(name);
 #line 3620 "src/parser.tr"
-    if (({ __auto_type _ord_t1572 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1572.tag == Token_make_KwFrom().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1573 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1573.tag == Token_make_KwFrom().tag)); _wr; })) {
 #line 3621 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3622 "src/parser.tr"
-        ({ TrStr _ord_t1573 = (Parser_consume_ident(self)); List_TrStr_append(e->region_params, _ord_t1573); _tr_str_release(_ord_t1573); });
+        ({ TrStr _ord_t1574 = (Parser_consume_ident(self)); List_TrStr_append(e->region_params, _ord_t1574); _tr_str_release(_ord_t1574); });
 #line 3623 "src/parser.tr"
-        while (({ __auto_type _ord_t1574 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1574.tag == Token_make_Comma().tag)); _wr; })) {
+        while (({ __auto_type _ord_t1575 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1575.tag == Token_make_Comma().tag)); _wr; })) {
 #line 3624 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 3625 "src/parser.tr"
-            ({ TrStr _ord_t1575 = (Parser_consume_ident(self)); List_TrStr_append(e->region_params, _ord_t1575); _tr_str_release(_ord_t1575); });
+            ({ TrStr _ord_t1576 = (Parser_consume_ident(self)); List_TrStr_append(e->region_params, _ord_t1576); _tr_str_release(_ord_t1576); });
         }
     }
 #line 3626 "src/parser.tr"
-    if (({ __auto_type _ord_t1576 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1576.tag == Token_make_KwImplements().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1577 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1577.tag == Token_make_KwImplements().tag)); _wr; })) {
 #line 3627 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3628 "src/parser.tr"
         while (true) {
 #line 3629 "src/parser.tr"
-            ({ TrStr _ord_t1577 = (Parser_consume_ident(self)); List_TrStr_append(e->iface_names, _ord_t1577); _tr_str_release(_ord_t1577); });
+            ({ TrStr _ord_t1578 = (Parser_consume_ident(self)); List_TrStr_append(e->iface_names, _ord_t1578); _tr_str_release(_ord_t1578); });
 #line 3630 "src/parser.tr"
-            if (({ __auto_type _ord_t1578 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1578.tag == Token_make_Comma().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1579 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1579.tag == Token_make_Comma().tag)); _wr; })) {
 #line 3631 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
             } else {
@@ -7088,16 +7088,16 @@ __attribute__((hot)) Decl* Parser_parse_enum_decl(Parser* self) {
 #line 3636 "src/parser.tr"
     bool e_inline = false;
 #line 3637 "src/parser.tr"
-    if (({ __auto_type _ord_t1579 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1579.tag == Token_make_Colon().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1580 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1580.tag == Token_make_Colon().tag)); _wr; })) {
 #line 3638 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3639 "src/parser.tr"
-        __auto_type _t1580 = Parser_peek(self);
-        if ((_t1580.tag == Token_Newline || _t1580.tag == Token_Eof)) {
+        __auto_type _t1581 = Parser_peek(self);
+        if ((_t1581.tag == Token_Newline || _t1581.tag == Token_Eof)) {
 #line 3641 "src/parser.tr"
             /* pass */
         } else if (1) {
-            __auto_type _ = _t1580;
+            __auto_type _ = _t1581;
 #line 3643 "src/parser.tr"
             e_inline = true;
         }
@@ -7109,22 +7109,22 @@ __attribute__((hot)) Decl* Parser_parse_enum_decl(Parser* self) {
 #line 3646 "src/parser.tr"
         while (einl) {
 #line 3647 "src/parser.tr"
-            __auto_type _t1581 = Parser_peek(self);
-            if (_t1581.tag == Token_KwPass) {
+            __auto_type _t1582 = Parser_peek(self);
+            if (_t1582.tag == Token_KwPass) {
 #line 3649 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
-            } else if (_t1581.tag == Token_Ident) {
-                __auto_type evn = _t1581.data.Ident.name;
+            } else if (_t1582.tag == Token_Ident) {
+                __auto_type evn = _t1582.data.Ident.name;
 #line 3651 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 3652 "src/parser.tr"
                 VariantDef* evd = VariantDef_init(evn);
 #line 3653 "src/parser.tr"
-                if (({ __auto_type _ord_t1582 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1582.tag == Token_make_LParen().tag)); _wr; })) {
+                if (({ __auto_type _ord_t1583 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1583.tag == Token_make_LParen().tag)); _wr; })) {
 #line 3654 "src/parser.tr"
                     self->pos = (self->pos + 1LL);
 #line 3655 "src/parser.tr"
-                    { void* _cfn_t1585 = (void*)(Parser_parse_param_list(self)); void* _cfo_t1585 = (void*)(evd->fields); evd->fields = (List_ptr*)_cfn_t1585; _tr_ar_coll(_cfo_t1585, ({ static const _TrDropDesc _tdd_t1583 = {_TR_DK_OBJ, 0, _trdrop_Param}; static const _TrDropDesc _tdd_t1584 = {_TR_DK_LIST_PTR, &_tdd_t1583, 0}; &_tdd_t1584; })); }
+                    { void* _cfn_t1586 = (void*)(Parser_parse_param_list(self)); void* _cfo_t1586 = (void*)(evd->fields); evd->fields = (List_ptr*)_cfn_t1586; _tr_ar_coll(_cfo_t1586, ({ static const _TrDropDesc _tdd_t1584 = {_TR_DK_OBJ, 0, _trdrop_Param}; static const _TrDropDesc _tdd_t1585 = {_TR_DK_LIST_PTR, &_tdd_t1584, 0}; &_tdd_t1585; })); }
 #line 3656 "src/parser.tr"
                     Parser_close_params(self);
                 }
@@ -7132,23 +7132,23 @@ __attribute__((hot)) Decl* Parser_parse_enum_decl(Parser* self) {
                 List_ptr_append(e->variants, _tr_obj_retain(evd));
                 _tr_obj_release(evd, _trdrop_VariantDef);
             } else if (1) {
-                __auto_type _ = _t1581;
+                __auto_type _ = _t1582;
 #line 3659 "src/parser.tr"
                 einl = false;
             }
 #line 3660 "src/parser.tr"
-            __auto_type _t1586 = Parser_peek(self);
-            if ((_t1586.tag == Token_Comma || _t1586.tag == Token_Semicolon)) {
+            __auto_type _t1587 = Parser_peek(self);
+            if ((_t1587.tag == Token_Comma || _t1587.tag == Token_Semicolon)) {
 #line 3662 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
             } else if (1) {
-                __auto_type _ = _t1586;
+                __auto_type _ = _t1587;
 #line 3664 "src/parser.tr"
                 einl = false;
             }
         }
 #line 3665 "src/parser.tr"
-        if (({ __auto_type _ord_t1587 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1587.tag == Token_make_Newline().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1588 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1588.tag == Token_make_Newline().tag)); _wr; })) {
 #line 3666 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         }
@@ -7161,12 +7161,12 @@ __attribute__((hot)) Decl* Parser_parse_enum_decl(Parser* self) {
 #line 3668 "src/parser.tr"
     Parser_skip_newlines(self);
 #line 3669 "src/parser.tr"
-    __auto_type _t1588 = Parser_peek(self);
-    if (_t1588.tag == Token_Indent) {
+    __auto_type _t1589 = Parser_peek(self);
+    if (_t1589.tag == Token_Indent) {
 #line 3671 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else if (1) {
-        __auto_type _ = _t1588;
+        __auto_type _ = _t1589;
 #line 3673 "src/parser.tr"
         /* pass */
     }
@@ -7179,7 +7179,7 @@ __attribute__((hot)) Decl* Parser_parse_enum_decl(Parser* self) {
 #line 3677 "src/parser.tr"
         List_ptr* decorators = (void*)List_ptr_new();
 #line 3678 "src/parser.tr"
-        while (({ __auto_type _ord_t1589 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1589.tag == Token_make_At().tag)); _wr; })) {
+        while (({ __auto_type _ord_t1590 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1590.tag == Token_make_At().tag)); _wr; })) {
 #line 3679 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 3680 "src/parser.tr"
@@ -7187,11 +7187,11 @@ __attribute__((hot)) Decl* Parser_parse_enum_decl(Parser* self) {
 #line 3681 "src/parser.tr"
             Decorator* d = Decorator_init(dname);
 #line 3682 "src/parser.tr"
-            if (({ __auto_type _ord_t1590 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1590.tag == Token_make_LParen().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1591 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1591.tag == Token_make_LParen().tag)); _wr; })) {
 #line 3683 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 3684 "src/parser.tr"
-                { void* _cfn_t1592 = (void*)(Parser_parse_arg_list(self)); void* _cfo_t1592 = (void*)(d->args); d->args = (List_ptr*)_cfn_t1592; _tr_ar_coll(_cfo_t1592, ({ static const _TrDropDesc _tdd_t1591 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1591; })); }
+                { void* _cfn_t1593 = (void*)(Parser_parse_arg_list(self)); void* _cfo_t1593 = (void*)(d->args); d->args = (List_ptr*)_cfn_t1593; _tr_ar_coll(_cfo_t1593, ({ static const _TrDropDesc _tdd_t1592 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1592; })); }
             }
 #line 3685 "src/parser.tr"
             List_ptr_append(decorators, _tr_obj_retain(d));
@@ -7203,36 +7203,36 @@ __attribute__((hot)) Decl* Parser_parse_enum_decl(Parser* self) {
 #line 3688 "src/parser.tr"
         bool is_p = false;
 #line 3689 "src/parser.tr"
-        __auto_type _t1593 = Parser_peek(self);
-        if (_t1593.tag == Token_KwPub) {
+        __auto_type _t1594 = Parser_peek(self);
+        if (_t1594.tag == Token_KwPub) {
 #line 3691 "src/parser.tr"
             is_p = true;
 #line 3692 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else if (1) {
-            __auto_type _ = _t1593;
+            __auto_type _ = _t1594;
 #line 3694 "src/parser.tr"
             /* pass */
         }
 #line 3695 "src/parser.tr"
         Parser_take_unsafe_def(self);
 #line 3696 "src/parser.tr"
-        __auto_type _t1594 = Parser_peek(self);
-        if ((_t1594.tag == Token_Dedent || _t1594.tag == Token_Eof)) {
+        __auto_type _t1595 = Parser_peek(self);
+        if ((_t1595.tag == Token_Dedent || _t1595.tag == Token_Eof)) {
 #line 3698 "src/parser.tr"
             going = false;
-        } else if (_t1594.tag == Token_Ident) {
-            __auto_type vname = _t1594.data.Ident.name;
+        } else if (_t1595.tag == Token_Ident) {
+            __auto_type vname = _t1595.data.Ident.name;
 #line 3700 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 3701 "src/parser.tr"
             VariantDef* vd = VariantDef_init(vname);
 #line 3702 "src/parser.tr"
-            if (({ __auto_type _ord_t1595 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1595.tag == Token_make_LParen().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1596 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1596.tag == Token_make_LParen().tag)); _wr; })) {
 #line 3703 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 3704 "src/parser.tr"
-                { void* _cfn_t1598 = (void*)(Parser_parse_param_list(self)); void* _cfo_t1598 = (void*)(vd->fields); vd->fields = (List_ptr*)_cfn_t1598; _tr_ar_coll(_cfo_t1598, ({ static const _TrDropDesc _tdd_t1596 = {_TR_DK_OBJ, 0, _trdrop_Param}; static const _TrDropDesc _tdd_t1597 = {_TR_DK_LIST_PTR, &_tdd_t1596, 0}; &_tdd_t1597; })); }
+                { void* _cfn_t1599 = (void*)(Parser_parse_param_list(self)); void* _cfo_t1599 = (void*)(vd->fields); vd->fields = (List_ptr*)_cfn_t1599; _tr_ar_coll(_cfo_t1599, ({ static const _TrDropDesc _tdd_t1597 = {_TR_DK_OBJ, 0, _trdrop_Param}; static const _TrDropDesc _tdd_t1598 = {_TR_DK_LIST_PTR, &_tdd_t1597, 0}; &_tdd_t1598; })); }
 #line 3705 "src/parser.tr"
                 Parser_close_params(self);
             }
@@ -7241,29 +7241,29 @@ __attribute__((hot)) Decl* Parser_parse_enum_decl(Parser* self) {
 #line 3707 "src/parser.tr"
             Parser_expect_newline(self);
             _tr_obj_release(vd, _trdrop_VariantDef);
-        } else if (_t1594.tag == Token_KwDef) {
+        } else if (_t1595.tag == Token_KwDef) {
 #line 3709 "src/parser.tr"
             FunctionDef* m = Parser_parse_function_def(self, true);
 #line 3710 "src/parser.tr"
             m->is_public = is_p;
 #line 3711 "src/parser.tr"
-            { void* _cfn_t1601 = (void*)(((List_ptr*)_tr_coll_retain(decorators))); void* _cfo_t1601 = (void*)(m->decorators); m->decorators = (List_ptr*)_cfn_t1601; _tr_ar_coll(_cfo_t1601, ({ static const _TrDropDesc _tdd_t1599 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1600 = {_TR_DK_LIST_PTR, &_tdd_t1599, 0}; &_tdd_t1600; })); }
+            { void* _cfn_t1602 = (void*)(((List_ptr*)_tr_coll_retain(decorators))); void* _cfo_t1602 = (void*)(m->decorators); m->decorators = (List_ptr*)_cfn_t1602; _tr_ar_coll(_cfo_t1602, ({ static const _TrDropDesc _tdd_t1600 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1601 = {_TR_DK_LIST_PTR, &_tdd_t1600, 0}; &_tdd_t1601; })); }
 #line 3712 "src/parser.tr"
             List_ptr_append(e->methods, m);
-        } else if (_t1594.tag == Token_KwPass) {
+        } else if (_t1595.tag == Token_KwPass) {
 #line 3714 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 3715 "src/parser.tr"
             Parser_expect_newline(self);
         } else if (1) {
-            __auto_type _ = _t1594;
+            __auto_type _ = _t1595;
 #line 3717 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         }
         List_ptr_free_obj(decorators, _trdrop_Decorator);
     }
 #line 3718 "src/parser.tr"
-    if (({ __auto_type _ord_t1602 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1602.tag == Token_make_Dedent().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1603 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1603.tag == Token_make_Dedent().tag)); _wr; })) {
 #line 3719 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     }
@@ -7282,11 +7282,11 @@ __attribute__((hot)) Decl* Parser_parse_interface_decl(Parser* self) {
 #line 3725 "src/parser.tr"
     InterfaceDef* i = InterfaceDef_init(name);
 #line 3727 "src/parser.tr"
-    if (({ __auto_type _ord_t1603 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1603.tag == Token_make_LBracket().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1604 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1604.tag == Token_make_LBracket().tag)); _wr; })) {
 #line 3728 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3729 "src/parser.tr"
-        while ((((({ __auto_type _ord_t1604 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1604.tag != Token_make_RBracket().tag)); _wr; }) && ({ __auto_type _ord_t1605 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1605.tag != Token_make_Eof().tag)); _wr; })) && ({ __auto_type _ord_t1606 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1606.tag != Token_make_Newline().tag)); _wr; })) && ({ __auto_type _ord_t1607 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1607.tag != Token_make_Colon().tag)); _wr; }))) {
+        while ((((({ __auto_type _ord_t1605 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1605.tag != Token_make_RBracket().tag)); _wr; }) && ({ __auto_type _ord_t1606 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1606.tag != Token_make_Eof().tag)); _wr; })) && ({ __auto_type _ord_t1607 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1607.tag != Token_make_Newline().tag)); _wr; })) && ({ __auto_type _ord_t1608 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1608.tag != Token_make_Colon().tag)); _wr; }))) {
 #line 3730 "src/parser.tr"
             TrStr gname = Parser_consume_ident(self);
 #line 3731 "src/parser.tr"
@@ -7300,48 +7300,48 @@ __attribute__((hot)) Decl* Parser_parse_interface_decl(Parser* self) {
 #line 3734 "src/parser.tr"
             List_TrStr_append(i->generics, gname);
 #line 3735 "src/parser.tr"
-            if (({ __auto_type _ord_t1608 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1608.tag == Token_make_Comma().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1609 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1609.tag == Token_make_Comma().tag)); _wr; })) {
 #line 3735 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
             }
             _tr_str_release(gname);
         }
 #line 3736 "src/parser.tr"
-        if (({ __auto_type _ord_t1609 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1609.tag == Token_make_RBracket().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1610 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1610.tag == Token_make_RBracket().tag)); _wr; })) {
 #line 3736 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else {
 #line 3737 "src/parser.tr"
-            ({ TrStr _at_t1610 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("unclosed '[' in the generic parameter list of interface '", 57LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("'", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag(self, _at_t1610, _tr_str_lit_len("add the matching ']'.", 21LL)); _tr_str_release(_at_t1610); });
+            ({ TrStr _at_t1611 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("unclosed '[' in the generic parameter list of interface '", 57LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("'", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag(self, _at_t1611, _tr_str_lit_len("add the matching ']'.", 21LL)); _tr_str_release(_at_t1611); });
         }
     }
 #line 3740 "src/parser.tr"
-    if (({ __auto_type _ord_t1611 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1611.tag == Token_make_KwFrom().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1612 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1612.tag == Token_make_KwFrom().tag)); _wr; })) {
 #line 3741 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3742 "src/parser.tr"
-        ({ TrStr _ord_t1612 = (Parser_consume_ident(self)); List_TrStr_append(i->region_params, _ord_t1612); _tr_str_release(_ord_t1612); });
+        ({ TrStr _ord_t1613 = (Parser_consume_ident(self)); List_TrStr_append(i->region_params, _ord_t1613); _tr_str_release(_ord_t1613); });
 #line 3743 "src/parser.tr"
-        while (({ __auto_type _ord_t1613 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1613.tag == Token_make_Comma().tag)); _wr; })) {
+        while (({ __auto_type _ord_t1614 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1614.tag == Token_make_Comma().tag)); _wr; })) {
 #line 3744 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 3745 "src/parser.tr"
-            ({ TrStr _ord_t1614 = (Parser_consume_ident(self)); List_TrStr_append(i->region_params, _ord_t1614); _tr_str_release(_ord_t1614); });
+            ({ TrStr _ord_t1615 = (Parser_consume_ident(self)); List_TrStr_append(i->region_params, _ord_t1615); _tr_str_release(_ord_t1615); });
         }
     }
 #line 3748 "src/parser.tr"
     bool i_inline = false;
 #line 3749 "src/parser.tr"
-    if (({ __auto_type _ord_t1615 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1615.tag == Token_make_Colon().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1616 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1616.tag == Token_make_Colon().tag)); _wr; })) {
 #line 3750 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3751 "src/parser.tr"
-        __auto_type _t1616 = Parser_peek(self);
-        if ((_t1616.tag == Token_Newline || _t1616.tag == Token_Eof)) {
+        __auto_type _t1617 = Parser_peek(self);
+        if ((_t1617.tag == Token_Newline || _t1617.tag == Token_Eof)) {
 #line 3753 "src/parser.tr"
             /* pass */
         } else if (1) {
-            __auto_type _ = _t1616;
+            __auto_type _ = _t1617;
 #line 3755 "src/parser.tr"
             i_inline = true;
         }
@@ -7355,23 +7355,23 @@ __attribute__((hot)) Decl* Parser_parse_interface_decl(Parser* self) {
 #line 3759 "src/parser.tr"
             bool i_pub = false;
 #line 3760 "src/parser.tr"
-            __auto_type _t1617 = Parser_peek(self);
-            if (_t1617.tag == Token_KwPub) {
+            __auto_type _t1618 = Parser_peek(self);
+            if (_t1618.tag == Token_KwPub) {
 #line 3762 "src/parser.tr"
                 i_pub = true;
 #line 3763 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
             } else if (1) {
-                __auto_type _ = _t1617;
+                __auto_type _ = _t1618;
 #line 3765 "src/parser.tr"
                 /* pass */
             }
 #line 3766 "src/parser.tr"
-            __auto_type _t1618 = Parser_peek(self);
-            if (_t1618.tag == Token_KwPass) {
+            __auto_type _t1619 = Parser_peek(self);
+            if (_t1619.tag == Token_KwPass) {
 #line 3768 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
-            } else if (_t1618.tag == Token_KwDef) {
+            } else if (_t1619.tag == Token_KwDef) {
 #line 3770 "src/parser.tr"
                 FunctionDef* im2 = Parser_parse_function_def(self, true);
 #line 3771 "src/parser.tr"
@@ -7379,23 +7379,23 @@ __attribute__((hot)) Decl* Parser_parse_interface_decl(Parser* self) {
 #line 3772 "src/parser.tr"
                 List_ptr_append(i->methods, im2);
             } else if (1) {
-                __auto_type _ = _t1618;
+                __auto_type _ = _t1619;
 #line 3774 "src/parser.tr"
                 iinl = false;
             }
 #line 3775 "src/parser.tr"
-            __auto_type _t1619 = Parser_peek(self);
-            if (_t1619.tag == Token_Semicolon) {
+            __auto_type _t1620 = Parser_peek(self);
+            if (_t1620.tag == Token_Semicolon) {
 #line 3777 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
             } else if (1) {
-                __auto_type _ = _t1619;
+                __auto_type _ = _t1620;
 #line 3779 "src/parser.tr"
                 iinl = false;
             }
         }
 #line 3780 "src/parser.tr"
-        if (({ __auto_type _ord_t1620 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1620.tag == Token_make_Newline().tag)); _wr; })) {
+        if (({ __auto_type _ord_t1621 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1621.tag == Token_make_Newline().tag)); _wr; })) {
 #line 3781 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         }
@@ -7408,12 +7408,12 @@ __attribute__((hot)) Decl* Parser_parse_interface_decl(Parser* self) {
 #line 3783 "src/parser.tr"
     Parser_skip_newlines(self);
 #line 3784 "src/parser.tr"
-    __auto_type _t1621 = Parser_peek(self);
-    if (_t1621.tag == Token_Indent) {
+    __auto_type _t1622 = Parser_peek(self);
+    if (_t1622.tag == Token_Indent) {
 #line 3786 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else if (1) {
-        __auto_type _ = _t1621;
+        __auto_type _ = _t1622;
 #line 3788 "src/parser.tr"
         /* pass */
     }
@@ -7426,44 +7426,44 @@ __attribute__((hot)) Decl* Parser_parse_interface_decl(Parser* self) {
 #line 3792 "src/parser.tr"
         bool is_p = false;
 #line 3793 "src/parser.tr"
-        __auto_type _t1622 = Parser_peek(self);
-        if (_t1622.tag == Token_KwPub) {
+        __auto_type _t1623 = Parser_peek(self);
+        if (_t1623.tag == Token_KwPub) {
 #line 3795 "src/parser.tr"
             is_p = true;
 #line 3796 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else if (1) {
-            __auto_type _ = _t1622;
+            __auto_type _ = _t1623;
 #line 3798 "src/parser.tr"
             /* pass */
         }
 #line 3799 "src/parser.tr"
         Parser_take_unsafe_def(self);
 #line 3800 "src/parser.tr"
-        __auto_type _t1623 = Parser_peek(self);
-        if ((_t1623.tag == Token_Dedent || _t1623.tag == Token_Eof)) {
+        __auto_type _t1624 = Parser_peek(self);
+        if ((_t1624.tag == Token_Dedent || _t1624.tag == Token_Eof)) {
 #line 3802 "src/parser.tr"
             going = false;
-        } else if (_t1623.tag == Token_KwDef) {
+        } else if (_t1624.tag == Token_KwDef) {
 #line 3804 "src/parser.tr"
             FunctionDef* m = Parser_parse_function_def(self, true);
 #line 3805 "src/parser.tr"
             m->is_public = is_p;
 #line 3806 "src/parser.tr"
             List_ptr_append(i->methods, m);
-        } else if (_t1623.tag == Token_KwPass) {
+        } else if (_t1624.tag == Token_KwPass) {
 #line 3808 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 3809 "src/parser.tr"
             Parser_expect_newline(self);
         } else if (1) {
-            __auto_type _ = _t1623;
+            __auto_type _ = _t1624;
 #line 3811 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         }
     }
 #line 3812 "src/parser.tr"
-    if (({ __auto_type _ord_t1624 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1624.tag == Token_make_Dedent().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1625 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1625.tag == Token_make_Dedent().tag)); _wr; })) {
 #line 3813 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     }
@@ -7481,39 +7481,39 @@ __attribute__((hot)) Decl* Parser_parse_extend_decl(Parser* self) {
 #line 3818 "src/parser.tr"
     TrStr target = Parser_consume_ident(self);
 #line 3823 "src/parser.tr"
-    if (({ __auto_type _ord_t1625 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1625.tag == Token_make_KwFrom().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1626 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1626.tag == Token_make_KwFrom().tag)); _wr; })) {
 #line 3824 "src/parser.tr"
         self->pos = (self->pos + 1LL);
 #line 3825 "src/parser.tr"
         TrStr _erg = Parser_consume_ident(self);
 #line 3826 "src/parser.tr"
-        while (({ __auto_type _ord_t1626 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1626.tag == Token_make_Comma().tag)); _wr; })) {
+        while (({ __auto_type _ord_t1627 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1627.tag == Token_make_Comma().tag)); _wr; })) {
 #line 3827 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 3828 "src/parser.tr"
-            TrStr _strtmp_t1627 = Parser_consume_ident(self);
+            TrStr _strtmp_t1628 = Parser_consume_ident(self);
             _tr_str_release(_erg);
-            _erg = _strtmp_t1627;
+            _erg = _strtmp_t1628;
         }
         _tr_str_release(_erg);
     }
 #line 3829 "src/parser.tr"
-    if (({ __auto_type _ord_t1628 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1628.tag == Token_make_Colon().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1629 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1629.tag == Token_make_Colon().tag)); _wr; })) {
 #line 3830 "src/parser.tr"
         self->pos = (self->pos + 1LL);
-    } else if (({ __auto_type _ord_t1629 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1629.tag != Token_make_LBracket().tag)); _wr; })) {
+    } else if (({ __auto_type _ord_t1630 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1630.tag != Token_make_LBracket().tag)); _wr; })) {
 #line 3832 "src/parser.tr"
-        ({ __auto_type _ord_t1631 = (Parser_cur_line(self)); TrStr _at_t1630 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("expected ':' after 'extend ", 27LL)), (target))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("'", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t1632 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("write 'extend ", 14LL)), (target))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(":' followed by an indented block of methods.", 44LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag_at(self, _ord_t1631, 0LL, _at_t1630, _at_t1632); _tr_str_release(_at_t1630); _tr_str_release(_at_t1632); });
+        ({ __auto_type _ord_t1632 = (Parser_cur_line(self)); TrStr _at_t1631 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("expected ':' after 'extend ", 27LL)), (target))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("'", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t1633 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("write 'extend ", 14LL)), (target))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(":' followed by an indented block of methods.", 44LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag_at(self, _ord_t1632, 0LL, _at_t1631, _at_t1633); _tr_str_release(_at_t1631); _tr_str_release(_at_t1633); });
     }
 #line 3833 "src/parser.tr"
     Parser_skip_newlines(self);
 #line 3834 "src/parser.tr"
-    __auto_type _t1633 = Parser_peek(self);
-    if (_t1633.tag == Token_Indent) {
+    __auto_type _t1634 = Parser_peek(self);
+    if (_t1634.tag == Token_Indent) {
 #line 3836 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else if (1) {
-        __auto_type _ = _t1633;
+        __auto_type _ = _t1634;
 #line 3838 "src/parser.tr"
         /* pass */
     }
@@ -7528,7 +7528,7 @@ __attribute__((hot)) Decl* Parser_parse_extend_decl(Parser* self) {
 #line 3843 "src/parser.tr"
         List_ptr* decorators = (void*)List_ptr_new();
 #line 3844 "src/parser.tr"
-        while (({ __auto_type _ord_t1634 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1634.tag == Token_make_At().tag)); _wr; })) {
+        while (({ __auto_type _ord_t1635 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1635.tag == Token_make_At().tag)); _wr; })) {
 #line 3845 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 3846 "src/parser.tr"
@@ -7536,11 +7536,11 @@ __attribute__((hot)) Decl* Parser_parse_extend_decl(Parser* self) {
 #line 3847 "src/parser.tr"
             Decorator* d = Decorator_init(dname);
 #line 3848 "src/parser.tr"
-            if (({ __auto_type _ord_t1635 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1635.tag == Token_make_LParen().tag)); _wr; })) {
+            if (({ __auto_type _ord_t1636 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1636.tag == Token_make_LParen().tag)); _wr; })) {
 #line 3849 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
 #line 3850 "src/parser.tr"
-                { void* _cfn_t1637 = (void*)(Parser_parse_arg_list(self)); void* _cfo_t1637 = (void*)(d->args); d->args = (List_ptr*)_cfn_t1637; _tr_ar_coll(_cfo_t1637, ({ static const _TrDropDesc _tdd_t1636 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1636; })); }
+                { void* _cfn_t1638 = (void*)(Parser_parse_arg_list(self)); void* _cfo_t1638 = (void*)(d->args); d->args = (List_ptr*)_cfn_t1638; _tr_ar_coll(_cfo_t1638, ({ static const _TrDropDesc _tdd_t1637 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t1637; })); }
             }
 #line 3851 "src/parser.tr"
             List_ptr_append(decorators, _tr_obj_retain(d));
@@ -7552,39 +7552,39 @@ __attribute__((hot)) Decl* Parser_parse_extend_decl(Parser* self) {
 #line 3854 "src/parser.tr"
         bool is_p = false;
 #line 3855 "src/parser.tr"
-        __auto_type _t1638 = Parser_peek(self);
-        if (_t1638.tag == Token_KwPub) {
+        __auto_type _t1639 = Parser_peek(self);
+        if (_t1639.tag == Token_KwPub) {
 #line 3857 "src/parser.tr"
             is_p = true;
 #line 3858 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else if (1) {
-            __auto_type _ = _t1638;
+            __auto_type _ = _t1639;
 #line 3860 "src/parser.tr"
             /* pass */
         }
 #line 3861 "src/parser.tr"
         Parser_take_unsafe_def(self);
 #line 3862 "src/parser.tr"
-        __auto_type _t1639 = Parser_peek(self);
-        if ((_t1639.tag == Token_Dedent || _t1639.tag == Token_Eof)) {
+        __auto_type _t1640 = Parser_peek(self);
+        if ((_t1640.tag == Token_Dedent || _t1640.tag == Token_Eof)) {
 #line 3864 "src/parser.tr"
             going = false;
-        } else if (_t1639.tag == Token_KwDef) {
+        } else if (_t1640.tag == Token_KwDef) {
 #line 3866 "src/parser.tr"
             FunctionDef* m = Parser_parse_function_def(self, true);
 #line 3867 "src/parser.tr"
             m->is_public = is_p;
 #line 3868 "src/parser.tr"
-            { void* _cfn_t1642 = (void*)(((List_ptr*)_tr_coll_retain(decorators))); void* _cfo_t1642 = (void*)(m->decorators); m->decorators = (List_ptr*)_cfn_t1642; _tr_ar_coll(_cfo_t1642, ({ static const _TrDropDesc _tdd_t1640 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1641 = {_TR_DK_LIST_PTR, &_tdd_t1640, 0}; &_tdd_t1641; })); }
+            { void* _cfn_t1643 = (void*)(((List_ptr*)_tr_coll_retain(decorators))); void* _cfo_t1643 = (void*)(m->decorators); m->decorators = (List_ptr*)_cfn_t1643; _tr_ar_coll(_cfo_t1643, ({ static const _TrDropDesc _tdd_t1641 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1642 = {_TR_DK_LIST_PTR, &_tdd_t1641, 0}; &_tdd_t1642; })); }
 #line 3869 "src/parser.tr"
             List_ptr_append(fl, m);
-        } else if (_t1639.tag == Token_KwAsync) {
+        } else if (_t1640.tag == Token_KwAsync) {
 #line 3882 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 3883 "src/parser.tr"
-            __auto_type _t1643 = Parser_peek(self);
-            if (_t1643.tag == Token_KwDef) {
+            __auto_type _t1644 = Parser_peek(self);
+            if (_t1644.tag == Token_KwDef) {
 #line 3885 "src/parser.tr"
                 FunctionDef* am = Parser_parse_function_def(self, true);
 #line 3886 "src/parser.tr"
@@ -7592,37 +7592,37 @@ __attribute__((hot)) Decl* Parser_parse_extend_decl(Parser* self) {
 #line 3887 "src/parser.tr"
                 am->is_public = is_p;
 #line 3888 "src/parser.tr"
-                { void* _cfn_t1646 = (void*)(((List_ptr*)_tr_coll_retain(decorators))); void* _cfo_t1646 = (void*)(am->decorators); am->decorators = (List_ptr*)_cfn_t1646; _tr_ar_coll(_cfo_t1646, ({ static const _TrDropDesc _tdd_t1644 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1645 = {_TR_DK_LIST_PTR, &_tdd_t1644, 0}; &_tdd_t1645; })); }
+                { void* _cfn_t1647 = (void*)(((List_ptr*)_tr_coll_retain(decorators))); void* _cfo_t1647 = (void*)(am->decorators); am->decorators = (List_ptr*)_cfn_t1647; _tr_ar_coll(_cfo_t1647, ({ static const _TrDropDesc _tdd_t1645 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t1646 = {_TR_DK_LIST_PTR, &_tdd_t1645, 0}; &_tdd_t1646; })); }
 #line 3889 "src/parser.tr"
                 List_ptr_append(fl, am);
             } else if (1) {
-                __auto_type _ = _t1643;
+                __auto_type _ = _t1644;
 #line 3891 "src/parser.tr"
                 /* pass */
             }
-        } else if (_t1639.tag == Token_KwPass) {
+        } else if (_t1640.tag == Token_KwPass) {
 #line 3893 "src/parser.tr"
             self->pos = (self->pos + 1LL);
 #line 3894 "src/parser.tr"
             Parser_expect_newline(self);
-        } else if (_t1639.tag == Token_Ident) {
-            __auto_type _xn = _t1639.data.Ident.name;
+        } else if (_t1640.tag == Token_Ident) {
+            __auto_type _xn = _t1640.data.Ident.name;
 #line 3896 "src/parser.tr"
             if (is_p) {
 #line 3897 "src/parser.tr"
-                ({ TrStr _at_t1647 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("expected 'def' to declare a method of '", 39LL)), (target))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("', found '", 10LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_xn)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("'", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t1648 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("write 'pub def ", 15LL)), (_xn))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(self, ...)'; an extend block holds only methods.", 49LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag(self, _at_t1647, _at_t1648); _tr_str_release(_at_t1647); _tr_str_release(_at_t1648); });
+                ({ TrStr _at_t1648 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("expected 'def' to declare a method of '", 39LL)), (target))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("', found '", 10LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_xn)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("'", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t1649 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("write 'pub def ", 15LL)), (_xn))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(self, ...)'; an extend block holds only methods.", 49LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag(self, _at_t1648, _at_t1649); _tr_str_release(_at_t1648); _tr_str_release(_at_t1649); });
             }
 #line 3898 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else if (1) {
-            __auto_type _ = _t1639;
+            __auto_type _ = _t1640;
 #line 3900 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         }
         List_ptr_free_obj(decorators, _trdrop_Decorator);
     }
 #line 3901 "src/parser.tr"
-    if (({ __auto_type _ord_t1649 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1649.tag == Token_make_Dedent().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1650 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1650.tag == Token_make_Dedent().tag)); _wr; })) {
 #line 3902 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     }
@@ -7641,39 +7641,39 @@ __attribute__((hot)) Decl* Parser_parse_extern_decl(Parser* self) {
 #line 3908 "src/parser.tr"
     TrStr abi = _tr_str_lit_len("C", 1LL);
 #line 3909 "src/parser.tr"
-    __auto_type _t1650 = Parser_peek(self);
-    if (_t1650.tag == Token_StrLit) {
-        __auto_type s = _t1650.data.StrLit.val;
+    __auto_type _t1651 = Parser_peek(self);
+    if (_t1651.tag == Token_StrLit) {
+        __auto_type s = _t1651.data.StrLit.val;
 #line 3911 "src/parser.tr"
-        TrStr _strtmp_t1651 = _tr_str_retain(s);
+        TrStr _strtmp_t1652 = _tr_str_retain(s);
         _tr_str_release(abi);
-        abi = _strtmp_t1651;
+        abi = _strtmp_t1652;
 #line 3912 "src/parser.tr"
         if ((((((!_tr_str_eqv((abi), (_tr_str_lit_len("C", 1LL)))) && (!_tr_str_eqv((abi), (_tr_str_lit_len("C++", 3LL))))) && (!_tr_str_eqv((abi), (_tr_str_lit_len("CPP", 3LL))))) && (!_tr_str_eqv((abi), (_tr_str_lit_len("c", 1LL))))) && (!_tr_str_eqv((abi), (_tr_str_lit_len("cpp", 3LL)))))) {
 #line 3913 "src/parser.tr"
-            ({ TrStr _at_t1652 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("unknown extern ABI \"", 20LL)), (abi))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\"", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag(self, _at_t1652, _tr_str_lit_len("only extern \"C\" (and \"C++\"/\"CPP\", which also bind through C) are supported - expose the function with a C ABI.", 110LL)); _tr_str_release(_at_t1652); });
+            ({ TrStr _at_t1653 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("unknown extern ABI \"", 20LL)), (abi))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\"", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); Parser_emit_diag(self, _at_t1653, _tr_str_lit_len("only extern \"C\" (and \"C++\"/\"CPP\", which also bind through C) are supported - expose the function with a C ABI.", 110LL)); _tr_str_release(_at_t1653); });
         }
 #line 3914 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else if (1) {
-        __auto_type _ = _t1650;
+        __auto_type _ = _t1651;
 #line 3916 "src/parser.tr"
         /* pass */
     }
 #line 3917 "src/parser.tr"
-    if (({ __auto_type _ord_t1653 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1653.tag == Token_make_Colon().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1654 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1654.tag == Token_make_Colon().tag)); _wr; })) {
 #line 3918 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     }
 #line 3919 "src/parser.tr"
     Parser_skip_newlines(self);
 #line 3920 "src/parser.tr"
-    __auto_type _t1654 = Parser_peek(self);
-    if (_t1654.tag == Token_Indent) {
+    __auto_type _t1655 = Parser_peek(self);
+    if (_t1655.tag == Token_Indent) {
 #line 3922 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     } else if (1) {
-        __auto_type _ = _t1654;
+        __auto_type _ = _t1655;
 #line 3924 "src/parser.tr"
         /* pass */
     }
@@ -7688,25 +7688,25 @@ __attribute__((hot)) Decl* Parser_parse_extern_decl(Parser* self) {
 #line 3929 "src/parser.tr"
         bool is_p = false;
 #line 3930 "src/parser.tr"
-        __auto_type _t1655 = Parser_peek(self);
-        if (_t1655.tag == Token_KwPub) {
+        __auto_type _t1656 = Parser_peek(self);
+        if (_t1656.tag == Token_KwPub) {
 #line 3932 "src/parser.tr"
             is_p = true;
 #line 3933 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else if (1) {
-            __auto_type _ = _t1655;
+            __auto_type _ = _t1656;
 #line 3935 "src/parser.tr"
             /* pass */
         }
 #line 3936 "src/parser.tr"
         Parser_take_unsafe_def(self);
 #line 3937 "src/parser.tr"
-        __auto_type _t1656 = Parser_peek(self);
-        if ((_t1656.tag == Token_Dedent || _t1656.tag == Token_Eof)) {
+        __auto_type _t1657 = Parser_peek(self);
+        if ((_t1657.tag == Token_Dedent || _t1657.tag == Token_Eof)) {
 #line 3939 "src/parser.tr"
             going = false;
-        } else if (_t1656.tag == Token_KwDef) {
+        } else if (_t1657.tag == Token_KwDef) {
 #line 3941 "src/parser.tr"
             FunctionDef* m = Parser_parse_function_def(self, false);
 #line 3942 "src/parser.tr"
@@ -7725,25 +7725,25 @@ __attribute__((hot)) Decl* Parser_parse_extern_decl(Parser* self) {
             }
 #line 3951 "src/parser.tr"
             List_ptr_append(fl, m);
-        } else if (_t1656.tag == Token_StrLit) {
+        } else if (_t1657.tag == Token_StrLit) {
 #line 3953 "src/parser.tr"
             self->pos = (self->pos + 1LL);
-        } else if ((_t1656.tag == Token_KwPass || _t1656.tag == Token_Newline || _t1656.tag == Token_Indent)) {
+        } else if ((_t1657.tag == Token_KwPass || _t1657.tag == Token_Newline || _t1657.tag == Token_Indent)) {
 #line 3955 "src/parser.tr"
             self->pos = (self->pos + 1LL);
         } else if (1) {
-            __auto_type _ = _t1656;
+            __auto_type _ = _t1657;
 #line 3959 "src/parser.tr"
             Parser_emit_diag(self, _tr_str_lit_len("[LEX-3] unexpected token in an `extern` block", 45LL), _tr_str_lit_len("each line declares one C function: `def name(param: Type, ...) -> Type` - check for an extra ')' or a missing ':'.", 114LL));
 #line 3960 "src/parser.tr"
-            while (((({ __auto_type _ord_t1657 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1657.tag != Token_make_Newline().tag)); _wr; }) && ({ __auto_type _ord_t1658 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1658.tag != Token_make_Dedent().tag)); _wr; })) && ({ __auto_type _ord_t1659 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1659.tag != Token_make_Eof().tag)); _wr; }))) {
+            while (((({ __auto_type _ord_t1658 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1658.tag != Token_make_Newline().tag)); _wr; }) && ({ __auto_type _ord_t1659 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1659.tag != Token_make_Dedent().tag)); _wr; })) && ({ __auto_type _ord_t1660 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1660.tag != Token_make_Eof().tag)); _wr; }))) {
 #line 3961 "src/parser.tr"
                 self->pos = (self->pos + 1LL);
             }
         }
     }
 #line 3962 "src/parser.tr"
-    if (({ __auto_type _ord_t1660 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1660.tag == Token_make_Dedent().tag)); _wr; })) {
+    if (({ __auto_type _ord_t1661 = (Parser_peek(self)); __auto_type _wr = ((_ord_t1661.tag == Token_make_Dedent().tag)); _wr; })) {
 #line 3963 "src/parser.tr"
         self->pos = (self->pos + 1LL);
     }
@@ -7770,7 +7770,7 @@ __attribute__((hot)) AstType* throws_result_type(AstType* ret, AstType** err) {
 #line 22 "src/parser.tr"
     AstType* rt = AstType_init(_tr_str_lit_len("Result", 6LL));
 #line 23 "src/parser.tr"
-    ({ __auto_type _ord_t1661 = (box_asttype(ret)); List_ptr_append(rt->args, _ord_t1661); });
+    ({ __auto_type _ord_t1662 = (box_asttype(ret)); List_ptr_append(rt->args, _ord_t1662); });
 #line 24 "src/parser.tr"
     List_ptr_append(rt->args, err);
 #line 25 "src/parser.tr"
@@ -7903,14 +7903,14 @@ __attribute__((hot)) TrStr _clip_line(TrStr line, long long col) {
 #line 81 "src/parser.tr"
     if ((st > 0LL)) {
 #line 81 "src/parser.tr"
-        TrStr _strtmp_t1662 = _tr_strx_concatv((_tr_str_lit_len("...", 3LL)), (out));
+        TrStr _strtmp_t1663 = _tr_strx_concatv((_tr_str_lit_len("...", 3LL)), (out));
         _tr_str_release(out);
-        out = _strtmp_t1662;
+        out = _strtmp_t1663;
     }
 #line 82 "src/parser.tr"
     if ((en < _tr_str_lenv((line)))) {
 #line 82 "src/parser.tr"
-        ({ TrStr _ap_t1663 = (_tr_str_lit_len("...", 3LL)); _tr_str_append(&out, _ap_t1663); });
+        ({ TrStr _ap_t1664 = (_tr_str_lit_len("...", 3LL)); _tr_str_append(&out, _ap_t1664); });
     }
 #line 83 "src/parser.tr"
     TrStr _trret15 = _tr_str_retain(out);
