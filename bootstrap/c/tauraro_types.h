@@ -3805,6 +3805,7 @@ typedef struct Sema {
     bool pc_strict;
     TrMap* gen_drop_ok;
     TrStr cb_opt_pn;
+    bool pc_rc_store_ok;
     bool pc_alias_consumes;
 } Sema;
 static void _trdrop_Sema(void* vp) {
@@ -6069,6 +6070,8 @@ __attribute__((hot)) TrStr Sema__pc_callee_name(Sema* self, HirExpr* callee);
 __attribute__((hot)) TrStr Sema__pc_method_param_key(Sema* self, HirExpr* obj, TrStr method, long long j);
 __attribute__((hot)) bool Sema__pc_stores_method(Sema* self, TrStr m);
 __attribute__((hot)) bool Sema__coll_field_store_retains(Sema* self, HirExpr* tgt);
+__attribute__((hot)) bool Sema__pc_is_field_target(Sema* self, HirExpr* tgt);
+__attribute__((hot)) bool Sema__pc_is_some_of(Sema* self, HirExpr* e, TrStr name);
 __attribute__((hot)) bool Sema__pc_is_store_target(Sema* self, HirExpr* tgt);
 __attribute__((hot)) bool Sema__pc_refs(Sema* self, HirExpr* ep, TrStr name);
 __attribute__((hot)) bool Sema__pc_bare_refs(Sema* self, HirExpr* ep, TrStr name);
