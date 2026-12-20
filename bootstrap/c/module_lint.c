@@ -1278,9 +1278,9 @@ __attribute__((hot)) TrStr lint_list_text() {
 #line 108 "src/lint.tr"
     StringBuilder__tr_fn_free(sb);
 #line 109 "src/lint.tr"
-    TrStr _trret194 = _tr_str_retain(out);
+    TrStr _trret194 = out;
     List_TrStr_free(names);
-    _tr_str_release(out);
+    /* pass */
     return _trret194;
 }
 

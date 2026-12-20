@@ -3181,6 +3181,7 @@ __attribute__((hot)) Expr* Parser_desugar_collection_comp(Parser* self, Expr* ke
         body_stmt = cur;
 #line 1756 "src/parser.tr"
         gi = (gi - 1LL);
+        /* pass */
     }
 #line 1757 "src/parser.tr"
     Block* blk = Block_init();
@@ -7935,8 +7936,8 @@ __attribute__((hot)) TrStr _clip_line(TrStr line, long long col) {
         ({ TrStr _ap_t1817 = (_tr_str_lit_len("...", 3LL)); _tr_str_append(&out, _ap_t1817); });
     }
 #line 83 "src/parser.tr"
-    TrStr _trret15 = _tr_str_retain(out);
-    _tr_str_release(out);
+    TrStr _trret15 = out;
+    /* pass */
     return _trret15;
 }
 

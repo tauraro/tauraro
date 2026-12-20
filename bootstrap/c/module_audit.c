@@ -296,8 +296,8 @@ __attribute__((hot)) TrStr _json_str(TrStr s) {
 #line 174 "src/audit.tr"
     StringBuilder__tr_fn_free(sb);
 #line 175 "src/audit.tr"
-    TrStr _trret199 = _tr_str_retain(out);
-    _tr_str_release(out);
+    TrStr _trret199 = out;
+    /* pass */
     return _trret199;
 }
 
@@ -459,8 +459,8 @@ __attribute__((hot)) TrStr audit_json(TrStr root, List_ptr* rows, bool with_site
 #line 248 "src/audit.tr"
     StringBuilder__tr_fn_free(sb);
 #line 249 "src/audit.tr"
-    TrStr _trret200 = _tr_str_retain(out);
-    _tr_str_release(out);
+    TrStr _trret200 = out;
+    /* pass */
     return _trret200;
 }
 
@@ -475,8 +475,8 @@ __attribute__((hot)) TrStr _pad(TrStr s, long long w) {
         out = _strtmp_t2196;
     }
 #line 254 "src/audit.tr"
-    TrStr _trret201 = _tr_str_retain(out);
-    _tr_str_release(out);
+    TrStr _trret201 = out;
+    /* pass */
     return _trret201;
 }
 
@@ -489,8 +489,8 @@ __attribute__((hot)) TrStr _padr(TrStr s, long long w) {
         ({ TrStr _ap_t2197 = (_tr_str_lit_len(" ", 1LL)); _tr_str_append(&out, _ap_t2197); });
     }
 #line 259 "src/audit.tr"
-    TrStr _trret202 = _tr_str_retain(out);
-    _tr_str_release(out);
+    TrStr _trret202 = out;
+    /* pass */
     return _trret202;
 }
 
@@ -672,9 +672,9 @@ __attribute__((hot)) TrStr audit_table(TrStr root, List_ptr* rows, bool show_std
 #line 331 "src/audit.tr"
     StringBuilder__tr_fn_free(sb);
 #line 332 "src/audit.tr"
-    TrStr _trret203 = _tr_str_retain(out);
+    TrStr _trret203 = out;
     List_TrStr_free(kinds);
-    _tr_str_release(out);
+    /* pass */
     return _trret203;
 }
 

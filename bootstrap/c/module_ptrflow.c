@@ -1448,7 +1448,7 @@ __auto_type args = _t3133.data.EMethodCall.args;
 #line 615 "src/ptrflow.tr"
                         TrStr rp = pf_path(o);
 #line 616 "src/ptrflow.tr"
-                        TrStr r0 = _tr_str_retain(rp);
+                        TrStr r0 = rp;
 #line 617 "src/ptrflow.tr"
                         long long dot = _tr_str_index_ofv((r0), (_tr_str_lit_len(".", 1LL)));
 #line 618 "src/ptrflow.tr"
@@ -1466,7 +1466,7 @@ __auto_type args = _t3133.data.EMethodCall.args;
                                 ({ TrStr _at_t3159 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("[L-1] the address of local '", 28LL)), (ss))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("' is stored (via '.", 19LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (m)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("()') into memory that outlives this call of '", 45LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (cx->fn_name)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("' — it dangles once the function returns.\n      FIX: store an owned value, or heap-allocate the data with alloc[T] (and dealloc it when its owner is done) instead of pointing at a stack local.", 194LL))); _tr_str_release(_tr_cl); _tr_cres; })); PfCtx_err(cx, _at_t3159); _tr_str_release(_at_t3159); });
                             }
                         }
-                        _tr_str_release(rp);
+                        /* pass */
                         _tr_str_release(r0);
                     }
 #line 622 "src/ptrflow.tr"

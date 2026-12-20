@@ -1062,8 +1062,8 @@ __attribute__((hot)) TrStr ModuleResolver__path_tag(ModuleResolver* self, TrStr 
 #line 565 "src/resolver.tr"
     StringBuilder__tr_fn_free(sb);
 #line 566 "src/resolver.tr"
-    TrStr _trret186 = _tr_str_retain(out);
-    _tr_str_release(out);
+    TrStr _trret186 = out;
+    /* pass */
     return _trret186;
 }
 
@@ -1205,8 +1205,8 @@ __attribute__((hot)) TrStr ModuleResolver__mod_label(ModuleResolver* self, TrStr
         base = _strtmp_t1938;
     }
 #line 625 "src/resolver.tr"
-    TrStr _trret187 = _tr_str_retain(base);
-    _tr_str_release(base);
+    TrStr _trret187 = base;
+    /* pass */
     return _trret187;
 }
 

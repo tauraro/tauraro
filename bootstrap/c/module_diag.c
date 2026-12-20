@@ -80,8 +80,8 @@ __attribute__((hot)) TrStr spaces(long long n) {
         i = (i + 1LL);
     }
 #line 49 "src/diag.tr"
-    TrStr _trret9 = _tr_str_retain(s);
-    _tr_str_release(s);
+    TrStr _trret9 = s;
+    /* pass */
     return _trret9;
 }
 
@@ -105,8 +105,8 @@ __attribute__((hot)) TrStr repeat_char(TrStr ch, long long n) {
         i = (i + 1LL);
     }
 #line 60 "src/diag.tr"
-    TrStr _trret10 = _tr_str_retain(s);
-    _tr_str_release(s);
+    TrStr _trret10 = s;
+    /* pass */
     return _trret10;
 }
 
