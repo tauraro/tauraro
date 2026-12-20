@@ -7,7 +7,7 @@ from core.alloc import alloc, dealloc
 from std.core.io import _tr_exit, write_file, append_file, read_file
 from ast import Program, Decl, Expr, Stmt, AstType, Block, MatchArm, Pattern, FunctionDef, ClassDef, EnumDef, InterfaceDef, Param, Decorator, FStringPart, Ownership, CatchClause, Comprehension, ChanSelectArm, GenericConstraint, ElifClause, unify_generic, unify_generic_ty, type_mentions, mangle_targ, subst_type_param, decode_targ
 from hir import HirProgram, HirFunction, HirClass, HirEnum, HirInterface, HirStmt, HirExpr, HirBlock, HirParam, HirField, HirVariant, HirFStringPart, HirComprehension, HirCatchClause, HirMatchArm, box_hirexpr, box_hirstmt, hir_expr_type, HirChanSelectArm
-from mir import mir_if_drop_plan, DropSite, mir_proven_borrows, mir_borrow_conflicts, mir_unchecked_kind, mir_shared_ref_param_violations, mir_shared_ref_param_field_writes
+from mir import mir_proven_borrows, mir_borrow_conflicts, mir_unchecked_kind, mir_shared_ref_param_violations, mir_shared_ref_param_field_writes
 from ptrflow import ptrflow_check
 from movecheck import movecheck_check
 
@@ -133,7 +133,6 @@ extend Scope:
 # whole-program summaries complete.
 pub class PendingFnOwn:
     pub hf:              HirFunction
-    pub droppable_colls: Map[str, bool]
     pub move_stmts:      Map[str, str]
     pub drop_flag_names: Map[str, bool]
 
@@ -6275,102 +6274,6 @@ extend Sema:
         if not self.block_ends_in_jump(hb):
             self.append_drops_from(hb, self.scopes.len - 1)
 
-    # #53 HYBRID: true if `hb` directly declares `nm` as a `str` local.
-    pub def block_str_decl(self, hb: HirBlock, nm: str) -> bool:
-        mut i = 0
-        while i < hb.stmts.len:
-            match hb.stmts.get(i).read():
-                case HirStmt.SLet(sn, _, _, _, _, sty, _):
-                    if sn == nm and sty.name == "str": return true
-                case _: pass
-            i = i + 1
-        return false
-
-    # #53 HYBRID: true if `hb` already contains an SAutoDrop for `nm`.
-    pub def block_has_autodrop(self, hb: HirBlock, nm: str) -> bool:
-        mut i = 0
-        while i < hb.stmts.len:
-            match hb.stmts.get(i).read():
-                case HirStmt.SAutoDrop(dn, _):
-                    if dn == nm: return true
-                case _: pass
-            i = i + 1
-        return false
-
-    # #53 HYBRID: returns the collection type name (List/Vec/Dict/Map/Set) if `hb`
-    # directly declares `nm` as that collection, else "".
-    pub def block_coll_decl(self, hb: HirBlock, nm: str) -> str:
-        mut i = 0
-        while i < hb.stmts.len:
-            match hb.stmts.get(i).read():
-                case HirStmt.SLet(sn, _, _, _, _, sty, _):
-                    if sn == nm:
-                        mut tn = sty.name
-                        if tn == "List" or tn == "Vec" or tn == "Dict" or tn == "Map" or tn == "Set":
-                            return tn
-                case _: pass
-            i = i + 1
-        return ""
-
-    # #53 HYBRID: a collection local is safe to MIR-drop only if sema's own
-    # collection-droppability predicate clears it (not coll_escaped, POD/str-value
-    # elements, not moved/borrowed). Collections are raw pointers (unlike
-    # refcounted str), so this escape gate is REQUIRED for soundness.
-    pub def coll_droppable_by_sema(self, nm: str) -> bool:
-        mut sym = self.resolve(nm)
-        if sym.name == "": return false
-        return self.is_droppable_sym(sym)
-
-    # #53 HYBRID: drive if-body fall-through drops from the MIR drop schedule.
-    # The MIR (built from the just-lowered `hf`) computes, for complete functions,
-    # which locals are owned-but-dead at an if/else/match/try body's fall-through
-    # end — exactly the leak the HIR scope/jump machinery misses. We release a name
-    # the MIR proved dead that is DECLARED in that body block and not already
-    # dropped. `str` (refcounted) needs no escape gate; COLLECTIONS (raw ptrs) are
-    # gated on sema's is_droppable_sym (coll_escaped etc.). Must run while the
-    # function scope is still open so coll_droppable_by_sema sees live symbols.
-    pub def apply_mir_if_drops(self, hf: HirFunction):
-        mut plan = mir_if_drop_plan(hf)
-        mut psi = 0
-        while psi < plan.len:
-            mut site = plan.get(psi)
-            # If the body ends in return/break/continue, the existing jump-drainage
-            # already released its locals — don't double-drop (or emit dead code).
-            if not self.block_ends_in_jump(site.hir_block):
-                mut ppi = 0
-                while ppi < site.places.len:
-                    mut nm = site.places.get(ppi)
-                    if (not self.block_has_autodrop(site.hir_block, nm)):
-                        if self.block_str_decl(site.hir_block, nm):
-                            site.hir_block.push(box_hirstmt(HirStmt.SAutoDrop(nm, "str")))
-                        else:
-                            mut ctn = self.block_coll_decl(site.hir_block, nm)
-                            if ctn != "" and self.coll_droppable_by_sema(nm):
-                                site.hir_block.push(box_hirstmt(HirStmt.SAutoDrop(nm, ctn)))
-                    ppi = ppi + 1
-            psi = psi + 1
-
-    # OC-MIR Stage 2: Phase 3 version of apply_mir_if_drops using the pre-captured
-    # droppable_colls snapshot instead of live scopes.
-    pub def apply_mir_if_drops_with_map(self, hf: HirFunction, droppable_colls: Map[str, bool]):
-        mut plan = mir_if_drop_plan(hf)
-        mut psi = 0
-        while psi < plan.len:
-            mut site = plan.get(psi)
-            if not self.block_ends_in_jump(site.hir_block):
-                mut ppi = 0
-                while ppi < site.places.len:
-                    mut nm = site.places.get(ppi)
-                    if (not self.block_has_autodrop(site.hir_block, nm)):
-                        if self.block_str_decl(site.hir_block, nm):
-                            site.hir_block.push(box_hirstmt(HirStmt.SAutoDrop(nm, "str")))
-                        else:
-                            mut ctn = self.block_coll_decl(site.hir_block, nm)
-                            if ctn != "" and droppable_colls.contains(nm) and droppable_colls.get(nm):
-                                site.hir_block.push(box_hirstmt(HirStmt.SAutoDrop(nm, ctn)))
-                    ppi = ppi + 1
-            psi = psi + 1
-
     pub def declare(self, name: str, kind: SymbolKind, ty: Pointer[AstType], is_mut: bool):
         # Rule N-1: Reserved name protection (skip 'self', internal '_*' names, short generics)
         if name != "self" and name != "_" and _tr_strlen(name) > 1:
@@ -6798,7 +6701,6 @@ extend Sema:
         while pi < self.pending_own.len:
             mut po = self.pending_own.get(pi)
             po.hf.proven_borrows = mir_proven_borrows(po.hf)
-            self.apply_mir_if_drops_with_map(po.hf, po.droppable_colls)
             self.move_stmts = po.move_stmts
             self.drop_flag_names = po.drop_flag_names
             self.apply_drop_flags(po.hf.body)
@@ -11182,17 +11084,6 @@ extend Sema:
         # proven-borrow elision, and drop-flag insertion to Phase 3 (after summaries).
         mut _pfo = PendingFnOwn()
         _pfo.hf = hf
-        _pfo.droppable_colls = Map[str, bool].init(8)
-        mut _sci = self.scopes.len - 1
-        while _sci >= 0:
-            mut _sc = self.scopes.get(_sci)
-            mut _sdi = 0
-            while _sdi < _sc.decl_order.len:
-                mut _sn = _sc.decl_order.get(_sdi)
-                if not _pfo.droppable_colls.contains(_sn) and _sc.variables.contains(_sn):
-                    _pfo.droppable_colls.insert(_sn, self.is_droppable_sym(_sc.variables.get(_sn)))
-                _sdi = _sdi + 1
-            _sci = _sci - 1
         _pfo.move_stmts = self.move_stmts
         _pfo.drop_flag_names = self.drop_flag_names
         self.pending_own.push(_pfo)

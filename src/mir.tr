@@ -356,9 +356,6 @@ pub class MirBlock:
 # of `hir_block`. Only recorded for if/else bodies that lower to a SINGLE MIR
 # block (no nested control flow) — the unambiguous case — so the consumer can map
 # without tracking statement positions.
-pub class DropSite:
-    pub hir_block: HirBlock
-    pub places:    Vec[str]    # filled by mir_if_drop_plan: names to release here
 
 # Outlives engine: `borrower` is a `ref`/borrow local whose value aliases `source`
 # (a parameter or another local). For the borrow to be sound, `source` must stay
@@ -391,7 +388,6 @@ pub class MirFunction:
     pub name:   str
     pub params: Vec[str]
     pub blocks: Vec[MirBlock]
-    pub if_bodies: Vec[HirBlock]   # then/else body HIR blocks (drop targets)
     pub unsafe_pinned: LiveSet     # names touched inside `unsafe:` — excluded from
                                    # the drop schedule (dev may raw-alias them; HIR
                                    # owns their scope-exit drop)
@@ -427,7 +423,6 @@ pub class MirBuilder:
     pub cur:    int
     pub complete: bool          # cleared when an unlowered statement form is hit
     pub cur_hb: HirBlock        # HIR block currently being lowered (for tagging)
-    pub if_bodies: Vec[HirBlock]
     pub in_unsafe: int          # >0 inside an `unsafe:` block; bodies lowered there
                                 # are NOT drop targets (dev manages that memory)
     pub unsafe_pinned: LiveSet  # names touched inside any `unsafe:` block (pinned)
@@ -462,7 +457,6 @@ extend MirBuilder:
         b.blocks = Vec[MirBlock].init(8)
         b.cur    = -1
         b.complete = true
-        b.if_bodies = Vec[HirBlock].init(4)
         b.in_unsafe = 0
         b.unsafe_pinned = LiveSet.init()
         b.loop_continue = Vec[int].init(4)
@@ -1310,9 +1304,6 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                 # The then/else HIR blocks are drop targets: a str declared there
                 # and dead at the body's fall-through end leaks today (the HIR gap).
                 # Skip when inside `unsafe:` — that memory is the dev's to manage.
-                if b.in_unsafe == 0:
-                    b.if_bodies.push(then_b)
-                    b.if_bodies.push(else_b)
                 b.set_term(MirTerm.TBranch(cond, tb, eb))
                 mut if_facts = b.ix_facts.len
                 b.cur = tb
@@ -1408,7 +1399,6 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                 mut try_b = b.new_block()
                 if not b.terminated(): b.set_term(MirTerm.TGoto(try_b))
                 b.cur = try_b
-                b.if_bodies.push(try_body)
                 lower_stmts(b, try_body)
                 mut tci = 0
                 while tci < catches.len:
@@ -1416,13 +1406,11 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                     mut catch_b = b.new_block()
                     if not b.terminated(): b.set_term(MirTerm.TGoto(catch_b))
                     b.cur = catch_b
-                    b.if_bodies.push(tcc.body)
                     lower_stmts(b, tcc.body)
                     tci = tci + 1
                 mut fin_b = b.new_block()
                 if not b.terminated(): b.set_term(MirTerm.TGoto(fin_b))
                 b.cur = fin_b
-                b.if_bodies.push(finally_b)
                 lower_stmts(b, finally_b)
                 mut try_after = b.new_block()
                 if not b.terminated(): b.set_term(MirTerm.TGoto(try_after))
@@ -1446,7 +1434,6 @@ def lower_stmts(b: MirBuilder, hb: HirBlock):
                     if marm.guard as usize != 0 as usize:
                         lower_expr_effects(b, marm.guard)
                         b.push_stmt(MirStmt.MEval(marm.guard))
-                    if b.in_unsafe == 0: b.if_bodies.push(marm.body)
                     b.ix_off = b.ix_off + 1   # pattern bindings may shadow a stable name
                     lower_stmts(b, marm.body)
                     b.ix_off = b.ix_off - 1
@@ -1712,7 +1699,6 @@ def lower_function_ex(hf: HirFunction, total_mode: bool) -> MirFunction:
     mf.total_mode = total_mode
     mf.place_rc = b.place_rc
     mf.raii_pinned = b.raii_pinned
-    mf.if_bodies = b.if_bodies
     mf.unsafe_pinned = b.unsafe_pinned
     mf.borrows = b.borrows
     mf.pwrites = b.pwrites
@@ -2535,37 +2521,6 @@ pub def compute_borrow_outlives(mf: MirFunction, live_out: Vec[LiveSet]) -> Vec[
         i = i + 1
     return out
 
-# Public entry point for sema's HYBRID drop wiring: lower `hf` to MIR, and IF the
-# function is fully lowerable (complete), compute the drop schedule and return the
-# single-block if/else-body drop sites with their place lists filled in. For an
-# incomplete function it returns empty (caller keeps the HIR drop machinery). The
-# caller (sema) is responsible for the type filter (str only, declared-in-block)
-# and emitting the SAutoDrop — this only provides the proven WHERE+WHAT.
-# True if HIR block `hb` is one of the function's if/else body blocks.
-def is_if_body(mf: MirFunction, hb: HirBlock) -> bool:
-    mut i = 0
-    while i < mf.if_bodies.len:
-        if mf.if_bodies.get(i) as usize == hb as usize: return true
-        i = i + 1
-    return false
-
-# Find (or create+append) the DropSite for HIR block `hb` in `out`.
-def site_for(out: Vec[DropSite], hb: HirBlock) -> DropSite:
-    mut i = 0
-    while i < out.len:
-        if out.get(i).hir_block as usize == hb as usize: return out.get(i)
-        i = i + 1
-    mut s = DropSite()
-    s.hir_block = hb
-    s.places = Vec[str].init(4)
-    out.push(s)
-    return s
-
-# Outlives engine → codegen: the names of `ref` borrow locals whose source is
-# PROVEN to outlive them (per-point precise, within-MIR edges only). Codegen may
-# elide their refcount (no retain at the binding, no release at scope) — they are
-# pure aliases of a value that lives at least as long. Only COMPLETE functions are
-# trusted; cross-fn (decl_block<0) edges are excluded here (handled separately).
 pub def mir_proven_borrows(hf: HirFunction) -> Vec[str]:
     mut out = Vec[str].init(2)
     mut mf  = lower_function(hf)
@@ -3184,31 +3139,6 @@ pub def mir_shared_ref_param_field_writes(hf: HirFunction, mm: Map[str, bool], s
                 if ni > 0: _b3_alias_mut(hf.body, names.get(ni), mm, out, pn)
                 ni = ni + 1
         pi = pi + 1
-    return out
-
-pub def mir_if_drop_plan(hf: HirFunction) -> Vec[DropSite]:
-    mut out = Vec[DropSite].init(4)
-    mut mf  = lower_function(hf)
-    if not mf.complete: return out
-    if mf.if_bodies.len == 0: return out
-    mut live  = compute_liveness(mf)
-    mut drops = compute_drops(mf, live)
-    # For every MIR block that belongs to an if/else body, schedule its dead-owned
-    # places to be released at the END of that body's HIR block. Grouping by HIR
-    # block (not MIR block) handles multi-block bodies: a place that dies in any
-    # block of the body — before or after nested control flow — is dropped once,
-    # at the body's fall-through end (sound: always after its last use).
-    mut bi = 0
-    while bi < mf.blocks.len:
-        mut blk = mf.blocks.get(bi)
-        if blk.hir_block as usize != 0 as usize and is_if_body(mf, blk.hir_block):
-            mut dd = drops.get(blk.id)
-            mut pi = 0
-            while pi < dd.items.len:
-                mut site = site_for(out, blk.hir_block)
-                set_add(site.places, dd.items.get(pi))
-                pi = pi + 1
-        bi = bi + 1
     return out
 
 def set_str(v: Vec[str]) -> str:
