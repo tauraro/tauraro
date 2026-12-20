@@ -8,11 +8,11 @@ __attribute__((malloc,returns_nonnull,hot)) AstType* AstType_init(TrStr name) {
 #line 36 "src/ast.tr"
     t->name = _tr_str_retain(name);
 #line 37 "src/ast.tr"
-    { void* _cfn_t806 = (void*)((void*)List_ptr_new()); void* _cfo_t806 = (void*)(t->args); t->args = (List_ptr*)_cfn_t806; _tr_ar_coll(_cfo_t806, ({ static const _TrDropDesc _tdd_t805 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t805; })); }
+    { void* _cfn_t877 = (void*)((void*)List_ptr_new()); void* _cfo_t877 = (void*)(t->args); t->args = (List_ptr*)_cfn_t877; _tr_ar_coll(_cfo_t877, ({ static const _TrDropDesc _tdd_t876 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t876; })); }
 #line 38 "src/ast.tr"
     t->from_param = _tr_str_lit_len("", 0LL);
 #line 39 "src/ast.tr"
-    { void* _cfn_t808 = (void*)((void*)List_TrStr_new()); void* _cfo_t808 = (void*)(t->from_regions); t->from_regions = (List_TrStr*)_cfn_t808; _tr_ar_coll(_cfo_t808, ({ static const _TrDropDesc _tdd_t807 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t807; })); }
+    { void* _cfn_t879 = (void*)((void*)List_TrStr_new()); void* _cfo_t879 = (void*)(t->from_regions); t->from_regions = (List_TrStr*)_cfn_t879; _tr_ar_coll(_cfo_t879, ({ static const _TrDropDesc _tdd_t878 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t878; })); }
 #line 40 "src/ast.tr"
     t->from_index = (-1LL);
 #line 41 "src/ast.tr"
@@ -36,13 +36,13 @@ __attribute__((hot)) AstType* AstType_init_generic(TrStr name, AstType** arg) {
 #line 50 "src/ast.tr"
     t->name = _tr_str_retain(name);
 #line 51 "src/ast.tr"
-    { void* _cfn_t810 = (void*)((void*)List_ptr_new()); void* _cfo_t810 = (void*)(t->args); t->args = (List_ptr*)_cfn_t810; _tr_ar_coll(_cfo_t810, ({ static const _TrDropDesc _tdd_t809 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t809; })); }
+    { void* _cfn_t881 = (void*)((void*)List_ptr_new()); void* _cfo_t881 = (void*)(t->args); t->args = (List_ptr*)_cfn_t881; _tr_ar_coll(_cfo_t881, ({ static const _TrDropDesc _tdd_t880 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t880; })); }
 #line 52 "src/ast.tr"
     List_ptr_append(t->args, arg);
 #line 53 "src/ast.tr"
     t->from_param = _tr_str_lit_len("", 0LL);
 #line 54 "src/ast.tr"
-    { void* _cfn_t812 = (void*)((void*)List_TrStr_new()); void* _cfo_t812 = (void*)(t->from_regions); t->from_regions = (List_TrStr*)_cfn_t812; _tr_ar_coll(_cfo_t812, ({ static const _TrDropDesc _tdd_t811 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t811; })); }
+    { void* _cfn_t883 = (void*)((void*)List_TrStr_new()); void* _cfo_t883 = (void*)(t->from_regions); t->from_regions = (List_TrStr*)_cfn_t883; _tr_ar_coll(_cfo_t883, ({ static const _TrDropDesc _tdd_t882 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t882; })); }
 #line 55 "src/ast.tr"
     t->from_index = (-1LL);
 #line 56 "src/ast.tr"
@@ -60,11 +60,11 @@ __attribute__((malloc,returns_nonnull,hot)) GenericConstraint* GenericConstraint
 #line 67 "src/ast.tr"
     GenericConstraint* g = ((GenericConstraint*)_tr_obj_alloc(sizeof(GenericConstraint)));
 #line 68 "src/ast.tr"
-    TrStr _sfo_t813 = g->target;
+    TrStr _sfo_t884 = g->target;
     g->target = _tr_str_retain(target);
-    _tr_str_release(_sfo_t813);
+    _tr_str_release(_sfo_t884);
 #line 69 "src/ast.tr"
-    { void* _cfn_t815 = (void*)((void*)List_ptr_new()); void* _cfo_t815 = (void*)(g->bounds); g->bounds = (List_ptr*)_cfn_t815; _tr_ar_coll(_cfo_t815, ({ static const _TrDropDesc _tdd_t814 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t814; })); }
+    { void* _cfn_t886 = (void*)((void*)List_ptr_new()); void* _cfo_t886 = (void*)(g->bounds); g->bounds = (List_ptr*)_cfn_t886; _tr_ar_coll(_cfo_t886, ({ static const _TrDropDesc _tdd_t885 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t885; })); }
 #line 70 "src/ast.tr"
     return g;
 }
@@ -74,11 +74,11 @@ __attribute__((malloc,returns_nonnull,hot)) Decorator* Decorator_init(TrStr name
 #line 80 "src/ast.tr"
     Decorator* d = ((Decorator*)_tr_obj_alloc(sizeof(Decorator)));
 #line 81 "src/ast.tr"
-    TrStr _sfo_t816 = d->name;
+    TrStr _sfo_t887 = d->name;
     d->name = _tr_str_retain(name);
-    _tr_str_release(_sfo_t816);
+    _tr_str_release(_sfo_t887);
 #line 82 "src/ast.tr"
-    { void* _cfn_t818 = (void*)((void*)List_ptr_new()); void* _cfo_t818 = (void*)(d->args); d->args = (List_ptr*)_cfn_t818; _tr_ar_coll(_cfo_t818, ({ static const _TrDropDesc _tdd_t817 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t817; })); }
+    { void* _cfn_t889 = (void*)((void*)List_ptr_new()); void* _cfo_t889 = (void*)(d->args); d->args = (List_ptr*)_cfn_t889; _tr_ar_coll(_cfo_t889, ({ static const _TrDropDesc _tdd_t888 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t888; })); }
 #line 83 "src/ast.tr"
     return d;
 }
@@ -92,7 +92,7 @@ __attribute__((malloc,returns_nonnull,hot)) Comprehension* Comprehension_init(Tr
 #line 117 "src/ast.tr"
     c->iter = iter;
 #line 118 "src/ast.tr"
-    { void* _cfn_t820 = (void*)((void*)List_ptr_new()); void* _cfo_t820 = (void*)(c->ifs); c->ifs = (List_ptr*)_cfn_t820; _tr_ar_coll(_cfo_t820, ({ static const _TrDropDesc _tdd_t819 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t819; })); }
+    { void* _cfn_t891 = (void*)((void*)List_ptr_new()); void* _cfo_t891 = (void*)(c->ifs); c->ifs = (List_ptr*)_cfn_t891; _tr_ar_coll(_cfo_t891, ({ static const _TrDropDesc _tdd_t890 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t890; })); }
 #line 119 "src/ast.tr"
     c->is_async = false;
 #line 120 "src/ast.tr"
@@ -116,7 +116,11 @@ __attribute__((malloc,returns_nonnull,hot)) MatchArm* MatchArm_init(Pattern pat,
 #line 143 "src/ast.tr"
     MatchArm* a = ((MatchArm*)_tr_obj_alloc(sizeof(MatchArm)));
 #line 144 "src/ast.tr"
-    a->pat = pat;
+    Pattern _ennew_t892 = pat;
+    Pattern_retain(&_ennew_t892);
+    Pattern _enold_t893 = a->pat;
+    a->pat = _ennew_t892;
+    Pattern_drop(&_enold_t893);
 #line 145 "src/ast.tr"
     a->guard = (Expr*)(0LL);
 #line 146 "src/ast.tr"
@@ -132,19 +136,19 @@ __attribute__((hot)) FStringPart* FStringPart_init_text(TrStr s, long long blen)
 #line 162 "src/ast.tr"
     p->is_expr = false;
 #line 163 "src/ast.tr"
-    TrStr _sfo_t821 = p->text;
+    TrStr _sfo_t894 = p->text;
     p->text = _tr_str_retain(s);
-    _tr_str_release(_sfo_t821);
+    _tr_str_release(_sfo_t894);
 #line 164 "src/ast.tr"
     p->text_len = blen;
 #line 165 "src/ast.tr"
     p->expr = (Expr*)(0LL);
 #line 166 "src/ast.tr"
-    TrStr _sfo_t822 = p->fmt_spec;
+    TrStr _sfo_t895 = p->fmt_spec;
     p->fmt_spec = _tr_str_lit_len("", 0LL);
-    _tr_str_release(_sfo_t822);
+    _tr_str_release(_sfo_t895);
 #line 167 "src/ast.tr"
-    { void* _cfn_t824 = (void*)((void*)List_ptr_new()); void* _cfo_t824 = (void*)(p->spec_args); p->spec_args = (List_ptr*)_cfn_t824; _tr_ar_coll(_cfo_t824, ({ static const _TrDropDesc _tdd_t823 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t823; })); }
+    { void* _cfn_t897 = (void*)((void*)List_ptr_new()); void* _cfo_t897 = (void*)(p->spec_args); p->spec_args = (List_ptr*)_cfn_t897; _tr_ar_coll(_cfo_t897, ({ static const _TrDropDesc _tdd_t896 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t896; })); }
 #line 168 "src/ast.tr"
     return p;
 }
@@ -156,19 +160,19 @@ __attribute__((hot)) FStringPart* FStringPart_init_expr(Expr* e) {
 #line 172 "src/ast.tr"
     p->is_expr = true;
 #line 173 "src/ast.tr"
-    TrStr _sfo_t825 = p->text;
+    TrStr _sfo_t898 = p->text;
     p->text = _tr_str_lit_len("", 0LL);
-    _tr_str_release(_sfo_t825);
+    _tr_str_release(_sfo_t898);
 #line 174 "src/ast.tr"
     p->text_len = 0LL;
 #line 175 "src/ast.tr"
     p->expr = e;
 #line 176 "src/ast.tr"
-    TrStr _sfo_t826 = p->fmt_spec;
+    TrStr _sfo_t899 = p->fmt_spec;
     p->fmt_spec = _tr_str_lit_len("", 0LL);
-    _tr_str_release(_sfo_t826);
+    _tr_str_release(_sfo_t899);
 #line 177 "src/ast.tr"
-    { void* _cfn_t828 = (void*)((void*)List_ptr_new()); void* _cfo_t828 = (void*)(p->spec_args); p->spec_args = (List_ptr*)_cfn_t828; _tr_ar_coll(_cfo_t828, ({ static const _TrDropDesc _tdd_t827 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t827; })); }
+    { void* _cfn_t901 = (void*)((void*)List_ptr_new()); void* _cfo_t901 = (void*)(p->spec_args); p->spec_args = (List_ptr*)_cfn_t901; _tr_ar_coll(_cfo_t901, ({ static const _TrDropDesc _tdd_t900 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t900; })); }
 #line 178 "src/ast.tr"
     return p;
 }
@@ -180,19 +184,19 @@ __attribute__((hot)) FStringPart* FStringPart_init_expr_fmt(Expr* e, TrStr spec)
 #line 182 "src/ast.tr"
     p->is_expr = true;
 #line 183 "src/ast.tr"
-    TrStr _sfo_t829 = p->text;
+    TrStr _sfo_t902 = p->text;
     p->text = _tr_str_lit_len("", 0LL);
-    _tr_str_release(_sfo_t829);
+    _tr_str_release(_sfo_t902);
 #line 184 "src/ast.tr"
     p->text_len = 0LL;
 #line 185 "src/ast.tr"
     p->expr = e;
 #line 186 "src/ast.tr"
-    TrStr _sfo_t830 = p->fmt_spec;
+    TrStr _sfo_t903 = p->fmt_spec;
     p->fmt_spec = _tr_str_retain(spec);
-    _tr_str_release(_sfo_t830);
+    _tr_str_release(_sfo_t903);
 #line 187 "src/ast.tr"
-    { void* _cfn_t832 = (void*)((void*)List_ptr_new()); void* _cfo_t832 = (void*)(p->spec_args); p->spec_args = (List_ptr*)_cfn_t832; _tr_ar_coll(_cfo_t832, ({ static const _TrDropDesc _tdd_t831 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t831; })); }
+    { void* _cfn_t905 = (void*)((void*)List_ptr_new()); void* _cfo_t905 = (void*)(p->spec_args); p->spec_args = (List_ptr*)_cfn_t905; _tr_ar_coll(_cfo_t905, ({ static const _TrDropDesc _tdd_t904 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t904; })); }
 #line 188 "src/ast.tr"
     return p;
 }
@@ -278,7 +282,7 @@ __attribute__((malloc,returns_nonnull,hot)) Block* Block_init() {
 #line 317 "src/ast.tr"
     Block* b = ((Block*)_tr_obj_alloc(sizeof(Block)));
 #line 318 "src/ast.tr"
-    { void* _cfn_t834 = (void*)((void*)List_ptr_new()); void* _cfo_t834 = (void*)(b->stmts); b->stmts = (List_ptr*)_cfn_t834; _tr_ar_coll(_cfo_t834, ({ static const _TrDropDesc _tdd_t833 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t833; })); }
+    { void* _cfn_t907 = (void*)((void*)List_ptr_new()); void* _cfo_t907 = (void*)(b->stmts); b->stmts = (List_ptr*)_cfn_t907; _tr_ar_coll(_cfo_t907, ({ static const _TrDropDesc _tdd_t906 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t906; })); }
 #line 319 "src/ast.tr"
     return b;
 }
@@ -313,9 +317,9 @@ __attribute__((malloc,returns_nonnull,hot)) Param* Param_init(TrStr name, AstTyp
 #line 352 "src/ast.tr"
     Param* p = ((Param*)_tr_obj_alloc(sizeof(Param)));
 #line 353 "src/ast.tr"
-    TrStr _sfo_t835 = p->name;
+    TrStr _sfo_t908 = p->name;
     p->name = _tr_str_retain(name);
-    _tr_str_release(_sfo_t835);
+    _tr_str_release(_sfo_t908);
 #line 354 "src/ast.tr"
     p->ty = ty;
 #line 355 "src/ast.tr"
@@ -335,17 +339,17 @@ __attribute__((malloc,returns_nonnull,hot)) FunctionDef* FunctionDef_init(TrStr 
 #line 387 "src/ast.tr"
     f->name = _tr_str_retain(name);
 #line 388 "src/ast.tr"
-    { void* _cfn_t837 = (void*)((void*)List_TrStr_new()); void* _cfo_t837 = (void*)(f->generics); f->generics = (List_TrStr*)_cfn_t837; _tr_ar_coll(_cfo_t837, ({ static const _TrDropDesc _tdd_t836 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t836; })); }
+    { void* _cfn_t910 = (void*)((void*)List_TrStr_new()); void* _cfo_t910 = (void*)(f->generics); f->generics = (List_TrStr*)_cfn_t910; _tr_ar_coll(_cfo_t910, ({ static const _TrDropDesc _tdd_t909 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t909; })); }
 #line 389 "src/ast.tr"
-    { void* _cfn_t840 = (void*)((void*)List_ptr_new()); void* _cfo_t840 = (void*)(f->params); f->params = (List_ptr*)_cfn_t840; _tr_ar_coll(_cfo_t840, ({ static const _TrDropDesc _tdd_t838 = {_TR_DK_OBJ, 0, _trdrop_Param}; static const _TrDropDesc _tdd_t839 = {_TR_DK_LIST_PTR, &_tdd_t838, 0}; &_tdd_t839; })); }
+    { void* _cfn_t913 = (void*)((void*)List_ptr_new()); void* _cfo_t913 = (void*)(f->params); f->params = (List_ptr*)_cfn_t913; _tr_ar_coll(_cfo_t913, ({ static const _TrDropDesc _tdd_t911 = {_TR_DK_OBJ, 0, _trdrop_Param}; static const _TrDropDesc _tdd_t912 = {_TR_DK_LIST_PTR, &_tdd_t911, 0}; &_tdd_t912; })); }
 #line 390 "src/ast.tr"
     f->ret_ty = (AstType**)(0LL);
 #line 391 "src/ast.tr"
     f->throws_ty = (AstType**)(0LL);
 #line 392 "src/ast.tr"
-    { void* _cfn_t843 = (void*)((void*)List_ptr_new()); void* _cfo_t843 = (void*)(f->decorators); f->decorators = (List_ptr*)_cfn_t843; _tr_ar_coll(_cfo_t843, ({ static const _TrDropDesc _tdd_t841 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t842 = {_TR_DK_LIST_PTR, &_tdd_t841, 0}; &_tdd_t842; })); }
+    { void* _cfn_t916 = (void*)((void*)List_ptr_new()); void* _cfo_t916 = (void*)(f->decorators); f->decorators = (List_ptr*)_cfn_t916; _tr_ar_coll(_cfo_t916, ({ static const _TrDropDesc _tdd_t914 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t915 = {_TR_DK_LIST_PTR, &_tdd_t914, 0}; &_tdd_t915; })); }
 #line 393 "src/ast.tr"
-    { void* _cfn_t846 = (void*)((void*)List_ptr_new()); void* _cfo_t846 = (void*)(f->constraints); f->constraints = (List_ptr*)_cfn_t846; _tr_ar_coll(_cfo_t846, ({ static const _TrDropDesc _tdd_t844 = {_TR_DK_OBJ, 0, _trdrop_GenericConstraint}; static const _TrDropDesc _tdd_t845 = {_TR_DK_LIST_PTR, &_tdd_t844, 0}; &_tdd_t845; })); }
+    { void* _cfn_t919 = (void*)((void*)List_ptr_new()); void* _cfo_t919 = (void*)(f->constraints); f->constraints = (List_ptr*)_cfn_t919; _tr_ar_coll(_cfo_t919, ({ static const _TrDropDesc _tdd_t917 = {_TR_DK_OBJ, 0, _trdrop_GenericConstraint}; static const _TrDropDesc _tdd_t918 = {_TR_DK_LIST_PTR, &_tdd_t917, 0}; &_tdd_t918; })); }
 #line 394 "src/ast.tr"
     f->is_variadic = false;
 #line 395 "src/ast.tr"
@@ -367,9 +371,9 @@ __attribute__((malloc,returns_nonnull,hot)) FunctionDef* FunctionDef_init(TrStr 
 #line 403 "src/ast.tr"
     f->line = 0LL;
 #line 404 "src/ast.tr"
-    { void* _cfn_t848 = (void*)((void*)List_TrStr_new()); void* _cfo_t848 = (void*)(f->outlives_a); f->outlives_a = (List_TrStr*)_cfn_t848; _tr_ar_coll(_cfo_t848, ({ static const _TrDropDesc _tdd_t847 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t847; })); }
+    { void* _cfn_t921 = (void*)((void*)List_TrStr_new()); void* _cfo_t921 = (void*)(f->outlives_a); f->outlives_a = (List_TrStr*)_cfn_t921; _tr_ar_coll(_cfo_t921, ({ static const _TrDropDesc _tdd_t920 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t920; })); }
 #line 405 "src/ast.tr"
-    { void* _cfn_t850 = (void*)((void*)List_TrStr_new()); void* _cfo_t850 = (void*)(f->outlives_b); f->outlives_b = (List_TrStr*)_cfn_t850; _tr_ar_coll(_cfo_t850, ({ static const _TrDropDesc _tdd_t849 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t849; })); }
+    { void* _cfn_t923 = (void*)((void*)List_TrStr_new()); void* _cfo_t923 = (void*)(f->outlives_b); f->outlives_b = (List_TrStr*)_cfn_t923; _tr_ar_coll(_cfo_t923, ({ static const _TrDropDesc _tdd_t922 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t922; })); }
 #line 406 "src/ast.tr"
     return f;
 }
@@ -378,9 +382,9 @@ __attribute__((malloc,returns_nonnull,hot)) FieldDef* FieldDef_init(TrStr name, 
 #line 416 "src/ast.tr"
     FieldDef* fd = ((FieldDef*)_tr_obj_alloc(sizeof(FieldDef)));
 #line 417 "src/ast.tr"
-    TrStr _sfo_t851 = fd->name;
+    TrStr _sfo_t924 = fd->name;
     fd->name = _tr_str_retain(name);
-    _tr_str_release(_sfo_t851);
+    _tr_str_release(_sfo_t924);
 #line 418 "src/ast.tr"
     fd->ty = ty;
 #line 419 "src/ast.tr"
@@ -396,25 +400,25 @@ __attribute__((malloc,returns_nonnull,hot)) ClassDef* ClassDef_init(TrStr name) 
 #line 441 "src/ast.tr"
     ClassDef* c = ((ClassDef*)_tr_obj_alloc(sizeof(ClassDef)));
 #line 442 "src/ast.tr"
-    TrStr _sfo_t852 = c->name;
+    TrStr _sfo_t925 = c->name;
     c->name = _tr_str_retain(name);
-    _tr_str_release(_sfo_t852);
+    _tr_str_release(_sfo_t925);
 #line 443 "src/ast.tr"
-    { void* _cfn_t854 = (void*)((void*)List_TrStr_new()); void* _cfo_t854 = (void*)(c->generics); c->generics = (List_TrStr*)_cfn_t854; _tr_ar_coll(_cfo_t854, ({ static const _TrDropDesc _tdd_t853 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t853; })); }
+    { void* _cfn_t927 = (void*)((void*)List_TrStr_new()); void* _cfo_t927 = (void*)(c->generics); c->generics = (List_TrStr*)_cfn_t927; _tr_ar_coll(_cfo_t927, ({ static const _TrDropDesc _tdd_t926 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t926; })); }
 #line 444 "src/ast.tr"
-    { void* _cfn_t856 = (void*)((void*)List_TrStr_new()); void* _cfo_t856 = (void*)(c->base_classes); c->base_classes = (List_TrStr*)_cfn_t856; _tr_ar_coll(_cfo_t856, ({ static const _TrDropDesc _tdd_t855 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t855; })); }
+    { void* _cfn_t929 = (void*)((void*)List_TrStr_new()); void* _cfo_t929 = (void*)(c->base_classes); c->base_classes = (List_TrStr*)_cfn_t929; _tr_ar_coll(_cfo_t929, ({ static const _TrDropDesc _tdd_t928 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t928; })); }
 #line 445 "src/ast.tr"
-    { void* _cfn_t858 = (void*)((void*)List_TrStr_new()); void* _cfo_t858 = (void*)(c->iface_names); c->iface_names = (List_TrStr*)_cfn_t858; _tr_ar_coll(_cfo_t858, ({ static const _TrDropDesc _tdd_t857 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t857; })); }
+    { void* _cfn_t931 = (void*)((void*)List_TrStr_new()); void* _cfo_t931 = (void*)(c->iface_names); c->iface_names = (List_TrStr*)_cfn_t931; _tr_ar_coll(_cfo_t931, ({ static const _TrDropDesc _tdd_t930 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t930; })); }
 #line 446 "src/ast.tr"
-    { void* _cfn_t860 = (void*)((void*)List_ptr_new()); void* _cfo_t860 = (void*)(c->iface_targs); c->iface_targs = (List_ptr*)_cfn_t860; _tr_ar_coll(_cfo_t860, ({ static const _TrDropDesc _tdd_t859 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t859; })); }
+    { void* _cfn_t933 = (void*)((void*)List_ptr_new()); void* _cfo_t933 = (void*)(c->iface_targs); c->iface_targs = (List_ptr*)_cfn_t933; _tr_ar_coll(_cfo_t933, ({ static const _TrDropDesc _tdd_t932 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t932; })); }
 #line 447 "src/ast.tr"
-    { void* _cfn_t863 = (void*)((void*)List_ptr_new()); void* _cfo_t863 = (void*)(c->fields); c->fields = (List_ptr*)_cfn_t863; _tr_ar_coll(_cfo_t863, ({ static const _TrDropDesc _tdd_t861 = {_TR_DK_OBJ, 0, _trdrop_FieldDef}; static const _TrDropDesc _tdd_t862 = {_TR_DK_LIST_PTR, &_tdd_t861, 0}; &_tdd_t862; })); }
+    { void* _cfn_t936 = (void*)((void*)List_ptr_new()); void* _cfo_t936 = (void*)(c->fields); c->fields = (List_ptr*)_cfn_t936; _tr_ar_coll(_cfo_t936, ({ static const _TrDropDesc _tdd_t934 = {_TR_DK_OBJ, 0, _trdrop_FieldDef}; static const _TrDropDesc _tdd_t935 = {_TR_DK_LIST_PTR, &_tdd_t934, 0}; &_tdd_t935; })); }
 #line 448 "src/ast.tr"
-    { void* _cfn_t865 = (void*)((void*)List_ptr_new()); void* _cfo_t865 = (void*)(c->methods); c->methods = (List_ptr*)_cfn_t865; _tr_ar_coll(_cfo_t865, ({ static const _TrDropDesc _tdd_t864 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t864; })); }
+    { void* _cfn_t938 = (void*)((void*)List_ptr_new()); void* _cfo_t938 = (void*)(c->methods); c->methods = (List_ptr*)_cfn_t938; _tr_ar_coll(_cfo_t938, ({ static const _TrDropDesc _tdd_t937 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t937; })); }
 #line 449 "src/ast.tr"
-    { void* _cfn_t868 = (void*)((void*)List_ptr_new()); void* _cfo_t868 = (void*)(c->decorators); c->decorators = (List_ptr*)_cfn_t868; _tr_ar_coll(_cfo_t868, ({ static const _TrDropDesc _tdd_t866 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t867 = {_TR_DK_LIST_PTR, &_tdd_t866, 0}; &_tdd_t867; })); }
+    { void* _cfn_t941 = (void*)((void*)List_ptr_new()); void* _cfo_t941 = (void*)(c->decorators); c->decorators = (List_ptr*)_cfn_t941; _tr_ar_coll(_cfo_t941, ({ static const _TrDropDesc _tdd_t939 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t940 = {_TR_DK_LIST_PTR, &_tdd_t939, 0}; &_tdd_t940; })); }
 #line 450 "src/ast.tr"
-    { void* _cfn_t871 = (void*)((void*)List_ptr_new()); void* _cfo_t871 = (void*)(c->constraints); c->constraints = (List_ptr*)_cfn_t871; _tr_ar_coll(_cfo_t871, ({ static const _TrDropDesc _tdd_t869 = {_TR_DK_OBJ, 0, _trdrop_GenericConstraint}; static const _TrDropDesc _tdd_t870 = {_TR_DK_LIST_PTR, &_tdd_t869, 0}; &_tdd_t870; })); }
+    { void* _cfn_t944 = (void*)((void*)List_ptr_new()); void* _cfo_t944 = (void*)(c->constraints); c->constraints = (List_ptr*)_cfn_t944; _tr_ar_coll(_cfo_t944, ({ static const _TrDropDesc _tdd_t942 = {_TR_DK_OBJ, 0, _trdrop_GenericConstraint}; static const _TrDropDesc _tdd_t943 = {_TR_DK_LIST_PTR, &_tdd_t942, 0}; &_tdd_t943; })); }
 #line 451 "src/ast.tr"
     c->is_public = false;
 #line 452 "src/ast.tr"
@@ -422,11 +426,11 @@ __attribute__((malloc,returns_nonnull,hot)) ClassDef* ClassDef_init(TrStr name) 
 #line 453 "src/ast.tr"
     c->line = 0LL;
 #line 454 "src/ast.tr"
-    TrStr _sfo_t872 = c->docstring;
+    TrStr _sfo_t945 = c->docstring;
     c->docstring = _tr_str_lit_len("", 0LL);
-    _tr_str_release(_sfo_t872);
+    _tr_str_release(_sfo_t945);
 #line 455 "src/ast.tr"
-    { void* _cfn_t874 = (void*)((void*)List_TrStr_new()); void* _cfo_t874 = (void*)(c->region_params); c->region_params = (List_TrStr*)_cfn_t874; _tr_ar_coll(_cfo_t874, ({ static const _TrDropDesc _tdd_t873 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t873; })); }
+    { void* _cfn_t947 = (void*)((void*)List_TrStr_new()); void* _cfo_t947 = (void*)(c->region_params); c->region_params = (List_TrStr*)_cfn_t947; _tr_ar_coll(_cfo_t947, ({ static const _TrDropDesc _tdd_t946 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t946; })); }
 #line 456 "src/ast.tr"
     return c;
 }
@@ -436,11 +440,11 @@ __attribute__((malloc,returns_nonnull,hot)) VariantDef* VariantDef_init(TrStr na
 #line 464 "src/ast.tr"
     VariantDef* v = ((VariantDef*)_tr_obj_alloc(sizeof(VariantDef)));
 #line 465 "src/ast.tr"
-    TrStr _sfo_t875 = v->name;
+    TrStr _sfo_t948 = v->name;
     v->name = _tr_str_retain(name);
-    _tr_str_release(_sfo_t875);
+    _tr_str_release(_sfo_t948);
 #line 466 "src/ast.tr"
-    { void* _cfn_t878 = (void*)((void*)List_ptr_new()); void* _cfo_t878 = (void*)(v->fields); v->fields = (List_ptr*)_cfn_t878; _tr_ar_coll(_cfo_t878, ({ static const _TrDropDesc _tdd_t876 = {_TR_DK_OBJ, 0, _trdrop_Param}; static const _TrDropDesc _tdd_t877 = {_TR_DK_LIST_PTR, &_tdd_t876, 0}; &_tdd_t877; })); }
+    { void* _cfn_t951 = (void*)((void*)List_ptr_new()); void* _cfo_t951 = (void*)(v->fields); v->fields = (List_ptr*)_cfn_t951; _tr_ar_coll(_cfo_t951, ({ static const _TrDropDesc _tdd_t949 = {_TR_DK_OBJ, 0, _trdrop_Param}; static const _TrDropDesc _tdd_t950 = {_TR_DK_LIST_PTR, &_tdd_t949, 0}; &_tdd_t950; })); }
 #line 467 "src/ast.tr"
     return v;
 }
@@ -450,25 +454,25 @@ __attribute__((malloc,returns_nonnull,hot)) EnumDef* EnumDef_init(TrStr name) {
 #line 483 "src/ast.tr"
     EnumDef* e = ((EnumDef*)_tr_obj_alloc(sizeof(EnumDef)));
 #line 484 "src/ast.tr"
-    TrStr _sfo_t879 = e->name;
+    TrStr _sfo_t952 = e->name;
     e->name = _tr_str_retain(name);
-    _tr_str_release(_sfo_t879);
+    _tr_str_release(_sfo_t952);
 #line 485 "src/ast.tr"
-    { void* _cfn_t881 = (void*)((void*)List_TrStr_new()); void* _cfo_t881 = (void*)(e->generics); e->generics = (List_TrStr*)_cfn_t881; _tr_ar_coll(_cfo_t881, ({ static const _TrDropDesc _tdd_t880 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t880; })); }
+    { void* _cfn_t954 = (void*)((void*)List_TrStr_new()); void* _cfo_t954 = (void*)(e->generics); e->generics = (List_TrStr*)_cfn_t954; _tr_ar_coll(_cfo_t954, ({ static const _TrDropDesc _tdd_t953 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t953; })); }
 #line 486 "src/ast.tr"
-    { void* _cfn_t883 = (void*)((void*)List_TrStr_new()); void* _cfo_t883 = (void*)(e->iface_names); e->iface_names = (List_TrStr*)_cfn_t883; _tr_ar_coll(_cfo_t883, ({ static const _TrDropDesc _tdd_t882 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t882; })); }
+    { void* _cfn_t956 = (void*)((void*)List_TrStr_new()); void* _cfo_t956 = (void*)(e->iface_names); e->iface_names = (List_TrStr*)_cfn_t956; _tr_ar_coll(_cfo_t956, ({ static const _TrDropDesc _tdd_t955 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t955; })); }
 #line 487 "src/ast.tr"
-    { void* _cfn_t886 = (void*)((void*)List_ptr_new()); void* _cfo_t886 = (void*)(e->variants); e->variants = (List_ptr*)_cfn_t886; _tr_ar_coll(_cfo_t886, ({ static const _TrDropDesc _tdd_t884 = {_TR_DK_OBJ, 0, _trdrop_VariantDef}; static const _TrDropDesc _tdd_t885 = {_TR_DK_LIST_PTR, &_tdd_t884, 0}; &_tdd_t885; })); }
+    { void* _cfn_t959 = (void*)((void*)List_ptr_new()); void* _cfo_t959 = (void*)(e->variants); e->variants = (List_ptr*)_cfn_t959; _tr_ar_coll(_cfo_t959, ({ static const _TrDropDesc _tdd_t957 = {_TR_DK_OBJ, 0, _trdrop_VariantDef}; static const _TrDropDesc _tdd_t958 = {_TR_DK_LIST_PTR, &_tdd_t957, 0}; &_tdd_t958; })); }
 #line 488 "src/ast.tr"
-    { void* _cfn_t888 = (void*)((void*)List_ptr_new()); void* _cfo_t888 = (void*)(e->methods); e->methods = (List_ptr*)_cfn_t888; _tr_ar_coll(_cfo_t888, ({ static const _TrDropDesc _tdd_t887 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t887; })); }
+    { void* _cfn_t961 = (void*)((void*)List_ptr_new()); void* _cfo_t961 = (void*)(e->methods); e->methods = (List_ptr*)_cfn_t961; _tr_ar_coll(_cfo_t961, ({ static const _TrDropDesc _tdd_t960 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t960; })); }
 #line 489 "src/ast.tr"
-    { void* _cfn_t891 = (void*)((void*)List_ptr_new()); void* _cfo_t891 = (void*)(e->decorators); e->decorators = (List_ptr*)_cfn_t891; _tr_ar_coll(_cfo_t891, ({ static const _TrDropDesc _tdd_t889 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t890 = {_TR_DK_LIST_PTR, &_tdd_t889, 0}; &_tdd_t890; })); }
+    { void* _cfn_t964 = (void*)((void*)List_ptr_new()); void* _cfo_t964 = (void*)(e->decorators); e->decorators = (List_ptr*)_cfn_t964; _tr_ar_coll(_cfo_t964, ({ static const _TrDropDesc _tdd_t962 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t963 = {_TR_DK_LIST_PTR, &_tdd_t962, 0}; &_tdd_t963; })); }
 #line 490 "src/ast.tr"
     e->is_public = false;
 #line 491 "src/ast.tr"
     e->line = 0LL;
 #line 492 "src/ast.tr"
-    { void* _cfn_t893 = (void*)((void*)List_TrStr_new()); void* _cfo_t893 = (void*)(e->region_params); e->region_params = (List_TrStr*)_cfn_t893; _tr_ar_coll(_cfo_t893, ({ static const _TrDropDesc _tdd_t892 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t892; })); }
+    { void* _cfn_t966 = (void*)((void*)List_TrStr_new()); void* _cfo_t966 = (void*)(e->region_params); e->region_params = (List_TrStr*)_cfn_t966; _tr_ar_coll(_cfo_t966, ({ static const _TrDropDesc _tdd_t965 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t965; })); }
 #line 493 "src/ast.tr"
     return e;
 }
@@ -478,21 +482,21 @@ __attribute__((malloc,returns_nonnull,hot)) InterfaceDef* InterfaceDef_init(TrSt
 #line 507 "src/ast.tr"
     InterfaceDef* i = ((InterfaceDef*)_tr_obj_alloc(sizeof(InterfaceDef)));
 #line 508 "src/ast.tr"
-    TrStr _sfo_t894 = i->name;
+    TrStr _sfo_t967 = i->name;
     i->name = _tr_str_retain(name);
-    _tr_str_release(_sfo_t894);
+    _tr_str_release(_sfo_t967);
 #line 509 "src/ast.tr"
-    { void* _cfn_t896 = (void*)((void*)List_TrStr_new()); void* _cfo_t896 = (void*)(i->generics); i->generics = (List_TrStr*)_cfn_t896; _tr_ar_coll(_cfo_t896, ({ static const _TrDropDesc _tdd_t895 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t895; })); }
+    { void* _cfn_t969 = (void*)((void*)List_TrStr_new()); void* _cfo_t969 = (void*)(i->generics); i->generics = (List_TrStr*)_cfn_t969; _tr_ar_coll(_cfo_t969, ({ static const _TrDropDesc _tdd_t968 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t968; })); }
 #line 510 "src/ast.tr"
-    { void* _cfn_t898 = (void*)((void*)List_ptr_new()); void* _cfo_t898 = (void*)(i->methods); i->methods = (List_ptr*)_cfn_t898; _tr_ar_coll(_cfo_t898, ({ static const _TrDropDesc _tdd_t897 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t897; })); }
+    { void* _cfn_t971 = (void*)((void*)List_ptr_new()); void* _cfo_t971 = (void*)(i->methods); i->methods = (List_ptr*)_cfn_t971; _tr_ar_coll(_cfo_t971, ({ static const _TrDropDesc _tdd_t970 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t970; })); }
 #line 511 "src/ast.tr"
     i->is_public = false;
 #line 512 "src/ast.tr"
     i->line = 0LL;
 #line 513 "src/ast.tr"
-    { void* _cfn_t901 = (void*)((void*)List_ptr_new()); void* _cfo_t901 = (void*)(i->decorators); i->decorators = (List_ptr*)_cfn_t901; _tr_ar_coll(_cfo_t901, ({ static const _TrDropDesc _tdd_t899 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t900 = {_TR_DK_LIST_PTR, &_tdd_t899, 0}; &_tdd_t900; })); }
+    { void* _cfn_t974 = (void*)((void*)List_ptr_new()); void* _cfo_t974 = (void*)(i->decorators); i->decorators = (List_ptr*)_cfn_t974; _tr_ar_coll(_cfo_t974, ({ static const _TrDropDesc _tdd_t972 = {_TR_DK_OBJ, 0, _trdrop_Decorator}; static const _TrDropDesc _tdd_t973 = {_TR_DK_LIST_PTR, &_tdd_t972, 0}; &_tdd_t973; })); }
 #line 514 "src/ast.tr"
-    { void* _cfn_t903 = (void*)((void*)List_TrStr_new()); void* _cfo_t903 = (void*)(i->region_params); i->region_params = (List_TrStr*)_cfn_t903; _tr_ar_coll(_cfo_t903, ({ static const _TrDropDesc _tdd_t902 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t902; })); }
+    { void* _cfn_t976 = (void*)((void*)List_TrStr_new()); void* _cfo_t976 = (void*)(i->region_params); i->region_params = (List_TrStr*)_cfn_t976; _tr_ar_coll(_cfo_t976, ({ static const _TrDropDesc _tdd_t975 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t975; })); }
 #line 515 "src/ast.tr"
     return i;
 }
@@ -501,13 +505,13 @@ __attribute__((malloc,returns_nonnull,hot)) ImportItem* ImportItem_init(TrStr na
 #line 523 "src/ast.tr"
     ImportItem* it = ((ImportItem*)_tr_obj_alloc(sizeof(ImportItem)));
 #line 524 "src/ast.tr"
-    TrStr _sfo_t904 = it->name;
+    TrStr _sfo_t977 = it->name;
     it->name = _tr_str_retain(name);
-    _tr_str_release(_sfo_t904);
+    _tr_str_release(_sfo_t977);
 #line 525 "src/ast.tr"
-    TrStr _sfo_t905 = it->alias;
+    TrStr _sfo_t978 = it->alias;
     it->alias = _tr_str_lit_len("", 0LL);
-    _tr_str_release(_sfo_t905);
+    _tr_str_release(_sfo_t978);
 #line 526 "src/ast.tr"
     return it;
 }
@@ -517,7 +521,7 @@ __attribute__((malloc,returns_nonnull,hot)) Program* Program_init() {
 #line 547 "src/ast.tr"
     Program* p = ((Program*)_tr_obj_alloc(sizeof(Program)));
 #line 548 "src/ast.tr"
-    { void* _cfn_t907 = (void*)((void*)List_ptr_new()); void* _cfo_t907 = (void*)(p->decls); p->decls = (List_ptr*)_cfn_t907; _tr_ar_coll(_cfo_t907, ({ static const _TrDropDesc _tdd_t906 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t906; })); }
+    { void* _cfn_t980 = (void*)((void*)List_ptr_new()); void* _cfo_t980 = (void*)(p->decls); p->decls = (List_ptr*)_cfn_t980; _tr_ar_coll(_cfo_t980, ({ static const _TrDropDesc _tdd_t979 = {_TR_DK_LIST_PTR, 0, 0}; &_tdd_t979; })); }
 #line 549 "src/ast.tr"
     return p;
 }
@@ -558,7 +562,7 @@ __attribute__((hot)) TrStr unify_generic(AstType* pty, AstType* aty, TrStr gp) {
 #line 571 "src/ast.tr"
     while (((i < pty->args->len) && (i < aty->args->len))) {
 #line 572 "src/ast.tr"
-        TrStr r = ({ __auto_type _ord_t908 = (_TR_PTR_DEREF(((AstType**)List_ptr_get(pty->args, i)))); __auto_type _wr = (unify_generic(_ord_t908, _TR_PTR_DEREF(((AstType**)List_ptr_get(aty->args, i))), gp)); _wr; });
+        TrStr r = ({ __auto_type _ord_t981 = (_TR_PTR_DEREF(((AstType**)List_ptr_get(pty->args, i)))); __auto_type _wr = (unify_generic(_ord_t981, _TR_PTR_DEREF(((AstType**)List_ptr_get(aty->args, i))), gp)); _wr; });
 #line 573 "src/ast.tr"
         if ((!_tr_str_eqv((r), (_tr_str_lit_len("", 0LL))))) {
 #line 573 "src/ast.tr"
@@ -607,7 +611,7 @@ __attribute__((hot)) AstType* unify_generic_ty(AstType* pty, AstType* aty, TrStr
 #line 591 "src/ast.tr"
     while (((i < pty->args->len) && (i < aty->args->len))) {
 #line 592 "src/ast.tr"
-        AstType* r = ({ __auto_type _ord_t909 = (_TR_PTR_DEREF(((AstType**)List_ptr_get(pty->args, i)))); __auto_type _wr = (unify_generic_ty(_ord_t909, _TR_PTR_DEREF(((AstType**)List_ptr_get(aty->args, i))), gp)); _wr; });
+        AstType* r = ({ __auto_type _ord_t982 = (_TR_PTR_DEREF(((AstType**)List_ptr_get(pty->args, i)))); __auto_type _wr = (unify_generic_ty(_ord_t982, _TR_PTR_DEREF(((AstType**)List_ptr_get(aty->args, i))), gp)); _wr; });
 #line 593 "src/ast.tr"
         if ((!_tr_str_eqv((r->name), (_tr_str_lit_len("", 0LL))))) {
 #line 593 "src/ast.tr"
@@ -632,13 +636,13 @@ __attribute__((hot)) AstType* subst_type_param(AstType* ty, TrStr gp, AstType* r
         return ty;
     }
 #line 601 "src/ast.tr"
-    AstType* r = ({ TrStr _apt_t910 = _tr_str_retain(ty->name); __auto_type _wr = (AstType_init(_apt_t910)); _tr_str_release(_apt_t910); _wr; });
+    AstType* r = ({ TrStr _apt_t983 = _tr_str_retain(ty->name); __auto_type _wr = (AstType_init(_apt_t983)); _tr_str_release(_apt_t983); _wr; });
 #line 602 "src/ast.tr"
     long long i = 0LL;
 #line 603 "src/ast.tr"
     while ((i < ty->args->len)) {
 #line 604 "src/ast.tr"
-        ({ __auto_type _ord_t911 = (_aty_box(subst_type_param(_TR_PTR_DEREF(((AstType**)List_ptr_get(ty->args, i))), gp, repl))); List_ptr_append(r->args, _ord_t911); });
+        ({ __auto_type _ord_t984 = (_aty_box(subst_type_param(_TR_PTR_DEREF(((AstType**)List_ptr_get(ty->args, i))), gp, repl))); List_ptr_append(r->args, _ord_t984); });
 #line 605 "src/ast.tr"
         i = (i + 1LL);
     }
@@ -661,14 +665,14 @@ __attribute__((hot)) TrStr mangle_targ(AstType* ty) {
 #line 615 "src/ast.tr"
         if ((i > 0LL)) {
 #line 615 "src/ast.tr"
-            TrStr _strtmp_t913 = _tr_strx_concatv((r), (_tr_str_lit_len("_J_", 3LL)));
+            TrStr _strtmp_t986 = _tr_strx_concatv((r), (_tr_str_lit_len("_J_", 3LL)));
             _tr_str_release(r);
-            r = _strtmp_t913;
+            r = _strtmp_t986;
         }
 #line 616 "src/ast.tr"
-        TrStr _strtmp_t915 = ({ TrStr _tr_cr = (mangle_targ(_TR_PTR_DEREF(((AstType**)List_ptr_get(ty->args, i))))); TrStr _tr_cres = _tr_strx_concatv((r), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; });
+        TrStr _strtmp_t988 = ({ TrStr _tr_cr = (mangle_targ(_TR_PTR_DEREF(((AstType**)List_ptr_get(ty->args, i))))); TrStr _tr_cres = _tr_strx_concatv((r), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; });
         _tr_str_release(r);
-        r = _strtmp_t915;
+        r = _strtmp_t988;
 #line 617 "src/ast.tr"
         i = (i + 1LL);
     }
@@ -692,22 +696,22 @@ __attribute__((hot)) List_TrStr* split_targs(TrStr s) {
 #line 627 "src/ast.tr"
     while ((i < n)) {
 #line 628 "src/ast.tr"
-        if ((((i + 3LL) <= n) && ({ TrStr _cmpa_t916 = (_tr_str_slicev((s), i, (i + 3LL))); TrStr _cmpb_t917 = (_tr_str_lit_len("_I_", 3LL)); _Bool _cmpr_t918 = _tr_str_eqv(_cmpa_t916, _cmpb_t917); _tr_str_release(_cmpa_t916); _cmpr_t918; }))) {
+        if ((((i + 3LL) <= n) && ({ TrStr _cmpa_t989 = (_tr_str_slicev((s), i, (i + 3LL))); TrStr _cmpb_t990 = (_tr_str_lit_len("_I_", 3LL)); _Bool _cmpr_t991 = _tr_str_eqv(_cmpa_t989, _cmpb_t990); _tr_str_release(_cmpa_t989); _cmpr_t991; }))) {
 #line 629 "src/ast.tr"
             depth = (depth + 1LL);
 #line 630 "src/ast.tr"
             i = (i + 3LL);
-        } else if ((((i + 3LL) <= n) && ({ TrStr _cmpa_t919 = (_tr_str_slicev((s), i, (i + 3LL))); TrStr _cmpb_t920 = (_tr_str_lit_len("_E_", 3LL)); _Bool _cmpr_t921 = _tr_str_eqv(_cmpa_t919, _cmpb_t920); _tr_str_release(_cmpa_t919); _cmpr_t921; }))) {
+        } else if ((((i + 3LL) <= n) && ({ TrStr _cmpa_t992 = (_tr_str_slicev((s), i, (i + 3LL))); TrStr _cmpb_t993 = (_tr_str_lit_len("_E_", 3LL)); _Bool _cmpr_t994 = _tr_str_eqv(_cmpa_t992, _cmpb_t993); _tr_str_release(_cmpa_t992); _cmpr_t994; }))) {
 #line 632 "src/ast.tr"
             depth = (depth - 1LL);
 #line 633 "src/ast.tr"
             i = (i + 3LL);
-        } else if (((((i + 3LL) <= n) && (depth > 0LL)) && ({ TrStr _cmpa_t922 = (_tr_str_slicev((s), i, (i + 3LL))); TrStr _cmpb_t923 = (_tr_str_lit_len("_J_", 3LL)); _Bool _cmpr_t924 = _tr_str_eqv(_cmpa_t922, _cmpb_t923); _tr_str_release(_cmpa_t922); _cmpr_t924; }))) {
+        } else if (((((i + 3LL) <= n) && (depth > 0LL)) && ({ TrStr _cmpa_t995 = (_tr_str_slicev((s), i, (i + 3LL))); TrStr _cmpb_t996 = (_tr_str_lit_len("_J_", 3LL)); _Bool _cmpr_t997 = _tr_str_eqv(_cmpa_t995, _cmpb_t996); _tr_str_release(_cmpa_t995); _cmpr_t997; }))) {
 #line 635 "src/ast.tr"
             i = (i + 3LL);
-        } else if (((depth == 0LL) && ({ TrStr _cmpa_t925 = (_tr_str_slicev((s), i, (i + 1LL))); TrStr _cmpb_t926 = (_tr_str_lit_len("_", 1LL)); _Bool _cmpr_t927 = _tr_str_eqv(_cmpa_t925, _cmpb_t926); _tr_str_release(_cmpa_t925); _cmpr_t927; }))) {
+        } else if (((depth == 0LL) && ({ TrStr _cmpa_t998 = (_tr_str_slicev((s), i, (i + 1LL))); TrStr _cmpb_t999 = (_tr_str_lit_len("_", 1LL)); _Bool _cmpr_t1000 = _tr_str_eqv(_cmpa_t998, _cmpb_t999); _tr_str_release(_cmpa_t998); _cmpr_t1000; }))) {
 #line 637 "src/ast.tr"
-            ({ TrStr _at_t928 = (_tr_str_slicev((s), start, i)); List_TrStr_append(out, _at_t928); _tr_str_release(_at_t928); });
+            ({ TrStr _at_t1001 = (_tr_str_slicev((s), start, i)); List_TrStr_append(out, _at_t1001); _tr_str_release(_at_t1001); });
 #line 638 "src/ast.tr"
             i = (i + 1LL);
 #line 639 "src/ast.tr"
@@ -718,7 +722,7 @@ __attribute__((hot)) List_TrStr* split_targs(TrStr s) {
         }
     }
 #line 642 "src/ast.tr"
-    ({ TrStr _at_t929 = (_tr_str_slicev((s), start, n)); List_TrStr_append(out, _at_t929); _tr_str_release(_at_t929); });
+    ({ TrStr _at_t1002 = (_tr_str_slicev((s), start, n)); List_TrStr_append(out, _at_t1002); _tr_str_release(_at_t1002); });
 #line 643 "src/ast.tr"
     return out;
 }
@@ -733,7 +737,7 @@ __attribute__((hot)) AstType* decode_targ(TrStr s) {
 #line 650 "src/ast.tr"
     while ((((p + 3LL) <= n) && (!found))) {
 #line 651 "src/ast.tr"
-        if (({ TrStr _cmpa_t930 = (_tr_str_slicev((s), p, (p + 3LL))); TrStr _cmpb_t931 = (_tr_str_lit_len("_I_", 3LL)); _Bool _cmpr_t932 = _tr_str_eqv(_cmpa_t930, _cmpb_t931); _tr_str_release(_cmpa_t930); _cmpr_t932; })) {
+        if (({ TrStr _cmpa_t1003 = (_tr_str_slicev((s), p, (p + 3LL))); TrStr _cmpb_t1004 = (_tr_str_lit_len("_I_", 3LL)); _Bool _cmpr_t1005 = _tr_str_eqv(_cmpa_t1003, _cmpb_t1004); _tr_str_release(_cmpa_t1003); _cmpr_t1005; })) {
 #line 651 "src/ast.tr"
             found = true;
         } else {
@@ -747,7 +751,7 @@ __attribute__((hot)) AstType* decode_targ(TrStr s) {
         return AstType_init(s);
     }
 #line 654 "src/ast.tr"
-    AstType* r = ({ TrStr _at_t933 = (_tr_str_slicev((s), 0LL, p)); __auto_type _wr = (AstType_init(_at_t933)); _tr_str_release(_at_t933); _wr; });
+    AstType* r = ({ TrStr _at_t1006 = (_tr_str_slicev((s), 0LL, p)); __auto_type _wr = (AstType_init(_at_t1006)); _tr_str_release(_at_t1006); _wr; });
 #line 655 "src/ast.tr"
     TrStr inner = _tr_str_slicev((s), (p + 3LL), (n - 3LL));
 #line 656 "src/ast.tr"
@@ -761,19 +765,19 @@ __attribute__((hot)) AstType* decode_targ(TrStr s) {
 #line 660 "src/ast.tr"
     while ((i < m)) {
 #line 661 "src/ast.tr"
-        if ((((i + 3LL) <= m) && ({ TrStr _cmpa_t934 = (_tr_str_slicev((inner), i, (i + 3LL))); TrStr _cmpb_t935 = (_tr_str_lit_len("_I_", 3LL)); _Bool _cmpr_t936 = _tr_str_eqv(_cmpa_t934, _cmpb_t935); _tr_str_release(_cmpa_t934); _cmpr_t936; }))) {
+        if ((((i + 3LL) <= m) && ({ TrStr _cmpa_t1007 = (_tr_str_slicev((inner), i, (i + 3LL))); TrStr _cmpb_t1008 = (_tr_str_lit_len("_I_", 3LL)); _Bool _cmpr_t1009 = _tr_str_eqv(_cmpa_t1007, _cmpb_t1008); _tr_str_release(_cmpa_t1007); _cmpr_t1009; }))) {
 #line 662 "src/ast.tr"
             depth = (depth + 1LL);
 #line 663 "src/ast.tr"
             i = (i + 3LL);
-        } else if ((((i + 3LL) <= m) && ({ TrStr _cmpa_t937 = (_tr_str_slicev((inner), i, (i + 3LL))); TrStr _cmpb_t938 = (_tr_str_lit_len("_E_", 3LL)); _Bool _cmpr_t939 = _tr_str_eqv(_cmpa_t937, _cmpb_t938); _tr_str_release(_cmpa_t937); _cmpr_t939; }))) {
+        } else if ((((i + 3LL) <= m) && ({ TrStr _cmpa_t1010 = (_tr_str_slicev((inner), i, (i + 3LL))); TrStr _cmpb_t1011 = (_tr_str_lit_len("_E_", 3LL)); _Bool _cmpr_t1012 = _tr_str_eqv(_cmpa_t1010, _cmpb_t1011); _tr_str_release(_cmpa_t1010); _cmpr_t1012; }))) {
 #line 665 "src/ast.tr"
             depth = (depth - 1LL);
 #line 666 "src/ast.tr"
             i = (i + 3LL);
-        } else if ((((depth == 0LL) && ((i + 3LL) <= m)) && ({ TrStr _cmpa_t940 = (_tr_str_slicev((inner), i, (i + 3LL))); TrStr _cmpb_t941 = (_tr_str_lit_len("_J_", 3LL)); _Bool _cmpr_t942 = _tr_str_eqv(_cmpa_t940, _cmpb_t941); _tr_str_release(_cmpa_t940); _cmpr_t942; }))) {
+        } else if ((((depth == 0LL) && ((i + 3LL) <= m)) && ({ TrStr _cmpa_t1013 = (_tr_str_slicev((inner), i, (i + 3LL))); TrStr _cmpb_t1014 = (_tr_str_lit_len("_J_", 3LL)); _Bool _cmpr_t1015 = _tr_str_eqv(_cmpa_t1013, _cmpb_t1014); _tr_str_release(_cmpa_t1013); _cmpr_t1015; }))) {
 #line 668 "src/ast.tr"
-            ({ TrStr _at_t943 = (_tr_str_slicev((inner), start, i)); __auto_type _ord_t944 = (_aty_box(decode_targ(_at_t943))); List_ptr_append(r->args, _ord_t944); _tr_str_release(_at_t943); });
+            ({ TrStr _at_t1016 = (_tr_str_slicev((inner), start, i)); __auto_type _ord_t1017 = (_aty_box(decode_targ(_at_t1016))); List_ptr_append(r->args, _ord_t1017); _tr_str_release(_at_t1016); });
 #line 669 "src/ast.tr"
             i = (i + 3LL);
 #line 670 "src/ast.tr"
@@ -784,7 +788,7 @@ __attribute__((hot)) AstType* decode_targ(TrStr s) {
         }
     }
 #line 673 "src/ast.tr"
-    ({ TrStr _at_t945 = (_tr_str_slicev((inner), start, m)); __auto_type _ord_t946 = (_aty_box(decode_targ(_at_t945))); List_ptr_append(r->args, _ord_t946); _tr_str_release(_at_t945); });
+    ({ TrStr _at_t1018 = (_tr_str_slicev((inner), start, m)); __auto_type _ord_t1019 = (_aty_box(decode_targ(_at_t1018))); List_ptr_append(r->args, _ord_t1019); _tr_str_release(_at_t1018); });
 #line 674 "src/ast.tr"
     _tr_str_release(inner);
     return r;
