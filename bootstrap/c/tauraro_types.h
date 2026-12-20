@@ -5828,6 +5828,7 @@ __attribute__((hot)) long long Sema_builtin_class_method_arity(Sema* self, TrStr
 __attribute__((hot)) void Sema_check_builtin_class_method(Sema* self, TrStr cls, TrStr method, List_ptr* hl);
 __attribute__((hot)) void Sema_check_user_method_call(Sema* self, TrStr cls, Expr* obj, TrStr method, List_ptr* hl);
 __attribute__((hot)) bool Sema_known_number_method(Sema* self, TrStr m);
+__attribute__((hot)) bool Sema_is_open_generic_name(Sema* self, TrStr n);
 __attribute__((hot)) void Sema_check_collection_arg_types(Sema* self, AstType* ty, TrStr method, List_ptr* hl);
 __attribute__((hot)) bool Sema__class_has_dec(Sema* self, TrStr cn, TrStr dn);
 __attribute__((hot)) bool Sema__has_static_init(Sema* self, TrStr cn);

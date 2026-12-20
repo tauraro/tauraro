@@ -222,9 +222,9 @@ __attribute__((hot)) double Lexer_float_from_text(Lexer* self, long long start) 
         i = (i + 1LL);
     }
 #line 276 "src/lexer.tr"
-    double _trret2752 = ({ TrStr _aet_t850 = (StringObj_as_str(StringBuilder_to_string(sb))); __auto_type _wr = (_tr_str_to_float(_aet_t850.data)); _tr_str_release(_aet_t850); _wr; });
+    double _trret2754 = ({ TrStr _aet_t850 = (StringObj_as_str(StringBuilder_to_string(sb))); __auto_type _wr = (_tr_str_to_float(_aet_t850.data)); _tr_str_release(_aet_t850); _wr; });
     StringBuilder__tr_fn_free(sb);
-    return _trret2752;
+    return _trret2754;
 }
 
 __attribute__((hot)) Token Lexer_read_int(Lexer* self) {
