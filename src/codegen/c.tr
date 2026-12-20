@@ -625,6 +625,15 @@ pub class CGenerator:
                 return
             i = i - 1
 
+    # `name` is registered in the live tracker of the current Perceus function and not yet dropped.
+    pub def p_is_live_undropped(self, name: str) -> bool:
+        if not self.cur_perceus_active or self.closure_env_var != "": return false
+        mut i = self.p_live_names.len - 1
+        while i >= 0:
+            if self.p_live_names.get(i) == name: return not self.p_live_dropped.get(i)
+            i = i - 1
+        return false
+
     pub def p_has_undropped(self) -> bool:
         if not self.cur_perceus_active or self.closure_env_var != "": return false
         mut i = 0
@@ -5675,7 +5684,7 @@ pub class CGenerator:
                 match callee.read():
                     case HirExpr.EIdent(cn, _, _):
                         # sema's collection-ARC intrinsics already hand over a +1 reference
-                        if cn == "_tr_coll_retain" or cn == "_tr_gen_ret_retain": return true
+                        if cn == "_tr_coll_retain" or cn == "_tr_gen_ret_retain" or cn == "_tr_move_from" or cn == "_tr_move_try": return true
                         if self.functions.contains(cn) or self.decl_vars.contains(cn):
                             if self.coll_fresh.contains(cn): return self.coll_fresh.get(cn)
                         # an explicit / inferred generic call names its mono (`f__MONO_T`): the template's verdict
@@ -7192,6 +7201,19 @@ pub class CGenerator:
                     return _gr_v
                 if _kl_n == "_tr_coll_retain" and args.len == 1:
                     return "((" + self.type_to_c(call_ty) + ")_tr_coll_retain(" + self.gen_expr(args.get(0)) + "))"
+                # OC-MIR Stage 7A, move at last use (sema proved the source is not mentioned afterwards): hand the
+                # source's reference over and mark it dropped in the live tracker. `_tr_move_try` moves only when
+                # the tracker owns the source; otherwise the new local takes its own reference as before.
+                if (_kl_n == "_tr_move_from" or _kl_n == "_tr_move_try") and args.len == 1:
+                    mut _mv_n = ""
+                    match args.get(0).read():
+                        case HirExpr.EIdent(_mvn, _, _): _mv_n = _mvn
+                        case _: pass
+                    mut _mv_v = self.gen_expr(args.get(0))
+                    if _mv_n != "" and (_kl_n == "_tr_move_from" or self.p_is_live_undropped(_mv_n)):
+                        self.p_mark_dropped(_mv_n)
+                        return _mv_v
+                    return "((" + self.type_to_c(call_ty) + ")_tr_coll_retain(" + _mv_v + "))"
                 # A rebound collection local: its value is parked on the frame's autorelease stack.
                 if (_kl_n == "_tr_coll_park" or _kl_n == "_tr_coll_park_retain") and args.len == 1:
                     mut _pk_d = self.coll_desc(call_ty)

@@ -1794,7 +1794,7 @@ def set_add(v: Vec[str], s: str) -> bool:
 def collect_uses(e: Pointer[HirExpr], out: Vec[str]):
     collect_uses_ex(e, out, false)
 
-def collect_uses_ex(e: Pointer[HirExpr], out: Vec[str], total_mode: bool):
+pub def collect_uses_ex(e: Pointer[HirExpr], out: Vec[str], total_mode: bool):
     if e as usize == 0 as usize: return
     match e.read():
         case HirExpr.EIdent(nm, _, _): set_add(out, nm)

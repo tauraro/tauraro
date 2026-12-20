@@ -124,3 +124,4 @@ tests/leak/cycles/cycle_2_3_node.tr
 tests/leak/cycles/cycle_doubly_linked_list.tr
 tests/leak/cycles/cycle_tree_parent.tr
 tests/leak/cycles/cycle_enum_and_closure.tr
+tests/regression/move_last_use.tr

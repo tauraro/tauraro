@@ -7,7 +7,7 @@ from core.alloc import alloc, dealloc
 from std.core.io import _tr_exit, write_file, append_file, read_file
 from ast import Program, Decl, Expr, Stmt, AstType, Block, MatchArm, Pattern, FunctionDef, ClassDef, EnumDef, InterfaceDef, Param, Decorator, FStringPart, Ownership, CatchClause, Comprehension, ChanSelectArm, GenericConstraint, ElifClause, unify_generic, unify_generic_ty, type_mentions, mangle_targ, subst_type_param, decode_targ
 from hir import HirProgram, HirFunction, HirClass, HirEnum, HirInterface, HirStmt, HirExpr, HirBlock, HirParam, HirField, HirVariant, HirFStringPart, HirComprehension, HirCatchClause, HirMatchArm, box_hirexpr, box_hirstmt, hir_expr_type, HirChanSelectArm
-from mir import mir_proven_borrows, mir_borrow_conflicts, mir_unchecked_kind, mir_shared_ref_param_violations, mir_shared_ref_param_field_writes
+from mir import collect_uses_ex, mir_proven_borrows, mir_borrow_conflicts, mir_unchecked_kind, mir_shared_ref_param_violations, mir_shared_ref_param_field_writes
 from ptrflow import ptrflow_check
 from movecheck import movecheck_check
 
@@ -7708,6 +7708,169 @@ extend Sema:
             self._sbf_strip_stmt(b.stmts.get(i), nm, cn)
             i = i + 1
 
+    # ── OC-MIR Stage 7A: move at last use ───────────────────────────────────────────────────
+    # `nm = src` (statement `i` of `b`) can take `src`'s reference over: `src` is a collection local
+    # declared at the top level of `b` before `i` (its drop, if sema placed one, is not a drop-flag or
+    # generic-instance drop), no closure captures it, no earlier `defer` names it, and no
+    # statement after `i` mentions it (any statement the walker does not model counts as a mention).
+    # Returns `src`, or "" when the move is not proven.
+    pub def _om_move_src(self, b: HirBlock, i: int, nm: str, val: Pointer[HirExpr]) -> str:
+        mut src = ""
+        match val.read():
+            case HirExpr.EIdent(sn, _, _): src = sn
+            case _: return ""
+        if src == "" or src == nm or src == "self" or src == "_": return ""
+        mut decl = -1
+        mut j = 0
+        while j < i:
+            match b.stmts.get(j).read():
+                case HirStmt.SLet(dn, _, _, _, dshr, _, _):
+                    if dn == src:
+                        if dshr: return ""
+                        decl = j
+                case HirStmt.SDefer(ds):
+                    if self._om_stmt_mentions(ds, src): return ""
+                case _: pass
+            j = j + 1
+        if decl < 0: return ""
+        # any drop sema placed for `src` after the bind (any depth): a drop-flag / generic-instance drop blocks it
+        mut dcs = Vec[str].init(2)
+        self._om_drop_classes_from(b, i + 1, src, dcs)
+        mut di = 0
+        while di < dcs.len:
+            if dcs.get(di).ends_with("#df") or dcs.get(di).ends_with("#gen"): return ""
+            di = di + 1
+        if self._pc_name_captured(b, src): return ""
+        if self._om_block_mentions_from(b, i + 1, src): return ""
+        return src
+
+    # The class tag of the first top-level `SAutoDrop(nm, ..)` of `b` at index >= `from_i` ("" if none).
+    pub def _om_top_drop_class(self, b: HirBlock, from_i: int, nm: str) -> str:
+        mut k = from_i
+        while k < b.stmts.len:
+            match b.stmts.get(k).read():
+                case HirStmt.SAutoDrop(dn, dc):
+                    if dn == nm: return dc
+                case _: pass
+            k = k + 1
+        return ""
+
+    # The class tags of every compiler drop of `nm` in `b` from statement `from_i` on (any depth).
+    pub def _om_drop_classes_from(self, b: HirBlock, from_i: int, nm: str, out: Vec[str]):
+        if b as usize == 0 as usize: return
+        mut k = from_i
+        while k < b.stmts.len:
+            mut sp = b.stmts.get(k)
+            match sp.read():
+                case HirStmt.SAutoDrop(dn, dc):
+                    if dn == nm: out.push(dc)
+                case HirStmt.SIf(_, tb, eb):
+                    self._om_drop_classes_from(tb, 0, nm, out)
+                    self._om_drop_classes_from(eb, 0, nm, out)
+                case HirStmt.SWhile(_, wb): self._om_drop_classes_from(wb, 0, nm, out)
+                case HirStmt.SFor(_, _, fb): self._om_drop_classes_from(fb, 0, nm, out)
+                case HirStmt.SForUnpack(_, _, fub): self._om_drop_classes_from(fub, 0, nm, out)
+                case HirStmt.SMatch(_, arms):
+                    mut ai = 0
+                    while ai < arms.len:
+                        self._om_drop_classes_from(arms.get(ai).body, 0, nm, out)
+                        ai = ai + 1
+                case HirStmt.SUnsafe(ub): self._om_drop_classes_from(ub, 0, nm, out)
+                case HirStmt.SWith(_, _, wb): self._om_drop_classes_from(wb, 0, nm, out)
+                case HirStmt.STaskGroup(tb): self._om_drop_classes_from(tb, 0, nm, out)
+                case HirStmt.SGpuBlock(gb): self._om_drop_classes_from(gb, 0, nm, out)
+                case _: pass
+            k = k + 1
+
+    # Every compiler drop of `nm` in `b` from statement `from_i` on (any depth) becomes a no-op.
+    pub def _om_strip_from(self, b: HirBlock, from_i: int, nm: str):
+        mut k = from_i
+        while k < b.stmts.len:
+            self._om_strip_stmt(b.stmts.get(k), nm)
+            k = k + 1
+
+    pub def _om_strip_stmt(self, sp: Pointer[HirStmt], nm: str):
+        if sp as usize == 0 as usize: return
+        match sp.read():
+            case HirStmt.SAutoDrop(dn, _):
+                if dn == nm:
+                    unsafe:
+                        sp.write(HirStmt.SPass)
+            case HirStmt.SIf(_, tb, eb):
+                self._om_strip_from(tb, 0, nm)
+                self._om_strip_from(eb, 0, nm)
+            case HirStmt.SWhile(_, wb): self._om_strip_from(wb, 0, nm)
+            case HirStmt.SFor(_, _, fb): self._om_strip_from(fb, 0, nm)
+            case HirStmt.SForUnpack(_, _, fub): self._om_strip_from(fub, 0, nm)
+            case HirStmt.SMatch(_, arms):
+                mut ai = 0
+                while ai < arms.len:
+                    self._om_strip_from(arms.get(ai).body, 0, nm)
+                    ai = ai + 1
+            case HirStmt.SUnsafe(ub): self._om_strip_from(ub, 0, nm)
+            case HirStmt.SWith(_, _, wb): self._om_strip_from(wb, 0, nm)
+            case HirStmt.STaskGroup(tb): self._om_strip_from(tb, 0, nm)
+            case HirStmt.SGpuBlock(gb): self._om_strip_from(gb, 0, nm)
+            case _: pass
+
+    pub def _om_expr_mentions(self, e: Pointer[HirExpr], nm: str) -> bool:
+        if e as usize == 0 as usize: return false
+        if _is_invalid_ptr(e as usize): return true
+        mut out = Vec[str].init(8)
+        collect_uses_ex(e, out, true)
+        return out.contains(nm)
+
+    pub def _om_block_mentions_from(self, b: HirBlock, from_i: int, nm: str) -> bool:
+        if b as usize == 0 as usize: return false
+        mut k = from_i
+        while k < b.stmts.len:
+            if self._om_stmt_mentions(b.stmts.get(k), nm): return true
+            k = k + 1
+        return false
+
+    # `nm` is read, written, captured, freed or re-declared in `sp`; a compiler drop of it is not a
+    # mention. Statement kinds this walker does not model count as a mention (fail closed).
+    pub def _om_stmt_mentions(self, sp: Pointer[HirStmt], nm: str) -> bool:
+        if sp as usize == 0 as usize: return false
+        match sp.read():
+            case HirStmt.SAutoDrop(_, _): return false
+            case HirStmt.SLineMarker(_): return false
+            case HirStmt.SPass: return false
+            case HirStmt.SContinue: return false
+            case HirStmt.SExpr(e): return self._om_expr_mentions(e, nm)
+            case HirStmt.SLet(ln, _, _, _, _, _, lv): return ln == nm or self._om_expr_mentions(lv, nm)
+            case HirStmt.SAssign(t, v): return self._om_expr_mentions(t, nm) or self._om_expr_mentions(v, nm)
+            case HirStmt.SReturn(v): return self._om_expr_mentions(v, nm)
+            case HirStmt.SBreak(v): return self._om_expr_mentions(v, nm)
+            case HirStmt.SRaise(v): return self._om_expr_mentions(v, nm)
+            case HirStmt.SAssert(c, m): return self._om_expr_mentions(c, nm) or self._om_expr_mentions(m, nm)
+            case HirStmt.SSpawn(e): return self._om_expr_mentions(e, nm)
+            case HirStmt.SFree(fnm): return fnm == nm
+            case HirStmt.SDefer(ds): return self._om_stmt_mentions(ds, nm)
+            case HirStmt.SIf(c, tb, eb): return self._om_expr_mentions(c, nm) or self._om_block_mentions_from(tb, 0, nm) or self._om_block_mentions_from(eb, 0, nm)
+            case HirStmt.SWhile(c, wb): return self._om_expr_mentions(c, nm) or self._om_block_mentions_from(wb, 0, nm)
+            case HirStmt.SFor(fv, it, fb): return fv == nm or self._om_expr_mentions(it, nm) or self._om_block_mentions_from(fb, 0, nm)
+            case HirStmt.SForUnpack(fvs, it, fub): return fvs.contains(nm) or self._om_expr_mentions(it, nm) or self._om_block_mentions_from(fub, 0, nm)
+            case HirStmt.SMultiLet(mns, _, mv): return mns.contains(nm) or self._om_expr_mentions(mv, nm)
+            case HirStmt.SMatch(me, arms):
+                if self._om_expr_mentions(me, nm): return true
+                mut ai = 0
+                while ai < arms.len:
+                    if self._om_expr_mentions(arms.get(ai).guard, nm) or self._om_block_mentions_from(arms.get(ai).body, 0, nm): return true
+                    ai = ai + 1
+                return false
+            case HirStmt.SUnsafe(ub): return self._om_block_mentions_from(ub, 0, nm)
+            case HirStmt.SWith(wis, was, wb):
+                if was.contains(nm): return true
+                mut wi = 0
+                while wi < wis.len:
+                    if self._om_expr_mentions(wis.get(wi), nm): return true
+                    wi = wi + 1
+                return self._om_block_mentions_from(wb, 0, nm)
+            case HirStmt.STaskGroup(tb): return self._om_block_mentions_from(tb, 0, nm)
+            case HirStmt.SGpuBlock(gb): return self._om_block_mentions_from(gb, 0, nm)
+            case _: return true
+
     pub def _borrow_drops_block(self, b: HirBlock):
         if b as usize == 0 as usize: return
         mut i = 0
@@ -7716,6 +7879,9 @@ extend Sema:
             i = i + 1
         mut add_names = Vec[str].init(2)
         mut add_cls   = Vec[str].init(2)
+        mut mv_stmts  = Vec[Pointer[HirStmt]].init(0)    # Stage 7A: alias binds turned into moves
+        mut mv_vals   = Vec[Pointer[HirExpr]].init(0)
+        mut mv_srcs   = Vec[str].init(0)
         # A closure local that only got a heap env because it was passed to a function: when it is
         # provably only borrowed (never stored, returned, captured, spawned), a stack env suffices.
         i = 0
@@ -7778,6 +7944,35 @@ extend Sema:
                             pass
                         elif not self._coll_name_assigned_deep(b, nm, true) and not self._pc_coll_consumed(nm, b):
                             _ca_drop = true
+                        # OC-MIR Stage 7A, move at last use: `ys = xs` where `xs` is an owned local of this
+                        # block that nothing mentions afterwards hands its reference over instead of
+                        # retaining (and later releasing) it. `xs`'s remaining drops are removed and a
+                        # `#moved` marker tells codegen's live tracker it is gone (no unwind drop).
+                        # OC-MIR Stage 7A, move at last use: `ys = xs` where `xs` is a local of this block that
+                        # nothing mentions afterwards hands `xs`'s reference over instead of retaining it.
+                        # `_tr_move_from`: sema removed `xs`'s remaining drops, so this is a definite move.
+                        # `_tr_move_try`: codegen moves only when its live tracker owns `xs` (and marks it
+                        # dropped); otherwise it retains as before. Either way `ys` holds one reference.
+                        mut _mv_src = self._om_move_src(b, i, nm, val)
+                        if _mv_src != "":
+                            mut _mv_fn = "_tr_move_try"
+                            mut _mv_dcs = Vec[str].init(2)
+                            self._om_drop_classes_from(b, i + 1, _mv_src, _mv_dcs)
+                            if _mv_dcs.len > 0:
+                                self._om_strip_from(b, i + 1, _mv_src)
+                                _mv_fn = "_tr_move_from"
+                            mut _mv_args = Vec[Pointer[HirExpr]].init(1)
+                            _mv_args.push(box_hirexpr(val.read()))
+                            unsafe:
+                                val.write(HirExpr.ECall(box_hirexpr(HirExpr.EIdent(_mv_fn, _ty, false)), _mv_args, _ty))
+                            mv_stmts.push(b.stmts.get(i))
+                            mv_vals.push(val)
+                            mv_srcs.push(_mv_src)
+                            if _ca_drop:
+                                add_names.push(nm)
+                                add_cls.push(cn + "#rc")
+                            i = i + 1
+                            continue
                         mut _ca_inner = box_hirexpr(val.read())
                         mut _ca_args = Vec[Pointer[HirExpr]].init(1)
                         _ca_args.push(_ca_inner)
@@ -7888,6 +8083,25 @@ extend Sema:
                     break
                 aj = aj + 1
             ai = ai + 1
+        # Stage 7A: drops this pass just added for a moved source (it is a fresh local here too) must not run
+        # after the move; the ones on exits before it stay. Any drop removed makes the move definite.
+        mut mvi = 0
+        while mvi < mv_stmts.len:
+            mut mk = 0
+            while mk < b.stmts.len:
+                if b.stmts.get(mk) as usize == mv_stmts.get(mvi) as usize:
+                    mut _mv_after = Vec[str].init(2)
+                    self._om_drop_classes_from(b, mk + 1, mv_srcs.get(mvi), _mv_after)
+                    if _mv_after.len > 0:
+                        self._om_strip_from(b, mk + 1, mv_srcs.get(mvi))
+                        match mv_vals.get(mvi).read():
+                            case HirExpr.ECall(_mvc, _mva, _mvt):
+                                unsafe:
+                                    mv_vals.get(mvi).write(HirExpr.ECall(box_hirexpr(HirExpr.EIdent("_tr_move_from", _mvt, false)), _mva, _mvt))
+                            case _: pass
+                    break
+                mk = mk + 1
+            mvi = mvi + 1
 
     pub def _fresh_closure_call(self, v: Pointer[HirExpr]) -> bool:
         if v as usize == 0 as usize: return false
@@ -8572,7 +8786,7 @@ extend Sema:
             case HirExpr.ELitNone(_): return true
             case HirExpr.ECall(cal, _, _):
                 match cal.read():
-                    case HirExpr.EIdent(cn, _, _): return cn == "_tr_coll_retain" or cn == "_tr_gen_ret_retain" or cn == "_tr_coll_park" or cn == "_tr_coll_park_retain"
+                    case HirExpr.EIdent(cn, _, _): return cn == "_tr_coll_retain" or cn == "_tr_gen_ret_retain" or cn == "_tr_move_from" or cn == "_tr_move_try" or cn == "_tr_coll_park" or cn == "_tr_coll_park_retain"
                     case _: return false
             case HirExpr.EIdent(nm, _, _):
                 mut pi = 0
@@ -8631,7 +8845,7 @@ extend Sema:
         match v.read():
             case HirExpr.ECall(cal, _, _):
                 match cal.read():
-                    case HirExpr.EIdent(cn, _, _): return cn == "_tr_coll_retain" or cn == "_tr_gen_ret_retain" or cn == "_tr_coll_park" or cn == "_tr_coll_park_retain"
+                    case HirExpr.EIdent(cn, _, _): return cn == "_tr_coll_retain" or cn == "_tr_gen_ret_retain" or cn == "_tr_move_from" or cn == "_tr_move_try" or cn == "_tr_coll_park" or cn == "_tr_coll_park_retain"
                     case _: return false
             case _: return false
 
