@@ -1036,11 +1036,23 @@ extern int _tr_mt_active;
 #  define _TR_RC_INC(p) do { if (__builtin_expect(__atomic_load_n(&_tr_mt_active, __ATOMIC_RELAXED), 0)) __atomic_add_fetch((p), 1, __ATOMIC_RELAXED); else (*(p))++; } while (0)
 #  define _TR_RC_DEC(p) (__builtin_expect(__atomic_load_n(&_tr_mt_active, __ATOMIC_RELAXED), 0) ? __atomic_sub_fetch((p), 1, __ATOMIC_ACQ_REL) : --(*(p)))
 #  define _TR_RC_LOAD(p) __atomic_load_n((p), __ATOMIC_RELAXED)
+/* OC-MIR Stage 7C: release of a counter whose unique value is 1 (class instances, str buffers, closure
+ * environments). A count of 1 means the caller holds the only reference, so no other thread can retain
+ * or release it concurrently (doing so needs a reference): once threads exist, that case is an acquire
+ * load (pairing with the release-decrement of a previous owner on another thread) and a store, not an
+ * atomic read-modify-write. Shared values still take the atomic decrement. Returns the new count. */
+static inline size_t _tr_rc_dec1(size_t* p) {
+    if (__builtin_expect(!__atomic_load_n(&_tr_mt_active, __ATOMIC_RELAXED), 1)) return --(*p);
+    if (__atomic_load_n(p, __ATOMIC_ACQUIRE) == 1) { __atomic_store_n(p, 0, __ATOMIC_RELAXED); return 0; }
+    return __atomic_sub_fetch(p, 1, __ATOMIC_ACQ_REL);
+}
+#  define _TR_RC_DEC1(p) _tr_rc_dec1(p)
 #else
 #  define _TR_MT_ON() (_tr_mt_active = 1)
 #  define _TR_RC_INC(p) ((*(p))++)
 #  define _TR_RC_DEC(p) (--(*(p)))
 #  define _TR_RC_LOAD(p) (*(p))
+#  define _TR_RC_DEC1(p) (--(*(p)))
 #endif
 /* Threads the runtime did not start (a C library's worker calling back into Tauraro, an embedder
  * calling `export def` functions from its own threads) need atomic refcounts too. Codegen calls
@@ -1073,8 +1085,17 @@ static inline void _tr_init_unlock(void) { atomic_store_explicit(&_tr_init_lock_
  * the caller (an inlined atomic on the header made GCC give up optimising whole loops that
  * merely ran before the free -- the matmul kernel ran ~1.7x slower). */
 __attribute__((noinline)) static int _tr_coll_last_ref_slow(size_t* rc) { return _TR_RC_DEC(rc) == (size_t)-1; }
+#if defined(__GNUC__) || defined(__clang__)
+static inline int _tr_coll_unique_mt(size_t* rc) { return __atomic_load_n(rc, __ATOMIC_ACQUIRE) == 0; }
+#else
+static inline int _tr_coll_unique_mt(size_t* rc) { return *rc == 0; }
+#endif
 static inline int _tr_coll_last_ref(size_t* rc) {
-    if (__builtin_expect(*rc == 0 && !_tr_mt_active, 1)) return 1;
+    if (__builtin_expect(!_tr_mt_active, 1)) {
+        if (__builtin_expect(*rc == 0, 1)) return 1;
+    } else if (_tr_coll_unique_mt(rc)) {
+        return 1;   /* Stage 7C: a unique header (0 extra owners) needs no atomic RMW, threads or not */
+    }
     return _tr_coll_last_ref_slow(rc);
 }
 /* Drop flag (roadmap 1.3): a local moved on only SOME paths is zeroed by the move; its
@@ -1251,7 +1272,7 @@ static inline void _tr_obj_release(void* p, void (*drop)(void*)) {
         if (_tr_cc_is_white_in_collect(p)) return;
     }
 #endif
-    if (_TR_RC_DEC((size_t*)p) == 0) {
+    if (_TR_RC_DEC1((size_t*)p) == 0) {
         if (drop) {
             drop(p);
             /* A class `__del__` that stored `self` somewhere longer-lived left the
@@ -1451,7 +1472,7 @@ static inline TrStr _tr_str_retain(TrStr s) {
 
 static inline void _tr_str_release(TrStr s) {
     if (s.rc) {
-        if (_TR_RC_DEC(s.rc) == 0) {
+        if (_TR_RC_DEC1((size_t*)s.rc) == 0) {
             _TR_MEMCOUNT_STR_DEC();
             _tr_free(s.data);
             _tr_free((void*)s.rc);
@@ -8328,7 +8349,7 @@ static inline void _tr_closure_release_env(void* env) {
         if (_tr_cc_is_white_in_collect(env)) return;
     }
 #endif
-    if (_TR_RC_DEC(&h->__rc) == 0) {
+    if (_TR_RC_DEC1(&h->__rc) == 0) {
         if (h->__ti->field_drop) h->__ti->field_drop(env);
 #ifdef _TR_CC
         if (__builtin_expect(__atomic_load_n(&_tr_cc_active, __ATOMIC_ACQUIRE), 0)) {
