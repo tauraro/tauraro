@@ -2383,14 +2383,20 @@ def _gen_ret_unwrap(m: LModule, e: Pointer[HirExpr]) -> Pointer[HirExpr]:
 def _lower_stmt_impl(m: LModule, lf: LFunc, s: Pointer[HirStmt]) -> bool:
     match s.read():
         # OC-MIR Stage 7A: `_tr_move_try(x)` -- this backend has no live tracker, so it binds `x` exactly as
-        # before (its own retain; sema left `x`'s drops in place). `_tr_move_from(x)` (sema removed `x`'s drops)
-        # is lowered by lower_expr as an owned value.
+        # before (its own retain; sema left `x`'s drops in place).
         case HirStmt.SLet(mln, mown, mmut, mcst, mshr, mty, mval):
             if mval as usize != 0 as usize:
                 match mval.read():
                     case HirExpr.ECall(mvc, mva, _):
                         if _ident_name(mvc) == "_tr_move_try" and mva.len == 1:
                             return _lower_stmt_impl(m, lf, box_hirstmt(HirStmt.SLet(mln, mown, mmut, mcst, mshr, mty, mva.get(0))))
+                        # `_tr_move_from(x)`: sema removed x's later drops. This backend binds x as before (its own
+                        # reference) and releases x right here -- the same net move, since nothing uses x again.
+                        if _ident_name(mvc) == "_tr_move_from" and mva.len == 1:
+                            mut _mvx = _ident_name(mva.get(0))
+                            if not _lower_stmt_impl(m, lf, box_hirstmt(HirStmt.SLet(mln, mown, mmut, mcst, mshr, mty, mva.get(0)))): return false
+                            if _mvx != "": return _lower_stmt_impl(m, lf, box_hirstmt(HirStmt.SAutoDrop(_mvx, mty.name)))
+                            return true
                     case _: pass
         case HirStmt.SReturn(grv):
             mut _gru = _gen_ret_unwrap(m, grv)
@@ -7499,11 +7505,6 @@ def _lower_expr_impl(m: LModule, lf: LFunc, e: Pointer[HirExpr]) -> int:
             return -1
 
 pub def lower_expr(m: LModule, lf: LFunc, e: Pointer[HirExpr]) -> int:
-    match e.read():
-        case HirExpr.ECall(mfc, mfa, _):
-            # `_tr_move_from(x)`: x's reference moves into the new local (its drops were removed)
-            if _ident_name(mfc) == "_tr_move_from" and mfa.len == 1: return lower_expr(m, lf, mfa.get(0))
-        case _: pass
     mut gu = _gen_ret_unwrap(m, e)
     if gu as usize != e as usize: return lower_expr(m, lf, gu)
     mut r = _lower_expr_impl(m, lf, e)
