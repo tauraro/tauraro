@@ -307,6 +307,8 @@ pub class CGenerator:
     pub coll_fresh_bound: Map[str, bool]  # collection local whose only binding so far is a fresh value (a scope-exit drop of it frees a unique header directly)
     pub coll_fresh: Map[str, bool]   # collection-ownership inference (sema HirFunction.returns_fresh_coll): fn key ("name" or "Class.method") -> every return yields a FRESH collection the caller owns
     pub tuple_fresh: Map[str, bool]  # tuple-ownership inference (sema HirFunction.returns_fresh_tuple): fn key ("name" or "Class.method") -> every return builds a FRESH tuple whose str/class slots the result owns
+    pub fn_plus1: Map[str, bool]     # sema HirFunction.returns_plus1: fn key -> a non-owned-classified heap-class return that still carries its own +1
+    pub opt_owned: Map[str, bool]    # Option[Class] ownership inference (sema HirFunction.returns_opt_owned): fn key -> every return is None / Some(<owned instance>)
     pub clo_fresh: Map[str, bool]    # closure-ownership inference (sema HirFunction.returns_fresh_clo)
     pub res_ret_arg: usize           # address of the payload operand of a `return Ok(x)` / `return Err(x)` being generated
     pub tup_ret_addr: usize          # address of the tuple literal that is the direct operand of the `return` being generated (class locals move into it instead of being retained)
@@ -447,6 +449,8 @@ pub class CGenerator:
         g.class_local_mono = Map[str, str].init(16)
         g.fn_owned = Map[str, bool].init(64)
         g.coll_fresh = Map[str, bool].init(64)
+        g.opt_owned = Map[str, bool].init(64)
+        g.fn_plus1 = Map[str, bool].init(64)
         g.coll_fresh_bound = Map[str, bool].init(16)
         g.coll_local_ty = Map[str, AstType].init(16)
         g.coll_owned_locals = Map[str, bool].init(16)
@@ -690,6 +694,34 @@ pub class CGenerator:
                             case _: pass
                     i = i + 1
                 return false
+            case HirExpr.EMethodCall(mrecv, mm, margs, _):
+                # `return p.parse()` / `return p.get(3)`: a user-class method on the live class local `nm` borrows
+                # it as `self`; a class result carries a reference of its own (callee return protocol) and a
+                # scalar result cannot alias it, so `nm` is released after the result is computed. A builtin
+                # receiver (collection / str / Option) may return an alias into `nm`, and any other mention
+                # of `nm` (an argument) may store it.
+                if mrecv as usize != 0 as usize and mm != "free":
+                    match mrecv.read():
+                        case HirExpr.EIdent(mrn, _, _):
+                            if mrn == nm and self.classes.contains(hir_expr_type(mrecv).name) and self.is_heap_class_tn(hir_expr_type(mrecv).name):
+                                mut _mk = 0
+                                mut _mok = true
+                                while _mk < margs.len:
+                                    match margs.get(_mk).read():
+                                        case HirExpr.ELitInt(_, _): pass
+                                        case HirExpr.ELitFloat(_, _): pass
+                                        case HirExpr.ELitStr(_, _, _): pass
+                                        case HirExpr.ELitBool(_, _): pass
+                                        case HirExpr.EIdent(man, _, _):
+                                            if man == nm: _mok = false
+                                        case _: _mok = false
+                                    _mk = _mk + 1
+                                mut _mrt = hir_expr_type(e)
+                                mut _mrn = _mrt.name
+                                if _mok and (_is_int_type(_mrn) or _is_float_type(_mrn) or _mrn == "bool" or _mrn == "char" or (self.classes.contains(_mrn) and self.is_heap_class_tn(_mrn) and not _mrt.is_borrow)): return false
+                        case _: pass
+                if self._p_is_scalar_c_ret(): return false
+                return true
             case HirExpr.EIfElse(_, t, f, _):
                 return self._p_expr_moves_name(t, nm) or self._p_expr_moves_name(f, nm)
             case HirExpr.EList(items, _):
@@ -5927,7 +5959,7 @@ pub class CGenerator:
             # through that fix; verified fixed via a real ASan use-after-free
             # report pointing at this exact line before, gone after.
             case HirExpr.EMethodCall(_, _, _, _):
-                if is_return and not self._obj_expr_owns_ref(e): return "_tr_obj_retain(" + s + ")"
+                if is_return and not self._obj_expr_owns_ref(e) and not self._call_plus1(e): return "_tr_obj_retain(" + s + ")"
                 return s
             # NOTE: `coll[i]` (EIndex) is deliberately NOT retained here, matching the
             # EXISTING precedent for `coll.get(i)`/`.first()`/`.last()` (EMethodCall,
@@ -5987,6 +6019,37 @@ pub class CGenerator:
         self.fn_owned.insert(key, nv)
 
     # Register a fn/method's collection freshness; on a key collision the NON-fresh verdict wins.
+    # A user method call whose callee already hands back a reference of its own (sema returns_plus1): a
+    # function returning it passes that reference on instead of retaining the result a second time.
+    pub def _call_plus1(self, e: Pointer[HirExpr]) -> bool:
+        if _is_invalid_ptr(e as usize): return false
+        match e.read():
+            case HirExpr.EMethodCall(recv, m, _, mbt):
+                if mbt.is_borrow: return false
+                mut rt = hir_expr_type(recv).name
+                match recv.read():
+                    case HirExpr.EIdent(rn, _, _):
+                        if self.classes.contains(rn): rt = rn
+                    case _: pass
+                mut k = rt + "." + m
+                return self.fn_plus1.contains(k) and self.fn_plus1.get(k) and not self.fn_owned.contains(self.cur_func + "|" + k)
+            case _: return false
+
+    pub def _reg_plus1(self, key: str, v: bool):
+        mut nv = v
+        if self.fn_plus1.contains(key) and not self.fn_plus1.get(key): nv = false
+        self.fn_plus1.insert(key, nv)
+
+    # An owned call, or a non-owned-classified one whose every return carries its own reference.
+    pub def _fn_owned_or_plus1(self, key: str) -> bool:
+        if self._fn_owned_lookup(key): return true
+        return self.fn_plus1.contains(key) and self.fn_plus1.get(key) and not self.fn_owned.contains(self.cur_func + "|" + key)
+
+    pub def _reg_opt_owned(self, key: str, v: bool):
+        mut nv = v
+        if self.opt_owned.contains(key) and not self.opt_owned.get(key): nv = false
+        self.opt_owned.insert(key, nv)
+
     pub def _reg_coll_fresh(self, key: str, v: bool):
         mut nv = v
         if self.coll_fresh.contains(key) and not self.coll_fresh.get(key): nv = false
@@ -6361,6 +6424,15 @@ pub class CGenerator:
                     return "&_trti_" + tn + "_" + self.type_args_suffix(ty.args)
                 return "&_trti_" + tn
         return "NULL"
+
+    # A refcounted class a discarded fresh result may be released through `_tr_obj_release`: not an
+    # interface / value type, no user free() (user-managed), not a generic template.
+    pub def _plain_rc_class_tn(self, tn: str) -> bool:
+        mut rn = self.resolve_generic_tyname(tn)
+        if not self.classes.contains(rn) or self.value_types.contains(rn): return false
+        mut c = self.classes.get(rn)
+        if c.generics.len > 0: return false
+        return not self._cls_has_method(c, "free")
 
     pub def obj_drop_fn(self, tn: str) -> str:
         # Inside a generic monomorph a class-typed parameter (`T`) names its concrete class.
@@ -8586,7 +8658,7 @@ pub class CGenerator:
                 match callee.read():
                     case HirExpr.EIdent(cn, _, _):
                         if self.classes.contains(cn): return true   # constructor
-                        return self._fn_owned_lookup(cn)            # owned free-fn
+                        return self._fn_owned_or_plus1(cn)          # owned free-fn
                     case _: return false
             case HirExpr.EMethodCall(recv, m, _, me_bty):
                 if me_bty.is_borrow: return false
@@ -8603,7 +8675,7 @@ pub class CGenerator:
                             if m == "init": return true
                             rt = rn
                     case _: pass
-                return self._fn_owned_lookup(rt + "." + m)
+                return self._fn_owned_or_plus1(rt + "." + m)
             case _: return false
 
     pub def _is_closure_lit(self, e: Pointer[HirExpr]) -> bool:
@@ -8839,7 +8911,7 @@ pub class CGenerator:
         # temporary released after the statement: a method that returns `self` retains it, so the
         # intermediate +1 of every link of the chain would otherwise leak.
         # Only when the result cannot borrow from the receiver (a retained class instance, a scalar, a str).
-        if self._is_fresh_obj_expr(obj) and self._result_independent_of_recv(call_ty):
+        if self._is_fresh_obj_expr(obj) and (self._result_independent_of_recv(call_ty) or (call_ty.name == "Option" and self.opt_owned.contains(hir_expr_type(obj).name + "." + method) and self.opt_owned.get(hir_expr_type(obj).name + "." + method))):
             obj = self.order_operand(obj, true)
         elif self._is_builtin_coll_tn(hir_expr_type(obj).name) and self._coll_expr_fresh(obj) and self.coll_desc(hir_expr_type(obj)) != "":
             # `f().len()` / `make_list().contains(x)`: a fresh collection used only as the receiver of a
@@ -12540,6 +12612,19 @@ pub class CGenerator:
                             self.p_emit_qr_err_return(pad, tmp_qr)
                             return
                         case _: pass
+                    # `doc.section(name)` as a statement: the call hands back a reference of its own
+                    # (an owned / retained instance); nothing binds it, so release it right away.
+                    mut _ds_ty = hir_expr_type(e)
+                    mut _ds_call = false
+                    match e.read():
+                        case HirExpr.ECall(_, _, _): _ds_call = true
+                        case HirExpr.EMethodCall(_, _, _, _): _ds_call = true
+                        case _: pass
+                    if _ds_call and _ds_ty as usize != 0 as usize and not _ds_ty.is_borrow and _ds_ty.name != "" and self.is_heap_class_tn(self.resolve_generic_tyname(_ds_ty.name)) and self._plain_rc_class_tn(_ds_ty.name) and self._is_fresh_obj_expr(e):
+                        mut _ds_t = "_ds" + self.next_temp()
+                        mut _ds_v = self.flush_wraps(self.gen_expr(e), false)
+                        self.w(pad + "{ __auto_type " + _ds_t + " = " + _ds_v + "; _tr_obj_release(" + _ds_t + ", " + self.obj_drop_fn(_ds_ty.name) + "); }\n")
+                        return
                 self.w(pad + self.flush_wraps(self.gen_expr(e), true) + ";\n")
             case HirStmt.SDefer(inner_defer):
                 # defer: save the C code now, emit it before each return.
@@ -15691,10 +15776,14 @@ pub class CGenerator:
                 self._reg_tuple_fresh(pf.name, pf.returns_fresh_tuple)
                 if pf.returns_fresh_clo: self.clo_fresh.insert(pf.name, true)
                 self._reg_coll_fresh(pf.name, pf.returns_fresh_coll)
+                self._reg_opt_owned(pf.name, pf.returns_opt_owned)
+                self._reg_plus1(pf.name, pf.returns_plus1)
             else:
                 self._reg_fn_owned(pf.class_name + "." + pf.name, pf.returns_owned)
                 self._reg_tuple_fresh(pf.class_name + "." + pf.name, pf.returns_fresh_tuple)
                 self._reg_coll_fresh(pf.class_name + "." + pf.name, pf.returns_fresh_coll)
+                self._reg_opt_owned(pf.class_name + "." + pf.name, pf.returns_opt_owned)
+                self._reg_plus1(pf.class_name + "." + pf.name, pf.returns_plus1)
             i = i + 1
         # Class/enum methods live in their container's method list (not always in
         # prog.functions) — register those too, keyed "Class.method".
@@ -15706,6 +15795,8 @@ pub class CGenerator:
                 self._reg_fn_owned(roc.name + "." + roc.methods.get(rocm).name, roc.methods.get(rocm).returns_owned)
                 self._reg_tuple_fresh(roc.name + "." + roc.methods.get(rocm).name, roc.methods.get(rocm).returns_fresh_tuple)
                 self._reg_coll_fresh(roc.name + "." + roc.methods.get(rocm).name, roc.methods.get(rocm).returns_fresh_coll)
+                self._reg_opt_owned(roc.name + "." + roc.methods.get(rocm).name, roc.methods.get(rocm).returns_opt_owned)
+                self._reg_plus1(roc.name + "." + roc.methods.get(rocm).name, roc.methods.get(rocm).returns_plus1)
                 rocm = rocm + 1
             i = i + 1
         i = 0

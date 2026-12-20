@@ -6844,6 +6844,9 @@ extend Sema:
         while wi < fns.len:
             mut hf2 = fns.get(wi)
             hf2.returns_owned = self.fn_ret_owned.get(keys.get(wi))
+            hf2.returns_plus1 = false
+            if not hf2.returns_owned and hf2.ret_ty as usize != 0 as usize and not (hf2.ret_ty.is_borrow or hf2.ret_ty.from_param != "" or hf2.ret_ty.from_regions.len > 0) and not self.enums.contains(hf2.ret_ty.name):
+                hf2.returns_plus1 = self._ret_all_plus1(hf2)
             wi = wi + 1
 
     # ---- Tuple-ownership inference (whole-program monotone fixpoint) ----
@@ -7151,6 +7154,8 @@ extend Sema:
                         ori = ori + 1
                     if ook: self.fn_coll_fresh.insert("@opt:" + of.name, true)
             self._opt_ctor_fn_scan(of, of.name)
+            if of.class_name == "": self._opt_obj_fn_scan(of, of.name)
+            else: self._opt_obj_fn_scan(of, of.class_name + "." + of.name)
             oi = oi + 1
         mut oci = 0
         while oci < hp.classes.len:
@@ -7158,6 +7163,7 @@ extend Sema:
             mut ocm = 0
             while ocm < occ.methods.len:
                 self._opt_ctor_fn_scan(occ.methods.get(ocm), occ.name + "." + occ.methods.get(ocm).name)
+                self._opt_obj_fn_scan(occ.methods.get(ocm), occ.name + "." + occ.methods.get(ocm).name)
                 ocm = ocm + 1
             oci = oci + 1
 
@@ -7174,6 +7180,108 @@ extend Sema:
             if not self._opt_none_val(orv) and not self._opt_some_ctor(orv) and not self._opt_bare_some(orv): return
             ori = ori + 1
         self.fn_coll_fresh.insert("@optc:" + key, true)
+
+    # A refcounted class an owning `Option[C]` local may release (no user free(), not generic).
+    pub def _opt_obj_class_ok(self, pn: str) -> bool:
+        if not self._is_rc_class(pn) or self.class_method_exists(pn, "free"): return false
+        return self.classes.get(pn).generics.len == 0
+
+    # The `Option[C]` payload argument of `Option.Some(x)` / `Some(x)` (null when `v` is not one).
+    pub def _opt_some_arg(self, v: Pointer[HirExpr]) -> Pointer[HirExpr]:
+        if v as usize == 0 as usize: return Pointer[HirExpr](0)
+        if _is_invalid_ptr(v as usize): return Pointer[HirExpr](0)
+        match v.read():
+            case HirExpr.EMethodCall(_, _, sargs, _):
+                if self._opt_some_ctor(v) and sargs.len == 1: return sargs.get(0)
+                return Pointer[HirExpr](0)
+            case HirExpr.ECall(sc, sargs2, _):
+                if sargs2.len == 1 and self._pc_is_ident(sc, "Some"): return sargs2.get(0)
+                return Pointer[HirExpr](0)
+            case _: return Pointer[HirExpr](0)
+
+    # The initialiser of the (single) `mut nm = <init>` in `b` at any depth (null when there is none).
+    pub def _opt_find_let_init(self, b: HirBlock, nm: str) -> Pointer[HirExpr]:
+        if b as usize == 0 as usize: return Pointer[HirExpr](0)
+        mut i = 0
+        while i < b.stmts.len:
+            mut r = Pointer[HirExpr](0)
+            match b.stmts.get(i).read():
+                case HirStmt.SLet(ln, _, _, _, _, _, lv):
+                    if ln == nm: r = lv
+                case HirStmt.SIf(_, tb, eb):
+                    r = self._opt_find_let_init(tb, nm)
+                    if r as usize == 0 as usize: r = self._opt_find_let_init(eb, nm)
+                case HirStmt.SWhile(_, wb): r = self._opt_find_let_init(wb, nm)
+                case HirStmt.SFor(_, _, fb): r = self._opt_find_let_init(fb, nm)
+                case HirStmt.SForUnpack(_, _, fub): r = self._opt_find_let_init(fub, nm)
+                case HirStmt.SUnsafe(ub): r = self._opt_find_let_init(ub, nm)
+                case HirStmt.SMatch(_, arms):
+                    mut ai = 0
+                    while ai < arms.len and r as usize == 0 as usize:
+                        r = self._opt_find_let_init(arms.get(ai).body, nm)
+                        ai = ai + 1
+                case _: pass
+            if r as usize != 0 as usize: return r
+            i = i + 1
+        return Pointer[HirExpr](0)
+
+    # Every return of `of` (a `-> Option[C]` function) is `None` or `Some(x)` where `x` hands the caller one
+    # reference of its own: a fresh instance, or a local of the body bound once to a fresh instance (a return
+    # that mentions a local takes over the local's reference; the other paths release it). A call result is
+    # then an `Option` whose payload nobody else owns: a local bound to it owns that reference (key
+    # "@optobj:<key>"). `Some(self.f)` / `Some(param)` / `Some(xs.get(i))` borrow, so they disable it.
+    pub def _opt_obj_fn_scan(self, of: HirFunction, key: str):
+        if of.is_extern or of.is_async or of.generics.len > 0 or of.ret_ty.name != "Option" or of.ret_ty.args.len == 0: return
+        if of.ret_ty.is_borrow or of.ret_ty.from_param != "" or of.ret_ty.from_regions.len > 0: return
+        mut pn = of.ret_ty.args.get(0).read().name
+        if not self._opt_obj_class_ok(pn): return
+        if of.class_name != "" and self.classes.contains(of.class_name) and self.classes.get(of.class_name).generics.len > 0: return
+        mut ok = true
+        mut orets = Vec[Pointer[HirExpr]].init(4)
+        self._collect_returns(of.body, orets)
+        if orets.len == 0: ok = false
+        mut ori = 0
+        while ori < orets.len and ok:
+            mut orv = orets.get(ori)
+            if not self._opt_none_val(orv):
+                mut arg = self._opt_some_arg(orv)
+                if arg as usize == 0 as usize: ok = false
+                elif self._is_fresh_owned_producer(arg, pn): pass
+                else:
+                    match arg.read():
+                        case HirExpr.EIdent(an, _, _):
+                            mut linit = Pointer[HirExpr](0)
+                            if self._coll_count_binds(of.body, an) == 1: linit = self._opt_find_let_init(of.body, an)
+                            if linit as usize == 0 as usize or not self._is_fresh_owned_producer(linit, pn): ok = false
+                        case _: ok = false
+            ori = ori + 1
+        mut k = "@optobj:" + key
+        if self.fn_coll_fresh.contains(k) and not self.fn_coll_fresh.get(k): ok = false
+        self.fn_coll_fresh.insert(k, ok)
+        of.returns_opt_owned = ok
+
+    # `f(..)` / `x.m(..)` where every return of the callee yields an `Option[pn]` that owns its payload
+    # (see _opt_obj_fn_scan).
+    pub def _opt_obj_call_owned(self, v: Pointer[HirExpr], pn: str) -> bool:
+        if not self._opt_obj_class_ok(pn): return false
+        if v as usize == 0 as usize: return false
+        if _is_invalid_ptr(v as usize): return false
+        mut k = ""
+        match v.read():
+            case HirExpr.ECall(oc, _, _):
+                if oc as usize == 0 as usize: return false
+                match oc.read():
+                    case HirExpr.EIdent(ocn, _, _): k = "@optobj:" + ocn
+                    case _: return false
+            case HirExpr.EMethodCall(mo, mm, _, _):
+                mut rt = hir_expr_type(mo).name
+                match mo.read():
+                    case HirExpr.EIdent(rn, _, _):
+                        if self.classes.contains(rn): rt = rn
+                    case _: pass
+                k = "@optobj:" + rt + "." + mm
+            case _: return false
+        return self.fn_coll_fresh.contains(k) and self.fn_coll_fresh.get(k)
 
     pub def _opt_bare_some(self, v: Pointer[HirExpr]) -> bool:
         if v as usize == 0 as usize: return false
@@ -7966,6 +8074,13 @@ extend Sema:
                     elif cn == "Option" and _ty.args.len > 0 and self._opt_boxed_payload(_ty.args.get(0).read().name) and self._opt_ctor_call(val):
                         # `mut o = find_name(..)` where every return of the callee is None / Some(..): the
                         # local owns the freshly boxed payload; released when it is only borrowed.
+                        if not self._block_has_drop_or_reassign(b, nm):
+                            if not self._pc_coll_consumed(nm, b):
+                                add_names.push(nm)
+                                add_cls.push(cn)
+                    elif cn == "Option" and _ty.args.len > 0 and self._opt_obj_call_owned(val, _ty.args.get(0).read().name):
+                        # `mut o = find_obj(..)` where every return of the callee is None / Some(<owned instance>):
+                        # the local holds the payload's only reference; release it when it is only borrowed.
                         if not self._block_has_drop_or_reassign(b, nm):
                             if not self._pc_coll_consumed(nm, b):
                                 add_names.push(nm)
@@ -9067,6 +9182,33 @@ extend Sema:
                     k = k + 1
             k = k + 1
 
+    # A call of a compiled user function / method / constructor whose result is an instance of a plain
+    # refcounted class: it carries a reference of its own (the callee retains or transfers at its return),
+    # unlike a builtin accessor (`xs.get(i)`) or a `-> ref` call that alias another owner's value.
+    pub def _ret_user_obj_call(self, rv: Pointer[HirExpr]) -> bool:
+        if rv as usize == 0 as usize: return false
+        if _is_invalid_ptr(rv as usize): return false
+        mut rt = hir_expr_type(rv)
+        if rt as usize == 0 as usize or rt.is_borrow or rt.name == "" or not self._opt_obj_class_ok(rt.name): return false
+        match rv.read():
+            case HirExpr.EMethodCall(recv, m, margs, mbt):
+                if mbt.is_borrow or recv as usize == 0 as usize: return false
+                # Only plain data arguments: a class value handed to the call is a move the strict move checker
+                # tracks at the return statement itself.
+                mut mk = 0
+                while mk < margs.len:
+                    mut mat = hir_expr_type(margs.get(mk))
+                    if mat as usize == 0 as usize or not self.is_primitive_name(mat.name): return false
+                    mk = mk + 1
+                mut rcn = hir_expr_type(recv).name
+                match recv.read():
+                    case HirExpr.EIdent(rn, _, _):
+                        if self.classes.contains(rn): rcn = rn
+                    case _: pass
+                if not self.classes.contains(rcn) or not self._is_rc_class(rcn): return false
+                return self.class_method_exists(rcn, m)
+            case _: return false
+
     # `(nm, <scalars>)` / `Result.Ok(nm)` / `Err(nm)` for a collection local nm: the tuple / Result
     # retains its collection payload (codegen gen_tuple / wrap_res_arg), so nm may be released after it.
     pub def _ret_elab_coll(self, rv: Pointer[HirExpr], nm: str) -> bool:
@@ -9861,6 +10003,37 @@ extend Sema:
     pub def _owned_of(self, key: str) -> bool:
         if self.fn_ret_owned.contains(key): return self.fn_ret_owned.get(key)
         return false
+
+    # Every return of `f` hands the caller a reference of its own even though the return-ownership inference
+    # classed it as a possible borrow: codegen retains a returned field / element / method-call result
+    # (obj_retain_wrap, is_return) and a returned call result already carries its callee's reference; a
+    # conditional expression, a closure call or an extern call is not covered.
+    pub def _ret_all_plus1(self, f: HirFunction) -> bool:
+        mut rets = Vec[Pointer[HirExpr]].init(4)
+        self._collect_returns(f.body, rets)
+        if rets.len == 0: return false
+        mut ri = 0
+        while ri < rets.len:
+            if not self._ret_is_plus1(rets.get(ri)): return false
+            ri = ri + 1
+        return true
+
+    pub def _ret_is_plus1(self, e: Pointer[HirExpr]) -> bool:
+        if e as usize == 0 as usize: return false
+        match e.read():
+            case HirExpr.EMethodCall(_, _, _, _): return true   # owned, or retained at return (a `-> ref` result too)
+            case HirExpr.EIndex(_, _, _): return true
+            case HirExpr.ECall(callee, _, _):
+                if callee as usize == 0 as usize: return false
+                match callee.read():
+                    case HirExpr.EIdent(cn, _, _):
+                        if self.classes.contains(cn): return true
+                        # a compiled heap-class function hands back +1 itself (a `-> ref` one is retained at return)
+                        return self.fn_ret_owned.contains(cn) and not self.extern_names.contains(cn)
+                    case _: return false
+            case HirExpr.EIdent(_, _, _): return true
+            case HirExpr.EPropAccess(_, _, _): return true
+            case _: return false
 
     pub def _ret_yields_owned(self, e: Pointer[HirExpr]) -> bool:
         if e as usize == 0 as usize: return false
@@ -11766,7 +11939,10 @@ extend Sema:
                                         # returning it, exactly like a primitive result (roadmap 1.3). A bare
                                         # `return s` keeps the transfer path below.
                                         mut ret_is_str_val = prim_ty.name == "str" and not self._pc_is_any_ident(prim_ret)
-                                        if ((ret_is_str_val or self.is_primitive_name(prim_ty.name)) and prim_ty.name != "void" and prim_ty.name != "None" and prim_ty.name != "lambda") or self._ret_scalar_ctor(prim_ret):
+                                        # A class result of a compiled user call (`return p.parse()`) is a reference of its own
+                                        # (every non-`-> ref` function hands back +1), so it is computed first too.
+                                        mut ret_is_obj_val = self._ret_user_obj_call(prim_ret)
+                                        if ((ret_is_str_val or ret_is_obj_val or self.is_primitive_name(prim_ty.name)) and prim_ty.name != "void" and prim_ty.name != "None" and prim_ty.name != "lambda") or self._ret_scalar_ctor(prim_ret):
                                             mut all_drops = HirBlock.init()
                                             self.append_drops_from_excl_multi(all_drops, ret_from, Vec[str].init(1))
                                             # Drops that were NOT excluded before behave exactly as they

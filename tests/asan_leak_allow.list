@@ -8,14 +8,12 @@
 # 175_user_free_drops: a user-free() class element moved into a Vec is user-managed (nothing frees it).
 # 330/333/334 KAT: `return r.ok` of a Result local skips that local's drop (the boxed str leaks), plus std crypto buffers.
 # 2026-12-20, leak-gate fix: the --debug object registry held raw pointers, so LSan saw every leaked class
-# instance as reachable. With masked entries these 7 tests (until then on the clean list) showed real class-instance
-# leaks: 35_ini (IniSection), 50_math_linalg (Matrix), 80_vec_set_arc (msgpack MPVal), collections_linked_list
-# (ListNode), generic_nested_infer, cycle_doubly_linked_list and move_last_use. Fixed since and back on the clean
-# list: move_last_use (a class local of a `-> Result` function using `?`), generic_nested_infer (the `for` loop's
-# `__iter__` handle) and cycle_doubly_linked_list (NOT a collector bug: `cur.next = Some(nxt)` was judged to consume
-# the refcounted local `nxt` although codegen retains for the field, so nxt's scope-exit release was dropped and every
-# ring node kept an outside reference; sema pc_rc_store_ok). Still open: 35_ini, 50_math_linalg, 80_vec_set_arc,
-# collections_linked_list.
+# instance as reachable. With masked entries 7 tests (until then on the clean list) showed real class-instance
+# leaks. All 7 are fixed (2026-12-20) and back on the clean list: move_last_use (a class local of a `-> Result`
+# function using `?`), generic_nested_infer (the `for` loop's `__iter__` handle), cycle_doubly_linked_list (a field
+# store `cur.next = Some(nxt)` was judged to consume `nxt`), collections_linked_list (std list nodes held class
+# instances their free never released), 50_math_linalg (`Option[Class]` call results), 80_vec_set_arc (retained-return
+# wrapper temporaries) and 35_ini (discarded owned results; class locals read by a returned call).
 # A test must NOT be added here to hide a regression in a clean test: the clean set is
 # tests/asan_clean.list and is gated in CI.  Remove a line when its test becomes leak-free.
 02_collections
@@ -106,7 +104,3 @@ zlib_out_len_c_int_abi
 330_kat_hashes
 333_kat_wycheproof_curves
 334_kat_nist_rfc_ciphers
-35_ini
-50_math_linalg
-80_vec_set_arc
-collections_linked_list

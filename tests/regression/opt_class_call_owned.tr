@@ -1,0 +1,119 @@
+# tests/regression/opt_class_call_owned.tr
+# An `Option[Class]` local bound to a call whose every return is `None` / `Some(<instance the Option owns>)`
+# (a fresh producer, or a local of the callee bound once to one) owns the payload and releases it at scope
+# exit; a fresh receiver temporary of such a method call is released after the statement. A callee that
+# may return a borrowed instance (`Some(self.f)`, `Some(param)`) must stay a leak, never a double free.
+# Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+mut dels: List[int] = []
+
+pub class M:
+    pub v: int
+    pub def __del__(self):
+        dels.append(self.v)
+
+pub class Holder:
+    pub m: M
+    pub k: int
+
+extend M:
+    pub def init(v: int) -> M:
+        mut m = M()
+        m.v = v
+        return m
+    # Owned: Some(<local bound once to a fresh instance>), None otherwise; the unused local is released.
+    pub def inv(self, bad: bool) -> Option[M]:
+        mut spare = M.init(100)
+        mut r = M.init(self.v + 1)
+        if bad:
+            return Option.None()
+        r.v = r.v + 1
+        return Option.Some(r)
+
+def find_fresh(k: int) -> Option[M]:
+    if k < 0:
+        return Option.None()
+    return Option.Some(M.init(k))
+
+def find_local(k: int) -> Option[M]:
+    mut b = M.init(k)
+    if k == 0:
+        return Option.None()
+    return Option.Some(b)
+
+# Borrowed returns: the Option does not own a reference.
+def find_field(h: Holder) -> Option[M]:
+    return Option.Some(h.m)
+
+def find_param(m: M) -> Option[M]:
+    return Option.Some(m)
+
+def use_fresh() -> int:
+    mut o = find_fresh(7)
+    mut n = 0
+    if o.is_some():
+        n = o.unwrap().v
+    return n
+
+def use_none() -> int:
+    mut o = find_fresh(0 - 1)
+    if o.is_none():
+        return 1
+    return 0
+
+def use_local() -> int:
+    mut o = find_local(5)
+    mut m = o.unwrap()
+    return m.v
+
+def use_local_none() -> int:
+    mut o = find_local(0)
+    if o.is_none():
+        return 1
+    return 0
+
+def use_match() -> int:
+    mut o = find_local(9)
+    match o:
+        case Option.Some(m):
+            return m.v
+        case Option.None:
+            return 0
+
+def use_method() -> int:
+    mut base = M.init(10)
+    mut o = base.inv(false)
+    return o.unwrap().v
+
+def use_temp_receiver() -> int:
+    mut o = M.init(20).inv(false)
+    return o.unwrap().v
+
+def use_borrowed() -> int:
+    mut h = Holder()
+    h.m = M.init(40)
+    mut o = find_field(h)
+    mut p = find_param(h.m)
+    return o.unwrap().v + p.unwrap().v
+
+def main():
+    mut t = TestRunner.init("opt_class_call_owned")
+    t.assert_eq_int(use_fresh(), 7, "fresh payload read")
+    t.assert_eq_int(len(dels), 1, "fresh payload released at scope exit")
+    t.assert_eq_int(use_none(), 1, "None")
+    t.assert_eq_int(len(dels), 1, "None releases nothing")
+    t.assert_eq_int(use_local(), 5, "local payload read")
+    t.assert_eq_int(len(dels), 2, "local payload released once (not double)")
+    t.assert_eq_int(use_local_none(), 1, "None path")
+    t.assert_eq_int(len(dels), 3, "None path released the callee's local")
+    t.assert_eq_int(use_match(), 9, "match binder borrows the payload")
+    t.assert_eq_int(len(dels), 4, "match: payload released once")
+    # inv(): `spare` is released by the callee, `r` goes to the caller; `base` is released by use_method.
+    t.assert_eq_int(use_method(), 12, "method payload read")
+    t.assert_eq_int(len(dels), 7, "method: spare + payload + base released")
+    t.assert_eq_int(use_temp_receiver(), 22, "temp receiver method")
+    t.assert_eq_int(len(dels), 10, "temp receiver: spare + payload + receiver released")
+    t.assert_eq_int(use_borrowed(), 80, "borrowed payloads stay valid")
+    t.assert_eq_int(len(dels), 11, "borrowed: the holder's instance is released exactly once")
+    t.summary()

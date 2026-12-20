@@ -127,3 +127,10 @@ tests/regression/generic_nested_infer.tr
 tests/regression/move_last_use.tr
 tests/regression/result_try_class_release.tr
 tests/regression/iter_protocol_release.tr
+tests/lang/35_ini.tr
+tests/lang/50_math_linalg.tr
+tests/lang/80_vec_set_arc.tr
+tests/regression/collections_linked_list.tr
+tests/regression/opt_class_call_owned.tr
+tests/regression/borrow_wrapper_temp_release.tr
+tests/regression/class_discard_return_elab.tr

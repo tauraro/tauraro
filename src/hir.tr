@@ -195,8 +195,14 @@ pub class HirFunction:
                                      # caller must NOT drop it (leak-safe). Only meaningful when
                                      # ret_ty is a heap class; computed by a whole-program
                                      # fixpoint in sema, consumed by codegen `_obj_expr_owns_ref`.
+    pub returns_plus1:    bool       # heap-class return NOT proven owned (returns_owned false) whose every return still hands back a
+                                     # reference of its own (codegen's return-time retain of a field / element / method-call
+                                     # result): a caller's fresh receiver / argument temporary of this call is released.
     pub returns_fresh_coll: bool     # collection-ownership inference: every return path yields a FRESH List/Dict/Set
                                      # (one reference the caller owns): codegen moves the result into an owning slot.
+    pub returns_opt_owned: bool      # Option[Class] ownership inference: every return is None or Some(<an instance the Option owns
+                                     # a reference of>) (fresh producer / local bound once to one): a local bound to the call
+                                     # owns its payload, and a fresh receiver temporary may be released after the statement.
     pub returns_fresh_tuple: bool    # tuple-ownership inference: every return path builds a FRESH tuple
     pub returns_fresh_clo: bool      # closure-ownership inference: every return path yields a FRESH heap closure env
                                      # (a tuple literal or a call to such a function), so the result owns

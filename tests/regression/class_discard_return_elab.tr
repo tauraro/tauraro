@@ -1,0 +1,88 @@
+# tests/regression/class_discard_return_elab.tr
+# 1. A discarded call result that carries its own reference (`doc.section(name)` as a statement) is released.
+# 2. `return p.parse()` where `p` is an owned class local and `parse` returns a class instance: the result is
+#    computed first, then `p` is released (the local used to leak because the return expression read it).
+# 3. A borrowing call result (`bag.items.get(0)` as a statement) is not released (no double free).
+# Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+mut dels: List[int] = []
+
+pub class Sec:
+    pub name: str
+    pub def __del__(self):
+        dels.append(1)
+
+pub class Doc:
+    pub secs: List[Sec]
+    pub def __del__(self):
+        dels.append(2)
+
+pub class Parser:
+    pub n: int
+    pub def __del__(self):
+        dels.append(3)
+
+extend Sec:
+    pub def init(name: str) -> Sec:
+        mut s = Sec()
+        s.name = name
+        return s
+
+extend Doc:
+    pub def init() -> Doc:
+        mut d = Doc()
+        d.secs = []
+        return d
+    # get-or-create: returns a stored instance (retained) or a new one that is stored too
+    pub def section(self, name: str) -> Sec:
+        mut i = 0
+        while i < self.secs.len():
+            mut s = self.secs.get(i)
+            if s.name == name: return s
+            i = i + 1
+        mut ns = Sec.init(name)
+        self.secs.append(ns)
+        return ns
+
+extend Parser:
+    pub def init(n: int) -> Parser:
+        mut p = Parser()
+        p.n = n
+        return p
+    pub def parse(self) -> Doc:
+        mut d = Doc.init()
+        mut i = 0
+        while i < self.n:
+            d.section("s" + str(i))
+            i = i + 1
+        return d
+    pub def count(self) -> int:
+        return self.n
+
+def parse_text(n: int) -> Doc:
+    mut p = Parser.init(n)
+    return p.parse()
+
+def parse_early(n: int) -> Doc:
+    mut p = Parser.init(n)
+    if n > 100:
+        return p.parse()
+    return p.parse()
+
+def main():
+    mut t = TestRunner.init("class_discard_return_elab")
+    mut d = parse_text(3)
+    t.assert_eq_int(len(d.secs), 3, "three sections created by discarded section() calls")
+    t.assert_eq_int(len(dels), 1, "the parser was released by the return")
+    d.section("s1")
+    d.section("new")
+    t.assert_eq_int(len(d.secs), 4, "get-or-create")
+    t.assert_eq_int(len(dels), 1, "discarded results released, none freed early")
+    mut d2 = parse_early(2)
+    t.assert_eq_int(len(d2.secs), 2, "early return path")
+    t.assert_eq_int(len(dels), 2, "second parser released")
+    d.secs.get(0)
+    t.assert_eq_int(len(dels), 2, "a discarded borrowed element is not released")
+    t.assert_eq_str(d.secs.get(0).name, "s0", "element still alive")
+    t.summary()
