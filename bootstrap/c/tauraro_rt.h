@@ -1197,6 +1197,12 @@ static _TrObjRegEnt* _tr_objreg = 0;
 static size_t _tr_objreg_cap = 0, _tr_objreg_used = 0;
 static volatile int _tr_objreg_lock_v = 0;
 #define _TR_OR_TOMB ((void*)1)
+/* Entries are stored MASKED (XOR with a constant that sets the high bits, so the value is never a
+ * valid heap address): LeakSanitizer scans this table for pointers, and raw entries made every
+ * leaked class instance look reachable, hiding real leaks from the --debug LSan gate. */
+#define _TR_OR_K ((uintptr_t)0xA5A5A5A5A5A5A5A5ULL)
+#define _TR_OR_M(p) ((void*)((uintptr_t)(p) ^ _TR_OR_K))
+#define _TR_OR_P(x) (((x) == 0 || (x) == _TR_OR_TOMB) ? (x) : _TR_OR_M(x))
 static inline void _tr_objreg_lock(void)   { while (__atomic_exchange_n(&_tr_objreg_lock_v, 1, __ATOMIC_ACQUIRE)) { } }
 static inline void _tr_objreg_unlock(void) { __atomic_store_n(&_tr_objreg_lock_v, 0, __ATOMIC_RELEASE); }
 static inline size_t _tr_objreg_hash(void* p) { uintptr_t b = (uintptr_t)p; b ^= b >> 17; b *= 0x9E3779B97F4A7C15ULL; return (size_t)(b >> 20); }
@@ -1217,9 +1223,10 @@ static void _tr_objreg_grow(void) {                 /* caller holds the lock */
 /* Slot of p in the table, or (size_t)-1 (caller holds the lock). */
 static size_t _tr_objreg_find(void* p) {
     if (!_tr_objreg_cap || !p || p == _TR_OR_TOMB) return (size_t)-1;
-    size_t h = _tr_objreg_hash(p) & (_tr_objreg_cap - 1);
+    void* q = _TR_OR_M(p);
+    size_t h = _tr_objreg_hash(q) & (_tr_objreg_cap - 1);
     while (_tr_objreg[h].p) {
-        if (_tr_objreg[h].p == p) return h;
+        if (_tr_objreg[h].p == q) return h;
         h = (h + 1) & (_tr_objreg_cap - 1);
     }
     return (size_t)-1;
@@ -1239,10 +1246,11 @@ void _tr_objreg_add(void* p, const _TrObjMeta* m) {
     if (!hooked) { hooked = 1; atexit(_tr_cycle_report); }
     if ((_tr_objreg_used + 1) * 2 > _tr_objreg_cap) _tr_objreg_grow();
     if (_tr_objreg_cap) {
-        size_t h = _tr_objreg_hash(p) & (_tr_objreg_cap - 1);
-        while (_tr_objreg[h].p && _tr_objreg[h].p != p) h = (h + 1) & (_tr_objreg_cap - 1);
+        void* q = _TR_OR_M(p);
+        size_t h = _tr_objreg_hash(q) & (_tr_objreg_cap - 1);
+        while (_tr_objreg[h].p && _tr_objreg[h].p != q) h = (h + 1) & (_tr_objreg_cap - 1);
         if (!_tr_objreg[h].p) _tr_objreg_used++;
-        _tr_objreg[h].p = p; _tr_objreg[h].m = m;
+        _tr_objreg[h].p = q; _tr_objreg[h].m = m;
     }
     _tr_objreg_unlock();
 }
@@ -1725,14 +1733,14 @@ static void _tr_cycle_report(void) {
     c.stack = (size_t*)calloc(n, sizeof(size_t));
     if (!c.gc || !c.reach || !c.stack) { _tr_objreg_unlock(); return; }
     for (i = 0; i < n; i++) {
-        void* p = _tr_objreg[i].p;
+        void* p = _TR_OR_P(_tr_objreg[i].p);
         if (!p || p == _TR_OR_TOMB) continue;
         size_t rc = *(size_t*)p;
         c.gc[i] = rc > (((size_t)-1) >> 3) ? (1LL << 40) : (long long)rc;   /* immortal = outside-held */
     }
     c.phase = 0;
     for (i = 0; i < n; i++) {
-        void* p = _tr_objreg[i].p;
+        void* p = _TR_OR_P(_tr_objreg[i].p);
         if (p && p != _TR_OR_TOMB && _tr_objreg[i].m && _tr_objreg[i].m->trace) _tr_objreg[i].m->trace(p, _tr_cyc_visit, &c);
     }
     for (k = 0; k < c.nbox; k++) {
@@ -1743,17 +1751,17 @@ static void _tr_cycle_report(void) {
     }
     c.phase = 1;
     for (i = 0; i < n; i++) {
-        void* p = _tr_objreg[i].p;
+        void* p = _TR_OR_P(_tr_objreg[i].p);
         if (p && p != _TR_OR_TOMB && c.gc[i] > 0 && !c.reach[i]) { c.reach[i] = 1; c.stack[c.sp++] = i; }
     }
     while (c.sp > 0) {
         size_t j = c.stack[--c.sp];
-        if (_tr_objreg[j].m && _tr_objreg[j].m->trace) _tr_objreg[j].m->trace(_tr_objreg[j].p, _tr_cyc_visit, &c);
+        if (_tr_objreg[j].m && _tr_objreg[j].m->trace) _tr_objreg[j].m->trace(_TR_OR_P(_tr_objreg[j].p), _tr_cyc_visit, &c);
     }
     /* Whatever is still unreached is held only by cycles: group by class. */
     const char* names[64]; long long counts[64]; size_t nn = 0; long long total = 0;
     for (i = 0; i < n; i++) {
-        void* p = _tr_objreg[i].p;
+        void* p = _TR_OR_P(_tr_objreg[i].p);
         if (!p || p == _TR_OR_TOMB || c.reach[i]) continue;
         const char* nm = _tr_objreg[i].m ? _tr_objreg[i].m->name : "?";
         total++;
