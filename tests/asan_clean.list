@@ -8,6 +8,7 @@ tests/lang/103_if_after_closure.tr
 tests/lang/104_alias_assign_no_free.tr
 tests/lang/108_list_str_index_assign.tr
 tests/lang/119_sandbox.tr
+tests/lang/150_compiler_fixes2.tr
 tests/lang/153_eval_once.tr
 tests/lang/154_hardening.tr
 tests/lang/156_power.tr
@@ -20,6 +21,7 @@ tests/lang/176_generic_user_free.tr
 tests/lang/190_box_unique.tr
 tests/lang/28_json.tr
 tests/lang/29_uuid.tr
+tests/lang/32_prof.tr
 tests/lang/35_ini.tr
 tests/lang/45_term.tr
 tests/lang/48_collections2.tr
@@ -53,12 +55,12 @@ tests/regression/arc_floor2.tr
 tests/regression/arc_option_weak_defer_fields.tr
 tests/regression/borrow_summary_consumers.tr
 tests/regression/borrow_summary_generics.tr
-tests/regression/c_name_collisions.tr
 tests/regression/class_method_shadows_numeric.tr
 tests/regression/closure_rc_env.tr
+tests/regression/c_name_collisions.tr
+tests/regression/collections_linked_list.tr
 tests/regression/coll_rc_fields.tr
 tests/regression/coll_rc_nested.tr
-tests/regression/collections_linked_list.tr
 tests/regression/defined_shift_and_float_cast.tr
 tests/regression/dict_coll_value_borrow.tr
 tests/regression/dict_keys_outlive_dict.tr
@@ -82,8 +84,9 @@ tests/regression/generic_freefn_dual_mono_decl.tr
 tests/regression/generic_global_del.tr
 tests/regression/generic_heap_class_retain.tr
 tests/regression/generic_nested_infer.tr
-tests/regression/generic_nested_type_args.tr
 tests/regression/generic_nested_type_args_drop.tr
+tests/regression/generic_nested_type_args_fn.tr
+tests/regression/generic_nested_type_args.tr
 tests/regression/generic_param_cast_to_pointer.tr
 tests/regression/getenv_null_for_unset_var.tr
 tests/regression/implicit_set_autodrop.tr
@@ -96,6 +99,7 @@ tests/regression/opt_class_rebind.tr
 tests/regression/option_result_ctor_infer.tr
 tests/regression/payload_coll_release.tr
 tests/regression/payload_str_binders.tr
+tests/regression/phase4_escape_walkers.tr
 tests/regression/phase5_dict_value_retain.tr
 tests/regression/pow_divmod_builtins.tr
 tests/regression/print_collection_formatters.tr

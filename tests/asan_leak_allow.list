@@ -54,13 +54,11 @@
 146_geo
 147_kv
 148_otel
-150_compiler_fixes2
 151_compiler_fixes3
 152_eval_order
 157_inference
 30_regex
 31_log
-32_prof
 33_csv
 34_xml
 36_lru
@@ -96,7 +94,6 @@ chan_str_tuple_fstring
 enum_payload_drop
 gen_multi_let_fresh_obj_arg
 mutex_inferred_str_payload
-phase4_escape_walkers
 runtime_mt_init_once
 shared_str_rc_threads
 thread_spawn_multiarg_shared
@@ -106,4 +103,3 @@ zlib_out_len_c_int_abi
 330_kat_hashes
 333_kat_wycheproof_curves
 334_kat_nist_rfc_ciphers
-generic_nested_type_args_fn
