@@ -414,6 +414,8 @@ pub class CGenerator:
     pub perceus_unwind_drops: int                 # stats: ? unwind-edge drops emitted
     pub perceus_ret_borrow_drops: int             # stats: return-borrow drops emitted
     pub perceus_scope_drops: int                  # stats: scope-exit drops emitted
+    pub gw_decls:         Vec[str]                # per open braced C block: lock-guard cleanup declarations hoisted to its top
+    pub gw_next_unbraced: bool                    # the next gen_block call emits into the enclosing C block (no braces of its own)
 
     pub def init() -> CGenerator:
         mut g = CGenerator()
@@ -551,6 +553,8 @@ pub class CGenerator:
         g.perceus_unwind_drops = 0
         g.perceus_ret_borrow_drops = 0
         g.perceus_scope_drops = 0
+        g.gw_decls = Vec[str].init(4)
+        g.gw_next_unbraced = false
         return g
 
     pub def next_temp(self) -> str:
@@ -12390,12 +12394,21 @@ pub class CGenerator:
                             case HirExpr.EMethodCall(au_obj, au_method, _, _):
                                 if not _is_invalid_ptr(au_obj as usize):
                                     mut au_oty = hir_expr_type(au_obj)
+                                    # The cleanup guard variable is DECLARED (NULL) at the top of the enclosing C
+                                    # block and only assigned here: an error-unwind `goto` earlier in the block then
+                                    # never jumps over the initialization of a cleanup variable (clang rejects that
+                                    # jump; gcc would run the cleanup on an uninitialized pointer). The guard still
+                                    # ends with its block, and a NULL guard's cleanup is a no-op.
+                                    mut _gw_top = self.gw_decls.len - 1
                                     if au_oty.name == "Mutex" and (au_method == "get" or au_method == "lock"):
-                                        self.w(pad + "__attribute__((cleanup(_tr_mutexbox_cleanup))) _TrMutexBox* __g_" + _sn + " = " + self.gen_expr(au_obj) + ";\n")
+                                        if _gw_top >= 0: self.gw_decls.set(_gw_top, self.gw_decls.get(_gw_top) + "__attribute__((cleanup(_tr_mutexbox_cleanup))) _TrMutexBox* __g_" + _sn + " = NULL;\n")
+                                        self.w(pad + "__g_" + _sn + " = " + self.gen_expr(au_obj) + ";\n")
                                     elif au_oty.name == "RwLock" and (au_method == "read" or au_method == "read_lock"):
-                                        self.w(pad + "__attribute__((cleanup(_tr_rwlbox_cleanup_r))) _TrRWLBox* __g_" + _sn + " = " + self.gen_expr(au_obj) + ";\n")
+                                        if _gw_top >= 0: self.gw_decls.set(_gw_top, self.gw_decls.get(_gw_top) + "__attribute__((cleanup(_tr_rwlbox_cleanup_r))) _TrRWLBox* __g_" + _sn + " = NULL;\n")
+                                        self.w(pad + "__g_" + _sn + " = " + self.gen_expr(au_obj) + ";\n")
                                     elif au_oty.name == "RwLock" and (au_method == "write" or au_method == "write_lock"):
-                                        self.w(pad + "__attribute__((cleanup(_tr_rwlbox_cleanup_w))) _TrRWLBox* __g_" + _sn + " = " + self.gen_expr(au_obj) + ";\n")
+                                        if _gw_top >= 0: self.gw_decls.set(_gw_top, self.gw_decls.get(_gw_top) + "__attribute__((cleanup(_tr_rwlbox_cleanup_w))) _TrRWLBox* __g_" + _sn + " = NULL;\n")
+                                        self.w(pad + "__g_" + _sn + " = " + self.gen_expr(au_obj) + ";\n")
                             case _: pass
                     self.w(pad + c_ty + " " + _sn)
                 if v as usize != 0 as usize:
@@ -13420,6 +13433,7 @@ pub class CGenerator:
                     usi = usi + 1
                 if us_defer:
                     self.w(pad + "/* unsafe block */\n")
+                    self.gw_next_unbraced = true
                     self.gen_block(b, indent)
                 else:
                     self.w(pad + "{ /* unsafe block */\n")
@@ -14419,8 +14433,18 @@ pub class CGenerator:
             i = i + 1
 
     pub def gen_block(self, b: HirBlock, indent: int):
-        if _is_invalid_ptr(b as usize): return
-        if _is_invalid_ptr(b.stmts as usize): return
+        if _is_invalid_ptr(b as usize) or _is_invalid_ptr(b.stmts as usize):
+            self.gw_next_unbraced = false
+            return
+        # Lock guards (see SLet guard emission) are declared at the top of their C block.
+        # A braced block buffers its text so the declarations can be prepended; an unbraced
+        # one (unsafe block with a defer) shares the enclosing C block and its decl list.
+        mut gw_unbraced = self.gw_next_unbraced
+        self.gw_next_unbraced = false
+        mut gw_saved_buf = self.buf
+        if not gw_unbraced:
+            self.gw_decls.push("")
+            self.buf = StringBuilder.init(1024)
         mut snaps = Vec[NameSnap].init(2)
         mut let_names = Map[str, bool].init(4)
         mut si = 0
@@ -14558,6 +14582,14 @@ pub class CGenerator:
         while ri >= 0:
             self.restore_name(snaps.get(ri))
             ri = ri - 1
+        if not gw_unbraced:
+            mut gw_text = self.buf.to_string().as_str()
+            mut gw_top2 = self.gw_decls.len - 1
+            mut gw_pre = self.gw_decls.get(gw_top2)
+            self.gw_decls.len = gw_top2
+            self.buf = gw_saved_buf
+            self.w(gw_pre)
+            self.w(gw_text)
 
     pub def gen_match(self, expr: Pointer[HirExpr], arms: Vec[HirMatchArm], indent: int):
         pad = _indent_str(indent)
