@@ -6032,6 +6032,8 @@ pub class CGenerator:
                 match callee.read():
                     case HirExpr.EIdent(cn, _, _):
                         if self.classes.contains(cn): return true
+                        # Stage 7A move intrinsics hand over a reference (moved, or retained on fallback)
+                        if cn == "_tr_move_from" or cn == "_tr_move_try": return true
                         return self._fn_owned_lookup(cn)
                     case _: return false
             case HirExpr.EMethodCall(recv, m, _, _):
@@ -7213,6 +7215,9 @@ pub class CGenerator:
                     if _mv_n != "" and (_kl_n == "_tr_move_from" or self.p_is_live_undropped(_mv_n)):
                         self.p_mark_dropped(_mv_n)
                         return _mv_v
+                    # not moved: the new local takes its own reference, by the value's kind
+                    if call_ty.name == "str": return "_tr_str_retain(" + _mv_v + ")"
+                    if self.is_heap_class_tn(self.resolve_generic_tyname(call_ty.name)): return "_tr_obj_retain(" + _mv_v + ")"
                     return "((" + self.type_to_c(call_ty) + ")_tr_coll_retain(" + _mv_v + "))"
                 # A rebound collection local: its value is parked on the frame's autorelease stack.
                 if (_kl_n == "_tr_coll_park" or _kl_n == "_tr_coll_park_retain") and args.len == 1:

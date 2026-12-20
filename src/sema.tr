@@ -7920,6 +7920,27 @@ extend Sema:
             match b.stmts.get(i).read():
                 case HirStmt.SLet(nm, _own, _mut2, _cst, _shr, _ty, val):
                     mut cn = _ty.name
+                    # OC-MIR Stage 7A for `str` and refcounted (non-generic) class locals: `t = s` at `s`'s last
+                    # use hands `s`'s reference over (same proof and intrinsics as the collection case below).
+                    # (a class with a user `free()` has its own move tracking, see the class-alias rule below)
+                    if (cn == "str" or (_ty.args.len == 0 and self._is_rc_class(cn) and self.classes.get(cn).generics.len == 0 and not self.class_method_exists(cn, "free"))) and hir_expr_type(val).name == cn:
+                        mut _mvo_src = self._om_move_src(b, i, nm, val)
+                        if _mvo_src != "":
+                            mut _mvo_fn = "_tr_move_try"
+                            mut _mvo_dcs = Vec[str].init(2)
+                            self._om_drop_classes_from(b, i + 1, _mvo_src, _mvo_dcs)
+                            if _mvo_dcs.len > 0:
+                                self._om_strip_from(b, i + 1, _mvo_src)
+                                _mvo_fn = "_tr_move_from"
+                            mut _mvo_args = Vec[Pointer[HirExpr]].init(1)
+                            _mvo_args.push(box_hirexpr(val.read()))
+                            unsafe:
+                                val.write(HirExpr.ECall(box_hirexpr(HirExpr.EIdent(_mvo_fn, _ty, false)), _mvo_args, _ty))
+                            mv_stmts.push(b.stmts.get(i))
+                            mv_vals.push(val)
+                            mv_srcs.push(_mvo_src)
+                            i = i + 1
+                            continue
                     if (cn == "def" or cn == "lambda" or cn == "" or cn == "auto" or cn == "any") and (self._fresh_closure_call(val) or self._is_heap_closure_val(val)):
                         if not self._block_has_drop_or_reassign(b, nm) and not self._block_has_reassign(b, nm):
                             if not self._def_unsafe_to_drop(nm, b):

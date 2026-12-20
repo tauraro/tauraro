@@ -1,4 +1,4 @@
-# OC-MIR Stage 7A: `ys = xs` at xs's last use is a move (no retain, one release); every other shape keeps
+# OC-MIR Stage 7A: `ys = xs` (collection, class instance or str) at xs's last use is a move (no retain, one release); every other shape keeps
 # the retain. ASan/LSan-clean: a wrong move is a double free, a missed release a leak.
 def mk(n: int) -> List[int]:
     mut xs: List[int] = []
@@ -83,6 +83,48 @@ def unwind(n: int) -> Result[int, str]:
     mut v = may_fail(n)?
     return Ok(v + b.len())
 
+class Tok:
+    v: int
+extend Tok:
+    pub def __del__(self):
+        DELS.append(1)
+
+DELS: List[int] = []
+
+def mktok(v: int) -> Tok:
+    mut t = Tok()
+    t.v = v
+    return t
+
+def cls_basic() -> int:
+    mut a = mktok(5)
+    mut b = a
+    return b.v
+
+def cls_early(c: bool) -> int:
+    mut a = mktok(6)
+    mut b = a
+    if c:
+        return b.v
+    return b.v + 1
+
+def cls_unwind(n: int) -> Result[int, str]:
+    mut a = mktok(7)
+    mut b = a
+    mut v = may_fail(n)?
+    return Ok(v + b.v)
+
+def str_basic() -> int:
+    mut s = "ab" + str(12)
+    mut t = s
+    mut u = t
+    return u.len()
+
+def str_lit() -> int:
+    mut s = "plain"
+    mut t = s
+    return t.len()
+
 def main():
     assert basic() == 3
     assert early_after(true) == 4 and early_after(false) == 5
@@ -100,4 +142,14 @@ def main():
     assert u1.is_ok() and u1.unwrap() == 4
     mut u2 = unwind(5)
     assert u2.is_err()
+    assert cls_basic() == 5
+    assert cls_early(true) == 6 and cls_early(false) == 7
+    assert DELS.len() == 3      # each moved instance destroyed exactly once
+    # (a class local of a `-> Result` function that uses `?` is not released yet -- a known open leak,
+    # independent of the move; these calls check only that the move is memory-safe on both paths)
+    mut c1 = cls_unwind(1)
+    assert c1.is_ok() and c1.unwrap() == 8
+    mut c2 = cls_unwind(9)
+    assert c2.is_err()
+    assert str_basic() == 4 and str_lit() == 5
     print("ok")
