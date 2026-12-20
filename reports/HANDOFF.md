@@ -92,3 +92,12 @@ means no runner was free: `gh run rerun <id> --failed`.
   update the gap row + CHANGELOG. The coordinator watches CI on every push and fixes or
   reassigns any red job.
 - Agent reports overstate sometimes: check the gap rows match what was really done.
+
+## OC-MIR Stage 7 status (2026-12-20)
+
+- 7A move at last use -- DONE for collections (0b32e175) and `str` / refcounted class locals (4e307bae): `b = a` at `a`'s last use hands its reference over (`_tr_move_from` / `_tr_move_try`, `_om_move_src` in sema; codegen marks the source dropped in the live tracker). Classes with a user `free()` and generic instances are excluded.
+- 7C cheaper refcounts in threaded programs -- DONE (93a6a9cb): a unique-owner release is an acquire load and a store instead of an atomic RMW once threads run (`_TR_RC_DEC1`, `_tr_coll_unique_mt`); `tests/concurrency/rt/rc_unique_stress.c`.
+- Leak gate fix -- DONE: masked `--debug` object-registry entries; 7 hidden class-instance leaks moved from the clean list to the allow-list. OPEN, in order: (1) a class local of a `-> Result` function using `?` is never released (move_last_use `cls_unwind`); (2) the Stage 6 cycle collector does not reclaim cycle_doubly_linked_list (150 allocations); (3) generic_nested_infer `Counter_make`; (4) std classes IniSection, Matrix, msgpack MPVal, ListNode. The cycle collector's candidate table still holds raw pointers (hides leaks of cyclic types from LSan) -- mask it too.
+- 7B (drop fast path for proven-unique values) and 7D (memory reuse) -- not started.
+- Known unrelated: a global `Atomic[int]` with an initialiser is a late C error.
+
