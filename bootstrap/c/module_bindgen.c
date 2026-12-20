@@ -98,9 +98,9 @@ __attribute__((malloc,returns_nonnull,hot)) CTok* CTok_init(long long kind, TrSt
 #line 24 "src/bindgen.tr"
     t->kind = kind;
 #line 25 "src/bindgen.tr"
-    TrStr _sfo_t9051 = t->text;
+    TrStr _sfo_t9218 = t->text;
     t->text = _tr_str_retain(text);
-    _tr_str_release(_sfo_t9051);
+    _tr_str_release(_sfo_t9218);
 #line 26 "src/bindgen.tr"
     return t;
 }
@@ -110,7 +110,7 @@ __attribute__((malloc,returns_nonnull,hot)) Bindgen* Bindgen_init(List_ptr* toks
 #line 307 "src/bindgen.tr"
     Bindgen* b = ((Bindgen*)_tr_obj_alloc(sizeof(Bindgen)));
 #line 308 "src/bindgen.tr"
-    { void* _cfn_t9054 = (void*)(((List_ptr*)_tr_coll_retain(toks))); void* _cfo_t9054 = (void*)(b->toks); b->toks = (List_ptr*)_cfn_t9054; _tr_ar_coll(_cfo_t9054, ({ static const _TrDropDesc _tdd_t9052 = {_TR_DK_OBJ, 0, _trdrop_CTok}; static const _TrDropDesc _tdd_t9053 = {_TR_DK_LIST_PTR, &_tdd_t9052, 0}; &_tdd_t9053; })); }
+    { void* _cfn_t9221 = (void*)(((List_ptr*)_tr_coll_retain(toks))); void* _cfo_t9221 = (void*)(b->toks); b->toks = (List_ptr*)_cfn_t9221; _tr_ar_coll(_cfo_t9221, ({ static const _TrDropDesc _tdd_t9219 = {_TR_DK_OBJ, 0, _trdrop_CTok}; static const _TrDropDesc _tdd_t9220 = {_TR_DK_LIST_PTR, &_tdd_t9219, 0}; &_tdd_t9220; })); }
 #line 309 "src/bindgen.tr"
     b->pos = 0LL;
 #line 310 "src/bindgen.tr"
@@ -126,11 +126,11 @@ __attribute__((malloc,returns_nonnull,hot)) Bindgen* Bindgen_init(List_ptr* toks
 #line 315 "src/bindgen.tr"
     b->n_structs = 0LL;
 #line 316 "src/bindgen.tr"
-    { void* _cfn_t9056 = (void*)(_tr_dict_new(64LL)); void* _cfo_t9056 = (void*)(b->seen); b->seen = (TrMap*)_cfn_t9056; _tr_ar_coll(_cfo_t9056, ({ static const _TrDropDesc _tdd_t9055 = {_TR_DK_DICT, 0, 0}; &_tdd_t9055; })); }
+    { void* _cfn_t9223 = (void*)(_tr_dict_new(64LL)); void* _cfo_t9223 = (void*)(b->seen); b->seen = (TrMap*)_cfn_t9223; _tr_ar_coll(_cfo_t9223, ({ static const _TrDropDesc _tdd_t9222 = {_TR_DK_DICT, 0, 0}; &_tdd_t9222; })); }
 #line 317 "src/bindgen.tr"
-    { void* _cfn_t9058 = (void*)((void*)List_TrStr_new()); void* _cfo_t9058 = (void*)(b->defined); b->defined = (List_TrStr*)_cfn_t9058; _tr_ar_coll(_cfo_t9058, ({ static const _TrDropDesc _tdd_t9057 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t9057; })); }
+    { void* _cfn_t9225 = (void*)((void*)List_TrStr_new()); void* _cfo_t9225 = (void*)(b->defined); b->defined = (List_TrStr*)_cfn_t9225; _tr_ar_coll(_cfo_t9225, ({ static const _TrDropDesc _tdd_t9224 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t9224; })); }
 #line 318 "src/bindgen.tr"
-    { void* _cfn_t9060 = (void*)(_runtime_symbols()); void* _cfo_t9060 = (void*)(b->skip_syms); b->skip_syms = (TrMap*)_cfn_t9060; _tr_ar_coll(_cfo_t9060, ({ static const _TrDropDesc _tdd_t9059 = {_TR_DK_DICT, 0, 0}; &_tdd_t9059; })); }
+    { void* _cfn_t9227 = (void*)(_runtime_symbols()); void* _cfo_t9227 = (void*)(b->skip_syms); b->skip_syms = (TrMap*)_cfn_t9227; _tr_ar_coll(_cfo_t9227, ({ static const _TrDropDesc _tdd_t9226 = {_TR_DK_DICT, 0, 0}; &_tdd_t9226; })); }
 #line 319 "src/bindgen.tr"
     b->n_skipped = 0LL;
 #line 320 "src/bindgen.tr"
@@ -171,7 +171,7 @@ __attribute__((hot)) void Bindgen_adv(Bindgen* self) {
 
 __attribute__((hot)) bool Bindgen_is_punct(Bindgen* self, TrStr p) {
 #line 337 "src/bindgen.tr"
-    return ((Bindgen_ck(self) == 4LL) && ({ TrStr _cmpa_t9061 = (Bindgen_ct(self)); TrStr _cmpb_t9062 = (p); _Bool _cmpr_t9063 = _tr_str_eqv(_cmpa_t9061, _cmpb_t9062); _tr_str_release(_cmpa_t9061); _cmpr_t9063; }));
+    return ((Bindgen_ck(self) == 4LL) && ({ TrStr _cmpa_t9228 = (Bindgen_ct(self)); TrStr _cmpb_t9229 = (p); _Bool _cmpr_t9230 = _tr_str_eqv(_cmpa_t9228, _cmpb_t9229); _tr_str_release(_cmpa_t9228); _cmpr_t9230; }));
 }
 
 __attribute__((hot)) long long Bindgen_nk(Bindgen* self) {
@@ -321,7 +321,7 @@ __attribute__((hot)) void Bindgen_skip_braces(Bindgen* self) {
 
 __attribute__((hot)) void Bindgen_skip_attributes(Bindgen* self) {
 #line 398 "src/bindgen.tr"
-    while (((Bindgen_ck(self) == 0LL) && (({ TrStr _cmpa_t9064 = (Bindgen_ct(self)); TrStr _cmpb_t9065 = (_tr_str_lit_len("__attribute__", 13LL)); _Bool _cmpr_t9066 = _tr_str_eqv(_cmpa_t9064, _cmpb_t9065); _tr_str_release(_cmpa_t9064); _cmpr_t9066; }) || ({ TrStr _cmpa_t9067 = (Bindgen_ct(self)); TrStr _cmpb_t9068 = (_tr_str_lit_len("__declspec", 10LL)); _Bool _cmpr_t9069 = _tr_str_eqv(_cmpa_t9067, _cmpb_t9068); _tr_str_release(_cmpa_t9067); _cmpr_t9069; })))) {
+    while (((Bindgen_ck(self) == 0LL) && (({ TrStr _cmpa_t9231 = (Bindgen_ct(self)); TrStr _cmpb_t9232 = (_tr_str_lit_len("__attribute__", 13LL)); _Bool _cmpr_t9233 = _tr_str_eqv(_cmpa_t9231, _cmpb_t9232); _tr_str_release(_cmpa_t9231); _cmpr_t9233; }) || ({ TrStr _cmpa_t9234 = (Bindgen_ct(self)); TrStr _cmpb_t9235 = (_tr_str_lit_len("__declspec", 10LL)); _Bool _cmpr_t9236 = _tr_str_eqv(_cmpa_t9234, _cmpb_t9235); _tr_str_release(_cmpa_t9234); _cmpr_t9236; })))) {
 #line 399 "src/bindgen.tr"
         Bindgen_adv(self);
 #line 400 "src/bindgen.tr"
@@ -367,7 +367,7 @@ __attribute__((hot)) List_TrStr* Bindgen_read_type_words(Bindgen* self) {
             } else if (((_tr_str_eqv((w), (_tr_str_lit_len("struct", 6LL))) || _tr_str_eqv((w), (_tr_str_lit_len("union", 5LL)))) || _tr_str_eqv((w), (_tr_str_lit_len("enum", 4LL))))) {
 #line 430 "src/bindgen.tr"
                 Bindgen_adv(self);
-            } else if (((((words->len >= 1LL) || (stars > 0LL)) && ({ __auto_type _ord_t9072 = (Bindgen_nk(self)); TrStr _at_t9071 = (Bindgen_nt(self)); __auto_type _wr = (_is_decl_term(_ord_t9072, _at_t9071)); _tr_str_release(_at_t9071); _wr; })) && (!_is_prim_type_word(w)))) {
+            } else if (((((words->len >= 1LL) || (stars > 0LL)) && ({ __auto_type _ord_t9239 = (Bindgen_nk(self)); TrStr _at_t9238 = (Bindgen_nt(self)); __auto_type _wr = (_is_decl_term(_ord_t9239, _at_t9238)); _tr_str_release(_at_t9238); _wr; })) && (!_is_prim_type_word(w)))) {
 #line 432 "src/bindgen.tr"
                 going = false;
             } else {
@@ -390,9 +390,9 @@ __attribute__((hot)) List_TrStr* Bindgen_read_type_words(Bindgen* self) {
 #line 441 "src/bindgen.tr"
     List_TrStr* res = (void*)List_TrStr_new();
 #line 442 "src/bindgen.tr"
-    ({ TrStr _at_t9073 = (_join_words(words)); List_TrStr_append(res, _at_t9073); _tr_str_release(_at_t9073); });
+    ({ TrStr _at_t9240 = (_join_words(words)); List_TrStr_append(res, _at_t9240); _tr_str_release(_at_t9240); });
 #line 443 "src/bindgen.tr"
-    ({ TrStr _at_t9074 = (_tr_str_wrap(_tr_int_to_str((long long)(stars)))); List_TrStr_append(res, _at_t9074); _tr_str_release(_at_t9074); });
+    ({ TrStr _at_t9241 = (_tr_str_wrap(_tr_int_to_str((long long)(stars)))); List_TrStr_append(res, _at_t9241); _tr_str_release(_at_t9241); });
 #line 444 "src/bindgen.tr"
     List_TrStr_free(words);
     return res;
@@ -409,7 +409,7 @@ __attribute__((hot)) void Bindgen_emit_func(Bindgen* self, TrStr ret_words, long
         return;
     }
 #line 452 "src/bindgen.tr"
-    ({ TrStr _sbt_t9075 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("    def ", 8LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->funcs, _sbt_t9075); _tr_str_release(_sbt_t9075); });
+    ({ TrStr _sbt_t9242 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("    def ", 8LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->funcs, _sbt_t9242); _tr_str_release(_sbt_t9242); });
 #line 453 "src/bindgen.tr"
     Bindgen_adv(self);
 #line 454 "src/bindgen.tr"
@@ -443,11 +443,11 @@ __attribute__((hot)) void Bindgen_emit_func(Bindgen* self, TrStr ret_words, long
 #line 467 "src/bindgen.tr"
         TrStr pbase = List_TrStr_get(tw, 0LL);
 #line 468 "src/bindgen.tr"
-        long long pstars = ({ TrStr _at_t9077 = (List_TrStr_get(tw, 1LL)); __auto_type _wr = (_to_int(_at_t9077)); _tr_str_release(_at_t9077); _wr; });
+        long long pstars = ({ TrStr _at_t9244 = (List_TrStr_get(tw, 1LL)); __auto_type _wr = (_to_int(_at_t9244)); _tr_str_release(_at_t9244); _wr; });
 #line 469 "src/bindgen.tr"
         TrStr pname = _tr_str_lit_len("", 0LL);
 #line 473 "src/bindgen.tr"
-        if ((Bindgen_is_punct(self, _tr_str_lit_len("(", 1LL)) && ({ TrStr _cmpa_t9078 = (Bindgen_nt(self)); TrStr _cmpb_t9079 = (_tr_str_lit_len("*", 1LL)); _Bool _cmpr_t9080 = _tr_str_eqv(_cmpa_t9078, _cmpb_t9079); _tr_str_release(_cmpa_t9078); _cmpr_t9080; }))) {
+        if ((Bindgen_is_punct(self, _tr_str_lit_len("(", 1LL)) && ({ TrStr _cmpa_t9245 = (Bindgen_nt(self)); TrStr _cmpb_t9246 = (_tr_str_lit_len("*", 1LL)); _Bool _cmpr_t9247 = _tr_str_eqv(_cmpa_t9245, _cmpb_t9246); _tr_str_release(_cmpa_t9245); _cmpr_t9247; }))) {
 #line 474 "src/bindgen.tr"
             Bindgen_adv(self);
 #line 475 "src/bindgen.tr"
@@ -458,9 +458,9 @@ __attribute__((hot)) void Bindgen_emit_func(Bindgen* self, TrStr ret_words, long
 #line 476 "src/bindgen.tr"
             if ((Bindgen_ck(self) == 0LL)) {
 #line 477 "src/bindgen.tr"
-                TrStr _strtmp_t9081 = Bindgen_ct(self);
+                TrStr _strtmp_t9248 = Bindgen_ct(self);
                 _tr_str_release(pname);
-                pname = _strtmp_t9081;
+                pname = _strtmp_t9248;
 #line 478 "src/bindgen.tr"
                 Bindgen_adv(self);
             }
@@ -474,14 +474,14 @@ __attribute__((hot)) void Bindgen_emit_func(Bindgen* self, TrStr ret_words, long
 #line 481 "src/bindgen.tr"
             if (_tr_str_eqv((pname), (_tr_str_lit_len("", 0LL)))) {
 #line 481 "src/bindgen.tr"
-                TrStr _strtmp_t9082 = ({ TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(argn)))); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("arg", 3LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; });
+                TrStr _strtmp_t9249 = ({ TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(argn)))); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("arg", 3LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; });
                 _tr_str_release(pname);
-                pname = _strtmp_t9082;
+                pname = _strtmp_t9249;
             }
 #line 482 "src/bindgen.tr"
             if (_is_tr_keyword(pname)) {
 #line 482 "src/bindgen.tr"
-                ({ TrStr _ap_t9083 = (_tr_str_lit_len("_", 1LL)); _tr_str_append(&pname, _ap_t9083); });
+                ({ TrStr _ap_t9250 = (_tr_str_lit_len("_", 1LL)); _tr_str_append(&pname, _ap_t9250); });
             }
 #line 483 "src/bindgen.tr"
             if ((!first)) {
@@ -491,7 +491,7 @@ __attribute__((hot)) void Bindgen_emit_func(Bindgen* self, TrStr ret_words, long
 #line 484 "src/bindgen.tr"
             first = false;
 #line 485 "src/bindgen.tr"
-            ({ TrStr _sbt_t9084 = (_tr_strx_concatv((pname), (_tr_str_lit_len(": Pointer[void]", 15LL)))); StringBuilder_append(self->funcs, _sbt_t9084); _tr_str_release(_sbt_t9084); });
+            ({ TrStr _sbt_t9251 = (_tr_strx_concatv((pname), (_tr_str_lit_len(": Pointer[void]", 15LL)))); StringBuilder_append(self->funcs, _sbt_t9251); _tr_str_release(_sbt_t9251); });
 #line 486 "src/bindgen.tr"
             argn = (argn + 1LL);
 #line 487 "src/bindgen.tr"
@@ -508,9 +508,9 @@ __attribute__((hot)) void Bindgen_emit_func(Bindgen* self, TrStr ret_words, long
 #line 489 "src/bindgen.tr"
         if ((Bindgen_ck(self) == 0LL)) {
 #line 490 "src/bindgen.tr"
-            TrStr _strtmp_t9085 = Bindgen_ct(self);
+            TrStr _strtmp_t9252 = Bindgen_ct(self);
             _tr_str_release(pname);
-            pname = _strtmp_t9085;
+            pname = _strtmp_t9252;
 #line 491 "src/bindgen.tr"
             Bindgen_adv(self);
         }
@@ -542,14 +542,14 @@ __attribute__((hot)) void Bindgen_emit_func(Bindgen* self, TrStr ret_words, long
 #line 499 "src/bindgen.tr"
         if (_tr_str_eqv((pname), (_tr_str_lit_len("", 0LL)))) {
 #line 500 "src/bindgen.tr"
-            TrStr _strtmp_t9086 = ({ TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(argn)))); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("arg", 3LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; });
+            TrStr _strtmp_t9253 = ({ TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(argn)))); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("arg", 3LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; });
             _tr_str_release(pname);
-            pname = _strtmp_t9086;
+            pname = _strtmp_t9253;
         }
 #line 501 "src/bindgen.tr"
         if (_is_tr_keyword(pname)) {
 #line 501 "src/bindgen.tr"
-            ({ TrStr _ap_t9087 = (_tr_str_lit_len("_", 1LL)); _tr_str_append(&pname, _ap_t9087); });
+            ({ TrStr _ap_t9254 = (_tr_str_lit_len("_", 1LL)); _tr_str_append(&pname, _ap_t9254); });
         }
 #line 502 "src/bindgen.tr"
         if ((!first)) {
@@ -559,7 +559,7 @@ __attribute__((hot)) void Bindgen_emit_func(Bindgen* self, TrStr ret_words, long
 #line 503 "src/bindgen.tr"
         first = false;
 #line 504 "src/bindgen.tr"
-        ({ TrStr _ord_t9088 = (({ TrStr _tr_cl = (_tr_strx_concatv((pname), (_tr_str_lit_len(": ", 2LL)))); TrStr _tr_cr = (map_type(pbase, pstars)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); StringBuilder_append(self->funcs, _ord_t9088); _tr_str_release(_ord_t9088); });
+        ({ TrStr _ord_t9255 = (({ TrStr _tr_cl = (_tr_strx_concatv((pname), (_tr_str_lit_len(": ", 2LL)))); TrStr _tr_cr = (map_type(pbase, pstars)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); StringBuilder_append(self->funcs, _ord_t9255); _tr_str_release(_ord_t9255); });
 #line 505 "src/bindgen.tr"
         argn = (argn + 1LL);
 #line 506 "src/bindgen.tr"
@@ -588,7 +588,7 @@ __attribute__((hot)) void Bindgen_emit_func(Bindgen* self, TrStr ret_words, long
 #line 511 "src/bindgen.tr"
     if ((!_tr_str_eqv((rt), (_tr_str_lit_len("void", 4LL))))) {
 #line 511 "src/bindgen.tr"
-        ({ TrStr _sbt_t9089 = (_tr_strx_concatv((_tr_str_lit_len(" -> ", 4LL)), (rt))); StringBuilder_append(self->funcs, _sbt_t9089); _tr_str_release(_sbt_t9089); });
+        ({ TrStr _sbt_t9256 = (_tr_strx_concatv((_tr_str_lit_len(" -> ", 4LL)), (rt))); StringBuilder_append(self->funcs, _sbt_t9256); _tr_str_release(_sbt_t9256); });
     }
 #line 512 "src/bindgen.tr"
     StringBuilder_append(self->funcs, _tr_str_lit_len("\n", 1LL));
@@ -621,7 +621,7 @@ __attribute__((hot)) void Bindgen_emit_struct(Bindgen* self, TrStr name, bool is
         StringBuilder_append(self->structs, _tr_str_lit_len("@union\n", 7LL));
     }
 #line 522 "src/bindgen.tr"
-    ({ TrStr _sbt_t9090 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("@value_type\npub class ", 22LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(":\n", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->structs, _sbt_t9090); _tr_str_release(_sbt_t9090); });
+    ({ TrStr _sbt_t9257 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("@value_type\npub class ", 22LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(":\n", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->structs, _sbt_t9257); _tr_str_release(_sbt_t9257); });
 #line 523 "src/bindgen.tr"
     Bindgen_adv(self);
 #line 524 "src/bindgen.tr"
@@ -631,7 +631,7 @@ __attribute__((hot)) void Bindgen_emit_struct(Bindgen* self, TrStr name, bool is
 #line 526 "src/bindgen.tr"
         long long floop_before = self->pos;
 #line 531 "src/bindgen.tr"
-        if ((({ TrStr _cmpa_t9091 = (Bindgen_ct(self)); TrStr _cmpb_t9092 = (_tr_str_lit_len("struct", 6LL)); _Bool _cmpr_t9093 = _tr_str_eqv(_cmpa_t9091, _cmpb_t9092); _tr_str_release(_cmpa_t9091); _cmpr_t9093; }) || ({ TrStr _cmpa_t9094 = (Bindgen_ct(self)); TrStr _cmpb_t9095 = (_tr_str_lit_len("union", 5LL)); _Bool _cmpr_t9096 = _tr_str_eqv(_cmpa_t9094, _cmpb_t9095); _tr_str_release(_cmpa_t9094); _cmpr_t9096; }))) {
+        if ((({ TrStr _cmpa_t9258 = (Bindgen_ct(self)); TrStr _cmpb_t9259 = (_tr_str_lit_len("struct", 6LL)); _Bool _cmpr_t9260 = _tr_str_eqv(_cmpa_t9258, _cmpb_t9259); _tr_str_release(_cmpa_t9258); _cmpr_t9260; }) || ({ TrStr _cmpa_t9261 = (Bindgen_ct(self)); TrStr _cmpb_t9262 = (_tr_str_lit_len("union", 5LL)); _Bool _cmpr_t9263 = _tr_str_eqv(_cmpa_t9261, _cmpb_t9262); _tr_str_release(_cmpa_t9261); _cmpr_t9263; }))) {
 #line 532 "src/bindgen.tr"
             long long nsave = self->pos;
 #line 533 "src/bindgen.tr"
@@ -654,7 +654,7 @@ __attribute__((hot)) void Bindgen_emit_struct(Bindgen* self, TrStr name, bool is
 #line 540 "src/bindgen.tr"
                     long long nb = self->pos;
 #line 557 "src/bindgen.tr"
-                    if ((({ TrStr _cmpa_t9099 = (Bindgen_ct(self)); TrStr _cmpb_t9100 = (_tr_str_lit_len("struct", 6LL)); _Bool _cmpr_t9101 = _tr_str_eqv(_cmpa_t9099, _cmpb_t9100); _tr_str_release(_cmpa_t9099); _cmpr_t9101; }) || ({ TrStr _cmpa_t9102 = (Bindgen_ct(self)); TrStr _cmpb_t9103 = (_tr_str_lit_len("union", 5LL)); _Bool _cmpr_t9104 = _tr_str_eqv(_cmpa_t9102, _cmpb_t9103); _tr_str_release(_cmpa_t9102); _cmpr_t9104; }))) {
+                    if ((({ TrStr _cmpa_t9266 = (Bindgen_ct(self)); TrStr _cmpb_t9267 = (_tr_str_lit_len("struct", 6LL)); _Bool _cmpr_t9268 = _tr_str_eqv(_cmpa_t9266, _cmpb_t9267); _tr_str_release(_cmpa_t9266); _cmpr_t9268; }) || ({ TrStr _cmpa_t9269 = (Bindgen_ct(self)); TrStr _cmpb_t9270 = (_tr_str_lit_len("union", 5LL)); _Bool _cmpr_t9271 = _tr_str_eqv(_cmpa_t9269, _cmpb_t9270); _tr_str_release(_cmpa_t9269); _cmpr_t9271; }))) {
 #line 558 "src/bindgen.tr"
                         Bindgen_adv(self);
 #line 559 "src/bindgen.tr"
@@ -682,7 +682,7 @@ __attribute__((hot)) void Bindgen_emit_struct(Bindgen* self, TrStr name, bool is
 #line 566 "src/bindgen.tr"
                     TrStr nbase = List_TrStr_get(ntw, 0LL);
 #line 567 "src/bindgen.tr"
-                    long long nstars = ({ TrStr _at_t9106 = (List_TrStr_get(ntw, 1LL)); __auto_type _wr = (_to_int(_at_t9106)); _tr_str_release(_at_t9106); _wr; });
+                    long long nstars = ({ TrStr _at_t9273 = (List_TrStr_get(ntw, 1LL)); __auto_type _wr = (_to_int(_at_t9273)); _tr_str_release(_at_t9273); _wr; });
 #line 568 "src/bindgen.tr"
                     bool nmore = true;
 #line 569 "src/bindgen.tr"
@@ -707,9 +707,9 @@ __attribute__((hot)) void Bindgen_emit_struct(Bindgen* self, TrStr name, bool is
 #line 577 "src/bindgen.tr"
                             if ((Bindgen_ck(self) == 1LL)) {
 #line 577 "src/bindgen.tr"
-                                TrStr _strtmp_t9107 = Bindgen_ct(self);
+                                TrStr _strtmp_t9274 = Bindgen_ct(self);
                                 _tr_str_release(narr);
-                                narr = _strtmp_t9107;
+                                narr = _strtmp_t9274;
                             }
 #line 578 "src/bindgen.tr"
                             while (((!Bindgen_is_punct(self, _tr_str_lit_len("]", 1LL))) && (Bindgen_ck(self) != 5LL))) {
@@ -729,10 +729,10 @@ __attribute__((hot)) void Bindgen_emit_struct(Bindgen* self, TrStr name, bool is
 #line 582 "src/bindgen.tr"
                         if ((nisarr && (!_tr_str_eqv((narr), (_tr_str_lit_len("", 0LL)))))) {
 #line 582 "src/bindgen.tr"
-                            ({ TrStr _at_t9108 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cr = (map_type(nbase, nstars)); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("[", 1LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("; ", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (narr)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("]", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(ntypes, _at_t9108); _tr_str_release(_at_t9108); });
+                            ({ TrStr _at_t9275 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cr = (map_type(nbase, nstars)); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("[", 1LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("; ", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (narr)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("]", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(ntypes, _at_t9275); _tr_str_release(_at_t9275); });
                         } else {
 #line 583 "src/bindgen.tr"
-                            ({ TrStr _at_t9109 = (map_type(nbase, nstars)); List_TrStr_append(ntypes, _at_t9109); _tr_str_release(_at_t9109); });
+                            ({ TrStr _at_t9276 = (map_type(nbase, nstars)); List_TrStr_append(ntypes, _at_t9276); _tr_str_release(_at_t9276); });
                         }
 #line 584 "src/bindgen.tr"
                         if (Bindgen_is_punct(self, _tr_str_lit_len(",", 1LL))) {
@@ -768,9 +768,9 @@ __attribute__((hot)) void Bindgen_emit_struct(Bindgen* self, TrStr name, bool is
 #line 590 "src/bindgen.tr"
                 if ((Bindgen_ck(self) == 0LL)) {
 #line 591 "src/bindgen.tr"
-                    TrStr _strtmp_t9110 = Bindgen_ct(self);
+                    TrStr _strtmp_t9277 = Bindgen_ct(self);
                     _tr_str_release(pfx);
-                    pfx = _strtmp_t9110;
+                    pfx = _strtmp_t9277;
 #line 592 "src/bindgen.tr"
                     Bindgen_adv(self);
                 }
@@ -793,12 +793,12 @@ __attribute__((hot)) void Bindgen_emit_struct(Bindgen* self, TrStr name, bool is
 #line 598 "src/bindgen.tr"
                     if ((!_tr_str_eqv((pfx), (_tr_str_lit_len("", 0LL))))) {
 #line 598 "src/bindgen.tr"
-                        TrStr _strtmp_t9111 = ({ TrStr _tr_cl = (_tr_strx_concatv((pfx), (_tr_str_lit_len("_", 1LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (nfn)); _tr_str_release(_tr_cl); _tr_cres; });
+                        TrStr _strtmp_t9278 = ({ TrStr _tr_cl = (_tr_strx_concatv((pfx), (_tr_str_lit_len("_", 1LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (nfn)); _tr_str_release(_tr_cl); _tr_cres; });
                         _tr_str_release(nfn);
-                        nfn = _strtmp_t9111;
+                        nfn = _strtmp_t9278;
                     }
 #line 599 "src/bindgen.tr"
-                    ({ TrStr _ord_t9112 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("    pub ", 8LL)), (nfn))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": ", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (List_TrStr_get(ntypes, nk)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->structs, _ord_t9112); _tr_str_release(_ord_t9112); });
+                    ({ TrStr _ord_t9279 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("    pub ", 8LL)), (nfn))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": ", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (List_TrStr_get(ntypes, nk)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->structs, _ord_t9279); _tr_str_release(_ord_t9279); });
 #line 600 "src/bindgen.tr"
                     nfields = (nfields + 1LL);
 #line 601 "src/bindgen.tr"
@@ -824,9 +824,9 @@ __attribute__((hot)) void Bindgen_emit_struct(Bindgen* self, TrStr name, bool is
 #line 606 "src/bindgen.tr"
         TrStr fbase = List_TrStr_get(tw, 0LL);
 #line 607 "src/bindgen.tr"
-        long long fstars = ({ TrStr _at_t9114 = (List_TrStr_get(tw, 1LL)); __auto_type _wr = (_to_int(_at_t9114)); _tr_str_release(_at_t9114); _wr; });
+        long long fstars = ({ TrStr _at_t9281 = (List_TrStr_get(tw, 1LL)); __auto_type _wr = (_to_int(_at_t9281)); _tr_str_release(_at_t9281); _wr; });
 #line 612 "src/bindgen.tr"
-        if ((Bindgen_is_punct(self, _tr_str_lit_len("(", 1LL)) && ({ TrStr _cmpa_t9115 = (Bindgen_nt(self)); TrStr _cmpb_t9116 = (_tr_str_lit_len("*", 1LL)); _Bool _cmpr_t9117 = _tr_str_eqv(_cmpa_t9115, _cmpb_t9116); _tr_str_release(_cmpa_t9115); _cmpr_t9117; }))) {
+        if ((Bindgen_is_punct(self, _tr_str_lit_len("(", 1LL)) && ({ TrStr _cmpa_t9282 = (Bindgen_nt(self)); TrStr _cmpb_t9283 = (_tr_str_lit_len("*", 1LL)); _Bool _cmpr_t9284 = _tr_str_eqv(_cmpa_t9282, _cmpb_t9283); _tr_str_release(_cmpa_t9282); _cmpr_t9284; }))) {
 #line 613 "src/bindgen.tr"
             Bindgen_adv(self);
 #line 614 "src/bindgen.tr"
@@ -839,9 +839,9 @@ __attribute__((hot)) void Bindgen_emit_struct(Bindgen* self, TrStr name, bool is
 #line 616 "src/bindgen.tr"
             if ((Bindgen_ck(self) == 0LL)) {
 #line 617 "src/bindgen.tr"
-                TrStr _strtmp_t9118 = Bindgen_ct(self);
+                TrStr _strtmp_t9285 = Bindgen_ct(self);
                 _tr_str_release(fpname);
-                fpname = _strtmp_t9118;
+                fpname = _strtmp_t9285;
 #line 618 "src/bindgen.tr"
                 Bindgen_adv(self);
             }
@@ -860,7 +860,7 @@ __attribute__((hot)) void Bindgen_emit_struct(Bindgen* self, TrStr name, bool is
 #line 622 "src/bindgen.tr"
             if ((!_tr_str_eqv((fpname), (_tr_str_lit_len("", 0LL))))) {
 #line 623 "src/bindgen.tr"
-                ({ TrStr _sbt_t9119 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("    pub ", 8LL)), (fpname))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": Pointer[void]\n", 16LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->structs, _sbt_t9119); _tr_str_release(_sbt_t9119); });
+                ({ TrStr _sbt_t9286 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("    pub ", 8LL)), (fpname))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": Pointer[void]\n", 16LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->structs, _sbt_t9286); _tr_str_release(_sbt_t9286); });
 #line 624 "src/bindgen.tr"
                 nfields = (nfields + 1LL);
             }
@@ -924,9 +924,9 @@ __attribute__((hot)) void Bindgen_emit_struct(Bindgen* self, TrStr name, bool is
 #line 650 "src/bindgen.tr"
                 if ((Bindgen_ck(self) == 1LL)) {
 #line 650 "src/bindgen.tr"
-                    TrStr _strtmp_t9120 = Bindgen_ct(self);
+                    TrStr _strtmp_t9287 = Bindgen_ct(self);
                     _tr_str_release(arrn);
-                    arrn = _strtmp_t9120;
+                    arrn = _strtmp_t9287;
                 }
 #line 651 "src/bindgen.tr"
                 while (((!Bindgen_is_punct(self, _tr_str_lit_len("]", 1LL))) && (Bindgen_ck(self) != 5LL))) {
@@ -941,7 +941,7 @@ __attribute__((hot)) void Bindgen_emit_struct(Bindgen* self, TrStr name, bool is
 #line 653 "src/bindgen.tr"
                 if ((!_tr_str_eqv((arrn), (_tr_str_lit_len("", 0LL))))) {
 #line 654 "src/bindgen.tr"
-                    ({ TrStr _ord_t9121 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("    pub ", 8LL)), (fname))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": [", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (map_type(fbase, dstars)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("; ", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (arrn)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("]\n", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->structs, _ord_t9121); _tr_str_release(_ord_t9121); });
+                    ({ TrStr _ord_t9288 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("    pub ", 8LL)), (fname))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": [", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (map_type(fbase, dstars)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("; ", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (arrn)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("]\n", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->structs, _ord_t9288); _tr_str_release(_ord_t9288); });
 #line 655 "src/bindgen.tr"
                     nfields = (nfields + 1LL);
 #line 656 "src/bindgen.tr"
@@ -952,7 +952,7 @@ __attribute__((hot)) void Bindgen_emit_struct(Bindgen* self, TrStr name, bool is
 #line 657 "src/bindgen.tr"
             if ((!is_arr)) {
 #line 658 "src/bindgen.tr"
-                ({ TrStr _ord_t9122 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("    pub ", 8LL)), (fname))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": ", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (map_type(fbase, dstars)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->structs, _ord_t9122); _tr_str_release(_ord_t9122); });
+                ({ TrStr _ord_t9289 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("    pub ", 8LL)), (fname))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": ", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (map_type(fbase, dstars)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->structs, _ord_t9289); _tr_str_release(_ord_t9289); });
 #line 659 "src/bindgen.tr"
                 nfields = (nfields + 1LL);
             }
@@ -1032,7 +1032,7 @@ __attribute__((hot)) void Bindgen_emit_enum(Bindgen* self, TrStr name) {
 #line 684 "src/bindgen.tr"
     if (((!_tr_str_eqv((name), (_tr_str_lit_len("", 0LL)))) && Bindgen_fresh(self, name))) {
 #line 684 "src/bindgen.tr"
-        ({ TrStr _sbt_t9123 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("type ", 5LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" = c_int\n", 9LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->types, _sbt_t9123); _tr_str_release(_sbt_t9123); });
+        ({ TrStr _sbt_t9290 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("type ", 5LL)), (name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" = c_int\n", 9LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->types, _sbt_t9290); _tr_str_release(_sbt_t9290); });
     }
 #line 685 "src/bindgen.tr"
     Bindgen_adv(self);
@@ -1071,7 +1071,7 @@ __attribute__((hot)) void Bindgen_emit_enum(Bindgen* self, TrStr name) {
 #line 702 "src/bindgen.tr"
             if ((Bindgen_ck(self) == 1LL)) {
 #line 703 "src/bindgen.tr"
-                ev = ({ TrStr _at_t9124 = (Bindgen_ct(self)); __auto_type _wr = (_to_int(_at_t9124)); _tr_str_release(_at_t9124); _wr; });
+                ev = ({ TrStr _at_t9291 = (Bindgen_ct(self)); __auto_type _wr = (_to_int(_at_t9291)); _tr_str_release(_at_t9291); _wr; });
 #line 704 "src/bindgen.tr"
                 Bindgen_adv(self);
 #line 705 "src/bindgen.tr"
@@ -1091,7 +1091,7 @@ __attribute__((hot)) void Bindgen_emit_enum(Bindgen* self, TrStr name) {
 #line 711 "src/bindgen.tr"
         if ((simple && Bindgen_fresh(self, ename))) {
 #line 712 "src/bindgen.tr"
-            ({ TrStr _ord_t9125 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("pub const ", 10LL)), (ename))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": c_int = ", 10LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(ev)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->consts, _ord_t9125); _tr_str_release(_ord_t9125); });
+            ({ TrStr _ord_t9292 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("pub const ", 10LL)), (ename))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": c_int = ", 10LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(ev)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->consts, _ord_t9292); _tr_str_release(_ord_t9292); });
 #line 713 "src/bindgen.tr"
             next_val = (ev + 1LL);
         }
@@ -1144,9 +1144,9 @@ __attribute__((hot)) void Bindgen_parse_decl(Bindgen* self) {
 #line 729 "src/bindgen.tr"
             if ((Bindgen_ck(self) == 0LL)) {
 #line 730 "src/bindgen.tr"
-                TrStr _strtmp_t9126 = Bindgen_ct(self);
+                TrStr _strtmp_t9293 = Bindgen_ct(self);
                 _tr_str_release(tag);
-                tag = _strtmp_t9126;
+                tag = _strtmp_t9293;
 #line 731 "src/bindgen.tr"
                 Bindgen_adv(self);
             }
@@ -1159,9 +1159,9 @@ __attribute__((hot)) void Bindgen_parse_decl(Bindgen* self) {
 #line 735 "src/bindgen.tr"
                 if (_tr_str_eqv((cname), (_tr_str_lit_len("", 0LL)))) {
 #line 735 "src/bindgen.tr"
-                    TrStr _strtmp_t9127 = _tr_str_retain(tag);
+                    TrStr _strtmp_t9294 = _tr_str_retain(tag);
                     _tr_str_release(cname);
-                    cname = _strtmp_t9127;
+                    cname = _strtmp_t9294;
                 }
 #line 736 "src/bindgen.tr"
                 Bindgen_emit_struct(self, cname, is_u);
@@ -1187,27 +1187,27 @@ __attribute__((hot)) void Bindgen_parse_decl(Bindgen* self) {
 #line 744 "src/bindgen.tr"
             if ((Bindgen_ck(self) == 0LL)) {
 #line 745 "src/bindgen.tr"
-                TrStr _strtmp_t9128 = Bindgen_ct(self);
+                TrStr _strtmp_t9295 = Bindgen_ct(self);
                 _tr_str_release(oname);
-                oname = _strtmp_t9128;
+                oname = _strtmp_t9295;
             }
 #line 746 "src/bindgen.tr"
             if ((((ostars > 0LL) && (!_tr_str_eqv((oname), (_tr_str_lit_len("", 0LL))))) && (!_tr_str_eqv((tag), (_tr_str_lit_len("", 0LL)))))) {
 #line 748 "src/bindgen.tr"
                 if (Bindgen_fresh(self, tag)) {
 #line 749 "src/bindgen.tr"
-                    ({ TrStr _sbt_t9129 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("pub class ", 10LL)), (tag))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(":\n    pass    # opaque handle\n\n", 31LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->structs, _sbt_t9129); _tr_str_release(_sbt_t9129); });
+                    ({ TrStr _sbt_t9296 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("pub class ", 10LL)), (tag))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(":\n    pass    # opaque handle\n\n", 31LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->structs, _sbt_t9296); _tr_str_release(_sbt_t9296); });
 #line 750 "src/bindgen.tr"
                     self->n_structs = (self->n_structs + 1LL);
                 }
 #line 751 "src/bindgen.tr"
                 if (Bindgen_fresh(self, oname)) {
 #line 752 "src/bindgen.tr"
-                    ({ TrStr _sbt_t9130 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("type ", 5LL)), (oname))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" = Pointer[", 11LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (tag)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("]\n", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->types, _sbt_t9130); _tr_str_release(_sbt_t9130); });
+                    ({ TrStr _sbt_t9297 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("type ", 5LL)), (oname))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" = Pointer[", 11LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (tag)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("]\n", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->types, _sbt_t9297); _tr_str_release(_sbt_t9297); });
                 }
             } else if (((!_tr_str_eqv((oname), (_tr_str_lit_len("", 0LL)))) && Bindgen_fresh(self, oname))) {
 #line 754 "src/bindgen.tr"
-                ({ TrStr _sbt_t9131 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("pub class ", 10LL)), (oname))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(":\n    pass    # opaque handle\n\n", 31LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->structs, _sbt_t9131); _tr_str_release(_sbt_t9131); });
+                ({ TrStr _sbt_t9298 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("pub class ", 10LL)), (oname))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(":\n    pass    # opaque handle\n\n", 31LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->structs, _sbt_t9298); _tr_str_release(_sbt_t9298); });
 #line 755 "src/bindgen.tr"
                 self->n_structs = (self->n_structs + 1LL);
             }
@@ -1255,7 +1255,7 @@ __attribute__((hot)) void Bindgen_parse_decl(Bindgen* self) {
 #line 769 "src/bindgen.tr"
             if (((!_tr_str_eqv((fpn), (_tr_str_lit_len("", 0LL)))) && Bindgen_fresh(self, fpn))) {
 #line 769 "src/bindgen.tr"
-                ({ TrStr _sbt_t9132 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("type ", 5LL)), (fpn))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" = Pointer[void]    # C function pointer\n", 41LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->types, _sbt_t9132); _tr_str_release(_sbt_t9132); });
+                ({ TrStr _sbt_t9299 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("type ", 5LL)), (fpn))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" = Pointer[void]    # C function pointer\n", 41LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->types, _sbt_t9299); _tr_str_release(_sbt_t9299); });
             }
 #line 770 "src/bindgen.tr"
             Bindgen_skip_to_semi(self);
@@ -1270,20 +1270,20 @@ __attribute__((hot)) void Bindgen_parse_decl(Bindgen* self) {
 #line 773 "src/bindgen.tr"
         TrStr abase = List_TrStr_get(tw, 0LL);
 #line 774 "src/bindgen.tr"
-        long long astars = ({ TrStr _at_t9134 = (List_TrStr_get(tw, 1LL)); __auto_type _wr = (_to_int(_at_t9134)); _tr_str_release(_at_t9134); _wr; });
+        long long astars = ({ TrStr _at_t9301 = (List_TrStr_get(tw, 1LL)); __auto_type _wr = (_to_int(_at_t9301)); _tr_str_release(_at_t9301); _wr; });
 #line 775 "src/bindgen.tr"
         TrStr aname = _tr_str_lit_len("", 0LL);
 #line 776 "src/bindgen.tr"
         if ((Bindgen_ck(self) == 0LL)) {
 #line 776 "src/bindgen.tr"
-            TrStr _strtmp_t9135 = Bindgen_ct(self);
+            TrStr _strtmp_t9302 = Bindgen_ct(self);
             _tr_str_release(aname);
-            aname = _strtmp_t9135;
+            aname = _strtmp_t9302;
         }
 #line 777 "src/bindgen.tr"
         if (((((!_tr_str_eqv((aname), (_tr_str_lit_len("", 0LL)))) && (!_tr_str_eqv((abase), (_tr_str_lit_len("", 0LL))))) && (!_tr_str_eqv((aname), (abase)))) && Bindgen_fresh(self, aname))) {
 #line 778 "src/bindgen.tr"
-            ({ TrStr _ord_t9136 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("type ", 5LL)), (aname))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" = ", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (map_type(abase, astars)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->types, _ord_t9136); _tr_str_release(_ord_t9136); });
+            ({ TrStr _ord_t9303 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("type ", 5LL)), (aname))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" = ", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (map_type(abase, astars)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->types, _ord_t9303); _tr_str_release(_ord_t9303); });
         }
 #line 779 "src/bindgen.tr"
         Bindgen_skip_to_semi(self);
@@ -1306,9 +1306,9 @@ __attribute__((hot)) void Bindgen_parse_decl(Bindgen* self) {
 #line 785 "src/bindgen.tr"
         if ((Bindgen_ck(self) == 0LL)) {
 #line 786 "src/bindgen.tr"
-            TrStr _strtmp_t9137 = Bindgen_ct(self);
+            TrStr _strtmp_t9304 = Bindgen_ct(self);
             _tr_str_release(tag2);
-            tag2 = _strtmp_t9137;
+            tag2 = _strtmp_t9304;
 #line 787 "src/bindgen.tr"
             Bindgen_adv(self);
         }
@@ -1324,7 +1324,7 @@ __attribute__((hot)) void Bindgen_parse_decl(Bindgen* self) {
 #line 794 "src/bindgen.tr"
         if (((Bindgen_is_punct(self, _tr_str_lit_len(";", 1LL)) && (!_tr_str_eqv((tag2), (_tr_str_lit_len("", 0LL))))) && Bindgen_fresh(self, tag2))) {
 #line 795 "src/bindgen.tr"
-            ({ TrStr _sbt_t9138 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("pub class ", 10LL)), (tag2))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(":\n    pass    # opaque (forward-declared)\n\n", 43LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->structs, _sbt_t9138); _tr_str_release(_sbt_t9138); });
+            ({ TrStr _sbt_t9305 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("pub class ", 10LL)), (tag2))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(":\n    pass    # opaque (forward-declared)\n\n", 43LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(self->structs, _sbt_t9305); _tr_str_release(_sbt_t9305); });
 #line 796 "src/bindgen.tr"
             self->n_structs = (self->n_structs + 1LL);
         }
@@ -1344,9 +1344,9 @@ __attribute__((hot)) void Bindgen_parse_decl(Bindgen* self) {
 #line 802 "src/bindgen.tr"
         if ((Bindgen_ck(self) == 0LL)) {
 #line 803 "src/bindgen.tr"
-            TrStr _strtmp_t9139 = Bindgen_ct(self);
+            TrStr _strtmp_t9306 = Bindgen_ct(self);
             _tr_str_release(etag);
-            etag = _strtmp_t9139;
+            etag = _strtmp_t9306;
 #line 804 "src/bindgen.tr"
             Bindgen_adv(self);
         }
@@ -1371,15 +1371,15 @@ __attribute__((hot)) void Bindgen_parse_decl(Bindgen* self) {
 #line 811 "src/bindgen.tr"
     TrStr rbase = List_TrStr_get(rw, 0LL);
 #line 812 "src/bindgen.tr"
-    long long rstars = ({ TrStr _at_t9141 = (List_TrStr_get(rw, 1LL)); __auto_type _wr = (_to_int(_at_t9141)); _tr_str_release(_at_t9141); _wr; });
+    long long rstars = ({ TrStr _at_t9308 = (List_TrStr_get(rw, 1LL)); __auto_type _wr = (_to_int(_at_t9308)); _tr_str_release(_at_t9308); _wr; });
 #line 813 "src/bindgen.tr"
     TrStr fname = _tr_str_lit_len("", 0LL);
 #line 814 "src/bindgen.tr"
     if ((Bindgen_ck(self) == 0LL)) {
 #line 815 "src/bindgen.tr"
-        TrStr _strtmp_t9142 = Bindgen_ct(self);
+        TrStr _strtmp_t9309 = Bindgen_ct(self);
         _tr_str_release(fname);
-        fname = _strtmp_t9142;
+        fname = _strtmp_t9309;
 #line 816 "src/bindgen.tr"
         Bindgen_adv(self);
     }
@@ -1457,9 +1457,9 @@ __attribute__((hot)) void Bindgen_parse_decl(Bindgen* self) {
 #line 851 "src/bindgen.tr"
         if ((Bindgen_ck(self) == 0LL)) {
 #line 852 "src/bindgen.tr"
-            TrStr _strtmp_t9143 = Bindgen_ct(self);
+            TrStr _strtmp_t9310 = Bindgen_ct(self);
             _tr_str_release(pdname);
-            pdname = _strtmp_t9143;
+            pdname = _strtmp_t9310;
 #line 853 "src/bindgen.tr"
             Bindgen_adv(self);
         }
@@ -1608,7 +1608,7 @@ __attribute__((hot)) List_ptr* tokenize_c(TrStr src) {
                 i = (i + 1LL);
             }
 #line 60 "src/bindgen.tr"
-            ({ TrStr _at_t9144 = (_tr_str_slicev((src), start, i)); List_ptr_append(toks, CTok_init(0LL, _at_t9144)); _tr_str_release(_at_t9144); });
+            ({ TrStr _at_t9311 = (_tr_str_slicev((src), start, i)); List_ptr_append(toks, CTok_init(0LL, _at_t9311)); _tr_str_release(_at_t9311); });
 #line 61 "src/bindgen.tr"
             continue;
         }
@@ -1622,7 +1622,7 @@ __attribute__((hot)) List_ptr* tokenize_c(TrStr src) {
                 i = (i + 1LL);
             }
 #line 65 "src/bindgen.tr"
-            ({ TrStr _at_t9145 = (_tr_str_slicev((src), start, i)); List_ptr_append(toks, CTok_init(1LL, _at_t9145)); _tr_str_release(_at_t9145); });
+            ({ TrStr _at_t9312 = (_tr_str_slicev((src), start, i)); List_ptr_append(toks, CTok_init(1LL, _at_t9312)); _tr_str_release(_at_t9312); });
 #line 66 "src/bindgen.tr"
             continue;
         }
@@ -1645,7 +1645,7 @@ __attribute__((hot)) List_ptr* tokenize_c(TrStr src) {
 #line 73 "src/bindgen.tr"
             i = (i + 1LL);
 #line 74 "src/bindgen.tr"
-            ({ TrStr _at_t9146 = (_tr_str_slicev((src), start, i)); List_ptr_append(toks, CTok_init(2LL, _at_t9146)); _tr_str_release(_at_t9146); });
+            ({ TrStr _at_t9313 = (_tr_str_slicev((src), start, i)); List_ptr_append(toks, CTok_init(2LL, _at_t9313)); _tr_str_release(_at_t9313); });
 #line 75 "src/bindgen.tr"
             continue;
         }
@@ -1668,12 +1668,12 @@ __attribute__((hot)) List_ptr* tokenize_c(TrStr src) {
 #line 82 "src/bindgen.tr"
             i = (i + 1LL);
 #line 83 "src/bindgen.tr"
-            ({ TrStr _at_t9147 = (_tr_str_slicev((src), start, i)); List_ptr_append(toks, CTok_init(3LL, _at_t9147)); _tr_str_release(_at_t9147); });
+            ({ TrStr _at_t9314 = (_tr_str_slicev((src), start, i)); List_ptr_append(toks, CTok_init(3LL, _at_t9314)); _tr_str_release(_at_t9314); });
 #line 84 "src/bindgen.tr"
             continue;
         }
 #line 85 "src/bindgen.tr"
-        ({ TrStr _at_t9148 = (_tr_str_slicev((src), i, (i + 1LL))); List_ptr_append(toks, CTok_init(4LL, _at_t9148)); _tr_str_release(_at_t9148); });
+        ({ TrStr _at_t9315 = (_tr_str_slicev((src), i, (i + 1LL))); List_ptr_append(toks, CTok_init(4LL, _at_t9315)); _tr_str_release(_at_t9315); });
 #line 86 "src/bindgen.tr"
         i = (i + 1LL);
     }
@@ -1844,25 +1844,25 @@ __attribute__((hot)) TrStr map_type(TrStr words, long long stars) {
 #line 126 "src/bindgen.tr"
     if ((stars <= 0LL)) {
 #line 126 "src/bindgen.tr"
-        TrStr _trret1002 = _tr_str_retain(base);
+        TrStr _trret1032 = _tr_str_retain(base);
         _tr_str_release(base);
-        return _trret1002;
+        return _trret1032;
     }
 #line 127 "src/bindgen.tr"
     TrStr inner = _tr_str_retain(base);
 #line 128 "src/bindgen.tr"
     if (_tr_str_eqv((base), (_tr_str_lit_len("c_char", 6LL)))) {
 #line 128 "src/bindgen.tr"
-        TrStr _strtmp_t9149 = _tr_str_lit_len("char", 4LL);
+        TrStr _strtmp_t9316 = _tr_str_lit_len("char", 4LL);
         _tr_str_release(inner);
-        inner = _strtmp_t9149;
+        inner = _strtmp_t9316;
     }
 #line 129 "src/bindgen.tr"
     if (_tr_str_eqv((base), (_tr_str_lit_len("void", 4LL)))) {
 #line 129 "src/bindgen.tr"
-        TrStr _strtmp_t9150 = _tr_str_lit_len("void", 4LL);
+        TrStr _strtmp_t9317 = _tr_str_lit_len("void", 4LL);
         _tr_str_release(inner);
-        inner = _strtmp_t9150;
+        inner = _strtmp_t9317;
     }
 #line 130 "src/bindgen.tr"
     TrStr ty = ({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("Pointer[", 8LL)), (inner))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("]", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
@@ -1871,35 +1871,35 @@ __attribute__((hot)) TrStr map_type(TrStr words, long long stars) {
 #line 132 "src/bindgen.tr"
     while ((d < stars)) {
 #line 133 "src/bindgen.tr"
-        TrStr _strtmp_t9151 = ({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("Pointer[", 8LL)), (ty))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("]", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
+        TrStr _strtmp_t9318 = ({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("Pointer[", 8LL)), (ty))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("]", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
         _tr_str_release(ty);
-        ty = _strtmp_t9151;
+        ty = _strtmp_t9318;
 #line 134 "src/bindgen.tr"
         d = (d + 1LL);
     }
 #line 135 "src/bindgen.tr"
-    TrStr _trret1003 = _tr_str_retain(ty);
+    TrStr _trret1033 = _tr_str_retain(ty);
     _tr_str_release(base);
     _tr_str_release(inner);
     _tr_str_release(ty);
-    return _trret1003;
+    return _trret1033;
 }
 
 __attribute__((hot)) TrMap* _runtime_symbols() {
 #line 145 "src/bindgen.tr"
     TrStr names = _tr_str_lit_len("printf fprintf sprintf snprintf vprintf vfprintf vsprintf vsnprintf scanf fscanf sscanf fopen fclose fread fwrite fseek ftell fgets fputs fgetc fputc getc putc getchar putchar puts perror fflush freopen setvbuf setbuf rewind remove rename tmpfile ungetc feof ferror clearerr ", 275LL);
 #line 146 "src/bindgen.tr"
-    ({ TrStr _ap_t9152 = (_tr_str_lit_len("malloc calloc realloc free aligned_alloc abort exit _Exit atexit quick_exit system getenv setenv unsetenv abs labs llabs atoi atol atoll atof strtol strtoul strtoll strtoull strtod strtof rand srand qsort bsearch div ldiv lldiv ", 228LL)); _tr_str_append(&names, _ap_t9152); });
+    ({ TrStr _ap_t9319 = (_tr_str_lit_len("malloc calloc realloc free aligned_alloc abort exit _Exit atexit quick_exit system getenv setenv unsetenv abs labs llabs atoi atol atoll atof strtol strtoul strtoll strtoull strtod strtof rand srand qsort bsearch div ldiv lldiv ", 228LL)); _tr_str_append(&names, _ap_t9319); });
 #line 147 "src/bindgen.tr"
-    ({ TrStr _ap_t9153 = (_tr_str_lit_len("memcpy memmove memset memcmp memchr strcpy strncpy strcat strncat strcmp strncmp strchr strrchr strstr strlen strnlen strdup strndup strtok strspn strcspn strpbrk strerror strcoll strxfrm strcasecmp strncasecmp ", 211LL)); _tr_str_append(&names, _ap_t9153); });
+    ({ TrStr _ap_t9320 = (_tr_str_lit_len("memcpy memmove memset memcmp memchr strcpy strncpy strcat strncat strcmp strncmp strchr strrchr strstr strlen strnlen strdup strndup strtok strspn strcspn strpbrk strerror strcoll strxfrm strcasecmp strncasecmp ", 211LL)); _tr_str_append(&names, _ap_t9320); });
 #line 148 "src/bindgen.tr"
-    ({ TrStr _ap_t9154 = (_tr_str_lit_len("sqrt sin cos tan asin acos atan atan2 sinh cosh tanh exp exp2 log log2 log10 pow cbrt hypot floor ceil round trunc fabs fmod ldexp frexp modf fmin fmax copysign nextafter nan isnan isinf signbit ", 195LL)); _tr_str_append(&names, _ap_t9154); });
+    ({ TrStr _ap_t9321 = (_tr_str_lit_len("sqrt sin cos tan asin acos atan atan2 sinh cosh tanh exp exp2 log log2 log10 pow cbrt hypot floor ceil round trunc fabs fmod ldexp frexp modf fmin fmax copysign nextafter nan isnan isinf signbit ", 195LL)); _tr_str_append(&names, _ap_t9321); });
 #line 149 "src/bindgen.tr"
-    ({ TrStr _ap_t9155 = (_tr_str_lit_len("read write open close lseek unlink stat fstat mkdir rmdir access dup dup2 pipe fork execve waitpid kill getpid ", 111LL)); _tr_str_append(&names, _ap_t9155); });
+    ({ TrStr _ap_t9322 = (_tr_str_lit_len("read write open close lseek unlink stat fstat mkdir rmdir access dup dup2 pipe fork execve waitpid kill getpid ", 111LL)); _tr_str_append(&names, _ap_t9322); });
 #line 150 "src/bindgen.tr"
-    ({ TrStr _ap_t9156 = (_tr_str_lit_len("CreateWindow CloseWindow CreateWindowExA CreateWindowExW GetMessage DispatchMessage MessageBox MessageBoxA MessageBoxW ", 119LL)); _tr_str_append(&names, _ap_t9156); });
+    ({ TrStr _ap_t9323 = (_tr_str_lit_len("CreateWindow CloseWindow CreateWindowExA CreateWindowExW GetMessage DispatchMessage MessageBox MessageBoxA MessageBoxW ", 119LL)); _tr_str_append(&names, _ap_t9323); });
 #line 153 "src/bindgen.tr"
-    ({ TrStr _ap_t9157 = (_tr_str_lit_len("Rectangle Ellipse Polygon Polyline Arc Chord Pie RoundRect LineTo MoveToEx FillRect FrameRect InvertRect DrawIcon DrawText DrawTextEx TextOut GetObject LoadImage CreateFont PlaySound Polygon PolyBezier ", 202LL)); _tr_str_append(&names, _ap_t9157); });
+    ({ TrStr _ap_t9324 = (_tr_str_lit_len("Rectangle Ellipse Polygon Polyline Arc Chord Pie RoundRect LineTo MoveToEx FillRect FrameRect InvertRect DrawIcon DrawText DrawTextEx TextOut GetObject LoadImage CreateFont PlaySound Polygon PolyBezier ", 202LL)); _tr_str_append(&names, _ap_t9324); });
 #line 154 "src/bindgen.tr"
     TrMap* m = _tr_dict_new(512LL);
 #line 155 "src/bindgen.tr"
@@ -1909,9 +1909,9 @@ __attribute__((hot)) TrMap* _runtime_symbols() {
 #line 157 "src/bindgen.tr"
     while ((i < parts->len)) {
 #line 158 "src/bindgen.tr"
-        if (({ TrStr _cmpa_t9158 = (List_TrStr_get(parts, i)); TrStr _cmpb_t9159 = (_tr_str_lit_len("", 0LL)); _Bool _cmpr_t9160 = !_tr_str_eqv(_cmpa_t9158, _cmpb_t9159); _tr_str_release(_cmpa_t9158); _cmpr_t9160; })) {
+        if (({ TrStr _cmpa_t9325 = (List_TrStr_get(parts, i)); TrStr _cmpb_t9326 = (_tr_str_lit_len("", 0LL)); _Bool _cmpr_t9327 = !_tr_str_eqv(_cmpa_t9325, _cmpb_t9326); _tr_str_release(_cmpa_t9325); _cmpr_t9327; })) {
 #line 158 "src/bindgen.tr"
-            ({ TrStr _dkt_t9161 = (List_TrStr_get(parts, i)); _tr_dict_set(m, _tr_strz(_dkt_t9161), true); _tr_str_release(_dkt_t9161); });
+            ({ TrStr _dkt_t9328 = (List_TrStr_get(parts, i)); _tr_dict_set(m, _tr_strz(_dkt_t9328), true); _tr_str_release(_dkt_t9328); });
         }
 #line 159 "src/bindgen.tr"
         i = (i + 1LL);
@@ -1957,21 +1957,21 @@ __attribute__((hot)) TrStr _join_words(List_TrStr* words) {
 #line 182 "src/bindgen.tr"
         if ((i > 0LL)) {
 #line 182 "src/bindgen.tr"
-            TrStr _strtmp_t9163 = _tr_strx_concatv((s), (_tr_str_lit_len(" ", 1LL)));
+            TrStr _strtmp_t9330 = _tr_strx_concatv((s), (_tr_str_lit_len(" ", 1LL)));
             _tr_str_release(s);
-            s = _strtmp_t9163;
+            s = _strtmp_t9330;
         }
 #line 183 "src/bindgen.tr"
-        TrStr _strtmp_t9165 = ({ TrStr _tr_cr = (List_TrStr_get(words, i)); TrStr _tr_cres = _tr_strx_concatv((s), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; });
+        TrStr _strtmp_t9332 = ({ TrStr _tr_cr = (List_TrStr_get(words, i)); TrStr _tr_cres = _tr_strx_concatv((s), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; });
         _tr_str_release(s);
-        s = _strtmp_t9165;
+        s = _strtmp_t9332;
 #line 184 "src/bindgen.tr"
         i = (i + 1LL);
     }
 #line 185 "src/bindgen.tr"
-    TrStr _trret1004 = _tr_str_retain(s);
+    TrStr _trret1034 = _tr_str_retain(s);
     _tr_str_release(s);
-    return _trret1004;
+    return _trret1034;
 }
 
 __attribute__((hot)) long long _to_int(TrStr s) {
@@ -2219,7 +2219,7 @@ __attribute__((hot)) TrStr _rename_word(TrStr text, TrStr old, TrStr new_) {
 #line 887 "src/bindgen.tr"
         bool matched = false;
 #line 888 "src/bindgen.tr"
-        if ((((i + ol) <= n) && ({ TrStr _cmpa_t9166 = (_tr_str_slicev((text), i, (i + ol))); TrStr _cmpb_t9167 = (old); _Bool _cmpr_t9168 = _tr_str_eqv(_cmpa_t9166, _cmpb_t9167); _tr_str_release(_cmpa_t9166); _cmpr_t9168; }))) {
+        if ((((i + ol) <= n) && ({ TrStr _cmpa_t9333 = (_tr_str_slicev((text), i, (i + ol))); TrStr _cmpb_t9334 = (old); _Bool _cmpr_t9335 = _tr_str_eqv(_cmpa_t9333, _cmpb_t9334); _tr_str_release(_cmpa_t9333); _cmpr_t9335; }))) {
 #line 889 "src/bindgen.tr"
             bool before_ok = ((i == 0LL) || (!_is_ident_byte(_tr_str_at((text), (long long)((i - 1LL))))));
 #line 890 "src/bindgen.tr"
@@ -2237,7 +2237,7 @@ __attribute__((hot)) TrStr _rename_word(TrStr text, TrStr old, TrStr new_) {
 #line 895 "src/bindgen.tr"
         if ((!matched)) {
 #line 896 "src/bindgen.tr"
-            ({ TrStr _sbt_t9169 = (_tr_str_slicev((text), i, (i + 1LL))); StringBuilder_append(sb, _sbt_t9169); _tr_str_release(_sbt_t9169); });
+            ({ TrStr _sbt_t9336 = (_tr_str_slicev((text), i, (i + 1LL))); StringBuilder_append(sb, _sbt_t9336); _tr_str_release(_sbt_t9336); });
 #line 897 "src/bindgen.tr"
             i = (i + 1LL);
         }
@@ -2291,9 +2291,9 @@ __attribute__((hot)) TrStr _marker_file(TrStr line) {
         return _tr_str_lit_len("", 0LL);
     }
 #line 918 "src/bindgen.tr"
-    TrStr _trret1005 = _tr_str_slicev((rest), 0LL, q2);
+    TrStr _trret1035 = _tr_str_slicev((rest), 0LL, q2);
     _tr_str_release(rest);
-    return _trret1005;
+    return _trret1035;
 }
 
 __attribute__((hot)) bool _marker_is_system(TrStr line) {
@@ -2315,9 +2315,9 @@ __attribute__((hot)) bool _marker_is_system(TrStr line) {
         return false;
     }
 #line 931 "src/bindgen.tr"
-    bool _trret1006 = ({ TrStr _rt_t9170 = (_tr_str_slicev((rest), (q2 + 1LL), _tr_str_lenv((rest)))); __auto_type _wr = ((_tr_str_index_ofv((_rt_t9170), (_tr_str_lit_len(" 3", 2LL))) >= 0LL)); _tr_str_release(_rt_t9170); _wr; });
+    bool _trret1036 = ({ TrStr _rt_t9337 = (_tr_str_slicev((rest), (q2 + 1LL), _tr_str_lenv((rest)))); __auto_type _wr = ((_tr_str_index_ofv((_rt_t9337), (_tr_str_lit_len(" 3", 2LL))) >= 0LL)); _tr_str_release(_rt_t9337); _wr; });
     _tr_str_release(rest);
-    return _trret1006;
+    return _trret1036;
 }
 
 __attribute__((hot)) TrStr _filter_to_target(TrStr raw, TrStr target) {
@@ -2336,7 +2336,7 @@ __attribute__((hot)) TrStr _filter_to_target(TrStr raw, TrStr target) {
 #line 943 "src/bindgen.tr"
         i = (i + 1LL);
 #line 944 "src/bindgen.tr"
-        if (({ TrStr _cmpa_t9171 = (_marker_file(ln)); TrStr _cmpb_t9172 = (_tr_str_lit_len("", 0LL)); _Bool _cmpr_t9173 = !_tr_str_eqv(_cmpa_t9171, _cmpb_t9172); _tr_str_release(_cmpa_t9171); _cmpr_t9173; })) {
+        if (({ TrStr _cmpa_t9338 = (_marker_file(ln)); TrStr _cmpb_t9339 = (_tr_str_lit_len("", 0LL)); _Bool _cmpr_t9340 = !_tr_str_eqv(_cmpa_t9338, _cmpb_t9339); _tr_str_release(_cmpa_t9338); _cmpr_t9340; })) {
 #line 945 "src/bindgen.tr"
             cur_ok = (!_marker_is_system(ln));
 #line 946 "src/bindgen.tr"
@@ -2353,10 +2353,10 @@ __attribute__((hot)) TrStr _filter_to_target(TrStr raw, TrStr target) {
         _tr_str_release(ln);
     }
 #line 950 "src/bindgen.tr"
-    TrStr _trret1007 = StringObj_as_str(StringBuilder_to_string(sb));
+    TrStr _trret1037 = StringObj_as_str(StringBuilder_to_string(sb));
     List_TrStr_free(lines);
     StringBuilder__tr_fn_free(sb);
-    return _trret1007;
+    return _trret1037;
 }
 
 __attribute__((hot)) TrStr _macro_name(TrStr rest) {
@@ -2384,14 +2384,14 @@ __attribute__((hot)) TrMap* _load_baseline(TrStr cc) {
 #line 965 "src/bindgen.tr"
     write_file(_tr_str_lit_len("_bindgen_empty.h", 16LL), _tr_str_lit_len("", 0LL));
 #line 966 "src/bindgen.tr"
-    ({ TrStr _aet_t9174 = (_tr_strx_concatv((cc), (_tr_str_lit_len(" -E -dM \"_bindgen_empty.h\" > \"_bindgen_base.i\" 2>_bindgen_err.txt", 65LL)))); _tr_system(_aet_t9174.data); _tr_str_release(_aet_t9174); });
+    ({ TrStr _aet_t9341 = (_tr_strx_concatv((cc), (_tr_str_lit_len(" -E -dM \"_bindgen_empty.h\" > \"_bindgen_base.i\" 2>_bindgen_err.txt", 65LL)))); _tr_system(_aet_t9341.data); _tr_str_release(_aet_t9341); });
 #line 967 "src/bindgen.tr"
     if ((!file_exists(_tr_str_lit_len("_bindgen_base.i", 15LL)))) {
 #line 967 "src/bindgen.tr"
         return m;
     }
 #line 968 "src/bindgen.tr"
-    List_TrStr* lines = ({ TrStr _rt_t9175 = (read_file(_tr_str_lit_len("_bindgen_base.i", 15LL))); __auto_type _wr = (_tr_str_splitv((_rt_t9175), (_tr_str_lit_len("\n", 1LL)))); _tr_str_release(_rt_t9175); _wr; });
+    List_TrStr* lines = ({ TrStr _rt_t9342 = (read_file(_tr_str_lit_len("_bindgen_base.i", 15LL))); __auto_type _wr = (_tr_str_splitv((_rt_t9342), (_tr_str_lit_len("\n", 1LL)))); _tr_str_release(_rt_t9342); _wr; });
 #line 969 "src/bindgen.tr"
     long long i = 0LL;
 #line 970 "src/bindgen.tr"
@@ -2407,7 +2407,7 @@ __attribute__((hot)) TrMap* _load_baseline(TrStr cc) {
             continue;
         }
 #line 974 "src/bindgen.tr"
-        TrStr nm = ({ TrStr _at_t9177 = (_tr_str_slicev((ln), 8LL, _tr_str_lenv((ln)))); __auto_type _wr = (_macro_name(_at_t9177)); _tr_str_release(_at_t9177); _wr; });
+        TrStr nm = ({ TrStr _at_t9344 = (_tr_str_slicev((ln), 8LL, _tr_str_lenv((ln)))); __auto_type _wr = (_macro_name(_at_t9344)); _tr_str_release(_at_t9344); _wr; });
 #line 975 "src/bindgen.tr"
         if ((!_tr_str_eqv((nm), (_tr_str_lit_len("", 0LL))))) {
 #line 975 "src/bindgen.tr"
@@ -2430,13 +2430,13 @@ __attribute__((hot)) TrMap* _target_define_names(TrStr header) {
         return m;
     }
 #line 983 "src/bindgen.tr"
-    List_TrStr* lines = ({ TrStr _rt_t9178 = (read_file(header)); __auto_type _wr = (_tr_str_splitv((_rt_t9178), (_tr_str_lit_len("\n", 1LL)))); _tr_str_release(_rt_t9178); _wr; });
+    List_TrStr* lines = ({ TrStr _rt_t9345 = (read_file(header)); __auto_type _wr = (_tr_str_splitv((_rt_t9345), (_tr_str_lit_len("\n", 1LL)))); _tr_str_release(_rt_t9345); _wr; });
 #line 984 "src/bindgen.tr"
     long long i = 0LL;
 #line 985 "src/bindgen.tr"
     while ((i < lines->len)) {
 #line 986 "src/bindgen.tr"
-        TrStr ln = ({ TrStr _at_t9180 = (List_TrStr_get(lines, i)); __auto_type _wr = (_lstrip(_at_t9180)); _tr_str_release(_at_t9180); _wr; });
+        TrStr ln = ({ TrStr _at_t9347 = (List_TrStr_get(lines, i)); __auto_type _wr = (_lstrip(_at_t9347)); _tr_str_release(_at_t9347); _wr; });
 #line 987 "src/bindgen.tr"
         i = (i + 1LL);
 #line 988 "src/bindgen.tr"
@@ -2446,7 +2446,7 @@ __attribute__((hot)) TrMap* _target_define_names(TrStr header) {
             continue;
         }
 #line 989 "src/bindgen.tr"
-        TrStr nm = ({ TrStr _at_t9181 = (_tr_str_slicev((ln), 8LL, _tr_str_lenv((ln)))); __auto_type _wr = (_macro_name(_at_t9181)); _tr_str_release(_at_t9181); _wr; });
+        TrStr nm = ({ TrStr _at_t9348 = (_tr_str_slicev((ln), 8LL, _tr_str_lenv((ln)))); __auto_type _wr = (_macro_name(_at_t9348)); _tr_str_release(_at_t9348); _wr; });
 #line 990 "src/bindgen.tr"
         if ((!_tr_str_eqv((nm), (_tr_str_lit_len("", 0LL))))) {
 #line 990 "src/bindgen.tr"
@@ -2619,23 +2619,23 @@ __attribute__((hot)) TrStr _opaque_fallbacks(TrStr body, TrMap* defined) {
 #line 1064 "src/bindgen.tr"
         if ((c == 58LL)) {
 #line 1065 "src/bindgen.tr"
-            TrStr _strtmp_t9184 = _ident_at(body, (i + 1LL));
+            TrStr _strtmp_t9351 = _ident_at(body, (i + 1LL));
             _tr_str_release(nm);
-            nm = _strtmp_t9184;
+            nm = _strtmp_t9351;
 #line 1065 "src/bindgen.tr"
             i = (i + 1LL);
         } else if ((((c == 45LL) && ((i + 1LL) < n)) && (_tr_str_at((body), (long long)((i + 1LL))) == 62LL))) {
 #line 1067 "src/bindgen.tr"
-            TrStr _strtmp_t9185 = _ident_at(body, (i + 2LL));
+            TrStr _strtmp_t9352 = _ident_at(body, (i + 2LL));
             _tr_str_release(nm);
-            nm = _strtmp_t9185;
+            nm = _strtmp_t9352;
 #line 1067 "src/bindgen.tr"
             i = (i + 2LL);
         } else if ((c == 91LL)) {
 #line 1069 "src/bindgen.tr"
-            TrStr _strtmp_t9186 = _ident_at(body, (i + 1LL));
+            TrStr _strtmp_t9353 = _ident_at(body, (i + 1LL));
             _tr_str_release(nm);
-            nm = _strtmp_t9186;
+            nm = _strtmp_t9353;
 #line 1069 "src/bindgen.tr"
             i = (i + 1LL);
         } else {
@@ -2681,7 +2681,7 @@ __attribute__((hot)) TrStr _opaque_fallbacks(TrStr body, TrMap* defined) {
 #line 1079 "src/bindgen.tr"
     if ((order->len == 0LL)) {
 #line 1079 "src/bindgen.tr"
-        Dict_free(want);
+        _tr_drop_val((void*)(want), ({ static const _TrDropDesc _tdd_t9354 = {_TR_DK_DICT, 0, 0}; &_tdd_t9354; }));
         List_TrStr_free(order);
         return _tr_str_lit_len("", 0LL);
     }
@@ -2696,18 +2696,18 @@ __attribute__((hot)) TrStr _opaque_fallbacks(TrStr body, TrMap* defined) {
 #line 1084 "src/bindgen.tr"
     while ((k < order->len)) {
 #line 1085 "src/bindgen.tr"
-        ({ TrStr _sbt_t9187 = (({ TrStr _tr_cl = (({ TrStr _tr_cr = (List_TrStr_get(order, k)); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("type ", 5LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" = Pointer[void]\n", 17LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sb, _sbt_t9187); _tr_str_release(_sbt_t9187); });
+        ({ TrStr _sbt_t9355 = (({ TrStr _tr_cl = (({ TrStr _tr_cr = (List_TrStr_get(order, k)); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("type ", 5LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" = Pointer[void]\n", 17LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sb, _sbt_t9355); _tr_str_release(_sbt_t9355); });
 #line 1086 "src/bindgen.tr"
         k = (k + 1LL);
     }
 #line 1087 "src/bindgen.tr"
     StringBuilder_append(sb, _tr_str_lit_len("\n", 1LL));
 #line 1088 "src/bindgen.tr"
-    TrStr _trret1008 = StringObj_as_str(StringBuilder_to_string(sb));
-    Dict_free(want);
+    TrStr _trret1038 = StringObj_as_str(StringBuilder_to_string(sb));
+    _tr_drop_val((void*)(want), ({ static const _TrDropDesc _tdd_t9356 = {_TR_DK_DICT, 0, 0}; &_tdd_t9356; }));
     List_TrStr_free(order);
     StringBuilder__tr_fn_free(sb);
-    return _trret1008;
+    return _trret1038;
 }
 
 __attribute__((hot)) bool _is_single_string_literal(TrStr val) {
@@ -2876,7 +2876,7 @@ __attribute__((hot)) void emit_defines(Bindgen* bg, TrStr defs, TrMap* baseline,
             continue;
         }
 #line 1149 "src/bindgen.tr"
-        TrStr val = ({ TrStr _at_t9188 = (_tr_str_slicev((rest), (sp + 1LL), _tr_str_lenv((rest)))); __auto_type _wr = (_lstrip(_at_t9188)); _tr_str_release(_at_t9188); _wr; });
+        TrStr val = ({ TrStr _at_t9357 = (_tr_str_slicev((rest), (sp + 1LL), _tr_str_lenv((rest)))); __auto_type _wr = (_lstrip(_at_t9357)); _tr_str_release(_at_t9357); _wr; });
 #line 1150 "src/bindgen.tr"
         if ((_tr_str_lenv((val)) == 0LL)) {
 #line 1150 "src/bindgen.tr"
@@ -2893,7 +2893,7 @@ __attribute__((hot)) void emit_defines(Bindgen* bg, TrStr defs, TrMap* baseline,
 #line 1156 "src/bindgen.tr"
             if (_is_single_string_literal(val)) {
 #line 1157 "src/bindgen.tr"
-                ({ TrStr _sbt_t9189 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("pub const ", 10LL)), (nm))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" = ", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (val)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(bg->consts, _sbt_t9189); _tr_str_release(_sbt_t9189); });
+                ({ TrStr _sbt_t9358 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("pub const ", 10LL)), (nm))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" = ", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (val)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(bg->consts, _sbt_t9358); _tr_str_release(_sbt_t9358); });
             }
         } else if ((((c0 >= 48LL) && (c0 <= 57LL)) || (c0 == 45LL))) {
 #line 1160 "src/bindgen.tr"
@@ -2901,7 +2901,7 @@ __attribute__((hot)) void emit_defines(Bindgen* bg, TrStr defs, TrMap* baseline,
 #line 1161 "src/bindgen.tr"
                 long long iv = _to_int(val);
 #line 1162 "src/bindgen.tr"
-                ({ TrStr _ord_t9190 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("pub const ", 10LL)), (nm))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": c_int = ", 10LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(iv)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(bg->consts, _ord_t9190); _tr_str_release(_ord_t9190); });
+                ({ TrStr _ord_t9359 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("pub const ", 10LL)), (nm))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": c_int = ", 10LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(iv)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(bg->consts, _ord_t9359); _tr_str_release(_ord_t9359); });
             }
         }
         _tr_str_release(ln);
@@ -2948,14 +2948,14 @@ __attribute__((hot)) TrStr _macro_args(long long n, long long mode, long long at
 #line 1192 "src/bindgen.tr"
                 if ((!first)) {
 #line 1192 "src/bindgen.tr"
-                    TrStr _strtmp_t9192 = _tr_strx_concatv((s), (_tr_str_lit_len(", ", 2LL)));
+                    TrStr _strtmp_t9361 = _tr_strx_concatv((s), (_tr_str_lit_len(", ", 2LL)));
                     _tr_str_release(s);
-                    s = _strtmp_t9192;
+                    s = _strtmp_t9361;
                 }
 #line 1193 "src/bindgen.tr"
-                TrStr _strtmp_t9194 = _tr_strx_concatv((s), (_tr_str_lit_len("char", 4LL)));
+                TrStr _strtmp_t9363 = _tr_strx_concatv((s), (_tr_str_lit_len("char", 4LL)));
                 _tr_str_release(s);
-                s = _strtmp_t9194;
+                s = _strtmp_t9363;
 #line 1194 "src/bindgen.tr"
                 first = false;
             }
@@ -2967,9 +2967,9 @@ __attribute__((hot)) TrStr _macro_args(long long n, long long mode, long long at
 #line 1197 "src/bindgen.tr"
         if ((!first)) {
 #line 1197 "src/bindgen.tr"
-            TrStr _strtmp_t9196 = _tr_strx_concatv((s), (_tr_str_lit_len(", ", 2LL)));
+            TrStr _strtmp_t9365 = _tr_strx_concatv((s), (_tr_str_lit_len(", ", 2LL)));
             _tr_str_release(s);
-            s = _strtmp_t9196;
+            s = _strtmp_t9365;
         }
 #line 1198 "src/bindgen.tr"
         first = false;
@@ -2978,41 +2978,41 @@ __attribute__((hot)) TrStr _macro_args(long long n, long long mode, long long at
 #line 1200 "src/bindgen.tr"
             if ((atype == 0LL)) {
 #line 1200 "src/bindgen.tr"
-                TrStr _strtmp_t9199 = ({ TrStr _tr_cl = (_tr_strx_concatv((s), (_tr_str_lit_len("void* a", 7LL)))); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(i)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; });
+                TrStr _strtmp_t9368 = ({ TrStr _tr_cl = (_tr_strx_concatv((s), (_tr_str_lit_len("void* a", 7LL)))); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(i)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; });
                 _tr_str_release(s);
-                s = _strtmp_t9199;
+                s = _strtmp_t9368;
             } else {
 #line 1201 "src/bindgen.tr"
-                TrStr _strtmp_t9202 = ({ TrStr _tr_cl = (_tr_strx_concatv((s), (_tr_str_lit_len("intptr_t a", 10LL)))); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(i)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; });
+                TrStr _strtmp_t9371 = ({ TrStr _tr_cl = (_tr_strx_concatv((s), (_tr_str_lit_len("intptr_t a", 10LL)))); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(i)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; });
                 _tr_str_release(s);
-                s = _strtmp_t9202;
+                s = _strtmp_t9371;
             }
         } else if ((mode == 1LL)) {
 #line 1203 "src/bindgen.tr"
-            TrStr _strtmp_t9205 = ({ TrStr _tr_cl = (_tr_strx_concatv((s), (_tr_str_lit_len("a", 1LL)))); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(i)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; });
+            TrStr _strtmp_t9374 = ({ TrStr _tr_cl = (_tr_strx_concatv((s), (_tr_str_lit_len("a", 1LL)))); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(i)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; });
             _tr_str_release(s);
-            s = _strtmp_t9205;
+            s = _strtmp_t9374;
         } else {
 #line 1205 "src/bindgen.tr"
             if ((atype == 0LL)) {
 #line 1205 "src/bindgen.tr"
-                TrStr _strtmp_t9209 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((s), (_tr_str_lit_len("a", 1LL)))); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(i)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": Pointer[void]", 15LL))); _tr_str_release(_tr_cl); _tr_cres; });
+                TrStr _strtmp_t9378 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((s), (_tr_str_lit_len("a", 1LL)))); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(i)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": Pointer[void]", 15LL))); _tr_str_release(_tr_cl); _tr_cres; });
                 _tr_str_release(s);
-                s = _strtmp_t9209;
+                s = _strtmp_t9378;
             } else {
 #line 1206 "src/bindgen.tr"
-                TrStr _strtmp_t9213 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((s), (_tr_str_lit_len("a", 1LL)))); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(i)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": c_intptr_t", 12LL))); _tr_str_release(_tr_cl); _tr_cres; });
+                TrStr _strtmp_t9382 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((s), (_tr_str_lit_len("a", 1LL)))); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(i)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": c_intptr_t", 12LL))); _tr_str_release(_tr_cl); _tr_cres; });
                 _tr_str_release(s);
-                s = _strtmp_t9213;
+                s = _strtmp_t9382;
             }
         }
 #line 1207 "src/bindgen.tr"
         i = (i + 1LL);
     }
 #line 1208 "src/bindgen.tr"
-    TrStr _trret1009 = _tr_str_retain(s);
+    TrStr _trret1039 = _tr_str_retain(s);
     _tr_str_release(s);
-    return _trret1009;
+    return _trret1039;
 }
 
 __attribute__((hot)) TrStr _ent_name(TrStr e) {
@@ -3022,25 +3022,25 @@ __attribute__((hot)) TrStr _ent_name(TrStr e) {
 
 __attribute__((hot)) long long _ent_arity(TrStr e) {
 #line 1215 "src/bindgen.tr"
-    TrStr r = ({ __auto_type _ord_t9214 = ((_tr_str_index_ofv((e), (_tr_str_lit_len("|", 1LL))) + 1LL)); __auto_type _ord_t9215 = (_tr_str_lenv((e))); __auto_type _wr = (_tr_str_slicev((e), _ord_t9214, _ord_t9215)); _wr; });
+    TrStr r = ({ __auto_type _ord_t9383 = ((_tr_str_index_ofv((e), (_tr_str_lit_len("|", 1LL))) + 1LL)); __auto_type _ord_t9384 = (_tr_str_lenv((e))); __auto_type _wr = (_tr_str_slicev((e), _ord_t9383, _ord_t9384)); _wr; });
 #line 1216 "src/bindgen.tr"
     long long b = _tr_str_index_ofv((r), (_tr_str_lit_len("|", 1LL)));
 #line 1217 "src/bindgen.tr"
     if ((b < 0LL)) {
 #line 1217 "src/bindgen.tr"
-        long long _trret1010 = _to_int(r);
+        long long _trret1040 = _to_int(r);
         _tr_str_release(r);
-        return _trret1010;
+        return _trret1040;
     }
 #line 1218 "src/bindgen.tr"
-    long long _trret1011 = ({ TrStr _at_t9216 = (_tr_str_slicev((r), 0LL, b)); __auto_type _wr = (_to_int(_at_t9216)); _tr_str_release(_at_t9216); _wr; });
+    long long _trret1041 = ({ TrStr _at_t9385 = (_tr_str_slicev((r), 0LL, b)); __auto_type _wr = (_to_int(_at_t9385)); _tr_str_release(_at_t9385); _wr; });
     _tr_str_release(r);
-    return _trret1011;
+    return _trret1041;
 }
 
 __attribute__((hot)) long long _ent_typepos(TrStr e) {
 #line 1220 "src/bindgen.tr"
-    TrStr r = ({ __auto_type _ord_t9217 = ((_tr_str_index_ofv((e), (_tr_str_lit_len("|", 1LL))) + 1LL)); __auto_type _ord_t9218 = (_tr_str_lenv((e))); __auto_type _wr = (_tr_str_slicev((e), _ord_t9217, _ord_t9218)); _wr; });
+    TrStr r = ({ __auto_type _ord_t9386 = ((_tr_str_index_ofv((e), (_tr_str_lit_len("|", 1LL))) + 1LL)); __auto_type _ord_t9387 = (_tr_str_lenv((e))); __auto_type _wr = (_tr_str_slicev((e), _ord_t9386, _ord_t9387)); _wr; });
 #line 1221 "src/bindgen.tr"
     long long b = _tr_str_index_ofv((r), (_tr_str_lit_len("|", 1LL)));
 #line 1222 "src/bindgen.tr"
@@ -3050,9 +3050,9 @@ __attribute__((hot)) long long _ent_typepos(TrStr e) {
         return (-1LL);
     }
 #line 1223 "src/bindgen.tr"
-    long long _trret1012 = ({ TrStr _at_t9219 = (_tr_str_slicev((r), (b + 1LL), _tr_str_lenv((r)))); __auto_type _wr = (_to_int(_at_t9219)); _tr_str_release(_at_t9219); _wr; });
+    long long _trret1042 = ({ TrStr _at_t9388 = (_tr_str_slicev((r), (b + 1LL), _tr_str_lenv((r)))); __auto_type _wr = (_to_int(_at_t9388)); _tr_str_release(_at_t9388); _wr; });
     _tr_str_release(r);
-    return _trret1012;
+    return _trret1042;
 }
 
 __attribute__((hot)) bool _is_ident_ch(long long c) {
@@ -3073,7 +3073,7 @@ __attribute__((hot)) bool _param_ptr_type(TrStr body, TrStr pname) {
 #line 1235 "src/bindgen.tr"
     while (((i + plen) <= _tr_str_lenv((body)))) {
 #line 1236 "src/bindgen.tr"
-        if (({ TrStr _cmpa_t9220 = (_tr_str_slicev((body), i, (i + plen))); TrStr _cmpb_t9221 = (pname); _Bool _cmpr_t9222 = _tr_str_eqv(_cmpa_t9220, _cmpb_t9221); _tr_str_release(_cmpa_t9220); _cmpr_t9222; })) {
+        if (({ TrStr _cmpa_t9389 = (_tr_str_slicev((body), i, (i + plen))); TrStr _cmpb_t9390 = (pname); _Bool _cmpr_t9391 = _tr_str_eqv(_cmpa_t9389, _cmpb_t9390); _tr_str_release(_cmpa_t9389); _cmpr_t9391; })) {
 #line 1237 "src/bindgen.tr"
             bool okb = true;
 #line 1238 "src/bindgen.tr"
@@ -3229,7 +3229,7 @@ __attribute__((hot)) List_TrStr* _collect_fn_macros(TrStr defs, TrMap* baseline)
             continue;
         }
 #line 1286 "src/bindgen.tr"
-        TrStr body = ({ TrStr _at_t9224 = (_tr_str_slicev((rest), (_tr_v_close + 1LL), _tr_str_lenv((rest)))); __auto_type _wr = (_lstrip(_at_t9224)); _tr_str_release(_at_t9224); _wr; });
+        TrStr body = ({ TrStr _at_t9393 = (_tr_str_slicev((rest), (_tr_v_close + 1LL), _tr_str_lenv((rest)))); __auto_type _wr = (_lstrip(_at_t9393)); _tr_str_release(_at_t9393); _wr; });
 #line 1287 "src/bindgen.tr"
         if (_tr_str_eqv((body), (_tr_str_lit_len("", 0LL)))) {
 #line 1287 "src/bindgen.tr"
@@ -3295,7 +3295,7 @@ __attribute__((hot)) List_TrStr* _collect_fn_macros(TrStr defs, TrMap* baseline)
 #line 1307 "src/bindgen.tr"
             while ((pi < parts->len)) {
 #line 1308 "src/bindgen.tr"
-                TrStr pnm = ({ TrStr _rt_t9225 = (List_TrStr_get(parts, pi)); __auto_type _wr = (_tr_str_stripv((_rt_t9225))); _tr_str_release(_rt_t9225); _wr; });
+                TrStr pnm = ({ TrStr _rt_t9394 = (List_TrStr_get(parts, pi)); __auto_type _wr = (_tr_str_stripv((_rt_t9394))); _tr_str_release(_rt_t9394); _wr; });
 #line 1309 "src/bindgen.tr"
                 if (_param_ptr_type(body, pnm)) {
 #line 1310 "src/bindgen.tr"
@@ -3317,7 +3317,7 @@ __attribute__((hot)) List_TrStr* _collect_fn_macros(TrStr defs, TrMap* baseline)
 #line 1314 "src/bindgen.tr"
         _tr_dict_set(seen, _tr_strz(nm), true);
 #line 1315 "src/bindgen.tr"
-        ({ __auto_type _ord_t9226 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((nm), (_tr_str_lit_len("|", 1LL)))); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(arity)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("|", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t9227 = (({ TrStr _tr_cl = (_ord_t9226); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(typepos)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); List_TrStr_append(out, _at_t9227); _tr_str_release(_at_t9227); });
+        ({ __auto_type _ord_t9395 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((nm), (_tr_str_lit_len("|", 1LL)))); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(arity)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("|", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t9396 = (({ TrStr _tr_cl = (_ord_t9395); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(typepos)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); List_TrStr_append(out, _at_t9396); _tr_str_release(_at_t9396); });
         _tr_str_release(ln);
         _tr_str_release(rest);
         _tr_str_release(nm);
@@ -3326,7 +3326,7 @@ __attribute__((hot)) List_TrStr* _collect_fn_macros(TrStr defs, TrMap* baseline)
         _tr_str_release(pt);
     }
 #line 1316 "src/bindgen.tr"
-    Dict_free(seen);
+    _tr_drop_val((void*)(seen), ({ static const _TrDropDesc _tdd_t9397 = {_TR_DK_DICT, 0, 0}; &_tdd_t9397; }));
     List_TrStr_free(lines);
     return out;
 }
@@ -3360,7 +3360,7 @@ __attribute__((hot)) TrMap* _macro_bad_names(TrStr errtxt) {
             continue;
         }
 #line 1336 "src/bindgen.tr"
-        TrStr after = ({ __auto_type _ord_t9228 = ((fp + _tr_str_lenv((key)))); __auto_type _ord_t9229 = (_tr_str_lenv((ln))); __auto_type _wr = (_tr_str_slicev((ln), _ord_t9228, _ord_t9229)); _wr; });
+        TrStr after = ({ __auto_type _ord_t9398 = ((fp + _tr_str_lenv((key)))); __auto_type _ord_t9399 = (_tr_str_lenv((ln))); __auto_type _wr = (_tr_str_slicev((ln), _ord_t9398, _ord_t9399)); _wr; });
 #line 1337 "src/bindgen.tr"
         long long q1 = _tr_str_index_ofv((after), (_tr_str_lit_len("'", 1LL)));
 #line 1338 "src/bindgen.tr"
@@ -3404,17 +3404,17 @@ __attribute__((hot)) TrStr _macro_shim_line(TrStr sym, TrStr nm, long long ar, l
 #line 1352 "src/bindgen.tr"
     if ((form == 0LL)) {
 #line 1353 "src/bindgen.tr"
-        return ({ __auto_type _ord_t9230 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("void* ", 6LL)), (sym))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (_macro_args(ar, 0LL, atype, tp)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("){ return (void*)(intptr_t)(", 28LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (nm)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _wr = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9230); TrStr _tr_cr = (_macro_args(ar, 1LL, atype, tp)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(")); }\n", 6LL))); _tr_str_release(_tr_cl); _tr_cres; })); _wr; });
+        return ({ __auto_type _ord_t9400 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("void* ", 6LL)), (sym))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (_macro_args(ar, 0LL, atype, tp)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("){ return (void*)(intptr_t)(", 28LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (nm)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _wr = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9400); TrStr _tr_cr = (_macro_args(ar, 1LL, atype, tp)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(")); }\n", 6LL))); _tr_str_release(_tr_cl); _tr_cres; })); _wr; });
     }
 #line 1357 "src/bindgen.tr"
-    return ({ __auto_type _ord_t9231 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("void ", 5LL)), (sym))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (_macro_args(ar, 0LL, atype, tp)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("){ ", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (nm)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _wr = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9231); TrStr _tr_cr = (_macro_args(ar, 1LL, atype, tp)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("); }\n", 5LL))); _tr_str_release(_tr_cl); _tr_cres; })); _wr; });
+    return ({ __auto_type _ord_t9401 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("void ", 5LL)), (sym))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (_macro_args(ar, 0LL, atype, tp)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("){ ", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (nm)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _wr = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9401); TrStr _tr_cr = (_macro_args(ar, 1LL, atype, tp)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("); }\n", 5LL))); _tr_str_release(_tr_cl); _tr_cres; })); _wr; });
 }
 
 __attribute__((hot)) List_TrStr* _macro_probe_write(TrStr header, List_TrStr* macros, TrMap* cand, long long form, long long atype, bool bake) {
 #line 1362 "src/bindgen.tr"
     StringBuilder* probe = StringBuilder_init(8192LL);
 #line 1363 "src/bindgen.tr"
-    ({ TrStr _sbt_t9232 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("#include \"", 10LL)), (header))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\"\n", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(probe, _sbt_t9232); _tr_str_release(_sbt_t9232); });
+    ({ TrStr _sbt_t9402 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("#include \"", 10LL)), (header))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\"\n", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(probe, _sbt_t9402); _tr_str_release(_sbt_t9402); });
 #line 1364 "src/bindgen.tr"
     StringBuilder_append(probe, _tr_str_lit_len("#include <stdint.h>\n", 20LL));
 #line 1365 "src/bindgen.tr"
@@ -3451,14 +3451,14 @@ __attribute__((hot)) List_TrStr* _macro_probe_write(TrStr header, List_TrStr* ma
             }
         }
 #line 1376 "src/bindgen.tr"
-        ({ TrStr _at_t9233 = (_tr_strx_concatv((_tr_str_lit_len("mP_", 3LL)), (nm))); TrStr _sbt_t9234 = (_macro_shim_line(_at_t9233, nm, _ent_arity(ent), form, atype, tp)); StringBuilder_append(probe, _sbt_t9234); _tr_str_release(_at_t9233); _tr_str_release(_sbt_t9234); });
+        ({ TrStr _at_t9403 = (_tr_strx_concatv((_tr_str_lit_len("mP_", 3LL)), (nm))); TrStr _sbt_t9404 = (_macro_shim_line(_at_t9403, nm, _ent_arity(ent), form, atype, tp)); StringBuilder_append(probe, _sbt_t9404); _tr_str_release(_at_t9403); _tr_str_release(_sbt_t9404); });
 #line 1377 "src/bindgen.tr"
         List_TrStr_append(order, nm);
         _tr_str_release(ent);
         _tr_str_release(nm);
     }
 #line 1378 "src/bindgen.tr"
-    ({ TrStr _at_t9235 = (StringObj_as_str(StringBuilder_to_string(probe))); write_file(_tr_str_lit_len("_macroprobe.c", 13LL), _at_t9235); _tr_str_release(_at_t9235); });
+    ({ TrStr _at_t9405 = (StringObj_as_str(StringBuilder_to_string(probe))); write_file(_tr_str_lit_len("_macroprobe.c", 13LL), _at_t9405); _tr_str_release(_at_t9405); });
 #line 1379 "src/bindgen.tr"
     StringBuilder__tr_fn_free(probe);
     return order;
@@ -3468,15 +3468,15 @@ __attribute__((hot)) TrMap* _macro_form_bad(TrStr header, List_TrStr* macros, Tr
 #line 1388 "src/bindgen.tr"
     List_TrStr* order = _macro_probe_write(header, macros, cand, form, atype, bake);
 #line 1389 "src/bindgen.tr"
-    ({ TrStr _aet_t9237 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((cxx), (_tr_str_lit_len(" -std=c++17 -fsyntax-only -fmax-errors=0 -fpermissive -w ", 57LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (extra)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" _macroprobe.c > _macroprobe.err 2>&1", 37LL))); _tr_str_release(_tr_cl); _tr_cres; })); _tr_system(_aet_t9237.data); _tr_str_release(_aet_t9237); });
+    ({ TrStr _aet_t9407 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((cxx), (_tr_str_lit_len(" -std=c++17 -fsyntax-only -fmax-errors=0 -fpermissive -w ", 57LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (extra)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" _macroprobe.c > _macroprobe.err 2>&1", 37LL))); _tr_str_release(_tr_cl); _tr_cres; })); _tr_system(_aet_t9407.data); _tr_str_release(_aet_t9407); });
 #line 1390 "src/bindgen.tr"
     TrStr errtxt = _tr_str_lit_len("", 0LL);
 #line 1391 "src/bindgen.tr"
     if (file_exists(_tr_str_lit_len("_macroprobe.err", 15LL))) {
 #line 1391 "src/bindgen.tr"
-        TrStr _strtmp_t9238 = read_file(_tr_str_lit_len("_macroprobe.err", 15LL));
+        TrStr _strtmp_t9408 = read_file(_tr_str_lit_len("_macroprobe.err", 15LL));
         _tr_str_release(errtxt);
-        errtxt = _strtmp_t9238;
+        errtxt = _strtmp_t9408;
     }
 #line 1392 "src/bindgen.tr"
     TrMap* bad = _macro_bad_names(errtxt);
@@ -3525,7 +3525,7 @@ __attribute__((hot)) TrMap* _macro_form_bad(TrStr header, List_TrStr* macros, Tr
             continue;
         }
 #line 1405 "src/bindgen.tr"
-        TrStr after = ({ __auto_type _ord_t9239 = ((fp + _tr_str_lenv((key)))); __auto_type _ord_t9240 = (_tr_str_lenv((ln))); __auto_type _wr = (_tr_str_slicev((ln), _ord_t9239, _ord_t9240)); _wr; });
+        TrStr after = ({ __auto_type _ord_t9409 = ((fp + _tr_str_lenv((key)))); __auto_type _ord_t9410 = (_tr_str_lenv((ln))); __auto_type _wr = (_tr_str_slicev((ln), _ord_t9409, _ord_t9410)); _wr; });
 #line 1406 "src/bindgen.tr"
         long long colon = _tr_str_index_ofv((after), (_tr_str_lit_len(":", 1LL)));
 #line 1407 "src/bindgen.tr"
@@ -3536,11 +3536,11 @@ __attribute__((hot)) TrMap* _macro_form_bad(TrStr header, List_TrStr* macros, Tr
             continue;
         }
 #line 1408 "src/bindgen.tr"
-        long long idx = ({ TrStr _at_t9241 = (_tr_str_slicev((after), 0LL, colon)); __auto_type _wr = ((_to_int(_at_t9241) - 3LL)); _tr_str_release(_at_t9241); _wr; });
+        long long idx = ({ TrStr _at_t9411 = (_tr_str_slicev((after), 0LL, colon)); __auto_type _wr = ((_to_int(_at_t9411) - 3LL)); _tr_str_release(_at_t9411); _wr; });
 #line 1409 "src/bindgen.tr"
         if (((idx >= 0LL) && (idx < order->len))) {
 #line 1409 "src/bindgen.tr"
-            ({ TrStr _dkt_t9242 = (List_TrStr_get(order, idx)); _tr_dict_set(bad, _tr_strz(_dkt_t9242), true); _tr_str_release(_dkt_t9242); });
+            ({ TrStr _dkt_t9412 = (List_TrStr_get(order, idx)); _tr_dict_set(bad, _tr_strz(_dkt_t9412), true); _tr_str_release(_dkt_t9412); });
         }
         _tr_str_release(ln);
         _tr_str_release(after);
@@ -3556,7 +3556,7 @@ __attribute__((hot)) TrMap* _macro_form_bad(TrStr header, List_TrStr* macros, Tr
 __attribute__((hot)) TrMap* _macro_verify_form(TrStr header, List_TrStr* macros, TrMap* cand, long long form, long long atype, bool bake, TrStr cxx, TrStr extra) {
     size_t _tr_armark __attribute__((cleanup(_tr_ar_cleanup))) = _tr_ar_mark();
 #line 1414 "src/bindgen.tr"
-    TrMap* cur = ((TrMap*)_tr_ar_coll_retain((void*)(cand), ({ static const _TrDropDesc _tdd_t9243 = {_TR_DK_DICT, 0, 0}; &_tdd_t9243; })));
+    TrMap* cur = ((TrMap*)_tr_ar_coll_retain((void*)(cand), ({ static const _TrDropDesc _tdd_t9413 = {_TR_DK_DICT, 0, 0}; &_tdd_t9413; })));
 #line 1415 "src/bindgen.tr"
     long long iter = 0LL;
 #line 1416 "src/bindgen.tr"
@@ -3568,7 +3568,7 @@ __attribute__((hot)) TrMap* _macro_verify_form(TrStr header, List_TrStr* macros,
 #line 1419 "src/bindgen.tr"
         if ((bad->len == 0LL)) {
 #line 1419 "src/bindgen.tr"
-            Dict_free(bad);
+            _tr_drop_val((void*)(bad), ({ static const _TrDropDesc _tdd_t9415 = {_TR_DK_DICT, 0, 0}; &_tdd_t9415; }));
             break;
         }
 #line 1420 "src/bindgen.tr"
@@ -3594,14 +3594,14 @@ __attribute__((hot)) TrMap* _macro_verify_form(TrStr header, List_TrStr* macros,
 #line 1427 "src/bindgen.tr"
         if ((next->len == cur->len)) {
 #line 1427 "src/bindgen.tr"
-            Dict_free(bad);
-            Dict_free(next);
+            _tr_drop_val((void*)(bad), ({ static const _TrDropDesc _tdd_t9417 = {_TR_DK_DICT, 0, 0}; &_tdd_t9417; }));
+            _tr_drop_val((void*)(next), ({ static const _TrDropDesc _tdd_t9418 = {_TR_DK_DICT, 0, 0}; &_tdd_t9418; }));
             break;
         }
 #line 1428 "src/bindgen.tr"
-        cur = ((TrMap*)_tr_ar_coll_retain((void*)(next), ({ static const _TrDropDesc _tdd_t9246 = {_TR_DK_DICT, 0, 0}; &_tdd_t9246; })));
-        Dict_free(bad);
-        Dict_free(next);
+        cur = ((TrMap*)_tr_ar_coll_retain((void*)(next), ({ static const _TrDropDesc _tdd_t9419 = {_TR_DK_DICT, 0, 0}; &_tdd_t9419; })));
+        _tr_drop_val((void*)(bad), ({ static const _TrDropDesc _tdd_t9420 = {_TR_DK_DICT, 0, 0}; &_tdd_t9420; }));
+        _tr_drop_val((void*)(next), ({ static const _TrDropDesc _tdd_t9421 = {_TR_DK_DICT, 0, 0}; &_tdd_t9421; }));
     }
 #line 1429 "src/bindgen.tr"
     return ((TrMap*)_tr_coll_retain(cur));
@@ -3654,9 +3654,8 @@ __attribute__((hot)) void _macro_mark_done(TrMap* done, TrMap* ok, List_TrStr* m
 }
 
 __attribute__((hot)) void _macro_pass(TrStr header, List_TrStr* macros, TrMap* done, TrMap* plan, long long form, long long atype, bool bake, TrStr cxx, TrStr extra) {
-    size_t _tr_armark __attribute__((cleanup(_tr_ar_cleanup))) = _tr_ar_mark();
 #line 1454 "src/bindgen.tr"
-    TrMap* cand = ((TrMap*)_tr_ar_coll((void*)(_macro_remaining(macros, done)), ({ static const _TrDropDesc _tdd_t9247 = {_TR_DK_DICT, 0, 0}; &_tdd_t9247; })));
+    TrMap* cand = _macro_remaining(macros, done);
 #line 1455 "src/bindgen.tr"
     if (bake) {
 #line 1458 "src/bindgen.tr"
@@ -3680,8 +3679,7 @@ __attribute__((hot)) void _macro_pass(TrStr header, List_TrStr* macros, TrMap* d
             _tr_str_release(n2);
         }
 #line 1465 "src/bindgen.tr"
-        cand = ((TrMap*)_tr_ar_coll_retain((void*)(c2), ({ static const _TrDropDesc _tdd_t9249 = {_TR_DK_DICT, 0, 0}; &_tdd_t9249; })));
-        Dict_free(c2);
+        { void* _cln_t9424 = (void*)(((TrMap*)_tr_coll_retain(c2))); void* _clo_t9424 = (void*)(cand); cand = (TrMap*)_cln_t9424; _tr_drop_val(_clo_t9424, ({ static const _TrDropDesc _tdd_t9423 = {_TR_DK_DICT, 0, 0}; &_tdd_t9423; })); }
     }
 #line 1466 "src/bindgen.tr"
     TrMap* ok = _macro_verify_form(header, macros, cand, form, atype, bake, cxx, extra);
@@ -3690,9 +3688,9 @@ __attribute__((hot)) void _macro_pass(TrStr header, List_TrStr* macros, TrMap* d
 #line 1468 "src/bindgen.tr"
     if (bake) {
 #line 1468 "src/bindgen.tr"
-        TrStr _strtmp_t9251 = _tr_str_lit_len("1", 1LL);
+        TrStr _strtmp_t9426 = _tr_str_lit_len("1", 1LL);
         _tr_str_release(bk);
-        bk = _strtmp_t9251;
+        bk = _strtmp_t9426;
     }
 #line 1469 "src/bindgen.tr"
     long long k = 0LL;
@@ -3709,12 +3707,13 @@ __attribute__((hot)) void _macro_pass(TrStr header, List_TrStr* macros, TrMap* d
 #line 1475 "src/bindgen.tr"
             _tr_dict_set(done, _tr_strz(nm), true);
 #line 1476 "src/bindgen.tr"
-            ({ __auto_type _ord_t9252 = (({ TrStr _tr_cl = (_tr_str_wrap(_tr_int_to_str((long long)(form)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("|", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _dvt_t9253 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9252); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(atype)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("|", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (bk)); _tr_str_release(_tr_cl); _tr_cres; })); _tr_dict_set_str(plan, _tr_strz(nm), _tr_str_box(_tr_str_retain(_dvt_t9253))); _tr_str_release(_dvt_t9253); });
+            ({ __auto_type _ord_t9427 = (({ TrStr _tr_cl = (_tr_str_wrap(_tr_int_to_str((long long)(form)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("|", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _dvt_t9428 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9427); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(atype)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("|", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (bk)); _tr_str_release(_tr_cl); _tr_cres; })); _tr_dict_set_str(plan, _tr_strz(nm), _tr_str_box(_tr_str_retain(_dvt_t9428))); _tr_str_release(_dvt_t9428); });
         }
         _tr_str_release(ent);
         _tr_str_release(nm);
     }
-    Dict_free(ok);
+    _tr_drop_val((void*)(cand), ({ static const _TrDropDesc _tdd_t9429 = {_TR_DK_DICT, 0, 0}; &_tdd_t9429; }));
+    _tr_drop_val((void*)(ok), ({ static const _TrDropDesc _tdd_t9430 = {_TR_DK_DICT, 0, 0}; &_tdd_t9430; }));
     _tr_str_release(bk);
 }
 
@@ -3747,9 +3746,9 @@ __attribute__((hot)) TrStr _gen_macro_shims(TrStr header, TrStr out, List_TrStr*
 #line 1501 "src/bindgen.tr"
     StringBuilder* shim = StringBuilder_init(8192LL);
 #line 1502 "src/bindgen.tr"
-    ({ TrStr _sbt_t9256 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("// Auto-generated macro shims for ", 34LL)), (header))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" (tauraro-bindgen --macros).\n", 29LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(shim, _sbt_t9256); _tr_str_release(_sbt_t9256); });
+    ({ TrStr _sbt_t9434 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("// Auto-generated macro shims for ", 34LL)), (header))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" (tauraro-bindgen --macros).\n", 29LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(shim, _sbt_t9434); _tr_str_release(_sbt_t9434); });
 #line 1503 "src/bindgen.tr"
-    ({ TrStr _sbt_t9257 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("#include \"", 10LL)), (header))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\"\n", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(shim, _sbt_t9257); _tr_str_release(_sbt_t9257); });
+    ({ TrStr _sbt_t9435 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("#include \"", 10LL)), (header))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\"\n", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(shim, _sbt_t9435); _tr_str_release(_sbt_t9435); });
 #line 1504 "src/bindgen.tr"
     StringBuilder_append(shim, _tr_str_lit_len("#include <stdint.h>\n", 20LL));
 #line 1505 "src/bindgen.tr"
@@ -3782,29 +3781,29 @@ __attribute__((hot)) TrStr _gen_macro_shims(TrStr header, TrStr out, List_TrStr*
 #line 1516 "src/bindgen.tr"
         long long ar = _ent_arity(ent);
 #line 1517 "src/bindgen.tr"
-        List_TrStr* spec = ({ TrStr _rt_t9258 = (_tr_str_retain(_tr_str_unbox(_tr_dict_get(plan, _tr_strz(nm))))); __auto_type _wr = (_tr_str_splitv((_rt_t9258), (_tr_str_lit_len("|", 1LL)))); _tr_str_release(_rt_t9258); _wr; });
+        List_TrStr* spec = ({ TrStr _rt_t9436 = (_tr_str_retain(_tr_str_unbox(_tr_dict_get(plan, _tr_strz(nm))))); __auto_type _wr = (_tr_str_splitv((_rt_t9436), (_tr_str_lit_len("|", 1LL)))); _tr_str_release(_rt_t9436); _wr; });
 #line 1518 "src/bindgen.tr"
-        long long form = ({ TrStr _at_t9260 = (List_TrStr_get(spec, 0LL)); __auto_type _wr = (_to_int(_at_t9260)); _tr_str_release(_at_t9260); _wr; });
+        long long form = ({ TrStr _at_t9438 = (List_TrStr_get(spec, 0LL)); __auto_type _wr = (_to_int(_at_t9438)); _tr_str_release(_at_t9438); _wr; });
 #line 1519 "src/bindgen.tr"
-        long long atype = ({ TrStr _at_t9261 = (List_TrStr_get(spec, 1LL)); __auto_type _wr = (_to_int(_at_t9261)); _tr_str_release(_at_t9261); _wr; });
+        long long atype = ({ TrStr _at_t9439 = (List_TrStr_get(spec, 1LL)); __auto_type _wr = (_to_int(_at_t9439)); _tr_str_release(_at_t9439); _wr; });
 #line 1520 "src/bindgen.tr"
         long long tp = (0LL - 1LL);
 #line 1521 "src/bindgen.tr"
-        if (({ TrStr _cmpa_t9262 = (List_TrStr_get(spec, 2LL)); TrStr _cmpb_t9263 = (_tr_str_lit_len("1", 1LL)); _Bool _cmpr_t9264 = _tr_str_eqv(_cmpa_t9262, _cmpb_t9263); _tr_str_release(_cmpa_t9262); _cmpr_t9264; })) {
+        if (({ TrStr _cmpa_t9440 = (List_TrStr_get(spec, 2LL)); TrStr _cmpb_t9441 = (_tr_str_lit_len("1", 1LL)); _Bool _cmpr_t9442 = _tr_str_eqv(_cmpa_t9440, _cmpb_t9441); _tr_str_release(_cmpa_t9440); _cmpr_t9442; })) {
 #line 1521 "src/bindgen.tr"
             tp = _ent_typepos(ent);
         }
 #line 1522 "src/bindgen.tr"
-        ({ TrStr _at_t9265 = (_tr_strx_concatv((_tr_str_lit_len("m_", 2LL)), (nm))); TrStr _sbt_t9266 = (_macro_shim_line(_at_t9265, nm, ar, form, atype, tp)); StringBuilder_append(shim, _sbt_t9266); _tr_str_release(_at_t9265); _tr_str_release(_sbt_t9266); });
+        ({ TrStr _at_t9443 = (_tr_strx_concatv((_tr_str_lit_len("m_", 2LL)), (nm))); TrStr _sbt_t9444 = (_macro_shim_line(_at_t9443, nm, ar, form, atype, tp)); StringBuilder_append(shim, _sbt_t9444); _tr_str_release(_at_t9443); _tr_str_release(_sbt_t9444); });
 #line 1523 "src/bindgen.tr"
         TrStr bl = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("    def m_", 10LL)), (nm))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (_macro_args(ar, 2LL, atype, tp)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(")", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
 #line 1524 "src/bindgen.tr"
         if ((form == 0LL)) {
 #line 1524 "src/bindgen.tr"
-            ({ TrStr _ap_t9267 = (_tr_str_lit_len(" -> Pointer[void]", 17LL)); _tr_str_append(&bl, _ap_t9267); });
+            ({ TrStr _ap_t9445 = (_tr_str_lit_len(" -> Pointer[void]", 17LL)); _tr_str_append(&bl, _ap_t9445); });
         }
 #line 1525 "src/bindgen.tr"
-        ({ TrStr _sbt_t9268 = (_tr_strx_concatv((bl), (_tr_str_lit_len("\n", 1LL)))); StringBuilder_append(binds, _sbt_t9268); _tr_str_release(_sbt_t9268); });
+        ({ TrStr _sbt_t9446 = (_tr_strx_concatv((bl), (_tr_str_lit_len("\n", 1LL)))); StringBuilder_append(binds, _sbt_t9446); _tr_str_release(_sbt_t9446); });
 #line 1526 "src/bindgen.tr"
         kept = (kept + 1LL);
 #line 1527 "src/bindgen.tr"
@@ -3827,20 +3826,23 @@ __attribute__((hot)) TrStr _gen_macro_shims(TrStr header, TrStr out, List_TrStr*
 #line 1530 "src/bindgen.tr"
     if ((kept == 0LL)) {
 #line 1530 "src/bindgen.tr"
-        Dict_free(done);
-        Dict_free_strval(plan);
+        _tr_drop_val((void*)(done), ({ static const _TrDropDesc _tdd_t9447 = {_TR_DK_DICT, 0, 0}; &_tdd_t9447; }));
+        _tr_drop_val((void*)(plan), ({ static const _TrDropDesc _tdd_t9448 = {_TR_DK_STRBOX, 0, 0}; static const _TrDropDesc _tdd_t9449 = {_TR_DK_DICT, &_tdd_t9448, 0}; &_tdd_t9449; }));
         StringBuilder__tr_fn_free(shim);
+        StringBuilder__tr_fn_free(binds);
         return _tr_str_lit_len("", 0LL);
     }
 #line 1531 "src/bindgen.tr"
-    ({ TrStr _at_t9269 = (_tr_strx_concatv((out), (_tr_str_lit_len("_macros.c", 9LL)))); TrStr _at_t9270 = (StringObj_as_str(StringBuilder_to_string(shim))); write_file(_at_t9269, _at_t9270); _tr_str_release(_at_t9269); _tr_str_release(_at_t9270); });
+    ({ TrStr _at_t9450 = (_tr_strx_concatv((out), (_tr_str_lit_len("_macros.c", 9LL)))); TrStr _at_t9451 = (StringObj_as_str(StringBuilder_to_string(shim))); write_file(_at_t9450, _at_t9451); _tr_str_release(_at_t9450); _tr_str_release(_at_t9451); });
 #line 1532 "src/bindgen.tr"
-    ({ __auto_type _ord_t9271 = (({ TrStr _tr_cl = (({ TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(kept)))); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("bindgen: macro shims: ", 22LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" of ", 4LL))); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _ord_t9272 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9271); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(n_total)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" function-like macros bound (", 29LL))); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _ord_t9273 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9272); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(n_ip)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" intptr, ", 9LL))); _tr_str_release(_tr_cl); _tr_cres; })); ({ ({ TrStr _ps = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9273); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(n_te)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" type-erased) -> ", 17LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (out)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("_macros.c (m_<NAME>)", 20LL))); _tr_str_release(_tr_cl); _tr_cres; }); printf("%s", _tr_strz(_ps)); _tr_str_release(_ps); }); printf("\n"); }); });
+    ({ __auto_type _ord_t9452 = (({ TrStr _tr_cl = (({ TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(kept)))); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("bindgen: macro shims: ", 22LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" of ", 4LL))); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _ord_t9453 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9452); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(n_total)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" function-like macros bound (", 29LL))); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _ord_t9454 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9453); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(n_ip)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" intptr, ", 9LL))); _tr_str_release(_tr_cl); _tr_cres; })); ({ ({ TrStr _ps = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9454); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(n_te)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" type-erased) -> ", 17LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (out)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("_macros.c (m_<NAME>)", 20LL))); _tr_str_release(_tr_cl); _tr_cres; }); printf("%s", _tr_strz(_ps)); _tr_str_release(_ps); }); printf("\n"); }); });
 #line 1533 "src/bindgen.tr"
-    Dict_free(done);
-    Dict_free_strval(plan);
+    TrStr _trret1043 = StringObj_as_str(StringBuilder_to_string(binds));
+    _tr_drop_val((void*)(done), ({ static const _TrDropDesc _tdd_t9455 = {_TR_DK_DICT, 0, 0}; &_tdd_t9455; }));
+    _tr_drop_val((void*)(plan), ({ static const _TrDropDesc _tdd_t9456 = {_TR_DK_STRBOX, 0, 0}; static const _TrDropDesc _tdd_t9457 = {_TR_DK_DICT, &_tdd_t9456, 0}; &_tdd_t9457; }));
     StringBuilder__tr_fn_free(shim);
-    return StringObj_as_str(StringBuilder_to_string(binds));
+    StringBuilder__tr_fn_free(binds);
+    return _trret1043;
 }
 
 __attribute__((hot)) void run_bindgen(TrStr header, TrStr out, TrStr cc, TrStr extra, TrStr pkglibs, bool want_macros) {
@@ -3849,9 +3851,9 @@ __attribute__((hot)) void run_bindgen(TrStr header, TrStr out, TrStr cc, TrStr e
 #line 1537 "src/bindgen.tr"
     TrStr tmp_defs = _tr_str_lit_len("_bindgen_defs.i", 15LL);
 #line 1540 "src/bindgen.tr"
-    ({ TrStr _aet_t9274 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((cc), (extra))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" -E \"", 5LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (header)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\" > \"", 5LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (tmp_decls)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\" 2>_bindgen_err.txt", 20LL))); _tr_str_release(_tr_cl); _tr_cres; })); _tr_system(_aet_t9274.data); _tr_str_release(_aet_t9274); });
+    ({ TrStr _aet_t9458 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((cc), (extra))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" -E \"", 5LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (header)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\" > \"", 5LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (tmp_decls)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\" 2>_bindgen_err.txt", 20LL))); _tr_str_release(_tr_cl); _tr_cres; })); _tr_system(_aet_t9458.data); _tr_str_release(_aet_t9458); });
 #line 1541 "src/bindgen.tr"
-    ({ TrStr _aet_t9275 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((cc), (extra))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" -E -dM \"", 9LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (header)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\" > \"", 5LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (tmp_defs)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\" 2>>_bindgen_err.txt", 21LL))); _tr_str_release(_tr_cl); _tr_cres; })); _tr_system(_aet_t9275.data); _tr_str_release(_aet_t9275); });
+    ({ TrStr _aet_t9459 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((cc), (extra))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" -E -dM \"", 9LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (header)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\" > \"", 5LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (tmp_defs)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\" 2>>_bindgen_err.txt", 21LL))); _tr_str_release(_tr_cl); _tr_cres; })); _tr_system(_aet_t9459.data); _tr_str_release(_aet_t9459); });
 #line 1542 "src/bindgen.tr"
     if ((!file_exists(tmp_decls))) {
 #line 1543 "src/bindgen.tr"
@@ -3862,7 +3864,7 @@ __attribute__((hot)) void run_bindgen(TrStr header, TrStr out, TrStr cc, TrStr e
         return;
     }
 #line 1545 "src/bindgen.tr"
-    TrStr src = ({ TrStr _at_t9276 = (read_file(tmp_decls)); __auto_type _wr = (_filter_to_target(_at_t9276, header)); _tr_str_release(_at_t9276); _wr; });
+    TrStr src = ({ TrStr _at_t9460 = (read_file(tmp_decls)); __auto_type _wr = (_filter_to_target(_at_t9460, header)); _tr_str_release(_at_t9460); _wr; });
 #line 1546 "src/bindgen.tr"
     List_ptr* toks = tokenize_c(src);
 #line 1547 "src/bindgen.tr"
@@ -3872,7 +3874,7 @@ __attribute__((hot)) void run_bindgen(TrStr header, TrStr out, TrStr cc, TrStr e
 #line 1549 "src/bindgen.tr"
     TrMap* baseline = _load_baseline(cc);
 #line 1550 "src/bindgen.tr"
-    ({ TrStr _at_t9280 = (read_file(tmp_defs)); TrMap* _act_t9282 = (_target_define_names(header)); emit_defines(bg, _at_t9280, baseline, _act_t9282); _tr_str_release(_at_t9280); _tr_drop_val((void*)_act_t9282, ({ static const _TrDropDesc _tdd_t9283 = {_TR_DK_DICT, 0, 0}; &_tdd_t9283; })); });
+    ({ TrStr _at_t9464 = (read_file(tmp_defs)); TrMap* _act_t9466 = (_target_define_names(header)); emit_defines(bg, _at_t9464, baseline, _act_t9466); _tr_str_release(_at_t9464); _tr_drop_val((void*)_act_t9466, ({ static const _TrDropDesc _tdd_t9467 = {_TR_DK_DICT, 0, 0}; &_tdd_t9467; })); });
 #line 1551 "src/bindgen.tr"
     TrStr macro_binds = _tr_str_lit_len("", 0LL);
 #line 1552 "src/bindgen.tr"
@@ -3880,32 +3882,32 @@ __attribute__((hot)) void run_bindgen(TrStr header, TrStr out, TrStr cc, TrStr e
 #line 1553 "src/bindgen.tr"
     if (want_macros) {
 #line 1554 "src/bindgen.tr"
-        TrStr _strtmp_t9289 = ({ TrStr _at_t9284 = (read_file(tmp_defs)); List_TrStr* _act_t9286 = (_collect_fn_macros(_at_t9284, baseline)); TrStr _at_t9288 = (_cxx_of(cc)); __auto_type _wr = (_gen_macro_shims(header, out, _act_t9286, _at_t9288, extra)); _tr_str_release(_at_t9284); _tr_str_release(_at_t9288); _tr_drop_val((void*)_act_t9286, ({ static const _TrDropDesc _tdd_t9287 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t9287; })); _wr; });
+        TrStr _strtmp_t9473 = ({ TrStr _at_t9468 = (read_file(tmp_defs)); List_TrStr* _act_t9470 = (_collect_fn_macros(_at_t9468, baseline)); TrStr _at_t9472 = (_cxx_of(cc)); __auto_type _wr = (_gen_macro_shims(header, out, _act_t9470, _at_t9472, extra)); _tr_str_release(_at_t9468); _tr_str_release(_at_t9472); _tr_drop_val((void*)_act_t9470, ({ static const _TrDropDesc _tdd_t9471 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t9471; })); _wr; });
         _tr_str_release(macro_binds);
-        macro_binds = _strtmp_t9289;
+        macro_binds = _strtmp_t9473;
 #line 1555 "src/bindgen.tr"
         if ((!_tr_str_eqv((macro_binds), (_tr_str_lit_len("", 0LL))))) {
 #line 1555 "src/bindgen.tr"
-            TrStr _strtmp_t9290 = ({ TrStr _tr_cl = (_basename(out)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("_macros.c", 9LL))); _tr_str_release(_tr_cl); _tr_cres; });
+            TrStr _strtmp_t9474 = ({ TrStr _tr_cl = (_basename(out)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("_macros.c", 9LL))); _tr_str_release(_tr_cl); _tr_cres; });
             _tr_str_release(macro_shim);
-            macro_shim = _strtmp_t9290;
+            macro_shim = _strtmp_t9474;
         }
     }
 #line 1556 "src/bindgen.tr"
     StringBuilder* sb = StringBuilder_init(4096LL);
 #line 1557 "src/bindgen.tr"
-    ({ TrStr _sbt_t9291 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("# Auto-generated FFI bindings for ", 34LL)), (header))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" (tauraro-bindgen).\n", 20LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sb, _sbt_t9291); _tr_str_release(_sbt_t9291); });
+    ({ TrStr _sbt_t9475 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("# Auto-generated FFI bindings for ", 34LL)), (header))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" (tauraro-bindgen).\n", 20LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sb, _sbt_t9475); _tr_str_release(_sbt_t9475); });
 #line 1558 "src/bindgen.tr"
     if ((!_tr_str_eqv((macro_shim), (_tr_str_lit_len("", 0LL))))) {
 #line 1559 "src/bindgen.tr"
-        ({ TrStr _sbt_t9292 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("# tauraro-cpp-shim: ", 20LL)), (macro_shim))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sb, _sbt_t9292); _tr_str_release(_sbt_t9292); });
+        ({ TrStr _sbt_t9476 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("# tauraro-cpp-shim: ", 20LL)), (macro_shim))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sb, _sbt_t9476); _tr_str_release(_sbt_t9476); });
 #line 1561 "src/bindgen.tr"
-        ({ TrStr _sbt_t9293 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("# tauraro-cpp-cflags: -fpermissive ", 35LL)), (extra))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sb, _sbt_t9293); _tr_str_release(_sbt_t9293); });
+        ({ TrStr _sbt_t9477 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("# tauraro-cpp-cflags: -fpermissive ", 35LL)), (extra))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sb, _sbt_t9477); _tr_str_release(_sbt_t9477); });
     }
 #line 1564 "src/bindgen.tr"
     if ((!_tr_str_eqv((pkglibs), (_tr_str_lit_len("", 0LL))))) {
 #line 1564 "src/bindgen.tr"
-        ({ TrStr _sbt_t9294 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("# tauraro-cpp-linkflags:", 24LL)), (pkglibs))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sb, _sbt_t9294); _tr_str_release(_sbt_t9294); });
+        ({ TrStr _sbt_t9478 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("# tauraro-cpp-linkflags:", 24LL)), (pkglibs))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sb, _sbt_t9478); _tr_str_release(_sbt_t9478); });
     }
 #line 1565 "src/bindgen.tr"
     StringBuilder_append(sb, _tr_str_lit_len("\n", 1LL));
@@ -3920,10 +3922,10 @@ __attribute__((hot)) void run_bindgen(TrStr header, TrStr out, TrStr cc, TrStr e
 #line 1570 "src/bindgen.tr"
     if ((!_tr_str_eqv((macro_binds), (_tr_str_lit_len("", 0LL))))) {
 #line 1570 "src/bindgen.tr"
-        ({ TrStr _ap_t9295 = (macro_binds); _tr_str_append(&fs, _ap_t9295); });
+        ({ TrStr _ap_t9479 = (macro_binds); _tr_str_append(&fs, _ap_t9479); });
     }
 #line 1573 "src/bindgen.tr"
-    TrStr fb = ({ TrStr _at_t9296 = (({ TrStr _tr_cl = (_tr_strx_concatv((ts), (ss))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fs)); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _wr = (_opaque_fallbacks(_at_t9296, bg->seen)); _tr_str_release(_at_t9296); _wr; });
+    TrStr fb = ({ TrStr _at_t9480 = (({ TrStr _tr_cl = (_tr_strx_concatv((ts), (ss))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fs)); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _wr = (_opaque_fallbacks(_at_t9480, bg->seen)); _tr_str_release(_at_t9480); _wr; });
 #line 1574 "src/bindgen.tr"
     if ((!_tr_str_eqv((fb), (_tr_str_lit_len("", 0LL))))) {
 #line 1574 "src/bindgen.tr"
@@ -3932,7 +3934,7 @@ __attribute__((hot)) void run_bindgen(TrStr header, TrStr out, TrStr cc, TrStr e
 #line 1575 "src/bindgen.tr"
     if ((!_tr_str_eqv((ts), (_tr_str_lit_len("", 0LL))))) {
 #line 1575 "src/bindgen.tr"
-        ({ TrStr _sbt_t9297 = (_tr_strx_concatv((ts), (_tr_str_lit_len("\n", 1LL)))); StringBuilder_append(sb, _sbt_t9297); _tr_str_release(_sbt_t9297); });
+        ({ TrStr _sbt_t9481 = (_tr_strx_concatv((ts), (_tr_str_lit_len("\n", 1LL)))); StringBuilder_append(sb, _sbt_t9481); _tr_str_release(_sbt_t9481); });
     }
 #line 1576 "src/bindgen.tr"
     if ((!_tr_str_eqv((ss), (_tr_str_lit_len("", 0LL))))) {
@@ -3942,7 +3944,7 @@ __attribute__((hot)) void run_bindgen(TrStr header, TrStr out, TrStr cc, TrStr e
 #line 1577 "src/bindgen.tr"
     if ((!_tr_str_eqv((cs), (_tr_str_lit_len("", 0LL))))) {
 #line 1577 "src/bindgen.tr"
-        ({ TrStr _sbt_t9298 = (_tr_strx_concatv((cs), (_tr_str_lit_len("\n", 1LL)))); StringBuilder_append(sb, _sbt_t9298); _tr_str_release(_sbt_t9298); });
+        ({ TrStr _sbt_t9482 = (_tr_strx_concatv((cs), (_tr_str_lit_len("\n", 1LL)))); StringBuilder_append(sb, _sbt_t9482); _tr_str_release(_sbt_t9482); });
     }
 #line 1578 "src/bindgen.tr"
     if ((!_tr_str_eqv((fs), (_tr_str_lit_len("", 0LL))))) {
@@ -3966,9 +3968,9 @@ __attribute__((hot)) void run_bindgen(TrStr header, TrStr out, TrStr cc, TrStr e
 #line 1591 "src/bindgen.tr"
         if (_tr_dict_contains(bg->skip_syms, _tr_strz(dn))) {
 #line 1592 "src/bindgen.tr"
-            TrStr _strtmp_t9300 = ({ TrStr _at_t9299 = (_tr_strx_concatv((dn), (_tr_str_lit_len("_", 1LL)))); __auto_type _wr = (_rename_word(result, dn, _at_t9299)); _tr_str_release(_at_t9299); _wr; });
+            TrStr _strtmp_t9484 = ({ TrStr _at_t9483 = (_tr_strx_concatv((dn), (_tr_str_lit_len("_", 1LL)))); __auto_type _wr = (_rename_word(result, dn, _at_t9483)); _tr_str_release(_at_t9483); _wr; });
             _tr_str_release(result);
-            result = _strtmp_t9300;
+            result = _strtmp_t9484;
 #line 1593 "src/bindgen.tr"
             n_renamed = (n_renamed + 1LL);
         }
@@ -3979,11 +3981,11 @@ __attribute__((hot)) void run_bindgen(TrStr header, TrStr out, TrStr cc, TrStr e
 #line 1595 "src/bindgen.tr"
     _rm_files(_tr_str_lit_len("_bindgen_decls.i _bindgen_defs.i _bindgen_base.i _bindgen_empty.h _bindgen_err.txt", 82LL));
 #line 1596 "src/bindgen.tr"
-    TrStr msg = ({ __auto_type _ord_t9301 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("bindgen: wrote ", 15LL)), (out))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" — ", 5LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(bg->n_structs)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" types, ", 8LL))); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _wr = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9301); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(bg->n_funcs)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" functions", 10LL))); _tr_str_release(_tr_cl); _tr_cres; })); _wr; });
+    TrStr msg = ({ __auto_type _ord_t9485 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("bindgen: wrote ", 15LL)), (out))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" — ", 5LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(bg->n_structs)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" types, ", 8LL))); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _wr = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9485); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(bg->n_funcs)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" functions", 10LL))); _tr_str_release(_tr_cl); _tr_cres; })); _wr; });
 #line 1597 "src/bindgen.tr"
     if ((bg->n_skipped > 0LL)) {
 #line 1597 "src/bindgen.tr"
-        ({ TrStr _ap_t9302 = (_tr_str_lit_len(" (", 2LL)); TrStr _ap_t9303 = (_tr_str_wrap(_tr_int_to_str((long long)(bg->n_skipped)))); TrStr _ap_t9304 = (_tr_str_lit_len(" runtime/libc symbols skipped)", 30LL)); _tr_str_append(&msg, _ap_t9302); _tr_str_append(&msg, _ap_t9303); _tr_str_append(&msg, _ap_t9304); _tr_str_release(_ap_t9303); });
+        ({ TrStr _ap_t9486 = (_tr_str_lit_len(" (", 2LL)); TrStr _ap_t9487 = (_tr_str_wrap(_tr_int_to_str((long long)(bg->n_skipped)))); TrStr _ap_t9488 = (_tr_str_lit_len(" runtime/libc symbols skipped)", 30LL)); _tr_str_append(&msg, _ap_t9486); _tr_str_append(&msg, _ap_t9487); _tr_str_append(&msg, _ap_t9488); _tr_str_release(_ap_t9487); });
     }
 #line 1598 "src/bindgen.tr"
     ({ printf("%s", _tr_strz(msg)); printf("\n"); });
@@ -3992,6 +3994,7 @@ __attribute__((hot)) void run_bindgen(TrStr header, TrStr out, TrStr cc, TrStr e
     _tr_str_release(src);
     List_ptr_free_obj(toks, _trdrop_CTok);
     _tr_obj_release(bg, _trdrop_Bindgen);
+    _tr_drop_val((void*)(baseline), ({ static const _TrDropDesc _tdd_t9489 = {_TR_DK_DICT, 0, 0}; &_tdd_t9489; }));
     _tr_str_release(macro_binds);
     _tr_str_release(macro_shim);
     _tr_str_release(ts);
@@ -4001,7 +4004,6 @@ __attribute__((hot)) void run_bindgen(TrStr header, TrStr out, TrStr cc, TrStr e
     _tr_str_release(fb);
     _tr_str_release(result);
     _tr_str_release(msg);
-    Dict_free(baseline);
     StringBuilder__tr_fn_free(sb);
 }
 
@@ -4720,10 +4722,10 @@ __attribute__((hot)) void _rm_files(TrStr files) {
 #line 1983 "src/bindgen.tr"
     if (_tr_is_windows()) {
 #line 1984 "src/bindgen.tr"
-        ({ TrStr _aet_t9305 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("del /q ", 7LL)), (files))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" >nul 2>&1", 10LL))); _tr_str_release(_tr_cl); _tr_cres; })); _tr_system(_aet_t9305.data); _tr_str_release(_aet_t9305); });
+        ({ TrStr _aet_t9490 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("del /q ", 7LL)), (files))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" >nul 2>&1", 10LL))); _tr_str_release(_tr_cl); _tr_cres; })); _tr_system(_aet_t9490.data); _tr_str_release(_aet_t9490); });
     } else {
 #line 1986 "src/bindgen.tr"
-        ({ TrStr _aet_t9306 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("rm -f ", 6LL)), (files))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" 2>/dev/null", 12LL))); _tr_str_release(_tr_cl); _tr_cres; })); _tr_system(_aet_t9306.data); _tr_str_release(_aet_t9306); });
+        ({ TrStr _aet_t9491 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("rm -f ", 6LL)), (files))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" 2>/dev/null", 12LL))); _tr_str_release(_tr_cl); _tr_cres; })); _tr_system(_aet_t9491.data); _tr_str_release(_aet_t9491); });
     }
 }
 
@@ -4741,7 +4743,7 @@ __attribute__((hot)) TrStr _detect_libclang(TrStr cc) {
 #line 1995 "src/bindgen.tr"
     write_file(_tr_str_lit_len("_cxxprobe.c", 11LL), _tr_str_lit_len("#include <clang-c/Index.h>\nint main(){ clang_createIndex(0,0); return 0; }\n", 75LL));
 #line 1996 "src/bindgen.tr"
-    long long rc = ({ TrStr _aet_t9307 = (_tr_strx_concatv((cc), (_tr_str_lit_len(" _cxxprobe.c -o _cxxprobe.exe -lclang 2>_cxx_err.txt", 52LL)))); __auto_type _wr = (_tr_system(_aet_t9307.data)); _tr_str_release(_aet_t9307); _wr; });
+    long long rc = ({ TrStr _aet_t9492 = (_tr_strx_concatv((cc), (_tr_str_lit_len(" _cxxprobe.c -o _cxxprobe.exe -lclang 2>_cxx_err.txt", 52LL)))); __auto_type _wr = (_tr_system(_aet_t9492.data)); _tr_str_release(_aet_t9492); _wr; });
 #line 1997 "src/bindgen.tr"
     _rm_files(_tr_str_lit_len("_cxxprobe.c _cxxprobe.exe _cxx_err.txt", 38LL));
 #line 1998 "src/bindgen.tr"
@@ -4779,9 +4781,9 @@ __attribute__((hot)) CppType* _cpp_parse_type(TrStr spelling) {
 #line 2021 "src/bindgen.tr"
     CppType* t = ((CppType*)_tr_obj_alloc(sizeof(CppType)));
 #line 2022 "src/bindgen.tr"
-    TrStr _sfo_t9308 = t->base;
+    TrStr _sfo_t9493 = t->base;
     t->base = _tr_str_lit_len("", 0LL);
-    _tr_str_release(_sfo_t9308);
+    _tr_str_release(_sfo_t9493);
 #line 2023 "src/bindgen.tr"
     t->ptr = 0LL;
 #line 2024 "src/bindgen.tr"
@@ -4801,13 +4803,13 @@ __attribute__((hot)) CppType* _cpp_parse_type(TrStr spelling) {
 #line 2031 "src/bindgen.tr"
         if (_tr_str_eqv((ch), (_tr_str_lit_len("*", 1LL)))) {
 #line 2031 "src/bindgen.tr"
-            ({ TrStr _ap_t9309 = (_tr_str_lit_len(" * ", 3LL)); _tr_str_append(&norm, _ap_t9309); });
+            ({ TrStr _ap_t9494 = (_tr_str_lit_len(" * ", 3LL)); _tr_str_append(&norm, _ap_t9494); });
         } else if (_tr_str_eqv((ch), (_tr_str_lit_len("&", 1LL)))) {
 #line 2032 "src/bindgen.tr"
-            ({ TrStr _ap_t9310 = (_tr_str_lit_len(" & ", 3LL)); _tr_str_append(&norm, _ap_t9310); });
+            ({ TrStr _ap_t9495 = (_tr_str_lit_len(" & ", 3LL)); _tr_str_append(&norm, _ap_t9495); });
         } else {
 #line 2033 "src/bindgen.tr"
-            ({ TrStr _ap_t9311 = (ch); _tr_str_append(&norm, _ap_t9311); });
+            ({ TrStr _ap_t9496 = (ch); _tr_str_append(&norm, _ap_t9496); });
         }
 #line 2034 "src/bindgen.tr"
         i = (i + 1LL);
@@ -4860,19 +4862,19 @@ __attribute__((hot)) CppType* _cpp_parse_type(TrStr spelling) {
 #line 2045 "src/bindgen.tr"
         if (_tr_str_eqv((bw), (_tr_str_lit_len("", 0LL)))) {
 #line 2045 "src/bindgen.tr"
-            TrStr _strtmp_t9312 = _tr_str_retain(w);
+            TrStr _strtmp_t9497 = _tr_str_retain(w);
             _tr_str_release(bw);
-            bw = _strtmp_t9312;
+            bw = _strtmp_t9497;
         } else {
 #line 2046 "src/bindgen.tr"
-            ({ TrStr _ap_t9313 = (_tr_str_lit_len(" ", 1LL)); TrStr _ap_t9314 = (w); _tr_str_append(&bw, _ap_t9313); _tr_str_append(&bw, _ap_t9314); });
+            ({ TrStr _ap_t9498 = (_tr_str_lit_len(" ", 1LL)); TrStr _ap_t9499 = (w); _tr_str_append(&bw, _ap_t9498); _tr_str_append(&bw, _ap_t9499); });
         }
         _tr_str_release(w);
     }
 #line 2047 "src/bindgen.tr"
-    TrStr _sfo_t9315 = t->base;
+    TrStr _sfo_t9500 = t->base;
     t->base = _tr_str_retain(bw);
-    _tr_str_release(_sfo_t9315);
+    _tr_str_release(_sfo_t9500);
 #line 2048 "src/bindgen.tr"
     TrStr mb = map_base(bw);
 #line 2049 "src/bindgen.tr"
@@ -4894,14 +4896,14 @@ __attribute__((hot)) TrStr _last_seg(TrStr s) {
 #line 2055 "src/bindgen.tr"
     if ((parts->len == 0LL)) {
 #line 2055 "src/bindgen.tr"
-        TrStr _trret1013 = _tr_str_retain(s);
+        TrStr _trret1044 = _tr_str_retain(s);
         List_TrStr_free(parts);
-        return _trret1013;
+        return _trret1044;
     }
 #line 2056 "src/bindgen.tr"
-    TrStr _trret1014 = List_TrStr_get(parts, (parts->len - 1LL));
+    TrStr _trret1045 = List_TrStr_get(parts, (parts->len - 1LL));
     List_TrStr_free(parts);
-    return _trret1014;
+    return _trret1045;
 }
 
 __attribute__((hot)) TrStr _cpp_op_name(TrStr mname, long long nparams, bool is_member) {
@@ -5169,10 +5171,10 @@ __attribute__((hot)) TrStr _cpp_ident(TrStr s) {
 #line 2126 "src/bindgen.tr"
         if ((((((c >= 65LL) && (c <= 90LL)) || ((c >= 97LL) && (c <= 122LL))) || ((c >= 48LL) && (c <= 57LL))) || (c == 95LL))) {
 #line 2127 "src/bindgen.tr"
-            ({ TrStr _ap_t9316 = (_tr_str_slicev((s), i, (i + 1LL))); _tr_str_append(&out, _ap_t9316); _tr_str_release(_ap_t9316); });
+            ({ TrStr _ap_t9501 = (_tr_str_slicev((s), i, (i + 1LL))); _tr_str_append(&out, _ap_t9501); _tr_str_release(_ap_t9501); });
         } else {
 #line 2129 "src/bindgen.tr"
-            ({ TrStr _ap_t9317 = (_tr_str_lit_len("_", 1LL)); _tr_str_append(&out, _ap_t9317); });
+            ({ TrStr _ap_t9502 = (_tr_str_lit_len("_", 1LL)); _tr_str_append(&out, _ap_t9502); });
         }
 #line 2130 "src/bindgen.tr"
         i = (i + 1LL);
@@ -5188,14 +5190,14 @@ __attribute__((hot)) TrStr _cpp_ident(TrStr s) {
 #line 2133 "src/bindgen.tr"
     if (((c0 >= 48LL) && (c0 <= 57LL))) {
 #line 2133 "src/bindgen.tr"
-        TrStr _trret1015 = _tr_strx_concatv((_tr_str_lit_len("T_", 2LL)), (out));
+        TrStr _trret1046 = _tr_strx_concatv((_tr_str_lit_len("T_", 2LL)), (out));
         _tr_str_release(out);
-        return _trret1015;
+        return _trret1046;
     }
 #line 2134 "src/bindgen.tr"
-    TrStr _trret1016 = _tr_str_retain(out);
+    TrStr _trret1047 = _tr_str_retain(out);
     _tr_str_release(out);
-    return _trret1016;
+    return _trret1047;
 }
 
 __attribute__((hot)) bool _is_clean_ident(TrStr s) {
@@ -5308,23 +5310,23 @@ __attribute__((hot)) TrStr _cpp_ctype(CppType* t) {
 #line 2181 "src/bindgen.tr"
     while ((i < t->ptr)) {
 #line 2182 "src/bindgen.tr"
-        TrStr _strtmp_t9319 = _tr_strx_concatv((s), (_tr_str_lit_len("*", 1LL)));
+        TrStr _strtmp_t9504 = _tr_strx_concatv((s), (_tr_str_lit_len("*", 1LL)));
         _tr_str_release(s);
-        s = _strtmp_t9319;
+        s = _strtmp_t9504;
 #line 2183 "src/bindgen.tr"
         i = (i + 1LL);
     }
 #line 2184 "src/bindgen.tr"
-    TrStr _trret1017 = _tr_str_retain(s);
+    TrStr _trret1048 = _tr_str_retain(s);
     _tr_str_release(s);
-    return _trret1017;
+    return _trret1048;
 }
 
 __attribute__((hot)) TrStr _cpp_tr_type(CppType* t) {
 #line 2191 "src/bindgen.tr"
     if (t->is_prim) {
 #line 2191 "src/bindgen.tr"
-        return ({ TrStr _apt_t9320 = _tr_str_retain(t->base); __auto_type _wr = (map_type(_apt_t9320, t->ptr)); _tr_str_release(_apt_t9320); _wr; });
+        return ({ TrStr _apt_t9505 = _tr_str_retain(t->base); __auto_type _wr = (map_type(_apt_t9505, t->ptr)); _tr_str_release(_apt_t9505); _wr; });
     }
 #line 2192 "src/bindgen.tr"
     long long eff = t->ptr;
@@ -5334,22 +5336,22 @@ __attribute__((hot)) TrStr _cpp_tr_type(CppType* t) {
         eff = 1LL;
     }
 #line 2194 "src/bindgen.tr"
-    TrStr ty = ({ TrStr _apt_t9321 = _tr_str_retain(t->base); __auto_type _wr = (_last_seg(_apt_t9321)); _tr_str_release(_apt_t9321); _wr; });
+    TrStr ty = ({ TrStr _apt_t9506 = _tr_str_retain(t->base); __auto_type _wr = (_last_seg(_apt_t9506)); _tr_str_release(_apt_t9506); _wr; });
 #line 2195 "src/bindgen.tr"
     long long k = 1LL;
 #line 2196 "src/bindgen.tr"
     while ((k < eff)) {
 #line 2197 "src/bindgen.tr"
-        TrStr _strtmp_t9322 = ({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("Pointer[", 8LL)), (ty))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("]", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
+        TrStr _strtmp_t9507 = ({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("Pointer[", 8LL)), (ty))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("]", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
         _tr_str_release(ty);
-        ty = _strtmp_t9322;
+        ty = _strtmp_t9507;
 #line 2198 "src/bindgen.tr"
         k = (k + 1LL);
     }
 #line 2199 "src/bindgen.tr"
-    TrStr _trret1018 = _tr_str_retain(ty);
+    TrStr _trret1049 = _tr_str_retain(ty);
     _tr_str_release(ty);
-    return _trret1018;
+    return _trret1049;
 }
 
 __attribute__((hot)) List_TrStr* _cpp_ret(CppType* rt, TrStr call) {
@@ -5360,7 +5362,7 @@ __attribute__((hot)) List_TrStr* _cpp_ret(CppType* rt, TrStr call) {
 #line 2205 "src/bindgen.tr"
         List_TrStr_append(r, _tr_str_lit_len("void", 4LL));
 #line 2205 "src/bindgen.tr"
-        ({ TrStr _at_t9323 = (_tr_strx_concatv((call), (_tr_str_lit_len(";", 1LL)))); List_TrStr_append(r, _at_t9323); _tr_str_release(_at_t9323); });
+        ({ TrStr _at_t9508 = (_tr_strx_concatv((call), (_tr_str_lit_len(";", 1LL)))); List_TrStr_append(r, _at_t9508); _tr_str_release(_at_t9508); });
 #line 2205 "src/bindgen.tr"
         List_TrStr_append(r, _tr_str_lit_len("", 0LL));
 #line 2206 "src/bindgen.tr"
@@ -5369,11 +5371,11 @@ __attribute__((hot)) List_TrStr* _cpp_ret(CppType* rt, TrStr call) {
 #line 2207 "src/bindgen.tr"
     if (rt->is_prim) {
 #line 2208 "src/bindgen.tr"
-        ({ TrStr _at_t9324 = (_cpp_ctype(rt)); List_TrStr_append(r, _at_t9324); _tr_str_release(_at_t9324); });
+        ({ TrStr _at_t9509 = (_cpp_ctype(rt)); List_TrStr_append(r, _at_t9509); _tr_str_release(_at_t9509); });
 #line 2208 "src/bindgen.tr"
-        ({ TrStr _at_t9325 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return ", 7LL)), (call))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(";", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9325); _tr_str_release(_at_t9325); });
+        ({ TrStr _at_t9510 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return ", 7LL)), (call))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(";", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9510); _tr_str_release(_at_t9510); });
 #line 2208 "src/bindgen.tr"
-        ({ TrStr _at_t9326 = (_cpp_tr_type(rt)); List_TrStr_append(r, _at_t9326); _tr_str_release(_at_t9326); });
+        ({ TrStr _at_t9511 = (_cpp_tr_type(rt)); List_TrStr_append(r, _at_t9511); _tr_str_release(_at_t9511); });
 #line 2209 "src/bindgen.tr"
         return r;
     }
@@ -5382,23 +5384,23 @@ __attribute__((hot)) List_TrStr* _cpp_ret(CppType* rt, TrStr call) {
 #line 2211 "src/bindgen.tr"
     if (rt->was_ptr) {
 #line 2212 "src/bindgen.tr"
-        ({ TrStr _at_t9327 = (_tr_strx_concatv((rt->base), (_tr_str_lit_len("*", 1LL)))); List_TrStr_append(r, _at_t9327); _tr_str_release(_at_t9327); });
+        ({ TrStr _at_t9512 = (_tr_strx_concatv((rt->base), (_tr_str_lit_len("*", 1LL)))); List_TrStr_append(r, _at_t9512); _tr_str_release(_at_t9512); });
 #line 2212 "src/bindgen.tr"
-        ({ TrStr _at_t9328 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return ", 7LL)), (call))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(";", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9328); _tr_str_release(_at_t9328); });
+        ({ TrStr _at_t9513 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return ", 7LL)), (call))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(";", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9513); _tr_str_release(_at_t9513); });
 #line 2212 "src/bindgen.tr"
         List_TrStr_append(r, trret);
     } else if (rt->was_ref) {
 #line 2214 "src/bindgen.tr"
-        ({ TrStr _at_t9329 = (_tr_strx_concatv((rt->base), (_tr_str_lit_len("*", 1LL)))); List_TrStr_append(r, _at_t9329); _tr_str_release(_at_t9329); });
+        ({ TrStr _at_t9514 = (_tr_strx_concatv((rt->base), (_tr_str_lit_len("*", 1LL)))); List_TrStr_append(r, _at_t9514); _tr_str_release(_at_t9514); });
 #line 2214 "src/bindgen.tr"
-        ({ TrStr _at_t9330 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return &(", 9LL)), (call))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(");", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9330); _tr_str_release(_at_t9330); });
+        ({ TrStr _at_t9515 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return &(", 9LL)), (call))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(");", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9515); _tr_str_release(_at_t9515); });
 #line 2214 "src/bindgen.tr"
         List_TrStr_append(r, trret);
     } else {
 #line 2216 "src/bindgen.tr"
-        ({ TrStr _at_t9331 = (_tr_strx_concatv((rt->base), (_tr_str_lit_len("*", 1LL)))); List_TrStr_append(r, _at_t9331); _tr_str_release(_at_t9331); });
+        ({ TrStr _at_t9516 = (_tr_strx_concatv((rt->base), (_tr_str_lit_len("*", 1LL)))); List_TrStr_append(r, _at_t9516); _tr_str_release(_at_t9516); });
 #line 2216 "src/bindgen.tr"
-        ({ TrStr _at_t9332 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return new ", 11LL)), (rt->base))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (call)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(");", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9332); _tr_str_release(_at_t9332); });
+        ({ TrStr _at_t9517 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return new ", 11LL)), (rt->base))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (call)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(");", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9517); _tr_str_release(_at_t9517); });
 #line 2216 "src/bindgen.tr"
         List_TrStr_append(r, trret);
     }
@@ -5415,25 +5417,25 @@ __attribute__((hot)) TrStr _cpp_opaque_handle(TrStr base, long long nd, TrMap* c
 #line 2226 "src/bindgen.tr"
     if ((_is_libc_ty_name(seg) || _is_system_record_ty(seg))) {
 #line 2230 "src/bindgen.tr"
-        TrStr _strtmp_t9333 = _tr_str_retain(seg);
+        TrStr _strtmp_t9518 = _tr_str_retain(seg);
         _tr_str_release(handle);
-        handle = _strtmp_t9333;
+        handle = _strtmp_t9518;
     } else if (_tr_dict_contains(value_structs, _tr_strz(seg))) {
 #line 2233 "src/bindgen.tr"
-        TrStr _strtmp_t9334 = _tr_str_retain(seg);
+        TrStr _strtmp_t9519 = _tr_str_retain(seg);
         _tr_str_release(handle);
-        handle = _strtmp_t9334;
+        handle = _strtmp_t9519;
     } else if ((!_tr_dict_contains(class_names, _tr_strz(seg)))) {
 #line 2235 "src/bindgen.tr"
-        TrStr _strtmp_t9335 = _cpp_ident(base);
+        TrStr _strtmp_t9520 = _cpp_ident(base);
         _tr_str_release(handle);
-        handle = _strtmp_t9335;
+        handle = _strtmp_t9520;
 #line 2236 "src/bindgen.tr"
-        if (({ TrStr _dkt_t9336 = (_tr_strx_concatv((_tr_str_lit_len("class:", 6LL)), (handle))); __auto_type _wr = ((!_tr_dict_contains(seen, _tr_strz(_dkt_t9336)))); _tr_str_release(_dkt_t9336); _wr; })) {
+        if (({ TrStr _dkt_t9521 = (_tr_strx_concatv((_tr_str_lit_len("class:", 6LL)), (handle))); __auto_type _wr = ((!_tr_dict_contains(seen, _tr_strz(_dkt_t9521)))); _tr_str_release(_dkt_t9521); _wr; })) {
 #line 2237 "src/bindgen.tr"
-            ({ TrStr _sbt_t9337 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("pub class ", 10LL)), (handle))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(":\n    pass\n", 11LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(opaque, _sbt_t9337); _tr_str_release(_sbt_t9337); });
+            ({ TrStr _sbt_t9522 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("pub class ", 10LL)), (handle))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(":\n    pass\n", 11LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(opaque, _sbt_t9522); _tr_str_release(_sbt_t9522); });
 #line 2238 "src/bindgen.tr"
-            ({ TrStr _dkt_t9338 = (_tr_strx_concatv((_tr_str_lit_len("class:", 6LL)), (handle))); _tr_dict_set(seen, _tr_strz(_dkt_t9338), true); _tr_str_release(_dkt_t9338); });
+            ({ TrStr _dkt_t9523 = (_tr_strx_concatv((_tr_str_lit_len("class:", 6LL)), (handle))); _tr_dict_set(seen, _tr_strz(_dkt_t9523), true); _tr_str_release(_dkt_t9523); });
         }
     }
 #line 2242 "src/bindgen.tr"
@@ -5448,18 +5450,18 @@ __attribute__((hot)) TrStr _cpp_opaque_handle(TrStr base, long long nd, TrMap* c
 #line 2245 "src/bindgen.tr"
     while ((k < nd)) {
 #line 2246 "src/bindgen.tr"
-        TrStr _strtmp_t9339 = ({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("Pointer[", 8LL)), (ty))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("]", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
+        TrStr _strtmp_t9524 = ({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("Pointer[", 8LL)), (ty))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("]", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
         _tr_str_release(ty);
-        ty = _strtmp_t9339;
+        ty = _strtmp_t9524;
 #line 2247 "src/bindgen.tr"
         k = (k + 1LL);
     }
 #line 2248 "src/bindgen.tr"
-    TrStr _trret1019 = _tr_str_retain(ty);
+    TrStr _trret1050 = _tr_str_retain(ty);
     _tr_str_release(seg);
     _tr_str_release(handle);
     _tr_str_release(ty);
-    return _trret1019;
+    return _trret1050;
 }
 
 __attribute__((hot)) TrStr _cpp_qual(TrStr base, TrMap* class_qual) {
@@ -5468,14 +5470,14 @@ __attribute__((hot)) TrStr _cpp_qual(TrStr base, TrMap* class_qual) {
 #line 2255 "src/bindgen.tr"
     if (_tr_dict_contains(class_qual, _tr_strz(seg))) {
 #line 2255 "src/bindgen.tr"
-        TrStr _trret1020 = _tr_str_retain(_tr_str_unbox(_tr_dict_get(class_qual, _tr_strz(seg))));
+        TrStr _trret1051 = _tr_str_retain(_tr_str_unbox(_tr_dict_get(class_qual, _tr_strz(seg))));
         _tr_str_release(seg);
-        return _trret1020;
+        return _trret1051;
     }
 #line 2256 "src/bindgen.tr"
-    TrStr _trret1021 = _tr_str_retain(base);
+    TrStr _trret1052 = _tr_str_retain(base);
     _tr_str_release(seg);
-    return _trret1021;
+    return _trret1052;
 }
 
 __attribute__((hot)) List_TrStr* _cpp_ret_ex(TrStr desc, TrStr call, TrMap* value_structs, TrMap* class_names, TrMap* class_qual, TrMap* seen, StringBuilder* opaque) {
@@ -5484,9 +5486,9 @@ __attribute__((hot)) List_TrStr* _cpp_ret_ex(TrStr desc, TrStr call, TrMap* valu
 #line 2263 "src/bindgen.tr"
     List_TrStr* d4 = _desc4(desc);
 #line 2264 "src/bindgen.tr"
-    long long rdepth = ({ TrStr _at_t9341 = (List_TrStr_get(d4, 0LL)); __auto_type _wr = (_to_int(_at_t9341)); _tr_str_release(_at_t9341); _wr; });
+    long long rdepth = ({ TrStr _at_t9526 = (List_TrStr_get(d4, 0LL)); __auto_type _wr = (_to_int(_at_t9526)); _tr_str_release(_at_t9526); _wr; });
 #line 2265 "src/bindgen.tr"
-    bool rref = ({ TrStr _cmpa_t9342 = (List_TrStr_get(d4, 1LL)); TrStr _cmpb_t9343 = (_tr_str_lit_len("0", 1LL)); _Bool _cmpr_t9344 = !_tr_str_eqv(_cmpa_t9342, _cmpb_t9343); _tr_str_release(_cmpa_t9342); _cmpr_t9344; });
+    bool rref = ({ TrStr _cmpa_t9527 = (List_TrStr_get(d4, 1LL)); TrStr _cmpb_t9528 = (_tr_str_lit_len("0", 1LL)); _Bool _cmpr_t9529 = !_tr_str_eqv(_cmpa_t9527, _cmpb_t9528); _tr_str_release(_cmpa_t9527); _cmpr_t9529; });
 #line 2266 "src/bindgen.tr"
     TrStr cat = List_TrStr_get(d4, 2LL);
 #line 2267 "src/bindgen.tr"
@@ -5496,7 +5498,7 @@ __attribute__((hot)) List_TrStr* _cpp_ret_ex(TrStr desc, TrStr call, TrMap* valu
 #line 2269 "src/bindgen.tr"
         List_TrStr_append(r, _tr_str_lit_len("void", 4LL));
 #line 2269 "src/bindgen.tr"
-        ({ TrStr _at_t9345 = (_tr_strx_concatv((call), (_tr_str_lit_len(";", 1LL)))); List_TrStr_append(r, _at_t9345); _tr_str_release(_at_t9345); });
+        ({ TrStr _at_t9530 = (_tr_strx_concatv((call), (_tr_str_lit_len(";", 1LL)))); List_TrStr_append(r, _at_t9530); _tr_str_release(_at_t9530); });
 #line 2269 "src/bindgen.tr"
         List_TrStr_append(r, _tr_str_lit_len("", 0LL));
 #line 2269 "src/bindgen.tr"
@@ -5514,7 +5516,7 @@ __attribute__((hot)) List_TrStr* _cpp_ret_ex(TrStr desc, TrStr call, TrMap* valu
 #line 2273 "src/bindgen.tr"
             List_TrStr_append(r, cpp);
 #line 2273 "src/bindgen.tr"
-            ({ TrStr _at_t9346 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return ", 7LL)), (call))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(";", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9346); _tr_str_release(_at_t9346); });
+            ({ TrStr _at_t9531 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return ", 7LL)), (call))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(";", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9531); _tr_str_release(_at_t9531); });
 #line 2273 "src/bindgen.tr"
             List_TrStr_append(r, detail);
 #line 2273 "src/bindgen.tr"
@@ -5531,16 +5533,16 @@ __attribute__((hot)) List_TrStr* _cpp_ret_ex(TrStr desc, TrStr call, TrMap* valu
 #line 2277 "src/bindgen.tr"
             List_TrStr_append(r, cty);
 #line 2277 "src/bindgen.tr"
-            ({ TrStr _at_t9347 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return (", 8LL)), (cty))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(")(&(", 4LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (call)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("));", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9347); _tr_str_release(_at_t9347); });
+            ({ TrStr _at_t9532 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return (", 8LL)), (cty))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(")(&(", 4LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (call)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("));", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9532); _tr_str_release(_at_t9532); });
 #line 2277 "src/bindgen.tr"
-            ({ TrStr _at_t9348 = (_ptr_wrap(detail, rdepth)); List_TrStr_append(r, _at_t9348); _tr_str_release(_at_t9348); });
+            ({ TrStr _at_t9533 = (_ptr_wrap(detail, rdepth)); List_TrStr_append(r, _at_t9533); _tr_str_release(_at_t9533); });
         } else {
 #line 2278 "src/bindgen.tr"
             List_TrStr_append(r, cty);
 #line 2278 "src/bindgen.tr"
-            ({ TrStr _at_t9349 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return (", 8LL)), (cty))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(")(", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (call)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(");", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9349); _tr_str_release(_at_t9349); });
+            ({ TrStr _at_t9534 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return (", 8LL)), (cty))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(")(", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (call)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(");", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9534); _tr_str_release(_at_t9534); });
 #line 2278 "src/bindgen.tr"
-            ({ TrStr _at_t9350 = (_ptr_wrap(detail, rdepth)); List_TrStr_append(r, _at_t9350); _tr_str_release(_at_t9350); });
+            ({ TrStr _at_t9535 = (_ptr_wrap(detail, rdepth)); List_TrStr_append(r, _at_t9535); _tr_str_release(_at_t9535); });
         }
 #line 2279 "src/bindgen.tr"
         List_TrStr_free(d4);
@@ -5561,7 +5563,7 @@ __attribute__((hot)) List_TrStr* _cpp_ret_ex(TrStr desc, TrStr call, TrMap* valu
 #line 2284 "src/bindgen.tr"
             List_TrStr_append(r, espell);
 #line 2284 "src/bindgen.tr"
-            ({ TrStr _at_t9352 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return ", 7LL)), (call))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(";", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9352); _tr_str_release(_at_t9352); });
+            ({ TrStr _at_t9537 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return ", 7LL)), (call))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(";", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9537); _tr_str_release(_at_t9537); });
 #line 2284 "src/bindgen.tr"
             List_TrStr_append(r, ealias);
 #line 2284 "src/bindgen.tr"
@@ -5575,18 +5577,18 @@ __attribute__((hot)) List_TrStr* _cpp_ret_ex(TrStr desc, TrStr call, TrMap* valu
 #line 2285 "src/bindgen.tr"
         if (rref) {
 #line 2285 "src/bindgen.tr"
-            ({ TrStr _at_t9353 = (_tr_strx_concatv((espell), (_tr_str_lit_len("*", 1LL)))); List_TrStr_append(r, _at_t9353); _tr_str_release(_at_t9353); });
+            ({ TrStr _at_t9538 = (_tr_strx_concatv((espell), (_tr_str_lit_len("*", 1LL)))); List_TrStr_append(r, _at_t9538); _tr_str_release(_at_t9538); });
 #line 2285 "src/bindgen.tr"
-            ({ TrStr _at_t9354 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return &(", 9LL)), (call))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(");", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9354); _tr_str_release(_at_t9354); });
+            ({ TrStr _at_t9539 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return &(", 9LL)), (call))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(");", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9539); _tr_str_release(_at_t9539); });
 #line 2285 "src/bindgen.tr"
-            ({ TrStr _at_t9355 = (_ptr_wrap(ealias, rdepth)); List_TrStr_append(r, _at_t9355); _tr_str_release(_at_t9355); });
+            ({ TrStr _at_t9540 = (_ptr_wrap(ealias, rdepth)); List_TrStr_append(r, _at_t9540); _tr_str_release(_at_t9540); });
         } else {
 #line 2286 "src/bindgen.tr"
-            ({ TrStr _at_t9356 = (_tr_strx_concatv((espell), (_tr_str_lit_len("*", 1LL)))); List_TrStr_append(r, _at_t9356); _tr_str_release(_at_t9356); });
+            ({ TrStr _at_t9541 = (_tr_strx_concatv((espell), (_tr_str_lit_len("*", 1LL)))); List_TrStr_append(r, _at_t9541); _tr_str_release(_at_t9541); });
 #line 2286 "src/bindgen.tr"
-            ({ TrStr _at_t9357 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return ", 7LL)), (call))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(";", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9357); _tr_str_release(_at_t9357); });
+            ({ TrStr _at_t9542 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return ", 7LL)), (call))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(";", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9542); _tr_str_release(_at_t9542); });
 #line 2286 "src/bindgen.tr"
-            ({ TrStr _at_t9358 = (_ptr_wrap(ealias, rdepth)); List_TrStr_append(r, _at_t9358); _tr_str_release(_at_t9358); });
+            ({ TrStr _at_t9543 = (_ptr_wrap(ealias, rdepth)); List_TrStr_append(r, _at_t9543); _tr_str_release(_at_t9543); });
         }
 #line 2287 "src/bindgen.tr"
         List_TrStr_free(d4);
@@ -5601,7 +5603,7 @@ __attribute__((hot)) List_TrStr* _cpp_ret_ex(TrStr desc, TrStr call, TrMap* valu
 #line 2290 "src/bindgen.tr"
         List_TrStr_append(r, _tr_str_lit_len("char*", 5LL));
 #line 2290 "src/bindgen.tr"
-        ({ TrStr _at_t9359 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return _tr_cpp_strdup(", 22LL)), (call))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(");", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9359); _tr_str_release(_at_t9359); });
+        ({ TrStr _at_t9544 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return _tr_cpp_strdup(", 22LL)), (call))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(");", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9544); _tr_str_release(_at_t9544); });
 #line 2290 "src/bindgen.tr"
         List_TrStr_append(r, _tr_str_lit_len("Pointer[char]", 13LL));
 #line 2290 "src/bindgen.tr"
@@ -5615,7 +5617,7 @@ __attribute__((hot)) List_TrStr* _cpp_ret_ex(TrStr desc, TrStr call, TrMap* valu
 #line 2292 "src/bindgen.tr"
         List_TrStr_append(r, _tr_str_lit_len("void*", 5LL));
 #line 2292 "src/bindgen.tr"
-        ({ TrStr _at_t9360 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return (void*)(", 15LL)), (call))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(");", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9360); _tr_str_release(_at_t9360); });
+        ({ TrStr _at_t9545 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return (void*)(", 15LL)), (call))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(");", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9545); _tr_str_release(_at_t9545); });
 #line 2292 "src/bindgen.tr"
         List_TrStr_append(r, _tr_str_lit_len("Pointer[void]", 13LL));
 #line 2292 "src/bindgen.tr"
@@ -5629,9 +5631,9 @@ __attribute__((hot)) List_TrStr* _cpp_ret_ex(TrStr desc, TrStr call, TrMap* valu
 #line 2294 "src/bindgen.tr"
     if (((_tr_str_eqv((cat), (_tr_str_lit_len("r", 1LL))) && _tr_dict_contains(value_structs, _tr_strz(seg))) && (rdepth == 0LL))) {
 #line 2295 "src/bindgen.tr"
-        ({ TrStr _at_t9361 = (_cpp_qual(detail, class_qual)); List_TrStr_append(r, _at_t9361); _tr_str_release(_at_t9361); });
+        ({ TrStr _at_t9546 = (_cpp_qual(detail, class_qual)); List_TrStr_append(r, _at_t9546); _tr_str_release(_at_t9546); });
 #line 2295 "src/bindgen.tr"
-        ({ TrStr _at_t9362 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return ", 7LL)), (call))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(";", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9362); _tr_str_release(_at_t9362); });
+        ({ TrStr _at_t9547 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return ", 7LL)), (call))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(";", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9547); _tr_str_release(_at_t9547); });
 #line 2295 "src/bindgen.tr"
         List_TrStr_append(r, seg);
 #line 2295 "src/bindgen.tr"
@@ -5655,23 +5657,23 @@ __attribute__((hot)) List_TrStr* _cpp_ret_ex(TrStr desc, TrStr call, TrMap* valu
 #line 2301 "src/bindgen.tr"
     if ((rdepth == 0LL)) {
 #line 2302 "src/bindgen.tr"
-        ({ TrStr _at_t9363 = (_tr_strx_concatv((cb), (_tr_str_lit_len("*", 1LL)))); List_TrStr_append(r, _at_t9363); _tr_str_release(_at_t9363); });
+        ({ TrStr _at_t9548 = (_tr_strx_concatv((cb), (_tr_str_lit_len("*", 1LL)))); List_TrStr_append(r, _at_t9548); _tr_str_release(_at_t9548); });
 #line 2302 "src/bindgen.tr"
-        ({ TrStr _at_t9364 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return new ", 11LL)), (cb))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (call)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(");", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9364); _tr_str_release(_at_t9364); });
+        ({ TrStr _at_t9549 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return new ", 11LL)), (cb))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (call)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(");", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9549); _tr_str_release(_at_t9549); });
 #line 2302 "src/bindgen.tr"
         List_TrStr_append(r, handle);
     } else if (rref) {
 #line 2304 "src/bindgen.tr"
-        ({ TrStr _at_t9365 = (_tr_strx_concatv((cb), (_tr_str_lit_len("*", 1LL)))); List_TrStr_append(r, _at_t9365); _tr_str_release(_at_t9365); });
+        ({ TrStr _at_t9550 = (_tr_strx_concatv((cb), (_tr_str_lit_len("*", 1LL)))); List_TrStr_append(r, _at_t9550); _tr_str_release(_at_t9550); });
 #line 2304 "src/bindgen.tr"
-        ({ TrStr _at_t9366 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return (", 8LL)), (cb))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("*)(&(", 5LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (call)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("));", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9366); _tr_str_release(_at_t9366); });
+        ({ TrStr _at_t9551 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return (", 8LL)), (cb))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("*)(&(", 5LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (call)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("));", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9551); _tr_str_release(_at_t9551); });
 #line 2304 "src/bindgen.tr"
         List_TrStr_append(r, handle);
     } else {
 #line 2306 "src/bindgen.tr"
-        ({ TrStr _at_t9367 = (_tr_strx_concatv((cb), (_tr_str_lit_len("*", 1LL)))); List_TrStr_append(r, _at_t9367); _tr_str_release(_at_t9367); });
+        ({ TrStr _at_t9552 = (_tr_strx_concatv((cb), (_tr_str_lit_len("*", 1LL)))); List_TrStr_append(r, _at_t9552); _tr_str_release(_at_t9552); });
 #line 2306 "src/bindgen.tr"
-        ({ TrStr _at_t9368 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return (", 8LL)), (cb))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("*)(", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (call)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(");", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9368); _tr_str_release(_at_t9368); });
+        ({ TrStr _at_t9553 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return (", 8LL)), (cb))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("*)(", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (call)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(");", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(r, _at_t9553); _tr_str_release(_at_t9553); });
 #line 2306 "src/bindgen.tr"
         List_TrStr_append(r, handle);
     }
@@ -5703,23 +5705,23 @@ __attribute__((hot)) TrStr _ns_pop(TrStr path) {
 #line 2316 "src/bindgen.tr"
         if (_tr_str_eqv((r), (_tr_str_lit_len("", 0LL)))) {
 #line 2316 "src/bindgen.tr"
-            TrStr _strtmp_t9369 = List_TrStr_get(parts, i);
+            TrStr _strtmp_t9554 = List_TrStr_get(parts, i);
             _tr_str_release(r);
-            r = _strtmp_t9369;
+            r = _strtmp_t9554;
         } else {
 #line 2317 "src/bindgen.tr"
-            TrStr _strtmp_t9372 = ({ TrStr _tr_cl = (_tr_strx_concatv((r), (_tr_str_lit_len("::", 2LL)))); TrStr _tr_cr = (List_TrStr_get(parts, i)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; });
+            TrStr _strtmp_t9557 = ({ TrStr _tr_cl = (_tr_strx_concatv((r), (_tr_str_lit_len("::", 2LL)))); TrStr _tr_cr = (List_TrStr_get(parts, i)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; });
             _tr_str_release(r);
-            r = _strtmp_t9372;
+            r = _strtmp_t9557;
         }
 #line 2318 "src/bindgen.tr"
         i = (i + 1LL);
     }
 #line 2319 "src/bindgen.tr"
-    TrStr _trret1022 = _tr_str_retain(r);
+    TrStr _trret1053 = _tr_str_retain(r);
     List_TrStr_free(parts);
     _tr_str_release(r);
-    return _trret1022;
+    return _trret1053;
 }
 
 __attribute__((hot)) TrStr _ns_us(TrStr path) {
@@ -5732,35 +5734,35 @@ __attribute__((hot)) TrStr _ns_us(TrStr path) {
 #line 2326 "src/bindgen.tr"
     while ((i < parts->len)) {
 #line 2327 "src/bindgen.tr"
-        if (({ TrStr _cmpa_t9373 = (List_TrStr_get(parts, i)); TrStr _cmpb_t9374 = (_tr_str_lit_len("", 0LL)); _Bool _cmpr_t9375 = !_tr_str_eqv(_cmpa_t9373, _cmpb_t9374); _tr_str_release(_cmpa_t9373); _cmpr_t9375; })) {
+        if (({ TrStr _cmpa_t9558 = (List_TrStr_get(parts, i)); TrStr _cmpb_t9559 = (_tr_str_lit_len("", 0LL)); _Bool _cmpr_t9560 = !_tr_str_eqv(_cmpa_t9558, _cmpb_t9559); _tr_str_release(_cmpa_t9558); _cmpr_t9560; })) {
 #line 2328 "src/bindgen.tr"
             if (_tr_str_eqv((r), (_tr_str_lit_len("", 0LL)))) {
 #line 2328 "src/bindgen.tr"
-                TrStr _strtmp_t9376 = List_TrStr_get(parts, i);
+                TrStr _strtmp_t9561 = List_TrStr_get(parts, i);
                 _tr_str_release(r);
-                r = _strtmp_t9376;
+                r = _strtmp_t9561;
             } else {
 #line 2329 "src/bindgen.tr"
-                TrStr _strtmp_t9379 = ({ TrStr _tr_cl = (_tr_strx_concatv((r), (_tr_str_lit_len("_", 1LL)))); TrStr _tr_cr = (List_TrStr_get(parts, i)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; });
+                TrStr _strtmp_t9564 = ({ TrStr _tr_cl = (_tr_strx_concatv((r), (_tr_str_lit_len("_", 1LL)))); TrStr _tr_cr = (List_TrStr_get(parts, i)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; });
                 _tr_str_release(r);
-                r = _strtmp_t9379;
+                r = _strtmp_t9564;
             }
         }
 #line 2330 "src/bindgen.tr"
         i = (i + 1LL);
     }
 #line 2331 "src/bindgen.tr"
-    TrStr _trret1023 = _tr_str_retain(r);
+    TrStr _trret1054 = _tr_str_retain(r);
     List_TrStr_free(parts);
     _tr_str_release(r);
-    return _trret1023;
+    return _trret1054;
 }
 
 __attribute__((hot)) TrStr _rstrip_cr(TrStr s) {
 #line 2334 "src/bindgen.tr"
     long long n = _tr_str_lenv((s));
 #line 2335 "src/bindgen.tr"
-    while (((n > 0LL) && ({ TrStr _cmpa_t9380 = (_tr_str_slicev((s), (n - 1LL), n)); TrStr _cmpb_t9381 = (_tr_str_lit_len("\r", 1LL)); _Bool _cmpr_t9382 = _tr_str_eqv(_cmpa_t9380, _cmpb_t9381); _tr_str_release(_cmpa_t9380); _cmpr_t9382; }))) {
+    while (((n > 0LL) && ({ TrStr _cmpa_t9565 = (_tr_str_slicev((s), (n - 1LL), n)); TrStr _cmpb_t9566 = (_tr_str_lit_len("\r", 1LL)); _Bool _cmpr_t9567 = _tr_str_eqv(_cmpa_t9565, _cmpb_t9566); _tr_str_release(_cmpa_t9565); _cmpr_t9567; }))) {
 #line 2335 "src/bindgen.tr"
         n = (n - 1LL);
     }
@@ -5958,26 +5960,26 @@ __attribute__((hot)) List_TrStr* _desc4(TrStr desc) {
         return r;
     }
 #line 2387 "src/bindgen.tr"
-    ({ TrStr _at_t9383 = (List_TrStr_get(parts, 0LL)); List_TrStr_append(r, _at_t9383); _tr_str_release(_at_t9383); });
+    ({ TrStr _at_t9568 = (List_TrStr_get(parts, 0LL)); List_TrStr_append(r, _at_t9568); _tr_str_release(_at_t9568); });
 #line 2388 "src/bindgen.tr"
-    ({ TrStr _at_t9384 = (List_TrStr_get(parts, 1LL)); List_TrStr_append(r, _at_t9384); _tr_str_release(_at_t9384); });
+    ({ TrStr _at_t9569 = (List_TrStr_get(parts, 1LL)); List_TrStr_append(r, _at_t9569); _tr_str_release(_at_t9569); });
 #line 2389 "src/bindgen.tr"
-    ({ TrStr _at_t9385 = (List_TrStr_get(parts, 2LL)); List_TrStr_append(r, _at_t9385); _tr_str_release(_at_t9385); });
+    ({ TrStr _at_t9570 = (List_TrStr_get(parts, 2LL)); List_TrStr_append(r, _at_t9570); _tr_str_release(_at_t9570); });
 #line 2390 "src/bindgen.tr"
     TrStr det = _tr_str_lit_len("", 0LL);
 #line 2391 "src/bindgen.tr"
     if ((parts->len > 3LL)) {
 #line 2391 "src/bindgen.tr"
-        TrStr _strtmp_t9386 = List_TrStr_get(parts, 3LL);
+        TrStr _strtmp_t9571 = List_TrStr_get(parts, 3LL);
         _tr_str_release(det);
-        det = _strtmp_t9386;
+        det = _strtmp_t9571;
     }
 #line 2392 "src/bindgen.tr"
     long long k = 4LL;
 #line 2393 "src/bindgen.tr"
     while ((k < parts->len)) {
 #line 2394 "src/bindgen.tr"
-        ({ TrStr _ap_t9387 = (_tr_str_lit_len("~", 1LL)); TrStr _ap_t9388 = (List_TrStr_get(parts, k)); _tr_str_append(&det, _ap_t9387); _tr_str_append(&det, _ap_t9388); _tr_str_release(_ap_t9388); });
+        ({ TrStr _ap_t9572 = (_tr_str_lit_len("~", 1LL)); TrStr _ap_t9573 = (List_TrStr_get(parts, k)); _tr_str_append(&det, _ap_t9572); _tr_str_append(&det, _ap_t9573); _tr_str_release(_ap_t9573); });
 #line 2395 "src/bindgen.tr"
         k = (k + 1LL);
     }
@@ -6015,12 +6017,12 @@ __attribute__((hot)) List_TrStr* _parse_tclass(TrStr rest) {
 #line 2410 "src/bindgen.tr"
         if (_tr_str_eqv((sp), (_tr_str_lit_len("", 0LL)))) {
 #line 2410 "src/bindgen.tr"
-            TrStr _strtmp_t9389 = List_TrStr_get(parts, i);
+            TrStr _strtmp_t9574 = List_TrStr_get(parts, i);
             _tr_str_release(sp);
-            sp = _strtmp_t9389;
+            sp = _strtmp_t9574;
         } else {
 #line 2411 "src/bindgen.tr"
-            ({ TrStr _ap_t9390 = (_tr_str_lit_len(" ", 1LL)); TrStr _ap_t9391 = (List_TrStr_get(parts, i)); _tr_str_append(&sp, _ap_t9390); _tr_str_append(&sp, _ap_t9391); _tr_str_release(_ap_t9391); });
+            ({ TrStr _ap_t9575 = (_tr_str_lit_len(" ", 1LL)); TrStr _ap_t9576 = (List_TrStr_get(parts, i)); _tr_str_append(&sp, _ap_t9575); _tr_str_append(&sp, _ap_t9576); _tr_str_release(_ap_t9576); });
         }
 #line 2412 "src/bindgen.tr"
         i = (i + 1LL);
@@ -6044,16 +6046,16 @@ __attribute__((hot)) TrStr _stars(long long n) {
 #line 2420 "src/bindgen.tr"
     while ((i < n)) {
 #line 2421 "src/bindgen.tr"
-        TrStr _strtmp_t9393 = _tr_strx_concatv((s), (_tr_str_lit_len("*", 1LL)));
+        TrStr _strtmp_t9578 = _tr_strx_concatv((s), (_tr_str_lit_len("*", 1LL)));
         _tr_str_release(s);
-        s = _strtmp_t9393;
+        s = _strtmp_t9578;
 #line 2422 "src/bindgen.tr"
         i = (i + 1LL);
     }
 #line 2423 "src/bindgen.tr"
-    TrStr _trret1024 = _tr_str_retain(s);
+    TrStr _trret1055 = _tr_str_retain(s);
     _tr_str_release(s);
-    return _trret1024;
+    return _trret1055;
 }
 
 __attribute__((hot)) TrStr _ptr_wrap(TrStr inner, long long n) {
@@ -6064,23 +6066,23 @@ __attribute__((hot)) TrStr _ptr_wrap(TrStr inner, long long n) {
 #line 2429 "src/bindgen.tr"
     while ((i < n)) {
 #line 2430 "src/bindgen.tr"
-        TrStr _strtmp_t9394 = ({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("Pointer[", 8LL)), (t))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("]", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
+        TrStr _strtmp_t9579 = ({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("Pointer[", 8LL)), (t))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("]", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
         _tr_str_release(t);
-        t = _strtmp_t9394;
+        t = _strtmp_t9579;
 #line 2431 "src/bindgen.tr"
         i = (i + 1LL);
     }
 #line 2432 "src/bindgen.tr"
-    TrStr _trret1025 = _tr_str_retain(t);
+    TrStr _trret1056 = _tr_str_retain(t);
     _tr_str_release(t);
-    return _trret1025;
+    return _trret1056;
 }
 
 __attribute__((hot)) TrStr _cpp_field_type(TrStr desc, TrMap* value_structs, TrMap* enum_names) {
 #line 2438 "src/bindgen.tr"
     List_TrStr* d4 = _desc4(desc);
 #line 2439 "src/bindgen.tr"
-    long long depth = ({ TrStr _at_t9396 = (List_TrStr_get(d4, 0LL)); __auto_type _wr = (_to_int(_at_t9396)); _tr_str_release(_at_t9396); _wr; });
+    long long depth = ({ TrStr _at_t9581 = (List_TrStr_get(d4, 0LL)); __auto_type _wr = (_to_int(_at_t9581)); _tr_str_release(_at_t9581); _wr; });
 #line 2440 "src/bindgen.tr"
     TrStr cat = List_TrStr_get(d4, 2LL);
 #line 2441 "src/bindgen.tr"
@@ -6090,40 +6092,40 @@ __attribute__((hot)) TrStr _cpp_field_type(TrStr desc, TrMap* value_structs, TrM
 #line 2443 "src/bindgen.tr"
         if ((depth == 0LL)) {
 #line 2443 "src/bindgen.tr"
-            TrStr _trret1026 = _tr_str_retain(detail);
+            TrStr _trret1057 = _tr_str_retain(detail);
             List_TrStr_free(d4);
             _tr_str_release(cat);
             _tr_str_release(detail);
-            return _trret1026;
+            return _trret1057;
         }
 #line 2444 "src/bindgen.tr"
-        TrStr _trret1027 = _ptr_wrap(detail, depth);
+        TrStr _trret1058 = _ptr_wrap(detail, depth);
         List_TrStr_free(d4);
         _tr_str_release(cat);
         _tr_str_release(detail);
-        return _trret1027;
+        return _trret1058;
     }
 #line 2445 "src/bindgen.tr"
     if (_tr_str_eqv((cat), (_tr_str_lit_len("e", 1LL)))) {
 #line 2446 "src/bindgen.tr"
-        TrStr ealias = ({ TrStr _at_t9398 = (List_TrStr_get(_tr_str_splitv((detail), (_tr_str_lit_len("#", 1LL))), 0LL)); __auto_type _wr = (_last_seg(_at_t9398)); _tr_str_release(_at_t9398); _wr; });
+        TrStr ealias = ({ TrStr _at_t9583 = (List_TrStr_get(_tr_str_splitv((detail), (_tr_str_lit_len("#", 1LL))), 0LL)); __auto_type _wr = (_last_seg(_at_t9583)); _tr_str_release(_at_t9583); _wr; });
 #line 2447 "src/bindgen.tr"
         if ((depth == 0LL)) {
 #line 2447 "src/bindgen.tr"
-            TrStr _trret1028 = _tr_str_retain(ealias);
+            TrStr _trret1059 = _tr_str_retain(ealias);
             List_TrStr_free(d4);
             _tr_str_release(cat);
             _tr_str_release(detail);
             _tr_str_release(ealias);
-            return _trret1028;
+            return _trret1059;
         }
 #line 2448 "src/bindgen.tr"
-        TrStr _trret1029 = _ptr_wrap(ealias, depth);
+        TrStr _trret1060 = _ptr_wrap(ealias, depth);
         List_TrStr_free(d4);
         _tr_str_release(cat);
         _tr_str_release(detail);
         _tr_str_release(ealias);
-        return _trret1029;
+        return _trret1060;
     }
 #line 2449 "src/bindgen.tr"
     if (_tr_str_eqv((cat), (_tr_str_lit_len("r", 1LL)))) {
@@ -6134,12 +6136,12 @@ __attribute__((hot)) TrStr _cpp_field_type(TrStr desc, TrMap* value_structs, TrM
 #line 2452 "src/bindgen.tr"
             if (_tr_dict_contains(value_structs, _tr_strz(seg))) {
 #line 2452 "src/bindgen.tr"
-                TrStr _trret1030 = _tr_str_retain(seg);
+                TrStr _trret1061 = _tr_str_retain(seg);
                 List_TrStr_free(d4);
                 _tr_str_release(cat);
                 _tr_str_release(detail);
                 _tr_str_release(seg);
-                return _trret1030;
+                return _trret1061;
             }
 #line 2453 "src/bindgen.tr"
             List_TrStr_free(d4);
@@ -6149,12 +6151,12 @@ __attribute__((hot)) TrStr _cpp_field_type(TrStr desc, TrMap* value_structs, TrM
             return _tr_str_lit_len("Pointer[void]", 13LL);
         }
 #line 2454 "src/bindgen.tr"
-        TrStr _trret1031 = _ptr_wrap(seg, depth);
+        TrStr _trret1062 = _ptr_wrap(seg, depth);
         List_TrStr_free(d4);
         _tr_str_release(cat);
         _tr_str_release(detail);
         _tr_str_release(seg);
-        return _trret1031;
+        return _trret1062;
     }
 #line 2455 "src/bindgen.tr"
     if ((depth == 0LL)) {
@@ -6165,11 +6167,11 @@ __attribute__((hot)) TrStr _cpp_field_type(TrStr desc, TrMap* value_structs, TrM
         return _tr_str_lit_len("Pointer[void]", 13LL);
     }
 #line 2456 "src/bindgen.tr"
-    TrStr _trret1032 = _ptr_wrap(_tr_str_lit_len("void", 4LL), depth);
+    TrStr _trret1063 = _ptr_wrap(_tr_str_lit_len("void", 4LL), depth);
     List_TrStr_free(d4);
     _tr_str_release(cat);
     _tr_str_release(detail);
-    return _trret1032;
+    return _trret1063;
 }
 
 __attribute__((hot)) TrStr _shim_body(TrStr ret_ctype, TrStr body) {
@@ -6178,14 +6180,14 @@ __attribute__((hot)) TrStr _shim_body(TrStr ret_ctype, TrStr body) {
 #line 2464 "src/bindgen.tr"
     if (_tr_str_eqv((ret_ctype), (_tr_str_lit_len("void", 4LL)))) {
 #line 2464 "src/bindgen.tr"
-        TrStr _strtmp_t9399 = _tr_str_lit_len("return;", 7LL);
+        TrStr _strtmp_t9584 = _tr_str_lit_len("return;", 7LL);
         _tr_str_release(zero);
-        zero = _strtmp_t9399;
+        zero = _strtmp_t9584;
     }
 #line 2465 "src/bindgen.tr"
-    TrStr _trret1033 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("try { ", 6LL)), (body))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" } catch (const std::exception& e) { _tr_cpp_set_error(e.what()); ", 66LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (zero)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" } catch (...) { _tr_cpp_set_error(\"C++ exception\"); ", 53LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (zero)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" }", 2LL))); _tr_str_release(_tr_cl); _tr_cres; });
+    TrStr _trret1064 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("try { ", 6LL)), (body))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" } catch (const std::exception& e) { _tr_cpp_set_error(e.what()); ", 66LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (zero)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" } catch (...) { _tr_cpp_set_error(\"C++ exception\"); ", 53LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (zero)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" }", 2LL))); _tr_str_release(_tr_cl); _tr_cres; });
     _tr_str_release(zero);
-    return _trret1033;
+    return _trret1064;
 }
 
 __attribute__((hot)) TrStr _fnptr_cast(TrStr fnty) {
@@ -6197,7 +6199,7 @@ __attribute__((hot)) TrStr _fnptr_cast(TrStr fnty) {
         return _tr_str_retain(fnty);
     }
 #line 2473 "src/bindgen.tr"
-    return ({ __auto_type _ord_t9400 = (({ TrStr _tr_cl = (_tr_str_slicev((fnty), 0LL, p)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(*)", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _wr = (({ TrStr _tr_cl = (_ord_t9400); TrStr _tr_cr = (_tr_str_slicev((fnty), p, _tr_str_lenv((fnty)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); _wr; });
+    return ({ __auto_type _ord_t9585 = (({ TrStr _tr_cl = (_tr_str_slicev((fnty), 0LL, p)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(*)", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _wr = (({ TrStr _tr_cl = (_ord_t9585); TrStr _tr_cr = (_tr_str_slicev((fnty), p, _tr_str_lenv((fnty)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); _wr; });
 }
 
 __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr shim_cflags, TrStr pkglibs) {
@@ -6252,7 +6254,7 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2512 "src/bindgen.tr"
     while ((pli < plines->len)) {
 #line 2513 "src/bindgen.tr"
-        TrStr pl = ({ TrStr _at_t9415 = (List_TrStr_get(plines, pli)); __auto_type _wr = (_rstrip_cr(_at_t9415)); _tr_str_release(_at_t9415); _wr; });
+        TrStr pl = ({ TrStr _at_t9600 = (List_TrStr_get(plines, pli)); __auto_type _wr = (_rstrip_cr(_at_t9600)); _tr_str_release(_at_t9600); _wr; });
 #line 2514 "src/bindgen.tr"
         pli = (pli + 1LL);
 #line 2515 "src/bindgen.tr"
@@ -6280,9 +6282,9 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2524 "src/bindgen.tr"
             if ((cparts->len > 1LL)) {
 #line 2524 "src/bindgen.tr"
-                TrStr _strtmp_t9417 = List_TrStr_get(cparts, 1LL);
+                TrStr _strtmp_t9602 = List_TrStr_get(cparts, 1LL);
                 _tr_str_release(cpod);
-                cpod = _strtmp_t9417;
+                cpod = _strtmp_t9602;
             }
 #line 2525 "src/bindgen.tr"
             _tr_dict_set(class_names, _tr_strz(cnm), true);
@@ -6298,15 +6300,15 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
             _tr_str_release(cpod);
         } else if (_tr_str_starts_withv((pl), (_tr_str_lit_len("TCLASS ", 7LL)))) {
 #line 2528 "src/bindgen.tr"
-            List_TrStr* tp = ({ TrStr _at_t9418 = (_tr_str_slicev((pl), 7LL, _tr_str_lenv((pl)))); __auto_type _wr = (_parse_tclass(_at_t9418)); _tr_str_release(_at_t9418); _wr; });
+            List_TrStr* tp = ({ TrStr _at_t9603 = (_tr_str_slicev((pl), 7LL, _tr_str_lenv((pl)))); __auto_type _wr = (_parse_tclass(_at_t9603)); _tr_str_release(_at_t9603); _wr; });
 #line 2529 "src/bindgen.tr"
-            TrStr tnm = ({ TrStr _at_t9420 = (List_TrStr_get(tp, 0LL)); __auto_type _wr = (_cpp_ident(_at_t9420)); _tr_str_release(_at_t9420); _wr; });
+            TrStr tnm = ({ TrStr _at_t9605 = (List_TrStr_get(tp, 0LL)); __auto_type _wr = (_cpp_ident(_at_t9605)); _tr_str_release(_at_t9605); _wr; });
 #line 2530 "src/bindgen.tr"
             _tr_dict_set(class_names, _tr_strz(tnm), true);
 #line 2531 "src/bindgen.tr"
             List_TrStr_append(ps_name, tnm);
 #line 2531 "src/bindgen.tr"
-            ({ TrStr _at_t9421 = (List_TrStr_get(tp, 1LL)); List_TrStr_append(ps_pod, _at_t9421); _tr_str_release(_at_t9421); });
+            ({ TrStr _at_t9606 = (List_TrStr_get(tp, 1LL)); List_TrStr_append(ps_pod, _at_t9606); _tr_str_release(_at_t9606); });
 #line 2531 "src/bindgen.tr"
             List_TrStr_append(ps_nf, _tr_str_lit_len("0", 1LL));
             List_TrStr_free(tp);
@@ -6373,7 +6375,7 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2558 "src/bindgen.tr"
     while ((li < lines->len)) {
 #line 2559 "src/bindgen.tr"
-        TrStr line = ({ TrStr _at_t9423 = (List_TrStr_get(lines, li)); __auto_type _wr = (_rstrip_cr(_at_t9423)); _tr_str_release(_at_t9423); _wr; });
+        TrStr line = ({ TrStr _at_t9608 = (List_TrStr_get(lines, li)); __auto_type _wr = (_rstrip_cr(_at_t9608)); _tr_str_release(_at_t9608); _wr; });
 #line 2560 "src/bindgen.tr"
         li = (li + 1LL);
 #line 2561 "src/bindgen.tr"
@@ -6397,17 +6399,17 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2568 "src/bindgen.tr"
         if ((cstk_name->len > 0LL)) {
 #line 2569 "src/bindgen.tr"
-            TrStr _strtmp_t9424 = List_TrStr_get(cstk_name, (cstk_name->len - 1LL));
+            TrStr _strtmp_t9609 = List_TrStr_get(cstk_name, (cstk_name->len - 1LL));
             _tr_str_release(cur_class);
-            cur_class = _strtmp_t9424;
+            cur_class = _strtmp_t9609;
 #line 2570 "src/bindgen.tr"
-            TrStr _strtmp_t9425 = List_TrStr_get(cstk_qual, (cstk_qual->len - 1LL));
+            TrStr _strtmp_t9610 = List_TrStr_get(cstk_qual, (cstk_qual->len - 1LL));
             _tr_str_release(cur_class_qual);
-            cur_class_qual = _strtmp_t9425;
+            cur_class_qual = _strtmp_t9610;
 #line 2571 "src/bindgen.tr"
-            TrStr _strtmp_t9426 = List_TrStr_get(cstk_pfx, (cstk_pfx->len - 1LL));
+            TrStr _strtmp_t9611 = List_TrStr_get(cstk_pfx, (cstk_pfx->len - 1LL));
             _tr_str_release(class_pfx);
-            class_pfx = _strtmp_t9426;
+            class_pfx = _strtmp_t9611;
         }
 #line 2573 "src/bindgen.tr"
         if (_tr_str_starts_withv((line), (_tr_str_lit_len("CTOR", 4LL)))) {
@@ -6416,14 +6418,14 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2575 "src/bindgen.tr"
             if ((_tr_str_lenv((line)) > 5LL)) {
 #line 2575 "src/bindgen.tr"
-                m_ndef = ({ TrStr _at_t9427 = (_tr_str_slicev((line), 5LL, _tr_str_lenv((line)))); __auto_type _wr = (_to_int(_at_t9427)); _tr_str_release(_at_t9427); _wr; });
+                m_ndef = ({ TrStr _at_t9612 = (_tr_str_slicev((line), 5LL, _tr_str_lenv((line)))); __auto_type _wr = (_to_int(_at_t9612)); _tr_str_release(_at_t9612); _wr; });
             }
 #line 2576 "src/bindgen.tr"
-            TrStr _strtmp_t9428 = _tr_str_lit_len("ctor", 4LL);
+            TrStr _strtmp_t9613 = _tr_str_lit_len("ctor", 4LL);
             _tr_str_release(mode);
-            mode = _strtmp_t9428;
+            mode = _strtmp_t9613;
 #line 2576 "src/bindgen.tr"
-            params = (void*)List_TrStr_new();
+            { void* _cln_t9615 = (void*)((void*)List_TrStr_new()); void* _clo_t9615 = (void*)(params); params = (List_TrStr*)_cln_t9615; _tr_drop_val(_clo_t9615, ({ static const _TrDropDesc _tdd_t9614 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t9614; })); }
 #line 2576 "src/bindgen.tr"
             _tr_str_release(line);
             _tr_str_release(cur_class);
@@ -6443,11 +6445,11 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
                 continue;
             }
 #line 2579 "src/bindgen.tr"
-            TrStr ds = ({ TrStr _at_t9429 = (_tr_strx_concatv((class_pfx), (_tr_str_lit_len("_delete", 7LL)))); __auto_type _wr = (_uniq_sym(_at_t9429, sym_used)); _tr_str_release(_at_t9429); _wr; });
+            TrStr ds = ({ TrStr _at_t9616 = (_tr_strx_concatv((class_pfx), (_tr_str_lit_len("_delete", 7LL)))); __auto_type _wr = (_uniq_sym(_at_t9616, sym_used)); _tr_str_release(_at_t9616); _wr; });
 #line 2580 "src/bindgen.tr"
-            ({ TrStr _sbt_t9430 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("void ", 5LL)), (ds))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (cur_class_qual)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("* self) { ", 10LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (_shim_body(_tr_str_lit_len("void", 4LL), _tr_str_lit_len("delete self;", 12LL))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" }\n", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(shim, _sbt_t9430); _tr_str_release(_sbt_t9430); });
+            ({ TrStr _sbt_t9617 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("void ", 5LL)), (ds))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (cur_class_qual)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("* self) { ", 10LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (_shim_body(_tr_str_lit_len("void", 4LL), _tr_str_lit_len("delete self;", 12LL))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" }\n", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(shim, _sbt_t9617); _tr_str_release(_sbt_t9617); });
 #line 2581 "src/bindgen.tr"
-            ({ TrStr _sbt_t9431 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("    def ", 8LL)), (ds))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(obj: ", 6LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (cur_class)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(")\n", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(decls, _sbt_t9431); _tr_str_release(_sbt_t9431); });
+            ({ TrStr _sbt_t9618 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("    def ", 8LL)), (ds))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(obj: ", 6LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (cur_class)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(")\n", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(decls, _sbt_t9618); _tr_str_release(_sbt_t9618); });
 #line 2582 "src/bindgen.tr"
             n_fns = (n_fns + 1LL);
 #line 2583 "src/bindgen.tr"
@@ -6461,17 +6463,17 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2584 "src/bindgen.tr"
         if (_tr_str_eqv((line), (_tr_str_lit_len("ECLASS", 6LL)))) {
 #line 2587 "src/bindgen.tr"
-            if ((_is_clean_ident(cur_class) && ({ TrStr _dkt_t9432 = (_tr_strx_concatv((_tr_str_lit_len("class:", 6LL)), (cur_class))); __auto_type _wr = ((!_tr_dict_contains(seen, _tr_strz(_dkt_t9432)))); _tr_str_release(_dkt_t9432); _wr; }))) {
+            if ((_is_clean_ident(cur_class) && ({ TrStr _dkt_t9619 = (_tr_strx_concatv((_tr_str_lit_len("class:", 6LL)), (cur_class))); __auto_type _wr = ((!_tr_dict_contains(seen, _tr_strz(_dkt_t9619)))); _tr_str_release(_dkt_t9619); _wr; }))) {
 #line 2588 "src/bindgen.tr"
                 if ((_tr_dict_contains(value_structs, _tr_strz(cur_class)) && (!_tr_str_eqv((fld_buf), (_tr_str_lit_len("", 0LL)))))) {
 #line 2589 "src/bindgen.tr"
-                    ({ TrStr _sbt_t9433 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("@value_type\npub class ", 22LL)), (cur_class))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(":\n", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fld_buf)); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(opaque, _sbt_t9433); _tr_str_release(_sbt_t9433); });
+                    ({ TrStr _sbt_t9620 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("@value_type\npub class ", 22LL)), (cur_class))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(":\n", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fld_buf)); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(opaque, _sbt_t9620); _tr_str_release(_sbt_t9620); });
                 } else {
 #line 2591 "src/bindgen.tr"
-                    ({ TrStr _sbt_t9434 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("pub class ", 10LL)), (cur_class))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(":\n    pass\n", 11LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(opaque, _sbt_t9434); _tr_str_release(_sbt_t9434); });
+                    ({ TrStr _sbt_t9621 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("pub class ", 10LL)), (cur_class))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(":\n    pass\n", 11LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(opaque, _sbt_t9621); _tr_str_release(_sbt_t9621); });
                 }
 #line 2592 "src/bindgen.tr"
-                ({ TrStr _dkt_t9435 = (_tr_strx_concatv((_tr_str_lit_len("class:", 6LL)), (cur_class))); _tr_dict_set(seen, _tr_strz(_dkt_t9435), true); _tr_str_release(_dkt_t9435); });
+                ({ TrStr _dkt_t9622 = (_tr_strx_concatv((_tr_str_lit_len("class:", 6LL)), (cur_class))); _tr_dict_set(seen, _tr_strz(_dkt_t9622), true); _tr_str_release(_dkt_t9622); });
 #line 2593 "src/bindgen.tr"
                 n_classes = (n_classes + 1LL);
             }
@@ -6487,14 +6489,14 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2598 "src/bindgen.tr"
             if ((fld_stack->len > 0LL)) {
 #line 2598 "src/bindgen.tr"
-                TrStr _strtmp_t9436 = List_TrStr_pop(fld_stack);
+                TrStr _strtmp_t9623 = List_TrStr_pop(fld_stack);
                 _tr_str_release(fld_buf);
-                fld_buf = _strtmp_t9436;
+                fld_buf = _strtmp_t9623;
             } else {
 #line 2599 "src/bindgen.tr"
-                TrStr _strtmp_t9437 = _tr_str_lit_len("", 0LL);
+                TrStr _strtmp_t9624 = _tr_str_lit_len("", 0LL);
                 _tr_str_release(fld_buf);
-                fld_buf = _strtmp_t9437;
+                fld_buf = _strtmp_t9624;
             }
 #line 2600 "src/bindgen.tr"
             _tr_str_release(line);
@@ -6516,9 +6518,9 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2612 "src/bindgen.tr"
             if ((fbar->len > 1LL)) {
 #line 2612 "src/bindgen.tr"
-                TrStr _strtmp_t9438 = List_TrStr_get(fbar, 1LL);
+                TrStr _strtmp_t9625 = List_TrStr_get(fbar, 1LL);
                 _tr_str_release(fnm);
-                fnm = _strtmp_t9438;
+                fnm = _strtmp_t9625;
             }
 #line 2613 "src/bindgen.tr"
             if (_is_clean_ident(fnm)) {
@@ -6527,24 +6529,24 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2615 "src/bindgen.tr"
                     TrStr fmap = _cpp_field_type(fdesc, value_structs, enum_names);
 #line 2616 "src/bindgen.tr"
-                    ({ TrStr _ap_t9439 = (_tr_str_lit_len("    pub ", 8LL)); TrStr _ap_t9440 = (_cpp_tr_pname(fnm)); TrStr _ap_t9441 = (_tr_str_lit_len(": ", 2LL)); TrStr _ap_t9442 = (fmap); TrStr _ap_t9443 = (_tr_str_lit_len("\n", 1LL)); _tr_str_append(&fld_buf, _ap_t9439); _tr_str_append(&fld_buf, _ap_t9440); _tr_str_append(&fld_buf, _ap_t9441); _tr_str_append(&fld_buf, _ap_t9442); _tr_str_append(&fld_buf, _ap_t9443); _tr_str_release(_ap_t9440); });
+                    ({ TrStr _ap_t9626 = (_tr_str_lit_len("    pub ", 8LL)); TrStr _ap_t9627 = (_cpp_tr_pname(fnm)); TrStr _ap_t9628 = (_tr_str_lit_len(": ", 2LL)); TrStr _ap_t9629 = (fmap); TrStr _ap_t9630 = (_tr_str_lit_len("\n", 1LL)); _tr_str_append(&fld_buf, _ap_t9626); _tr_str_append(&fld_buf, _ap_t9627); _tr_str_append(&fld_buf, _ap_t9628); _tr_str_append(&fld_buf, _ap_t9629); _tr_str_append(&fld_buf, _ap_t9630); _tr_str_release(_ap_t9627); });
                     _tr_str_release(fmap);
                 } else if (((_is_clean_ident(cur_class) && (_tr_str_index_ofv((fdesc), (_tr_str_lit_len("type-parameter", 14LL))) < 0LL)) && (_tr_str_index_ofv((fdesc), (_tr_str_lit_len("~d~", 3LL))) < 0LL))) {
 #line 2620 "src/bindgen.tr"
-                    List_TrStr* fri = ({ TrStr _at_t9444 = (_tr_strx_concatv((_tr_str_lit_len("self->", 6LL)), (fnm))); __auto_type _wr = (_cpp_ret_ex(fdesc, _at_t9444, value_structs, class_names, class_qual, seen, opaque)); _tr_str_release(_at_t9444); _wr; });
+                    List_TrStr* fri = ({ TrStr _at_t9631 = (_tr_strx_concatv((_tr_str_lit_len("self->", 6LL)), (fnm))); __auto_type _wr = (_cpp_ret_ex(fdesc, _at_t9631, value_structs, class_names, class_qual, seen, opaque)); _tr_str_release(_at_t9631); _wr; });
 #line 2621 "src/bindgen.tr"
-                    TrStr fsym = ({ TrStr _at_t9446 = (({ TrStr _tr_cl = (_tr_strx_concatv((class_pfx), (_tr_str_lit_len("_", 1LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fnm)); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _wr = (_uniq_sym(_at_t9446, sym_used)); _tr_str_release(_at_t9446); _wr; });
+                    TrStr fsym = ({ TrStr _at_t9633 = (({ TrStr _tr_cl = (_tr_strx_concatv((class_pfx), (_tr_str_lit_len("_", 1LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fnm)); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _wr = (_uniq_sym(_at_t9633, sym_used)); _tr_str_release(_at_t9633); _wr; });
 #line 2622 "src/bindgen.tr"
-                    ({ __auto_type _ord_t9449 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (List_TrStr_get(fri, 0LL)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" ", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fsym)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (cur_class_qual)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("* self) { ", 10LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t9447 = (List_TrStr_get(fri, 0LL)); TrStr _at_t9448 = (List_TrStr_get(fri, 1LL)); TrStr _sbt_t9450 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9449); TrStr _tr_cr = (_shim_body(_at_t9447, _at_t9448)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" }\n", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(shim, _sbt_t9450); _tr_str_release(_at_t9447); _tr_str_release(_at_t9448); _tr_str_release(_sbt_t9450); });
+                    ({ __auto_type _ord_t9636 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (List_TrStr_get(fri, 0LL)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" ", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fsym)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (cur_class_qual)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("* self) { ", 10LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t9634 = (List_TrStr_get(fri, 0LL)); TrStr _at_t9635 = (List_TrStr_get(fri, 1LL)); TrStr _sbt_t9637 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9636); TrStr _tr_cr = (_shim_body(_at_t9634, _at_t9635)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" }\n", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(shim, _sbt_t9637); _tr_str_release(_at_t9634); _tr_str_release(_at_t9635); _tr_str_release(_sbt_t9637); });
 #line 2623 "src/bindgen.tr"
                     TrStr fd = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("    def ", 8LL)), (fsym))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(obj: ", 6LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (cur_class)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(")", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
 #line 2624 "src/bindgen.tr"
-                    if (({ TrStr _cmpa_t9451 = (List_TrStr_get(fri, 2LL)); TrStr _cmpb_t9452 = (_tr_str_lit_len("", 0LL)); _Bool _cmpr_t9453 = !_tr_str_eqv(_cmpa_t9451, _cmpb_t9452); _tr_str_release(_cmpa_t9451); _cmpr_t9453; })) {
+                    if (({ TrStr _cmpa_t9638 = (List_TrStr_get(fri, 2LL)); TrStr _cmpb_t9639 = (_tr_str_lit_len("", 0LL)); _Bool _cmpr_t9640 = !_tr_str_eqv(_cmpa_t9638, _cmpb_t9639); _tr_str_release(_cmpa_t9638); _cmpr_t9640; })) {
 #line 2624 "src/bindgen.tr"
-                        ({ TrStr _ap_t9454 = (_tr_str_lit_len(" -> ", 4LL)); TrStr _ap_t9455 = (List_TrStr_get(fri, 2LL)); _tr_str_append(&fd, _ap_t9454); _tr_str_append(&fd, _ap_t9455); _tr_str_release(_ap_t9455); });
+                        ({ TrStr _ap_t9641 = (_tr_str_lit_len(" -> ", 4LL)); TrStr _ap_t9642 = (List_TrStr_get(fri, 2LL)); _tr_str_append(&fd, _ap_t9641); _tr_str_append(&fd, _ap_t9642); _tr_str_release(_ap_t9642); });
                     }
 #line 2625 "src/bindgen.tr"
-                    ({ TrStr _sbt_t9456 = (_tr_strx_concatv((fd), (_tr_str_lit_len("\n", 1LL)))); StringBuilder_append(decls, _sbt_t9456); _tr_str_release(_sbt_t9456); });
+                    ({ TrStr _sbt_t9643 = (_tr_strx_concatv((fd), (_tr_str_lit_len("\n", 1LL)))); StringBuilder_append(decls, _sbt_t9643); _tr_str_release(_sbt_t9643); });
 #line 2626 "src/bindgen.tr"
                     n_fns = (n_fns + 1LL);
                     List_TrStr_free(fri);
@@ -6572,18 +6574,18 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2636 "src/bindgen.tr"
                 List_TrStr* iri = _cpp_ret_ex(idesc, _tr_str_lit_len("(*it)", 5LL), value_structs, class_names, class_qual, seen, opaque);
 #line 2637 "src/bindgen.tr"
-                TrStr isym = ({ TrStr _at_t9458 = (_tr_strx_concatv((class_pfx), (_tr_str_lit_len("_nth", 4LL)))); __auto_type _wr = (_uniq_sym(_at_t9458, sym_used)); _tr_str_release(_at_t9458); _wr; });
+                TrStr isym = ({ TrStr _at_t9645 = (_tr_strx_concatv((class_pfx), (_tr_str_lit_len("_nth", 4LL)))); __auto_type _wr = (_uniq_sym(_at_t9645, sym_used)); _tr_str_release(_at_t9645); _wr; });
 #line 2638 "src/bindgen.tr"
-                ({ __auto_type _ord_t9461 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (List_TrStr_get(iri, 0LL)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" ", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (isym)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (cur_class_qual)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("* self, long i) { ", 18LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t9459 = (List_TrStr_get(iri, 0LL)); TrStr _at_t9460 = (({ TrStr _tr_cr = (List_TrStr_get(iri, 1LL)); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("auto it = self->begin(); std::advance(it, (long)i); ", 52LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _sbt_t9462 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9461); TrStr _tr_cr = (_shim_body(_at_t9459, _at_t9460)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" }\n", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(shim, _sbt_t9462); _tr_str_release(_at_t9459); _tr_str_release(_at_t9460); _tr_str_release(_sbt_t9462); });
+                ({ __auto_type _ord_t9648 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (List_TrStr_get(iri, 0LL)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" ", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (isym)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (cur_class_qual)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("* self, long i) { ", 18LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t9646 = (List_TrStr_get(iri, 0LL)); TrStr _at_t9647 = (({ TrStr _tr_cr = (List_TrStr_get(iri, 1LL)); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("auto it = self->begin(); std::advance(it, (long)i); ", 52LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _sbt_t9649 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9648); TrStr _tr_cr = (_shim_body(_at_t9646, _at_t9647)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" }\n", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(shim, _sbt_t9649); _tr_str_release(_at_t9646); _tr_str_release(_at_t9647); _tr_str_release(_sbt_t9649); });
 #line 2639 "src/bindgen.tr"
                 TrStr id = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("    def ", 8LL)), (isym))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(obj: ", 6LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (cur_class)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(", i: c_long)", 12LL))); _tr_str_release(_tr_cl); _tr_cres; });
 #line 2640 "src/bindgen.tr"
-                if (({ TrStr _cmpa_t9463 = (List_TrStr_get(iri, 2LL)); TrStr _cmpb_t9464 = (_tr_str_lit_len("", 0LL)); _Bool _cmpr_t9465 = !_tr_str_eqv(_cmpa_t9463, _cmpb_t9464); _tr_str_release(_cmpa_t9463); _cmpr_t9465; })) {
+                if (({ TrStr _cmpa_t9650 = (List_TrStr_get(iri, 2LL)); TrStr _cmpb_t9651 = (_tr_str_lit_len("", 0LL)); _Bool _cmpr_t9652 = !_tr_str_eqv(_cmpa_t9650, _cmpb_t9651); _tr_str_release(_cmpa_t9650); _cmpr_t9652; })) {
 #line 2640 "src/bindgen.tr"
-                    ({ TrStr _ap_t9466 = (_tr_str_lit_len(" -> ", 4LL)); TrStr _ap_t9467 = (List_TrStr_get(iri, 2LL)); _tr_str_append(&id, _ap_t9466); _tr_str_append(&id, _ap_t9467); _tr_str_release(_ap_t9467); });
+                    ({ TrStr _ap_t9653 = (_tr_str_lit_len(" -> ", 4LL)); TrStr _ap_t9654 = (List_TrStr_get(iri, 2LL)); _tr_str_append(&id, _ap_t9653); _tr_str_append(&id, _ap_t9654); _tr_str_release(_ap_t9654); });
                 }
 #line 2641 "src/bindgen.tr"
-                ({ TrStr _sbt_t9468 = (_tr_strx_concatv((id), (_tr_str_lit_len("\n", 1LL)))); StringBuilder_append(decls, _sbt_t9468); _tr_str_release(_sbt_t9468); });
+                ({ TrStr _sbt_t9655 = (_tr_strx_concatv((id), (_tr_str_lit_len("\n", 1LL)))); StringBuilder_append(decls, _sbt_t9655); _tr_str_release(_sbt_t9655); });
 #line 2642 "src/bindgen.tr"
                 n_fns = (n_fns + 1LL);
                 List_TrStr_free(iri);
@@ -6613,29 +6615,29 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2653 "src/bindgen.tr"
                 if (is_key) {
 #line 2654 "src/bindgen.tr"
-                    TrStr _strtmp_t9469 = _tr_str_lit_len("(it->first)", 11LL);
+                    TrStr _strtmp_t9656 = _tr_str_lit_len("(it->first)", 11LL);
                     _tr_str_release(mfield);
-                    mfield = _strtmp_t9469;
+                    mfield = _strtmp_t9656;
 #line 2655 "src/bindgen.tr"
-                    TrStr _strtmp_t9470 = _tr_str_lit_len("_key_nth", 8LL);
+                    TrStr _strtmp_t9657 = _tr_str_lit_len("_key_nth", 8LL);
                     _tr_str_release(mname);
-                    mname = _strtmp_t9470;
+                    mname = _strtmp_t9657;
                 }
 #line 2656 "src/bindgen.tr"
                 List_TrStr* mri = _cpp_ret_ex(mdesc, mfield, value_structs, class_names, class_qual, seen, opaque);
 #line 2657 "src/bindgen.tr"
-                TrStr msym = ({ TrStr _at_t9472 = (_tr_strx_concatv((class_pfx), (mname))); __auto_type _wr = (_uniq_sym(_at_t9472, sym_used)); _tr_str_release(_at_t9472); _wr; });
+                TrStr msym = ({ TrStr _at_t9659 = (_tr_strx_concatv((class_pfx), (mname))); __auto_type _wr = (_uniq_sym(_at_t9659, sym_used)); _tr_str_release(_at_t9659); _wr; });
 #line 2658 "src/bindgen.tr"
-                ({ __auto_type _ord_t9475 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (List_TrStr_get(mri, 0LL)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" ", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (msym)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (cur_class_qual)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("* self, long i) { ", 18LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t9473 = (List_TrStr_get(mri, 0LL)); TrStr _at_t9474 = (({ TrStr _tr_cr = (List_TrStr_get(mri, 1LL)); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("auto it = self->begin(); std::advance(it, (long)i); ", 52LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _sbt_t9476 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9475); TrStr _tr_cr = (_shim_body(_at_t9473, _at_t9474)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" }\n", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(shim, _sbt_t9476); _tr_str_release(_at_t9473); _tr_str_release(_at_t9474); _tr_str_release(_sbt_t9476); });
+                ({ __auto_type _ord_t9662 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (List_TrStr_get(mri, 0LL)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" ", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (msym)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (cur_class_qual)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("* self, long i) { ", 18LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t9660 = (List_TrStr_get(mri, 0LL)); TrStr _at_t9661 = (({ TrStr _tr_cr = (List_TrStr_get(mri, 1LL)); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("auto it = self->begin(); std::advance(it, (long)i); ", 52LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _sbt_t9663 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9662); TrStr _tr_cr = (_shim_body(_at_t9660, _at_t9661)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" }\n", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(shim, _sbt_t9663); _tr_str_release(_at_t9660); _tr_str_release(_at_t9661); _tr_str_release(_sbt_t9663); });
 #line 2659 "src/bindgen.tr"
                 TrStr md = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("    def ", 8LL)), (msym))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(obj: ", 6LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (cur_class)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(", i: c_long)", 12LL))); _tr_str_release(_tr_cl); _tr_cres; });
 #line 2660 "src/bindgen.tr"
-                if (({ TrStr _cmpa_t9477 = (List_TrStr_get(mri, 2LL)); TrStr _cmpb_t9478 = (_tr_str_lit_len("", 0LL)); _Bool _cmpr_t9479 = !_tr_str_eqv(_cmpa_t9477, _cmpb_t9478); _tr_str_release(_cmpa_t9477); _cmpr_t9479; })) {
+                if (({ TrStr _cmpa_t9664 = (List_TrStr_get(mri, 2LL)); TrStr _cmpb_t9665 = (_tr_str_lit_len("", 0LL)); _Bool _cmpr_t9666 = !_tr_str_eqv(_cmpa_t9664, _cmpb_t9665); _tr_str_release(_cmpa_t9664); _cmpr_t9666; })) {
 #line 2660 "src/bindgen.tr"
-                    ({ TrStr _ap_t9480 = (_tr_str_lit_len(" -> ", 4LL)); TrStr _ap_t9481 = (List_TrStr_get(mri, 2LL)); _tr_str_append(&md, _ap_t9480); _tr_str_append(&md, _ap_t9481); _tr_str_release(_ap_t9481); });
+                    ({ TrStr _ap_t9667 = (_tr_str_lit_len(" -> ", 4LL)); TrStr _ap_t9668 = (List_TrStr_get(mri, 2LL)); _tr_str_append(&md, _ap_t9667); _tr_str_append(&md, _ap_t9668); _tr_str_release(_ap_t9668); });
                 }
 #line 2661 "src/bindgen.tr"
-                ({ TrStr _sbt_t9482 = (_tr_strx_concatv((md), (_tr_str_lit_len("\n", 1LL)))); StringBuilder_append(decls, _sbt_t9482); _tr_str_release(_sbt_t9482); });
+                ({ TrStr _sbt_t9669 = (_tr_strx_concatv((md), (_tr_str_lit_len("\n", 1LL)))); StringBuilder_append(decls, _sbt_t9669); _tr_str_release(_sbt_t9669); });
 #line 2662 "src/bindgen.tr"
                 n_fns = (n_fns + 1LL);
                 _tr_str_release(mfield);
@@ -6665,9 +6667,9 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2672 "src/bindgen.tr"
             if ((gbar->len > 1LL)) {
 #line 2672 "src/bindgen.tr"
-                TrStr _strtmp_t9483 = List_TrStr_get(gbar, 1LL);
+                TrStr _strtmp_t9670 = List_TrStr_get(gbar, 1LL);
                 _tr_str_release(gvnm);
-                gvnm = _strtmp_t9483;
+                gvnm = _strtmp_t9670;
             }
 #line 2673 "src/bindgen.tr"
             TrStr gcat = List_TrStr_get(_desc4(gvdesc), 2LL);
@@ -6680,38 +6682,38 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2681 "src/bindgen.tr"
                 if ((!_tr_str_eqv((cur_class), (_tr_str_lit_len("", 0LL))))) {
 #line 2682 "src/bindgen.tr"
-                    TrStr _strtmp_t9485 = ({ TrStr _tr_cl = (_tr_strx_concatv((cur_class_qual), (_tr_str_lit_len("::", 2LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (gvnm)); _tr_str_release(_tr_cl); _tr_cres; });
+                    TrStr _strtmp_t9672 = ({ TrStr _tr_cl = (_tr_strx_concatv((cur_class_qual), (_tr_str_lit_len("::", 2LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (gvnm)); _tr_str_release(_tr_cl); _tr_cres; });
                     _tr_str_release(gqual);
-                    gqual = _strtmp_t9485;
+                    gqual = _strtmp_t9672;
 #line 2683 "src/bindgen.tr"
-                    TrStr _strtmp_t9486 = ({ TrStr _tr_cl = (_tr_strx_concatv((class_pfx), (_tr_str_lit_len("_", 1LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (gvnm)); _tr_str_release(_tr_cl); _tr_cres; });
+                    TrStr _strtmp_t9673 = ({ TrStr _tr_cl = (_tr_strx_concatv((class_pfx), (_tr_str_lit_len("_", 1LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (gvnm)); _tr_str_release(_tr_cl); _tr_cres; });
                     _tr_str_release(gsym0);
-                    gsym0 = _strtmp_t9486;
+                    gsym0 = _strtmp_t9673;
                 } else if ((!_tr_str_eqv((ns_path), (_tr_str_lit_len("", 0LL))))) {
 #line 2685 "src/bindgen.tr"
-                    TrStr _strtmp_t9487 = ({ TrStr _tr_cl = (_tr_strx_concatv((ns_path), (_tr_str_lit_len("::", 2LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (gvnm)); _tr_str_release(_tr_cl); _tr_cres; });
+                    TrStr _strtmp_t9674 = ({ TrStr _tr_cl = (_tr_strx_concatv((ns_path), (_tr_str_lit_len("::", 2LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (gvnm)); _tr_str_release(_tr_cl); _tr_cres; });
                     _tr_str_release(gqual);
-                    gqual = _strtmp_t9487;
+                    gqual = _strtmp_t9674;
 #line 2686 "src/bindgen.tr"
-                    TrStr _strtmp_t9488 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ns_us(ns_path)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("_", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (gvnm)); _tr_str_release(_tr_cl); _tr_cres; });
+                    TrStr _strtmp_t9675 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ns_us(ns_path)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("_", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (gvnm)); _tr_str_release(_tr_cl); _tr_cres; });
                     _tr_str_release(gsym0);
-                    gsym0 = _strtmp_t9488;
+                    gsym0 = _strtmp_t9675;
                 }
 #line 2687 "src/bindgen.tr"
                 List_TrStr* gvri = _cpp_ret_ex(gvdesc, gqual, value_structs, class_names, class_qual, seen, opaque);
 #line 2688 "src/bindgen.tr"
                 TrStr gvs = _uniq_sym(gsym0, sym_used);
 #line 2689 "src/bindgen.tr"
-                ({ __auto_type _ord_t9492 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (List_TrStr_get(gvri, 0LL)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" ", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (gvs)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("() { ", 5LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t9490 = (List_TrStr_get(gvri, 0LL)); TrStr _at_t9491 = (List_TrStr_get(gvri, 1LL)); TrStr _sbt_t9493 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9492); TrStr _tr_cr = (_shim_body(_at_t9490, _at_t9491)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" }\n", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(shim, _sbt_t9493); _tr_str_release(_at_t9490); _tr_str_release(_at_t9491); _tr_str_release(_sbt_t9493); });
+                ({ __auto_type _ord_t9679 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (List_TrStr_get(gvri, 0LL)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" ", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (gvs)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("() { ", 5LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t9677 = (List_TrStr_get(gvri, 0LL)); TrStr _at_t9678 = (List_TrStr_get(gvri, 1LL)); TrStr _sbt_t9680 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9679); TrStr _tr_cr = (_shim_body(_at_t9677, _at_t9678)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" }\n", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(shim, _sbt_t9680); _tr_str_release(_at_t9677); _tr_str_release(_at_t9678); _tr_str_release(_sbt_t9680); });
 #line 2690 "src/bindgen.tr"
                 TrStr gvd = ({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("    def ", 8LL)), (gvs))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("()", 2LL))); _tr_str_release(_tr_cl); _tr_cres; });
 #line 2691 "src/bindgen.tr"
-                if (({ TrStr _cmpa_t9494 = (List_TrStr_get(gvri, 2LL)); TrStr _cmpb_t9495 = (_tr_str_lit_len("", 0LL)); _Bool _cmpr_t9496 = !_tr_str_eqv(_cmpa_t9494, _cmpb_t9495); _tr_str_release(_cmpa_t9494); _cmpr_t9496; })) {
+                if (({ TrStr _cmpa_t9681 = (List_TrStr_get(gvri, 2LL)); TrStr _cmpb_t9682 = (_tr_str_lit_len("", 0LL)); _Bool _cmpr_t9683 = !_tr_str_eqv(_cmpa_t9681, _cmpb_t9682); _tr_str_release(_cmpa_t9681); _cmpr_t9683; })) {
 #line 2691 "src/bindgen.tr"
-                    ({ TrStr _ap_t9497 = (_tr_str_lit_len(" -> ", 4LL)); TrStr _ap_t9498 = (List_TrStr_get(gvri, 2LL)); _tr_str_append(&gvd, _ap_t9497); _tr_str_append(&gvd, _ap_t9498); _tr_str_release(_ap_t9498); });
+                    ({ TrStr _ap_t9684 = (_tr_str_lit_len(" -> ", 4LL)); TrStr _ap_t9685 = (List_TrStr_get(gvri, 2LL)); _tr_str_append(&gvd, _ap_t9684); _tr_str_append(&gvd, _ap_t9685); _tr_str_release(_ap_t9685); });
                 }
 #line 2692 "src/bindgen.tr"
-                ({ TrStr _sbt_t9499 = (_tr_strx_concatv((gvd), (_tr_str_lit_len("\n", 1LL)))); StringBuilder_append(decls, _sbt_t9499); _tr_str_release(_sbt_t9499); });
+                ({ TrStr _sbt_t9686 = (_tr_strx_concatv((gvd), (_tr_str_lit_len("\n", 1LL)))); StringBuilder_append(decls, _sbt_t9686); _tr_str_release(_sbt_t9686); });
 #line 2693 "src/bindgen.tr"
                 n_fns = (n_fns + 1LL);
                 _tr_str_release(gqual);
@@ -6739,15 +6741,15 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2700 "src/bindgen.tr"
             List_TrStr* ftbar = _tr_str_splitv((ftrest), (_tr_str_lit_len("|", 1LL)));
 #line 2701 "src/bindgen.tr"
-            long long ftnp = ({ TrStr _at_t9500 = (List_TrStr_get(ftbar, 0LL)); __auto_type _wr = (_to_int(_at_t9500)); _tr_str_release(_at_t9500); _wr; });
+            long long ftnp = ({ TrStr _at_t9687 = (List_TrStr_get(ftbar, 0LL)); __auto_type _wr = (_to_int(_at_t9687)); _tr_str_release(_at_t9687); _wr; });
 #line 2702 "src/bindgen.tr"
             TrStr ftnm = _tr_str_lit_len("", 0LL);
 #line 2703 "src/bindgen.tr"
             if ((ftbar->len > 1LL)) {
 #line 2703 "src/bindgen.tr"
-                TrStr _strtmp_t9501 = List_TrStr_get(ftbar, 1LL);
+                TrStr _strtmp_t9688 = List_TrStr_get(ftbar, 1LL);
                 _tr_str_release(ftnm);
-                ftnm = _strtmp_t9501;
+                ftnm = _strtmp_t9688;
             }
 #line 2704 "src/bindgen.tr"
             if ((_is_clean_ident(ftnm) && (ftnp >= 0LL))) {
@@ -6790,24 +6792,24 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2723 "src/bindgen.tr"
                         if ((!_tr_str_eqv((fshimp), (_tr_str_lit_len("", 0LL))))) {
 #line 2723 "src/bindgen.tr"
-                            ({ TrStr _ap_t9504 = (_tr_str_lit_len(", ", 2LL)); _tr_str_append(&fshimp, _ap_t9504); });
+                            ({ TrStr _ap_t9691 = (_tr_str_lit_len(", ", 2LL)); _tr_str_append(&fshimp, _ap_t9691); });
                         }
 #line 2724 "src/bindgen.tr"
-                        ({ TrStr _ap_t9505 = (fcpp); TrStr _ap_t9506 = (_tr_str_lit_len(" ", 1LL)); TrStr _ap_t9507 = (fan); _tr_str_append(&fshimp, _ap_t9505); _tr_str_append(&fshimp, _ap_t9506); _tr_str_append(&fshimp, _ap_t9507); });
+                        ({ TrStr _ap_t9692 = (fcpp); TrStr _ap_t9693 = (_tr_str_lit_len(" ", 1LL)); TrStr _ap_t9694 = (fan); _tr_str_append(&fshimp, _ap_t9692); _tr_str_append(&fshimp, _ap_t9693); _tr_str_append(&fshimp, _ap_t9694); });
 #line 2725 "src/bindgen.tr"
                         if ((!_tr_str_eqv((ftrp), (_tr_str_lit_len("", 0LL))))) {
 #line 2725 "src/bindgen.tr"
-                            ({ TrStr _ap_t9508 = (_tr_str_lit_len(", ", 2LL)); _tr_str_append(&ftrp, _ap_t9508); });
+                            ({ TrStr _ap_t9695 = (_tr_str_lit_len(", ", 2LL)); _tr_str_append(&ftrp, _ap_t9695); });
                         }
 #line 2726 "src/bindgen.tr"
-                        ({ TrStr _ap_t9509 = (fan); TrStr _ap_t9510 = (_tr_str_lit_len(": ", 2LL)); TrStr _ap_t9511 = (fcty); _tr_str_append(&ftrp, _ap_t9509); _tr_str_append(&ftrp, _ap_t9510); _tr_str_append(&ftrp, _ap_t9511); });
+                        ({ TrStr _ap_t9696 = (fan); TrStr _ap_t9697 = (_tr_str_lit_len(": ", 2LL)); TrStr _ap_t9698 = (fcty); _tr_str_append(&ftrp, _ap_t9696); _tr_str_append(&ftrp, _ap_t9697); _tr_str_append(&ftrp, _ap_t9698); });
 #line 2727 "src/bindgen.tr"
                         if ((!_tr_str_eqv((fcallargs), (_tr_str_lit_len("", 0LL))))) {
 #line 2727 "src/bindgen.tr"
-                            ({ TrStr _ap_t9512 = (_tr_str_lit_len(", ", 2LL)); _tr_str_append(&fcallargs, _ap_t9512); });
+                            ({ TrStr _ap_t9699 = (_tr_str_lit_len(", ", 2LL)); _tr_str_append(&fcallargs, _ap_t9699); });
                         }
 #line 2728 "src/bindgen.tr"
-                        ({ TrStr _ap_t9513 = (fan); _tr_str_append(&fcallargs, _ap_t9513); });
+                        ({ TrStr _ap_t9700 = (fan); _tr_str_append(&fcallargs, _ap_t9700); });
                         _tr_str_release(fan);
                     }
 #line 2729 "src/bindgen.tr"
@@ -6817,22 +6819,22 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2731 "src/bindgen.tr"
                     if ((!_tr_str_eqv((ns_path), (_tr_str_lit_len("", 0LL))))) {
 #line 2732 "src/bindgen.tr"
-                        TrStr _strtmp_t9514 = ({ TrStr _tr_cl = (_tr_strx_concatv((ns_path), (_tr_str_lit_len("::", 2LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (ftnm)); _tr_str_release(_tr_cl); _tr_cres; });
+                        TrStr _strtmp_t9701 = ({ TrStr _tr_cl = (_tr_strx_concatv((ns_path), (_tr_str_lit_len("::", 2LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (ftnm)); _tr_str_release(_tr_cl); _tr_cres; });
                         _tr_str_release(fqual);
-                        fqual = _strtmp_t9514;
+                        fqual = _strtmp_t9701;
 #line 2733 "src/bindgen.tr"
-                        TrStr _strtmp_t9515 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ns_us(ns_path)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("_", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (ftnm)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("_", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fcpp)); _tr_str_release(_tr_cl); _tr_cres; });
+                        TrStr _strtmp_t9702 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ns_us(ns_path)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("_", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (ftnm)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("_", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fcpp)); _tr_str_release(_tr_cl); _tr_cres; });
                         _tr_str_release(ftsym0);
-                        ftsym0 = _strtmp_t9515;
+                        ftsym0 = _strtmp_t9702;
                     }
 #line 2734 "src/bindgen.tr"
                     TrStr ftsym = _uniq_sym(ftsym0, sym_used);
 #line 2735 "src/bindgen.tr"
                     TrStr fcall = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((fqual), (_tr_str_lit_len("<", 1LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fcpp)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(">(", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fcallargs)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(")", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
 #line 2736 "src/bindgen.tr"
-                    ({ TrStr _at_t9516 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return ", 7LL)), (fcall))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(";", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _sbt_t9517 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((fcpp), (_tr_str_lit_len(" ", 1LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (ftsym)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fshimp)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(") { ", 4LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (_shim_body(fcpp, _at_t9516)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" }\n", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(shim, _sbt_t9517); _tr_str_release(_at_t9516); _tr_str_release(_sbt_t9517); });
+                    ({ TrStr _at_t9703 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return ", 7LL)), (fcall))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(";", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _sbt_t9704 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((fcpp), (_tr_str_lit_len(" ", 1LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (ftsym)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fshimp)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(") { ", 4LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (_shim_body(fcpp, _at_t9703)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" }\n", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(shim, _sbt_t9704); _tr_str_release(_at_t9703); _tr_str_release(_sbt_t9704); });
 #line 2737 "src/bindgen.tr"
-                    ({ TrStr _sbt_t9518 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("    def ", 8LL)), (ftsym))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (ftrp)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(") -> ", 5LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fcty)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(decls, _sbt_t9518); _tr_str_release(_sbt_t9518); });
+                    ({ TrStr _sbt_t9705 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("    def ", 8LL)), (ftsym))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (ftrp)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(") -> ", 5LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fcty)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(decls, _sbt_t9705); _tr_str_release(_sbt_t9705); });
 #line 2738 "src/bindgen.tr"
                     n_fns = (n_fns + 1LL);
                     _tr_str_release(fcpp);
@@ -6873,9 +6875,9 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2746 "src/bindgen.tr"
             List_TrStr_append(fld_stack, fld_buf);
 #line 2747 "src/bindgen.tr"
-            TrStr _strtmp_t9519 = _tr_str_lit_len("", 0LL);
+            TrStr _strtmp_t9706 = _tr_str_lit_len("", 0LL);
             _tr_str_release(fld_buf);
-            fld_buf = _strtmp_t9519;
+            fld_buf = _strtmp_t9706;
 #line 2748 "src/bindgen.tr"
             _tr_str_release(line);
             _tr_str_release(cur_class);
@@ -6897,14 +6899,14 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2755 "src/bindgen.tr"
             if ((sbar->len > 1LL)) {
 #line 2755 "src/bindgen.tr"
-                TrStr _strtmp_t9520 = List_TrStr_get(sbar, 1LL);
+                TrStr _strtmp_t9707 = List_TrStr_get(sbar, 1LL);
                 _tr_str_release(snm);
-                snm = _strtmp_t9520;
+                snm = _strtmp_t9707;
             }
 #line 2756 "src/bindgen.tr"
             if (_is_clean_ident(snm)) {
 #line 2757 "src/bindgen.tr"
-                ({ TrStr _ap_t9521 = (_tr_str_lit_len("    pub ", 8LL)); TrStr _ap_t9522 = (_cpp_tr_pname(snm)); TrStr _ap_t9523 = (_tr_str_lit_len(": ", 2LL)); TrStr _ap_t9524 = (sty); TrStr _ap_t9525 = (_tr_str_lit_len("\n", 1LL)); _tr_str_append(&fld_buf, _ap_t9521); _tr_str_append(&fld_buf, _ap_t9522); _tr_str_append(&fld_buf, _ap_t9523); _tr_str_append(&fld_buf, _ap_t9524); _tr_str_append(&fld_buf, _ap_t9525); _tr_str_release(_ap_t9522); });
+                ({ TrStr _ap_t9708 = (_tr_str_lit_len("    pub ", 8LL)); TrStr _ap_t9709 = (_cpp_tr_pname(snm)); TrStr _ap_t9710 = (_tr_str_lit_len(": ", 2LL)); TrStr _ap_t9711 = (sty); TrStr _ap_t9712 = (_tr_str_lit_len("\n", 1LL)); _tr_str_append(&fld_buf, _ap_t9708); _tr_str_append(&fld_buf, _ap_t9709); _tr_str_append(&fld_buf, _ap_t9710); _tr_str_append(&fld_buf, _ap_t9711); _tr_str_append(&fld_buf, _ap_t9712); _tr_str_release(_ap_t9709); });
             }
 #line 2758 "src/bindgen.tr"
             _tr_str_release(line);
@@ -6920,17 +6922,17 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2759 "src/bindgen.tr"
         if (_tr_str_eqv((line), (_tr_str_lit_len("EXSTRUCT", 8LL)))) {
 #line 2760 "src/bindgen.tr"
-            if ((_is_clean_ident(cur_class) && ({ TrStr _dkt_t9526 = (_tr_strx_concatv((_tr_str_lit_len("class:", 6LL)), (cur_class))); __auto_type _wr = ((!_tr_dict_contains(seen, _tr_strz(_dkt_t9526)))); _tr_str_release(_dkt_t9526); _wr; }))) {
+            if ((_is_clean_ident(cur_class) && ({ TrStr _dkt_t9713 = (_tr_strx_concatv((_tr_str_lit_len("class:", 6LL)), (cur_class))); __auto_type _wr = ((!_tr_dict_contains(seen, _tr_strz(_dkt_t9713)))); _tr_str_release(_dkt_t9713); _wr; }))) {
 #line 2761 "src/bindgen.tr"
                 if ((!_tr_str_eqv((fld_buf), (_tr_str_lit_len("", 0LL))))) {
 #line 2761 "src/bindgen.tr"
-                    ({ TrStr _sbt_t9527 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("@value_type\npub class ", 22LL)), (cur_class))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(":\n", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fld_buf)); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(opaque, _sbt_t9527); _tr_str_release(_sbt_t9527); });
+                    ({ TrStr _sbt_t9714 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("@value_type\npub class ", 22LL)), (cur_class))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(":\n", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fld_buf)); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(opaque, _sbt_t9714); _tr_str_release(_sbt_t9714); });
                 } else {
 #line 2762 "src/bindgen.tr"
-                    ({ TrStr _sbt_t9528 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("pub class ", 10LL)), (cur_class))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(":\n    pass\n", 11LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(opaque, _sbt_t9528); _tr_str_release(_sbt_t9528); });
+                    ({ TrStr _sbt_t9715 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("pub class ", 10LL)), (cur_class))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(":\n    pass\n", 11LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(opaque, _sbt_t9715); _tr_str_release(_sbt_t9715); });
                 }
 #line 2763 "src/bindgen.tr"
-                ({ TrStr _dkt_t9529 = (_tr_strx_concatv((_tr_str_lit_len("class:", 6LL)), (cur_class))); _tr_dict_set(seen, _tr_strz(_dkt_t9529), true); _tr_str_release(_dkt_t9529); });
+                ({ TrStr _dkt_t9716 = (_tr_strx_concatv((_tr_str_lit_len("class:", 6LL)), (cur_class))); _tr_dict_set(seen, _tr_strz(_dkt_t9716), true); _tr_str_release(_dkt_t9716); });
 #line 2764 "src/bindgen.tr"
                 n_classes = (n_classes + 1LL);
             }
@@ -6946,14 +6948,14 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2769 "src/bindgen.tr"
             if ((fld_stack->len > 0LL)) {
 #line 2769 "src/bindgen.tr"
-                TrStr _strtmp_t9530 = List_TrStr_pop(fld_stack);
+                TrStr _strtmp_t9717 = List_TrStr_pop(fld_stack);
                 _tr_str_release(fld_buf);
-                fld_buf = _strtmp_t9530;
+                fld_buf = _strtmp_t9717;
             } else {
 #line 2770 "src/bindgen.tr"
-                TrStr _strtmp_t9531 = _tr_str_lit_len("", 0LL);
+                TrStr _strtmp_t9718 = _tr_str_lit_len("", 0LL);
                 _tr_str_release(fld_buf);
-                fld_buf = _strtmp_t9531;
+                fld_buf = _strtmp_t9718;
             }
 #line 2771 "src/bindgen.tr"
             _tr_str_release(line);
@@ -6965,9 +6967,9 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2772 "src/bindgen.tr"
         if (_tr_str_eqv((line), (_tr_str_lit_len("ENS", 3LL)))) {
 #line 2773 "src/bindgen.tr"
-            TrStr _strtmp_t9532 = _ns_pop(ns_path);
+            TrStr _strtmp_t9719 = _ns_pop(ns_path);
             _tr_str_release(ns_path);
-            ns_path = _strtmp_t9532;
+            ns_path = _strtmp_t9719;
 #line 2773 "src/bindgen.tr"
             _tr_str_release(line);
             _tr_str_release(cur_class);
@@ -6991,19 +6993,19 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2779 "src/bindgen.tr"
             if (_tr_str_eqv((ns_path), (_tr_str_lit_len("", 0LL)))) {
 #line 2779 "src/bindgen.tr"
-                TrStr _strtmp_t9533 = _tr_str_retain(nn);
+                TrStr _strtmp_t9720 = _tr_str_retain(nn);
                 _tr_str_release(ns_path);
-                ns_path = _strtmp_t9533;
+                ns_path = _strtmp_t9720;
             } else {
 #line 2780 "src/bindgen.tr"
-                ({ TrStr _ap_t9534 = (_tr_str_lit_len("::", 2LL)); TrStr _ap_t9535 = (nn); _tr_str_append(&ns_path, _ap_t9534); _tr_str_append(&ns_path, _ap_t9535); });
+                ({ TrStr _ap_t9721 = (_tr_str_lit_len("::", 2LL)); TrStr _ap_t9722 = (nn); _tr_str_append(&ns_path, _ap_t9721); _tr_str_append(&ns_path, _ap_t9722); });
             }
 #line 2781 "src/bindgen.tr"
-            if (({ TrStr _dkt_t9536 = (_tr_strx_concatv((_tr_str_lit_len("using:", 6LL)), (ns_path))); __auto_type _wr = ((!_tr_dict_contains(seen, _tr_strz(_dkt_t9536)))); _tr_str_release(_dkt_t9536); _wr; })) {
+            if (({ TrStr _dkt_t9723 = (_tr_strx_concatv((_tr_str_lit_len("using:", 6LL)), (ns_path))); __auto_type _wr = ((!_tr_dict_contains(seen, _tr_strz(_dkt_t9723)))); _tr_str_release(_dkt_t9723); _wr; })) {
 #line 2782 "src/bindgen.tr"
-                ({ TrStr _sbt_t9537 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("using namespace ", 16LL)), (ns_path))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(";\n", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(usings, _sbt_t9537); _tr_str_release(_sbt_t9537); });
+                ({ TrStr _sbt_t9724 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("using namespace ", 16LL)), (ns_path))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(";\n", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(usings, _sbt_t9724); _tr_str_release(_sbt_t9724); });
 #line 2783 "src/bindgen.tr"
-                ({ TrStr _dkt_t9538 = (_tr_strx_concatv((_tr_str_lit_len("using:", 6LL)), (ns_path))); _tr_dict_set(seen, _tr_strz(_dkt_t9538), true); _tr_str_release(_dkt_t9538); });
+                ({ TrStr _dkt_t9725 = (_tr_strx_concatv((_tr_str_lit_len("using:", 6LL)), (ns_path))); _tr_dict_set(seen, _tr_strz(_dkt_t9725), true); _tr_str_release(_dkt_t9725); });
             }
 #line 2784 "src/bindgen.tr"
             _tr_str_release(line);
@@ -7016,7 +7018,7 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2785 "src/bindgen.tr"
         if (_tr_str_starts_withv((line), (_tr_str_lit_len("TCLASS ", 7LL)))) {
 #line 2788 "src/bindgen.tr"
-            List_TrStr* tp2 = ({ TrStr _at_t9539 = (_tr_str_slicev((line), 7LL, _tr_str_lenv((line)))); __auto_type _wr = (_parse_tclass(_at_t9539)); _tr_str_release(_at_t9539); _wr; });
+            List_TrStr* tp2 = ({ TrStr _at_t9726 = (_tr_str_slicev((line), 7LL, _tr_str_lenv((line)))); __auto_type _wr = (_parse_tclass(_at_t9726)); _tr_str_release(_at_t9726); _wr; });
 #line 2789 "src/bindgen.tr"
             TrStr tspell = List_TrStr_get(tp2, 0LL);
 #line 2790 "src/bindgen.tr"
@@ -7032,9 +7034,9 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2795 "src/bindgen.tr"
             List_TrStr_append(fld_stack, fld_buf);
 #line 2796 "src/bindgen.tr"
-            TrStr _strtmp_t9541 = _tr_str_lit_len("", 0LL);
+            TrStr _strtmp_t9728 = _tr_str_lit_len("", 0LL);
             _tr_str_release(fld_buf);
-            fld_buf = _strtmp_t9541;
+            fld_buf = _strtmp_t9728;
 #line 2797 "src/bindgen.tr"
             _tr_str_release(line);
             _tr_str_release(cur_class);
@@ -7058,26 +7060,26 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2804 "src/bindgen.tr"
             if ((!_tr_str_eqv((cur_class_qual), (_tr_str_lit_len("", 0LL))))) {
 #line 2804 "src/bindgen.tr"
-                TrStr _strtmp_t9543 = ({ TrStr _tr_cl = (_tr_strx_concatv((cur_class_qual), (_tr_str_lit_len("::", 2LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (ncls)); _tr_str_release(_tr_cl); _tr_cres; });
+                TrStr _strtmp_t9730 = ({ TrStr _tr_cl = (_tr_strx_concatv((cur_class_qual), (_tr_str_lit_len("::", 2LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (ncls)); _tr_str_release(_tr_cl); _tr_cres; });
                 _tr_str_release(nqual);
-                nqual = _strtmp_t9543;
+                nqual = _strtmp_t9730;
             } else if ((!_tr_str_eqv((ns_path), (_tr_str_lit_len("", 0LL))))) {
 #line 2805 "src/bindgen.tr"
-                TrStr _strtmp_t9544 = ({ TrStr _tr_cl = (_tr_strx_concatv((ns_path), (_tr_str_lit_len("::", 2LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (ncls)); _tr_str_release(_tr_cl); _tr_cres; });
+                TrStr _strtmp_t9731 = ({ TrStr _tr_cl = (_tr_strx_concatv((ns_path), (_tr_str_lit_len("::", 2LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (ncls)); _tr_str_release(_tr_cl); _tr_cres; });
                 _tr_str_release(nqual);
-                nqual = _strtmp_t9544;
+                nqual = _strtmp_t9731;
             }
 #line 2806 "src/bindgen.tr"
             if ((!_tr_str_eqv((class_pfx), (_tr_str_lit_len("", 0LL))))) {
 #line 2806 "src/bindgen.tr"
-                TrStr _strtmp_t9545 = ({ TrStr _tr_cl = (_tr_strx_concatv((class_pfx), (_tr_str_lit_len("_", 1LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (ncls)); _tr_str_release(_tr_cl); _tr_cres; });
+                TrStr _strtmp_t9732 = ({ TrStr _tr_cl = (_tr_strx_concatv((class_pfx), (_tr_str_lit_len("_", 1LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (ncls)); _tr_str_release(_tr_cl); _tr_cres; });
                 _tr_str_release(npfx);
-                npfx = _strtmp_t9545;
+                npfx = _strtmp_t9732;
             } else if ((!_tr_str_eqv((ns_path), (_tr_str_lit_len("", 0LL))))) {
 #line 2807 "src/bindgen.tr"
-                TrStr _strtmp_t9546 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ns_us(ns_path)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("_", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (ncls)); _tr_str_release(_tr_cl); _tr_cres; });
+                TrStr _strtmp_t9733 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ns_us(ns_path)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("_", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (ncls)); _tr_str_release(_tr_cl); _tr_cres; });
                 _tr_str_release(npfx);
-                npfx = _strtmp_t9546;
+                npfx = _strtmp_t9733;
             }
 #line 2808 "src/bindgen.tr"
             List_TrStr_append(cstk_name, ncls);
@@ -7090,9 +7092,9 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2813 "src/bindgen.tr"
             List_TrStr_append(fld_stack, fld_buf);
 #line 2814 "src/bindgen.tr"
-            TrStr _strtmp_t9547 = _tr_str_lit_len("", 0LL);
+            TrStr _strtmp_t9734 = _tr_str_lit_len("", 0LL);
             _tr_str_release(fld_buf);
-            fld_buf = _strtmp_t9547;
+            fld_buf = _strtmp_t9734;
 #line 2815 "src/bindgen.tr"
             _tr_str_release(crest);
             _tr_str_release(line);
@@ -7117,16 +7119,16 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2822 "src/bindgen.tr"
             if ((eps->len > 1LL)) {
 #line 2822 "src/bindgen.tr"
-                TrStr _strtmp_t9548 = List_TrStr_get(eps, 1LL);
+                TrStr _strtmp_t9735 = List_TrStr_get(eps, 1LL);
                 _tr_str_release(eunder);
-                eunder = _strtmp_t9548;
+                eunder = _strtmp_t9735;
             }
 #line 2823 "src/bindgen.tr"
-            if ((_is_clean_ident(en) && ({ TrStr _dkt_t9549 = (_tr_strx_concatv((_tr_str_lit_len("enum:", 5LL)), (en))); __auto_type _wr = ((!_tr_dict_contains(seen, _tr_strz(_dkt_t9549)))); _tr_str_release(_dkt_t9549); _wr; }))) {
+            if ((_is_clean_ident(en) && ({ TrStr _dkt_t9736 = (_tr_strx_concatv((_tr_str_lit_len("enum:", 5LL)), (en))); __auto_type _wr = ((!_tr_dict_contains(seen, _tr_strz(_dkt_t9736)))); _tr_str_release(_dkt_t9736); _wr; }))) {
 #line 2824 "src/bindgen.tr"
-                ({ TrStr _sbt_t9550 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("type ", 5LL)), (en))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" = ", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (eunder)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(consts, _sbt_t9550); _tr_str_release(_sbt_t9550); });
+                ({ TrStr _sbt_t9737 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("type ", 5LL)), (en))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" = ", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (eunder)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(consts, _sbt_t9737); _tr_str_release(_sbt_t9737); });
 #line 2825 "src/bindgen.tr"
-                ({ TrStr _dkt_t9551 = (_tr_strx_concatv((_tr_str_lit_len("enum:", 5LL)), (en))); _tr_dict_set(seen, _tr_strz(_dkt_t9551), true); _tr_str_release(_dkt_t9551); });
+                ({ TrStr _dkt_t9738 = (_tr_strx_concatv((_tr_str_lit_len("enum:", 5LL)), (en))); _tr_dict_set(seen, _tr_strz(_dkt_t9738), true); _tr_str_release(_dkt_t9738); });
             }
 #line 2826 "src/bindgen.tr"
             _tr_str_release(erest);
@@ -7152,16 +7154,16 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2832 "src/bindgen.tr"
             if ((ep->len > 1LL)) {
 #line 2832 "src/bindgen.tr"
-                TrStr _strtmp_t9552 = List_TrStr_get(ep, 1LL);
+                TrStr _strtmp_t9739 = List_TrStr_get(ep, 1LL);
                 _tr_str_release(eval_);
-                eval_ = _strtmp_t9552;
+                eval_ = _strtmp_t9739;
             }
 #line 2833 "src/bindgen.tr"
-            if (({ TrStr _dkt_t9553 = (_tr_strx_concatv((_tr_str_lit_len("eval:", 5LL)), (ename))); __auto_type _wr = ((!_tr_dict_contains(seen, _tr_strz(_dkt_t9553)))); _tr_str_release(_dkt_t9553); _wr; })) {
+            if (({ TrStr _dkt_t9740 = (_tr_strx_concatv((_tr_str_lit_len("eval:", 5LL)), (ename))); __auto_type _wr = ((!_tr_dict_contains(seen, _tr_strz(_dkt_t9740)))); _tr_str_release(_dkt_t9740); _wr; })) {
 #line 2834 "src/bindgen.tr"
-                ({ TrStr _sbt_t9554 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("pub const ", 10LL)), (ename))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" = ", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (eval_)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(consts, _sbt_t9554); _tr_str_release(_sbt_t9554); });
+                ({ TrStr _sbt_t9741 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("pub const ", 10LL)), (ename))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" = ", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (eval_)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(consts, _sbt_t9741); _tr_str_release(_sbt_t9741); });
 #line 2835 "src/bindgen.tr"
-                ({ TrStr _dkt_t9555 = (_tr_strx_concatv((_tr_str_lit_len("eval:", 5LL)), (ename))); _tr_dict_set(seen, _tr_strz(_dkt_t9555), true); _tr_str_release(_dkt_t9555); });
+                ({ TrStr _dkt_t9742 = (_tr_strx_concatv((_tr_str_lit_len("eval:", 5LL)), (ename))); _tr_dict_set(seen, _tr_strz(_dkt_t9742), true); _tr_str_release(_dkt_t9742); });
             }
 #line 2836 "src/bindgen.tr"
             _tr_str_release(line);
@@ -7179,44 +7181,44 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2838 "src/bindgen.tr"
             TrStr r = _tr_str_slicev((line), 7LL, _tr_str_lenv((line)));
 #line 2839 "src/bindgen.tr"
-            TrStr _strtmp_t9556 = _tr_str_slicev((r), 0LL, 2LL);
+            TrStr _strtmp_t9743 = _tr_str_slicev((r), 0LL, 2LL);
             _tr_str_release(m_flags);
-            m_flags = _strtmp_t9556;
+            m_flags = _strtmp_t9743;
 #line 2840 "src/bindgen.tr"
             TrStr r2 = _tr_str_slicev((r), 3LL, _tr_str_lenv((r)));
 #line 2841 "src/bindgen.tr"
             long long sp1 = _tr_str_index_ofv((r2), (_tr_str_lit_len(" ", 1LL)));
 #line 2842 "src/bindgen.tr"
-            m_ndef = ({ TrStr _at_t9557 = (_tr_str_slicev((r2), 0LL, sp1)); __auto_type _wr = (_to_int(_at_t9557)); _tr_str_release(_at_t9557); _wr; });
+            m_ndef = ({ TrStr _at_t9744 = (_tr_str_slicev((r2), 0LL, sp1)); __auto_type _wr = (_to_int(_at_t9744)); _tr_str_release(_at_t9744); _wr; });
 #line 2843 "src/bindgen.tr"
             TrStr r3 = _tr_str_slicev((r2), (sp1 + 1LL), _tr_str_lenv((r2)));
 #line 2844 "src/bindgen.tr"
             List_TrStr* rn = _tr_str_splitv((r3), (_tr_str_lit_len("|", 1LL)));
 #line 2845 "src/bindgen.tr"
-            TrStr _strtmp_t9558 = List_TrStr_get(rn, 0LL);
+            TrStr _strtmp_t9745 = List_TrStr_get(rn, 0LL);
             _tr_str_release(m_ret);
-            m_ret = _strtmp_t9558;
+            m_ret = _strtmp_t9745;
 #line 2846 "src/bindgen.tr"
-            TrStr _strtmp_t9559 = List_TrStr_get(rn, 1LL);
+            TrStr _strtmp_t9746 = List_TrStr_get(rn, 1LL);
             _tr_str_release(m_name);
-            m_name = _strtmp_t9559;
+            m_name = _strtmp_t9746;
 #line 2847 "src/bindgen.tr"
-            TrStr _strtmp_t9560 = _tr_str_lit_len("", 0LL);
+            TrStr _strtmp_t9747 = _tr_str_lit_len("", 0LL);
             _tr_str_release(m_qual);
-            m_qual = _strtmp_t9560;
+            m_qual = _strtmp_t9747;
 #line 2848 "src/bindgen.tr"
             if ((rn->len > 2LL)) {
 #line 2848 "src/bindgen.tr"
-                TrStr _strtmp_t9561 = List_TrStr_get(rn, 2LL);
+                TrStr _strtmp_t9748 = List_TrStr_get(rn, 2LL);
                 _tr_str_release(m_qual);
-                m_qual = _strtmp_t9561;
+                m_qual = _strtmp_t9748;
             }
 #line 2849 "src/bindgen.tr"
-            TrStr _strtmp_t9562 = _tr_str_lit_len("method", 6LL);
+            TrStr _strtmp_t9749 = _tr_str_lit_len("method", 6LL);
             _tr_str_release(mode);
-            mode = _strtmp_t9562;
+            mode = _strtmp_t9749;
 #line 2849 "src/bindgen.tr"
-            params = (void*)List_TrStr_new();
+            { void* _cln_t9751 = (void*)((void*)List_TrStr_new()); void* _clo_t9751 = (void*)(params); params = (List_TrStr*)_cln_t9751; _tr_drop_val(_clo_t9751, ({ static const _TrDropDesc _tdd_t9750 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t9750; })); }
 #line 2849 "src/bindgen.tr"
             _tr_str_release(line);
             _tr_str_release(cur_class);
@@ -7235,33 +7237,33 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2852 "src/bindgen.tr"
             long long sp1 = _tr_str_index_ofv((r), (_tr_str_lit_len(" ", 1LL)));
 #line 2853 "src/bindgen.tr"
-            m_ndef = ({ TrStr _at_t9563 = (_tr_str_slicev((r), 0LL, sp1)); __auto_type _wr = (_to_int(_at_t9563)); _tr_str_release(_at_t9563); _wr; });
+            m_ndef = ({ TrStr _at_t9752 = (_tr_str_slicev((r), 0LL, sp1)); __auto_type _wr = (_to_int(_at_t9752)); _tr_str_release(_at_t9752); _wr; });
 #line 2854 "src/bindgen.tr"
             TrStr r3 = _tr_str_slicev((r), (sp1 + 1LL), _tr_str_lenv((r)));
 #line 2855 "src/bindgen.tr"
             List_TrStr* rn = _tr_str_splitv((r3), (_tr_str_lit_len("|", 1LL)));
 #line 2856 "src/bindgen.tr"
-            TrStr _strtmp_t9564 = List_TrStr_get(rn, 0LL);
+            TrStr _strtmp_t9753 = List_TrStr_get(rn, 0LL);
             _tr_str_release(m_ret);
-            m_ret = _strtmp_t9564;
+            m_ret = _strtmp_t9753;
 #line 2857 "src/bindgen.tr"
-            TrStr _strtmp_t9565 = List_TrStr_get(rn, 1LL);
+            TrStr _strtmp_t9754 = List_TrStr_get(rn, 1LL);
             _tr_str_release(m_name);
-            m_name = _strtmp_t9565;
+            m_name = _strtmp_t9754;
 #line 2858 "src/bindgen.tr"
-            TrStr _strtmp_t9566 = _tr_str_lit_len("", 0LL);
+            TrStr _strtmp_t9755 = _tr_str_lit_len("", 0LL);
             _tr_str_release(m_qual);
-            m_qual = _strtmp_t9566;
+            m_qual = _strtmp_t9755;
 #line 2859 "src/bindgen.tr"
-            TrStr _strtmp_t9567 = _tr_str_lit_len("..", 2LL);
+            TrStr _strtmp_t9756 = _tr_str_lit_len("..", 2LL);
             _tr_str_release(m_flags);
-            m_flags = _strtmp_t9567;
+            m_flags = _strtmp_t9756;
 #line 2860 "src/bindgen.tr"
-            TrStr _strtmp_t9568 = _tr_str_lit_len("func", 4LL);
+            TrStr _strtmp_t9757 = _tr_str_lit_len("func", 4LL);
             _tr_str_release(mode);
-            mode = _strtmp_t9568;
+            mode = _strtmp_t9757;
 #line 2860 "src/bindgen.tr"
-            params = (void*)List_TrStr_new();
+            { void* _cln_t9759 = (void*)((void*)List_TrStr_new()); void* _clo_t9759 = (void*)(params); params = (List_TrStr*)_cln_t9759; _tr_drop_val(_clo_t9759, ({ static const _TrDropDesc _tdd_t9758 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t9758; })); }
 #line 2860 "src/bindgen.tr"
             _tr_str_release(line);
             _tr_str_release(cur_class);
@@ -7275,7 +7277,7 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2861 "src/bindgen.tr"
         if (_tr_str_starts_withv((line), (_tr_str_lit_len("PARAM ", 6LL)))) {
 #line 2862 "src/bindgen.tr"
-            ({ TrStr _at_t9569 = (_tr_str_slicev((line), 6LL, _tr_str_lenv((line)))); List_TrStr_append(params, _at_t9569); _tr_str_release(_at_t9569); });
+            ({ TrStr _at_t9760 = (_tr_str_slicev((line), 6LL, _tr_str_lenv((line)))); List_TrStr_append(params, _at_t9760); _tr_str_release(_at_t9760); });
 #line 2863 "src/bindgen.tr"
             _tr_str_release(line);
             _tr_str_release(cur_class);
@@ -7286,23 +7288,23 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2865 "src/bindgen.tr"
         if (((_tr_str_eqv((line), (_tr_str_lit_len("EMETHOD", 7LL))) || _tr_str_eqv((line), (_tr_str_lit_len("ECTOR", 5LL)))) || _tr_str_eqv((line), (_tr_str_lit_len("EFUNC", 5LL))))) {
 #line 2866 "src/bindgen.tr"
-            bool is_static = ({ TrStr _cmpa_t9570 = (_tr_str_slicev((m_flags), 0LL, 1LL)); TrStr _cmpb_t9571 = (_tr_str_lit_len("s", 1LL)); _Bool _cmpr_t9572 = _tr_str_eqv(_cmpa_t9570, _cmpb_t9571); _tr_str_release(_cmpa_t9570); _cmpr_t9572; });
+            bool is_static = ({ TrStr _cmpa_t9761 = (_tr_str_slicev((m_flags), 0LL, 1LL)); TrStr _cmpb_t9762 = (_tr_str_lit_len("s", 1LL)); _Bool _cmpr_t9763 = _tr_str_eqv(_cmpa_t9761, _cmpb_t9762); _tr_str_release(_cmpa_t9761); _cmpr_t9763; });
 #line 2867 "src/bindgen.tr"
-            bool is_const = ({ TrStr _cmpa_t9573 = (_tr_str_slicev((m_flags), 1LL, 2LL)); TrStr _cmpb_t9574 = (_tr_str_lit_len("c", 1LL)); _Bool _cmpr_t9575 = _tr_str_eqv(_cmpa_t9573, _cmpb_t9574); _tr_str_release(_cmpa_t9573); _cmpr_t9575; });
+            bool is_const = ({ TrStr _cmpa_t9764 = (_tr_str_slicev((m_flags), 1LL, 2LL)); TrStr _cmpb_t9765 = (_tr_str_lit_len("c", 1LL)); _Bool _cmpr_t9766 = _tr_str_eqv(_cmpa_t9764, _cmpb_t9765); _tr_str_release(_cmpa_t9764); _cmpr_t9766; });
 #line 2872 "src/bindgen.tr"
             TrStr m_sym = _tr_str_retain(m_name);
 #line 2873 "src/bindgen.tr"
-            if ((((!_tr_str_eqv((mode), (_tr_str_lit_len("ctor", 4LL)))) && (_tr_str_lenv((m_name)) >= 8LL)) && ({ TrStr _cmpa_t9576 = (_tr_str_slicev((m_name), 0LL, 8LL)); TrStr _cmpb_t9577 = (_tr_str_lit_len("operator", 8LL)); _Bool _cmpr_t9578 = _tr_str_eqv(_cmpa_t9576, _cmpb_t9577); _tr_str_release(_cmpa_t9576); _cmpr_t9578; }))) {
+            if ((((!_tr_str_eqv((mode), (_tr_str_lit_len("ctor", 4LL)))) && (_tr_str_lenv((m_name)) >= 8LL)) && ({ TrStr _cmpa_t9767 = (_tr_str_slicev((m_name), 0LL, 8LL)); TrStr _cmpb_t9768 = (_tr_str_lit_len("operator", 8LL)); _Bool _cmpr_t9769 = _tr_str_eqv(_cmpa_t9767, _cmpb_t9768); _tr_str_release(_cmpa_t9767); _cmpr_t9769; }))) {
 #line 2874 "src/bindgen.tr"
-                TrStr _strtmp_t9579 = _cpp_op_name(m_name, params->len, _tr_str_eqv((mode), (_tr_str_lit_len("method", 6LL))));
+                TrStr _strtmp_t9770 = _cpp_op_name(m_name, params->len, _tr_str_eqv((mode), (_tr_str_lit_len("method", 6LL))));
                 _tr_str_release(m_sym);
-                m_sym = _strtmp_t9579;
+                m_sym = _strtmp_t9770;
 #line 2875 "src/bindgen.tr"
                 if (_tr_str_eqv((m_sym), (_tr_str_lit_len("", 0LL)))) {
 #line 2876 "src/bindgen.tr"
-                    TrStr _strtmp_t9580 = _tr_str_lit_len("", 0LL);
+                    TrStr _strtmp_t9771 = _tr_str_lit_len("", 0LL);
                     _tr_str_release(mode);
-                    mode = _strtmp_t9580;
+                    mode = _strtmp_t9771;
 #line 2876 "src/bindgen.tr"
                     _tr_str_release(line);
                     _tr_str_release(cur_class);
@@ -7315,9 +7317,9 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2878 "src/bindgen.tr"
             if (((_tr_str_eqv((mode), (_tr_str_lit_len("ctor", 4LL))) || _tr_str_eqv((mode), (_tr_str_lit_len("method", 6LL)))) && (!_is_clean_ident(cur_class)))) {
 #line 2879 "src/bindgen.tr"
-                TrStr _strtmp_t9581 = _tr_str_lit_len("", 0LL);
+                TrStr _strtmp_t9772 = _tr_str_lit_len("", 0LL);
                 _tr_str_release(mode);
-                mode = _strtmp_t9581;
+                mode = _strtmp_t9772;
 #line 2879 "src/bindgen.tr"
                 _tr_str_release(line);
                 _tr_str_release(cur_class);
@@ -7351,9 +7353,9 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2894 "src/bindgen.tr"
             if (has_dep) {
 #line 2895 "src/bindgen.tr"
-                TrStr _strtmp_t9582 = _tr_str_lit_len("", 0LL);
+                TrStr _strtmp_t9773 = _tr_str_lit_len("", 0LL);
                 _tr_str_release(mode);
-                mode = _strtmp_t9582;
+                mode = _strtmp_t9773;
 #line 2895 "src/bindgen.tr"
                 _tr_str_release(line);
                 _tr_str_release(cur_class);
@@ -7369,7 +7371,7 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2900 "src/bindgen.tr"
             while ((fpi < params->len)) {
 #line 2901 "src/bindgen.tr"
-                ({ TrStr _at_t9584 = (List_TrStr_get(params, fpi)); List_TrStr_append(full_params, _at_t9584); _tr_str_release(_at_t9584); });
+                ({ TrStr _at_t9775 = (List_TrStr_get(params, fpi)); List_TrStr_append(full_params, _at_t9775); _tr_str_release(_at_t9775); });
 #line 2902 "src/bindgen.tr"
                 fpi = (fpi + 1LL);
             }
@@ -7391,12 +7393,12 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2909 "src/bindgen.tr"
                 while ((tti < arity)) {
 #line 2910 "src/bindgen.tr"
-                    ({ TrStr _at_t9585 = (List_TrStr_get(full_params, tti)); List_TrStr_append(tparams, _at_t9585); _tr_str_release(_at_t9585); });
+                    ({ TrStr _at_t9776 = (List_TrStr_get(full_params, tti)); List_TrStr_append(tparams, _at_t9776); _tr_str_release(_at_t9776); });
 #line 2911 "src/bindgen.tr"
                     tti = (tti + 1LL);
                 }
 #line 2912 "src/bindgen.tr"
-                params = tparams;
+                { void* _cln_t9778 = (void*)(((List_TrStr*)_tr_coll_retain(tparams))); void* _clo_t9778 = (void*)(params); params = (List_TrStr*)_cln_t9778; _tr_drop_val(_clo_t9778, ({ static const _TrDropDesc _tdd_t9777 = {_TR_DK_LIST_STR, 0, 0}; &_tdd_t9777; })); }
 #line 2913 "src/bindgen.tr"
                 TrStr shimp = _tr_str_lit_len("", 0LL);
 #line 2914 "src/bindgen.tr"
@@ -7408,19 +7410,19 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2917 "src/bindgen.tr"
                     if (is_const) {
 #line 2917 "src/bindgen.tr"
-                        TrStr _strtmp_t9586 = ({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("const ", 6LL)), (cur_class_qual))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("* self", 6LL))); _tr_str_release(_tr_cl); _tr_cres; });
+                        TrStr _strtmp_t9779 = ({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("const ", 6LL)), (cur_class_qual))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("* self", 6LL))); _tr_str_release(_tr_cl); _tr_cres; });
                         _tr_str_release(shimp);
-                        shimp = _strtmp_t9586;
+                        shimp = _strtmp_t9779;
                     } else {
 #line 2918 "src/bindgen.tr"
-                        TrStr _strtmp_t9587 = _tr_strx_concatv((cur_class_qual), (_tr_str_lit_len("* self", 6LL)));
+                        TrStr _strtmp_t9780 = _tr_strx_concatv((cur_class_qual), (_tr_str_lit_len("* self", 6LL)));
                         _tr_str_release(shimp);
-                        shimp = _strtmp_t9587;
+                        shimp = _strtmp_t9780;
                     }
 #line 2919 "src/bindgen.tr"
-                    TrStr _strtmp_t9588 = _tr_strx_concatv((_tr_str_lit_len("obj: ", 5LL)), (cur_class));
+                    TrStr _strtmp_t9781 = _tr_strx_concatv((_tr_str_lit_len("obj: ", 5LL)), (cur_class));
                     _tr_str_release(trp);
-                    trp = _strtmp_t9588;
+                    trp = _strtmp_t9781;
                 }
 #line 2920 "src/bindgen.tr"
                 long long pi = 0LL;
@@ -7439,32 +7441,32 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2927 "src/bindgen.tr"
                     if ((bar->len > 1LL)) {
 #line 2927 "src/bindgen.tr"
-                        TrStr _strtmp_t9589 = List_TrStr_get(bar, 1LL);
+                        TrStr _strtmp_t9782 = List_TrStr_get(bar, 1LL);
                         _tr_str_release(pname);
-                        pname = _strtmp_t9589;
+                        pname = _strtmp_t9782;
                     }
 #line 2928 "src/bindgen.tr"
                     if (_tr_str_eqv((pname), (_tr_str_lit_len("", 0LL)))) {
 #line 2928 "src/bindgen.tr"
-                        TrStr _strtmp_t9590 = ({ TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(pi)))); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("a", 1LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; });
+                        TrStr _strtmp_t9783 = ({ TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(pi)))); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("a", 1LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; });
                         _tr_str_release(pname);
-                        pname = _strtmp_t9590;
+                        pname = _strtmp_t9783;
                     }
 #line 2929 "src/bindgen.tr"
                     TrStr spname = _tr_str_retain(pname);
 #line 2930 "src/bindgen.tr"
                     if (_tr_str_eqv((spname), (_tr_str_lit_len("self", 4LL)))) {
 #line 2930 "src/bindgen.tr"
-                        TrStr _strtmp_t9591 = _tr_str_lit_len("self_", 5LL);
+                        TrStr _strtmp_t9784 = _tr_str_lit_len("self_", 5LL);
                         _tr_str_release(spname);
-                        spname = _strtmp_t9591;
+                        spname = _strtmp_t9784;
                     }
 #line 2931 "src/bindgen.tr"
                     TrStr tpname = _cpp_tr_pname(pname);
 #line 2933 "src/bindgen.tr"
                     List_TrStr* d4 = _desc4(ptype);
 #line 2934 "src/bindgen.tr"
-                    long long pdepth = ({ TrStr _at_t9593 = (List_TrStr_get(d4, 0LL)); __auto_type _wr = (_to_int(_at_t9593)); _tr_str_release(_at_t9593); _wr; });
+                    long long pdepth = ({ TrStr _at_t9786 = (List_TrStr_get(d4, 0LL)); __auto_type _wr = (_to_int(_at_t9786)); _tr_str_release(_at_t9786); _wr; });
 #line 2935 "src/bindgen.tr"
                     TrStr prefk = List_TrStr_get(d4, 1LL);
 #line 2936 "src/bindgen.tr"
@@ -7486,51 +7488,51 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2944 "src/bindgen.tr"
                         if ((pdepth == 0LL)) {
 #line 2945 "src/bindgen.tr"
-                            TrStr _strtmp_t9594 = ({ TrStr _tr_cl = (_tr_strx_concatv((cpp), (_tr_str_lit_len(" ", 1LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (spname)); _tr_str_release(_tr_cl); _tr_cres; });
+                            TrStr _strtmp_t9787 = ({ TrStr _tr_cl = (_tr_strx_concatv((cpp), (_tr_str_lit_len(" ", 1LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (spname)); _tr_str_release(_tr_cl); _tr_cres; });
                             _tr_str_release(sc);
-                            sc = _strtmp_t9594;
+                            sc = _strtmp_t9787;
 #line 2945 "src/bindgen.tr"
-                            TrStr _strtmp_t9595 = _tr_str_retain(spname);
+                            TrStr _strtmp_t9788 = _tr_str_retain(spname);
                             _tr_str_release(fw);
-                            fw = _strtmp_t9595;
+                            fw = _strtmp_t9788;
 #line 2945 "src/bindgen.tr"
-                            TrStr _strtmp_t9596 = _tr_str_retain(pdet);
+                            TrStr _strtmp_t9789 = _tr_str_retain(pdet);
                             _tr_str_release(trt);
-                            trt = _strtmp_t9596;
+                            trt = _strtmp_t9789;
                         } else if ((_tr_str_eqv((prefk), (_tr_str_lit_len("2", 1LL))) && (pdepth == 1LL))) {
 #line 2949 "src/bindgen.tr"
-                            TrStr _strtmp_t9597 = ({ TrStr _tr_cl = (_tr_strx_concatv((cpp), (_tr_str_lit_len(" ", 1LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (spname)); _tr_str_release(_tr_cl); _tr_cres; });
+                            TrStr _strtmp_t9790 = ({ TrStr _tr_cl = (_tr_strx_concatv((cpp), (_tr_str_lit_len(" ", 1LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (spname)); _tr_str_release(_tr_cl); _tr_cres; });
                             _tr_str_release(sc);
-                            sc = _strtmp_t9597;
+                            sc = _strtmp_t9790;
 #line 2949 "src/bindgen.tr"
-                            TrStr _strtmp_t9598 = _tr_str_retain(spname);
+                            TrStr _strtmp_t9791 = _tr_str_retain(spname);
                             _tr_str_release(fw);
-                            fw = _strtmp_t9598;
+                            fw = _strtmp_t9791;
 #line 2949 "src/bindgen.tr"
-                            TrStr _strtmp_t9599 = _tr_str_retain(pdet);
+                            TrStr _strtmp_t9792 = _tr_str_retain(pdet);
                             _tr_str_release(trt);
-                            trt = _strtmp_t9599;
+                            trt = _strtmp_t9792;
                         } else {
 #line 2951 "src/bindgen.tr"
-                            TrStr _strtmp_t9600 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((cpp), (_tr_str_lit_len(" ", 1LL)))); TrStr _tr_cr = (_stars(pdepth)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (spname)); _tr_str_release(_tr_cl); _tr_cres; });
+                            TrStr _strtmp_t9793 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((cpp), (_tr_str_lit_len(" ", 1LL)))); TrStr _tr_cr = (_stars(pdepth)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (spname)); _tr_str_release(_tr_cl); _tr_cres; });
                             _tr_str_release(sc);
-                            sc = _strtmp_t9600;
+                            sc = _strtmp_t9793;
 #line 2952 "src/bindgen.tr"
                             if (pref) {
 #line 2952 "src/bindgen.tr"
-                                TrStr _strtmp_t9601 = _tr_strx_concatv((_tr_str_lit_len("*", 1LL)), (spname));
+                                TrStr _strtmp_t9794 = _tr_strx_concatv((_tr_str_lit_len("*", 1LL)), (spname));
                                 _tr_str_release(fw);
-                                fw = _strtmp_t9601;
+                                fw = _strtmp_t9794;
                             } else {
 #line 2953 "src/bindgen.tr"
-                                TrStr _strtmp_t9602 = _tr_str_retain(spname);
+                                TrStr _strtmp_t9795 = _tr_str_retain(spname);
                                 _tr_str_release(fw);
-                                fw = _strtmp_t9602;
+                                fw = _strtmp_t9795;
                             }
 #line 2954 "src/bindgen.tr"
-                            TrStr _strtmp_t9603 = _ptr_wrap(pdet, pdepth);
+                            TrStr _strtmp_t9796 = _ptr_wrap(pdet, pdepth);
                             _tr_str_release(trt);
-                            trt = _strtmp_t9603;
+                            trt = _strtmp_t9796;
                         }
                         _tr_str_release(cpp);
                     } else if (_tr_str_eqv((pcat), (_tr_str_lit_len("e", 1LL)))) {
@@ -7541,80 +7543,80 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 2958 "src/bindgen.tr"
                         if ((pdepth == 0LL)) {
 #line 2959 "src/bindgen.tr"
-                            TrStr _strtmp_t9605 = ({ TrStr _tr_cl = (_tr_strx_concatv((espell), (_tr_str_lit_len(" ", 1LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (spname)); _tr_str_release(_tr_cl); _tr_cres; });
+                            TrStr _strtmp_t9798 = ({ TrStr _tr_cl = (_tr_strx_concatv((espell), (_tr_str_lit_len(" ", 1LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (spname)); _tr_str_release(_tr_cl); _tr_cres; });
                             _tr_str_release(sc);
-                            sc = _strtmp_t9605;
+                            sc = _strtmp_t9798;
 #line 2959 "src/bindgen.tr"
-                            TrStr _strtmp_t9606 = _tr_str_retain(spname);
+                            TrStr _strtmp_t9799 = _tr_str_retain(spname);
                             _tr_str_release(fw);
-                            fw = _strtmp_t9606;
+                            fw = _strtmp_t9799;
 #line 2959 "src/bindgen.tr"
-                            TrStr _strtmp_t9607 = _tr_str_retain(ealias);
+                            TrStr _strtmp_t9800 = _tr_str_retain(ealias);
                             _tr_str_release(trt);
-                            trt = _strtmp_t9607;
+                            trt = _strtmp_t9800;
                         } else if ((_tr_str_eqv((prefk), (_tr_str_lit_len("2", 1LL))) && (pdepth == 1LL))) {
 #line 2961 "src/bindgen.tr"
-                            TrStr _strtmp_t9608 = ({ TrStr _tr_cl = (_tr_strx_concatv((espell), (_tr_str_lit_len(" ", 1LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (spname)); _tr_str_release(_tr_cl); _tr_cres; });
+                            TrStr _strtmp_t9801 = ({ TrStr _tr_cl = (_tr_strx_concatv((espell), (_tr_str_lit_len(" ", 1LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (spname)); _tr_str_release(_tr_cl); _tr_cres; });
                             _tr_str_release(sc);
-                            sc = _strtmp_t9608;
+                            sc = _strtmp_t9801;
 #line 2961 "src/bindgen.tr"
-                            TrStr _strtmp_t9609 = _tr_str_retain(spname);
+                            TrStr _strtmp_t9802 = _tr_str_retain(spname);
                             _tr_str_release(fw);
-                            fw = _strtmp_t9609;
+                            fw = _strtmp_t9802;
 #line 2961 "src/bindgen.tr"
-                            TrStr _strtmp_t9610 = _tr_str_retain(ealias);
+                            TrStr _strtmp_t9803 = _tr_str_retain(ealias);
                             _tr_str_release(trt);
-                            trt = _strtmp_t9610;
+                            trt = _strtmp_t9803;
                         } else {
 #line 2963 "src/bindgen.tr"
-                            TrStr _strtmp_t9611 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((espell), (_tr_str_lit_len(" ", 1LL)))); TrStr _tr_cr = (_stars(pdepth)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (spname)); _tr_str_release(_tr_cl); _tr_cres; });
+                            TrStr _strtmp_t9804 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((espell), (_tr_str_lit_len(" ", 1LL)))); TrStr _tr_cr = (_stars(pdepth)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (spname)); _tr_str_release(_tr_cl); _tr_cres; });
                             _tr_str_release(sc);
-                            sc = _strtmp_t9611;
+                            sc = _strtmp_t9804;
 #line 2964 "src/bindgen.tr"
                             if (pref) {
 #line 2964 "src/bindgen.tr"
-                                TrStr _strtmp_t9612 = _tr_strx_concatv((_tr_str_lit_len("*", 1LL)), (spname));
+                                TrStr _strtmp_t9805 = _tr_strx_concatv((_tr_str_lit_len("*", 1LL)), (spname));
                                 _tr_str_release(fw);
-                                fw = _strtmp_t9612;
+                                fw = _strtmp_t9805;
                             } else {
 #line 2965 "src/bindgen.tr"
-                                TrStr _strtmp_t9613 = _tr_str_retain(spname);
+                                TrStr _strtmp_t9806 = _tr_str_retain(spname);
                                 _tr_str_release(fw);
-                                fw = _strtmp_t9613;
+                                fw = _strtmp_t9806;
                             }
 #line 2966 "src/bindgen.tr"
-                            TrStr _strtmp_t9614 = _ptr_wrap(ealias, pdepth);
+                            TrStr _strtmp_t9807 = _ptr_wrap(ealias, pdepth);
                             _tr_str_release(trt);
-                            trt = _strtmp_t9614;
+                            trt = _strtmp_t9807;
                         }
                         _tr_str_release(espell);
                         _tr_str_release(ealias);
                     } else if ((_tr_str_eqv((pcat), (_tr_str_lit_len("s", 1LL))) && _tr_str_eqv((pdet), (_tr_str_lit_len("string", 6LL))))) {
 #line 2969 "src/bindgen.tr"
-                        TrStr _strtmp_t9615 = _tr_strx_concatv((_tr_str_lit_len("const char* ", 12LL)), (spname));
+                        TrStr _strtmp_t9808 = _tr_strx_concatv((_tr_str_lit_len("const char* ", 12LL)), (spname));
                         _tr_str_release(sc);
-                        sc = _strtmp_t9615;
+                        sc = _strtmp_t9808;
 #line 2970 "src/bindgen.tr"
-                        TrStr _strtmp_t9616 = ({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("std::string(", 12LL)), (spname))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(")", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
+                        TrStr _strtmp_t9809 = ({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("std::string(", 12LL)), (spname))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(")", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
                         _tr_str_release(fw);
-                        fw = _strtmp_t9616;
+                        fw = _strtmp_t9809;
 #line 2971 "src/bindgen.tr"
-                        TrStr _strtmp_t9617 = _tr_str_lit_len("Pointer[char]", 13LL);
+                        TrStr _strtmp_t9810 = _tr_str_lit_len("Pointer[char]", 13LL);
                         _tr_str_release(trt);
-                        trt = _strtmp_t9617;
+                        trt = _strtmp_t9810;
                     } else if (_tr_str_eqv((pcat), (_tr_str_lit_len("f", 1LL)))) {
 #line 2976 "src/bindgen.tr"
-                        TrStr _strtmp_t9618 = _tr_strx_concatv((_tr_str_lit_len("void* ", 6LL)), (spname));
+                        TrStr _strtmp_t9811 = _tr_strx_concatv((_tr_str_lit_len("void* ", 6LL)), (spname));
                         _tr_str_release(sc);
-                        sc = _strtmp_t9618;
+                        sc = _strtmp_t9811;
 #line 2977 "src/bindgen.tr"
-                        TrStr _strtmp_t9619 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cr = (_fnptr_cast(pdet)); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("(", 1LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(")", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (spname)); _tr_str_release(_tr_cl); _tr_cres; });
+                        TrStr _strtmp_t9812 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cr = (_fnptr_cast(pdet)); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("(", 1LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(")", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (spname)); _tr_str_release(_tr_cl); _tr_cres; });
                         _tr_str_release(fw);
-                        fw = _strtmp_t9619;
+                        fw = _strtmp_t9812;
 #line 2978 "src/bindgen.tr"
-                        TrStr _strtmp_t9620 = _tr_str_lit_len("Pointer[void]", 13LL);
+                        TrStr _strtmp_t9813 = _tr_str_lit_len("Pointer[void]", 13LL);
                         _tr_str_release(trt);
-                        trt = _strtmp_t9620;
+                        trt = _strtmp_t9813;
                     } else if (_tr_str_eqv((pcat), (_tr_str_lit_len("v", 1LL)))) {
 #line 2983 "src/bindgen.tr"
                         long long nd = pdepth;
@@ -7624,42 +7626,42 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
                             nd = 1LL;
                         }
 #line 2985 "src/bindgen.tr"
-                        TrStr _strtmp_t9621 = ({ TrStr _tr_cl = (({ TrStr _tr_cr = (_stars(nd)); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("void ", 5LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (spname)); _tr_str_release(_tr_cl); _tr_cres; });
+                        TrStr _strtmp_t9814 = ({ TrStr _tr_cl = (({ TrStr _tr_cr = (_stars(nd)); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("void ", 5LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (spname)); _tr_str_release(_tr_cl); _tr_cres; });
                         _tr_str_release(sc);
-                        sc = _strtmp_t9621;
+                        sc = _strtmp_t9814;
 #line 2986 "src/bindgen.tr"
                         if (pref) {
 #line 2986 "src/bindgen.tr"
-                            TrStr _strtmp_t9622 = _tr_strx_concatv((_tr_str_lit_len("*", 1LL)), (spname));
+                            TrStr _strtmp_t9815 = _tr_strx_concatv((_tr_str_lit_len("*", 1LL)), (spname));
                             _tr_str_release(fw);
-                            fw = _strtmp_t9622;
+                            fw = _strtmp_t9815;
                         } else {
 #line 2987 "src/bindgen.tr"
-                            TrStr _strtmp_t9623 = _tr_str_retain(spname);
+                            TrStr _strtmp_t9816 = _tr_str_retain(spname);
                             _tr_str_release(fw);
-                            fw = _strtmp_t9623;
+                            fw = _strtmp_t9816;
                         }
 #line 2988 "src/bindgen.tr"
-                        TrStr _strtmp_t9624 = _ptr_wrap(_tr_str_lit_len("void", 4LL), nd);
+                        TrStr _strtmp_t9817 = _ptr_wrap(_tr_str_lit_len("void", 4LL), nd);
                         _tr_str_release(trt);
-                        trt = _strtmp_t9624;
+                        trt = _strtmp_t9817;
                     } else if (_tr_str_eqv((pcat), (_tr_str_lit_len("r", 1LL)))) {
 #line 2990 "src/bindgen.tr"
                         TrStr seg = _last_seg(pdet);
 #line 2991 "src/bindgen.tr"
                         if ((_tr_dict_contains(value_structs, _tr_strz(seg)) && (pdepth == 0LL))) {
 #line 2992 "src/bindgen.tr"
-                            TrStr _strtmp_t9625 = ({ TrStr _tr_cl = (_tr_strx_concatv((pdet), (_tr_str_lit_len(" ", 1LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (spname)); _tr_str_release(_tr_cl); _tr_cres; });
+                            TrStr _strtmp_t9818 = ({ TrStr _tr_cl = (_tr_strx_concatv((pdet), (_tr_str_lit_len(" ", 1LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (spname)); _tr_str_release(_tr_cl); _tr_cres; });
                             _tr_str_release(sc);
-                            sc = _strtmp_t9625;
+                            sc = _strtmp_t9818;
 #line 2992 "src/bindgen.tr"
-                            TrStr _strtmp_t9626 = _tr_str_retain(spname);
+                            TrStr _strtmp_t9819 = _tr_str_retain(spname);
                             _tr_str_release(fw);
-                            fw = _strtmp_t9626;
+                            fw = _strtmp_t9819;
 #line 2992 "src/bindgen.tr"
-                            TrStr _strtmp_t9627 = _tr_str_retain(seg);
+                            TrStr _strtmp_t9820 = _tr_str_retain(seg);
                             _tr_str_release(trt);
-                            trt = _strtmp_t9627;
+                            trt = _strtmp_t9820;
                         } else {
 #line 2994 "src/bindgen.tr"
                             long long nd = pdepth;
@@ -7669,30 +7671,30 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
                                 nd = 1LL;
                             }
 #line 2996 "src/bindgen.tr"
-                            TrStr _strtmp_t9629 = ({ __auto_type _ord_t9628 = (({ TrStr _tr_cl = (_cpp_qual(pdet, class_qual)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" ", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _wr = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9628); TrStr _tr_cr = (_stars(nd)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (spname)); _tr_str_release(_tr_cl); _tr_cres; })); _wr; });
+                            TrStr _strtmp_t9822 = ({ __auto_type _ord_t9821 = (({ TrStr _tr_cl = (_cpp_qual(pdet, class_qual)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" ", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _wr = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9821); TrStr _tr_cr = (_stars(nd)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (spname)); _tr_str_release(_tr_cl); _tr_cres; })); _wr; });
                             _tr_str_release(sc);
-                            sc = _strtmp_t9629;
+                            sc = _strtmp_t9822;
 #line 2997 "src/bindgen.tr"
                             if ((pdepth == 0LL)) {
 #line 2997 "src/bindgen.tr"
-                                TrStr _strtmp_t9630 = _tr_strx_concatv((_tr_str_lit_len("*", 1LL)), (spname));
+                                TrStr _strtmp_t9823 = _tr_strx_concatv((_tr_str_lit_len("*", 1LL)), (spname));
                                 _tr_str_release(fw);
-                                fw = _strtmp_t9630;
+                                fw = _strtmp_t9823;
                             } else if (pref) {
 #line 2998 "src/bindgen.tr"
-                                TrStr _strtmp_t9631 = _tr_strx_concatv((_tr_str_lit_len("*", 1LL)), (spname));
+                                TrStr _strtmp_t9824 = _tr_strx_concatv((_tr_str_lit_len("*", 1LL)), (spname));
                                 _tr_str_release(fw);
-                                fw = _strtmp_t9631;
+                                fw = _strtmp_t9824;
                             } else {
 #line 2999 "src/bindgen.tr"
-                                TrStr _strtmp_t9632 = _tr_str_retain(spname);
+                                TrStr _strtmp_t9825 = _tr_str_retain(spname);
                                 _tr_str_release(fw);
-                                fw = _strtmp_t9632;
+                                fw = _strtmp_t9825;
                             }
 #line 3000 "src/bindgen.tr"
-                            TrStr _strtmp_t9633 = _cpp_opaque_handle(pdet, nd, class_names, value_structs, seen, opaque);
+                            TrStr _strtmp_t9826 = _cpp_opaque_handle(pdet, nd, class_names, value_structs, seen, opaque);
                             _tr_str_release(trt);
-                            trt = _strtmp_t9633;
+                            trt = _strtmp_t9826;
                         }
                         _tr_str_release(seg);
                     } else if (_tr_str_eqv((pdet), (_tr_str_lit_len("", 0LL)))) {
@@ -7704,17 +7706,17 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
                             nd = 1LL;
                         }
 #line 3006 "src/bindgen.tr"
-                        TrStr _strtmp_t9634 = ({ TrStr _tr_cl = (({ TrStr _tr_cr = (_stars(nd)); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("void ", 5LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (spname)); _tr_str_release(_tr_cl); _tr_cres; });
+                        TrStr _strtmp_t9827 = ({ TrStr _tr_cl = (({ TrStr _tr_cr = (_stars(nd)); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("void ", 5LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (spname)); _tr_str_release(_tr_cl); _tr_cres; });
                         _tr_str_release(sc);
-                        sc = _strtmp_t9634;
+                        sc = _strtmp_t9827;
 #line 3007 "src/bindgen.tr"
-                        TrStr _strtmp_t9635 = _tr_str_retain(spname);
+                        TrStr _strtmp_t9828 = _tr_str_retain(spname);
                         _tr_str_release(fw);
-                        fw = _strtmp_t9635;
+                        fw = _strtmp_t9828;
 #line 3008 "src/bindgen.tr"
-                        TrStr _strtmp_t9636 = _ptr_wrap(_tr_str_lit_len("void", 4LL), nd);
+                        TrStr _strtmp_t9829 = _ptr_wrap(_tr_str_lit_len("void", 4LL), nd);
                         _tr_str_release(trt);
-                        trt = _strtmp_t9636;
+                        trt = _strtmp_t9829;
                     } else {
 #line 3011 "src/bindgen.tr"
                         long long nd = pdepth;
@@ -7724,60 +7726,60 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
                             nd = 1LL;
                         }
 #line 3013 "src/bindgen.tr"
-                        TrStr _strtmp_t9637 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((pdet), (_tr_str_lit_len(" ", 1LL)))); TrStr _tr_cr = (_stars(nd)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (spname)); _tr_str_release(_tr_cl); _tr_cres; });
+                        TrStr _strtmp_t9830 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((pdet), (_tr_str_lit_len(" ", 1LL)))); TrStr _tr_cr = (_stars(nd)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (spname)); _tr_str_release(_tr_cl); _tr_cres; });
                         _tr_str_release(sc);
-                        sc = _strtmp_t9637;
+                        sc = _strtmp_t9830;
 #line 3014 "src/bindgen.tr"
                         if ((pdepth == 0LL)) {
 #line 3014 "src/bindgen.tr"
-                            TrStr _strtmp_t9638 = _tr_strx_concatv((_tr_str_lit_len("*", 1LL)), (spname));
+                            TrStr _strtmp_t9831 = _tr_strx_concatv((_tr_str_lit_len("*", 1LL)), (spname));
                             _tr_str_release(fw);
-                            fw = _strtmp_t9638;
+                            fw = _strtmp_t9831;
                         } else if (pref) {
 #line 3015 "src/bindgen.tr"
-                            TrStr _strtmp_t9639 = _tr_strx_concatv((_tr_str_lit_len("*", 1LL)), (spname));
+                            TrStr _strtmp_t9832 = _tr_strx_concatv((_tr_str_lit_len("*", 1LL)), (spname));
                             _tr_str_release(fw);
-                            fw = _strtmp_t9639;
+                            fw = _strtmp_t9832;
                         } else {
 #line 3016 "src/bindgen.tr"
-                            TrStr _strtmp_t9640 = _tr_str_retain(spname);
+                            TrStr _strtmp_t9833 = _tr_str_retain(spname);
                             _tr_str_release(fw);
-                            fw = _strtmp_t9640;
+                            fw = _strtmp_t9833;
                         }
 #line 3017 "src/bindgen.tr"
-                        TrStr _strtmp_t9641 = _cpp_opaque_handle(pdet, nd, class_names, value_structs, seen, opaque);
+                        TrStr _strtmp_t9834 = _cpp_opaque_handle(pdet, nd, class_names, value_structs, seen, opaque);
                         _tr_str_release(trt);
-                        trt = _strtmp_t9641;
+                        trt = _strtmp_t9834;
                     }
 #line 3018 "src/bindgen.tr"
                     if (_tr_str_eqv((shimp), (_tr_str_lit_len("", 0LL)))) {
 #line 3018 "src/bindgen.tr"
-                        TrStr _strtmp_t9642 = _tr_str_retain(sc);
+                        TrStr _strtmp_t9835 = _tr_str_retain(sc);
                         _tr_str_release(shimp);
-                        shimp = _strtmp_t9642;
+                        shimp = _strtmp_t9835;
                     } else {
 #line 3019 "src/bindgen.tr"
-                        ({ TrStr _ap_t9643 = (_tr_str_lit_len(", ", 2LL)); TrStr _ap_t9644 = (sc); _tr_str_append(&shimp, _ap_t9643); _tr_str_append(&shimp, _ap_t9644); });
+                        ({ TrStr _ap_t9836 = (_tr_str_lit_len(", ", 2LL)); TrStr _ap_t9837 = (sc); _tr_str_append(&shimp, _ap_t9836); _tr_str_append(&shimp, _ap_t9837); });
                     }
 #line 3020 "src/bindgen.tr"
                     if (_tr_str_eqv((fargs), (_tr_str_lit_len("", 0LL)))) {
 #line 3020 "src/bindgen.tr"
-                        TrStr _strtmp_t9645 = _tr_str_retain(fw);
+                        TrStr _strtmp_t9838 = _tr_str_retain(fw);
                         _tr_str_release(fargs);
-                        fargs = _strtmp_t9645;
+                        fargs = _strtmp_t9838;
                     } else {
 #line 3021 "src/bindgen.tr"
-                        ({ TrStr _ap_t9646 = (_tr_str_lit_len(", ", 2LL)); TrStr _ap_t9647 = (fw); _tr_str_append(&fargs, _ap_t9646); _tr_str_append(&fargs, _ap_t9647); });
+                        ({ TrStr _ap_t9839 = (_tr_str_lit_len(", ", 2LL)); TrStr _ap_t9840 = (fw); _tr_str_append(&fargs, _ap_t9839); _tr_str_append(&fargs, _ap_t9840); });
                     }
 #line 3022 "src/bindgen.tr"
                     if (_tr_str_eqv((trp), (_tr_str_lit_len("", 0LL)))) {
 #line 3022 "src/bindgen.tr"
-                        TrStr _strtmp_t9648 = ({ TrStr _tr_cl = (_tr_strx_concatv((tpname), (_tr_str_lit_len(": ", 2LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (trt)); _tr_str_release(_tr_cl); _tr_cres; });
+                        TrStr _strtmp_t9841 = ({ TrStr _tr_cl = (_tr_strx_concatv((tpname), (_tr_str_lit_len(": ", 2LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (trt)); _tr_str_release(_tr_cl); _tr_cres; });
                         _tr_str_release(trp);
-                        trp = _strtmp_t9648;
+                        trp = _strtmp_t9841;
                     } else {
 #line 3023 "src/bindgen.tr"
-                        ({ TrStr _ap_t9649 = (_tr_str_lit_len(", ", 2LL)); TrStr _ap_t9650 = (tpname); TrStr _ap_t9651 = (_tr_str_lit_len(": ", 2LL)); TrStr _ap_t9652 = (trt); _tr_str_append(&trp, _ap_t9649); _tr_str_append(&trp, _ap_t9650); _tr_str_append(&trp, _ap_t9651); _tr_str_append(&trp, _ap_t9652); });
+                        ({ TrStr _ap_t9842 = (_tr_str_lit_len(", ", 2LL)); TrStr _ap_t9843 = (tpname); TrStr _ap_t9844 = (_tr_str_lit_len(": ", 2LL)); TrStr _ap_t9845 = (trt); _tr_str_append(&trp, _ap_t9842); _tr_str_append(&trp, _ap_t9843); _tr_str_append(&trp, _ap_t9844); _tr_str_append(&trp, _ap_t9845); });
                     }
                     _tr_str_release(pv);
                     List_TrStr_free(bar);
@@ -7798,30 +7800,30 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 3026 "src/bindgen.tr"
                 if (_tr_str_eqv((mode), (_tr_str_lit_len("ctor", 4LL)))) {
 #line 3027 "src/bindgen.tr"
-                    TrStr _strtmp_t9653 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("new ", 4LL)), (cur_class_qual))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fargs)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(")", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
+                    TrStr _strtmp_t9846 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("new ", 4LL)), (cur_class_qual))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fargs)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(")", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
                     _tr_str_release(call);
-                    call = _strtmp_t9653;
+                    call = _strtmp_t9846;
                 } else if (_tr_str_eqv((mode), (_tr_str_lit_len("method", 6LL)))) {
 #line 3032 "src/bindgen.tr"
                     TrStr mcall = _tr_str_retain(m_name);
 #line 3033 "src/bindgen.tr"
                     if ((!_tr_str_eqv((m_qual), (_tr_str_lit_len("", 0LL))))) {
 #line 3033 "src/bindgen.tr"
-                        TrStr _strtmp_t9654 = ({ TrStr _tr_cl = (_tr_strx_concatv((m_qual), (_tr_str_lit_len("::", 2LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (m_name)); _tr_str_release(_tr_cl); _tr_cres; });
+                        TrStr _strtmp_t9847 = ({ TrStr _tr_cl = (_tr_strx_concatv((m_qual), (_tr_str_lit_len("::", 2LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (m_name)); _tr_str_release(_tr_cl); _tr_cres; });
                         _tr_str_release(mcall);
-                        mcall = _strtmp_t9654;
+                        mcall = _strtmp_t9847;
                     }
 #line 3034 "src/bindgen.tr"
                     if (is_static) {
 #line 3034 "src/bindgen.tr"
-                        TrStr _strtmp_t9655 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((cur_class_qual), (_tr_str_lit_len("::", 2LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (m_name)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fargs)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(")", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
+                        TrStr _strtmp_t9848 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((cur_class_qual), (_tr_str_lit_len("::", 2LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (m_name)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fargs)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(")", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
                         _tr_str_release(call);
-                        call = _strtmp_t9655;
+                        call = _strtmp_t9848;
                     } else {
 #line 3035 "src/bindgen.tr"
-                        TrStr _strtmp_t9656 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("self->", 6LL)), (mcall))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fargs)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(")", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
+                        TrStr _strtmp_t9849 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("self->", 6LL)), (mcall))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fargs)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(")", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
                         _tr_str_release(call);
-                        call = _strtmp_t9656;
+                        call = _strtmp_t9849;
                     }
                     _tr_str_release(mcall);
                 } else {
@@ -7830,24 +7832,24 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 3038 "src/bindgen.tr"
                     if ((!_tr_str_eqv((ns_path), (_tr_str_lit_len("", 0LL))))) {
 #line 3038 "src/bindgen.tr"
-                        TrStr _strtmp_t9657 = _tr_strx_concatv((ns_path), (_tr_str_lit_len("::", 2LL)));
+                        TrStr _strtmp_t9850 = _tr_strx_concatv((ns_path), (_tr_str_lit_len("::", 2LL)));
                         _tr_str_release(pre);
-                        pre = _strtmp_t9657;
+                        pre = _strtmp_t9850;
                     }
 #line 3039 "src/bindgen.tr"
-                    TrStr _strtmp_t9658 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((pre), (m_name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fargs)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(")", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
+                    TrStr _strtmp_t9851 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((pre), (m_name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (fargs)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(")", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
                     _tr_str_release(call);
-                    call = _strtmp_t9658;
+                    call = _strtmp_t9851;
                     _tr_str_release(pre);
                 }
 #line 3041 "src/bindgen.tr"
                 if (_tr_str_eqv((mode), (_tr_str_lit_len("ctor", 4LL)))) {
 #line 3042 "src/bindgen.tr"
-                    TrStr sym = ({ TrStr _at_t9659 = (_tr_strx_concatv((class_pfx), (_tr_str_lit_len("_new", 4LL)))); __auto_type _wr = (_uniq_sym(_at_t9659, sym_used)); _tr_str_release(_at_t9659); _wr; });
+                    TrStr sym = ({ TrStr _at_t9852 = (_tr_strx_concatv((class_pfx), (_tr_str_lit_len("_new", 4LL)))); __auto_type _wr = (_uniq_sym(_at_t9852, sym_used)); _tr_str_release(_at_t9852); _wr; });
 #line 3043 "src/bindgen.tr"
-                    ({ TrStr _at_t9660 = (_tr_strx_concatv((cur_class_qual), (_tr_str_lit_len("*", 1LL)))); TrStr _at_t9661 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return ", 7LL)), (call))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(";", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _sbt_t9662 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((cur_class_qual), (_tr_str_lit_len("* ", 2LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (sym)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (shimp)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(") { ", 4LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (_shim_body(_at_t9660, _at_t9661)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" }\n", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(shim, _sbt_t9662); _tr_str_release(_at_t9660); _tr_str_release(_at_t9661); _tr_str_release(_sbt_t9662); });
+                    ({ TrStr _at_t9853 = (_tr_strx_concatv((cur_class_qual), (_tr_str_lit_len("*", 1LL)))); TrStr _at_t9854 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("return ", 7LL)), (call))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(";", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _sbt_t9855 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((cur_class_qual), (_tr_str_lit_len("* ", 2LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (sym)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (shimp)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(") { ", 4LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (_shim_body(_at_t9853, _at_t9854)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" }\n", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(shim, _sbt_t9855); _tr_str_release(_at_t9853); _tr_str_release(_at_t9854); _tr_str_release(_sbt_t9855); });
 #line 3044 "src/bindgen.tr"
-                    ({ TrStr _sbt_t9663 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("    def ", 8LL)), (sym))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (trp)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(") -> ", 5LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (cur_class)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(decls, _sbt_t9663); _tr_str_release(_sbt_t9663); });
+                    ({ TrStr _sbt_t9856 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("    def ", 8LL)), (sym))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (trp)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(") -> ", 5LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (cur_class)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(decls, _sbt_t9856); _tr_str_release(_sbt_t9856); });
 #line 3045 "src/bindgen.tr"
                     n_fns = (n_fns + 1LL);
                     _tr_str_release(sym);
@@ -7859,36 +7861,36 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 3049 "src/bindgen.tr"
                     if (_tr_str_eqv((mode), (_tr_str_lit_len("method", 6LL)))) {
 #line 3049 "src/bindgen.tr"
-                        TrStr _strtmp_t9665 = ({ TrStr _tr_cl = (_tr_strx_concatv((class_pfx), (_tr_str_lit_len("_", 1LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (m_sym)); _tr_str_release(_tr_cl); _tr_cres; });
+                        TrStr _strtmp_t9858 = ({ TrStr _tr_cl = (_tr_strx_concatv((class_pfx), (_tr_str_lit_len("_", 1LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (m_sym)); _tr_str_release(_tr_cl); _tr_cres; });
                         _tr_str_release(sym0);
-                        sym0 = _strtmp_t9665;
+                        sym0 = _strtmp_t9858;
                     } else {
 #line 3055 "src/bindgen.tr"
                         if (_tr_str_eqv((ns_path), (_tr_str_lit_len("", 0LL)))) {
 #line 3055 "src/bindgen.tr"
-                            TrStr _strtmp_t9666 = _tr_strx_concatv((_tr_str_lit_len("g_", 2LL)), (m_sym));
+                            TrStr _strtmp_t9859 = _tr_strx_concatv((_tr_str_lit_len("g_", 2LL)), (m_sym));
                             _tr_str_release(sym0);
-                            sym0 = _strtmp_t9666;
+                            sym0 = _strtmp_t9859;
                         } else {
 #line 3056 "src/bindgen.tr"
-                            TrStr _strtmp_t9667 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ns_us(ns_path)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("_", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (m_sym)); _tr_str_release(_tr_cl); _tr_cres; });
+                            TrStr _strtmp_t9860 = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ns_us(ns_path)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("_", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (m_sym)); _tr_str_release(_tr_cl); _tr_cres; });
                             _tr_str_release(sym0);
-                            sym0 = _strtmp_t9667;
+                            sym0 = _strtmp_t9860;
                         }
                     }
 #line 3057 "src/bindgen.tr"
                     TrStr sym = _uniq_sym(sym0, sym_used);
 #line 3058 "src/bindgen.tr"
-                    ({ __auto_type _ord_t9670 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (List_TrStr_get(ri, 0LL)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" ", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (sym)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (shimp)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(") { ", 4LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t9668 = (List_TrStr_get(ri, 0LL)); TrStr _at_t9669 = (List_TrStr_get(ri, 1LL)); TrStr _sbt_t9671 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9670); TrStr _tr_cr = (_shim_body(_at_t9668, _at_t9669)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" }\n", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(shim, _sbt_t9671); _tr_str_release(_at_t9668); _tr_str_release(_at_t9669); _tr_str_release(_sbt_t9671); });
+                    ({ __auto_type _ord_t9863 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (List_TrStr_get(ri, 0LL)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" ", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (sym)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (shimp)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(") { ", 4LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t9861 = (List_TrStr_get(ri, 0LL)); TrStr _at_t9862 = (List_TrStr_get(ri, 1LL)); TrStr _sbt_t9864 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9863); TrStr _tr_cr = (_shim_body(_at_t9861, _at_t9862)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" }\n", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(shim, _sbt_t9864); _tr_str_release(_at_t9861); _tr_str_release(_at_t9862); _tr_str_release(_sbt_t9864); });
 #line 3059 "src/bindgen.tr"
                     TrStr d = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("    def ", 8LL)), (sym))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (trp)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(")", 1LL))); _tr_str_release(_tr_cl); _tr_cres; });
 #line 3060 "src/bindgen.tr"
-                    if (({ TrStr _cmpa_t9672 = (List_TrStr_get(ri, 2LL)); TrStr _cmpb_t9673 = (_tr_str_lit_len("", 0LL)); _Bool _cmpr_t9674 = !_tr_str_eqv(_cmpa_t9672, _cmpb_t9673); _tr_str_release(_cmpa_t9672); _cmpr_t9674; })) {
+                    if (({ TrStr _cmpa_t9865 = (List_TrStr_get(ri, 2LL)); TrStr _cmpb_t9866 = (_tr_str_lit_len("", 0LL)); _Bool _cmpr_t9867 = !_tr_str_eqv(_cmpa_t9865, _cmpb_t9866); _tr_str_release(_cmpa_t9865); _cmpr_t9867; })) {
 #line 3060 "src/bindgen.tr"
-                        ({ TrStr _ap_t9675 = (_tr_str_lit_len(" -> ", 4LL)); TrStr _ap_t9676 = (List_TrStr_get(ri, 2LL)); _tr_str_append(&d, _ap_t9675); _tr_str_append(&d, _ap_t9676); _tr_str_release(_ap_t9676); });
+                        ({ TrStr _ap_t9868 = (_tr_str_lit_len(" -> ", 4LL)); TrStr _ap_t9869 = (List_TrStr_get(ri, 2LL)); _tr_str_append(&d, _ap_t9868); _tr_str_append(&d, _ap_t9869); _tr_str_release(_ap_t9869); });
                     }
 #line 3061 "src/bindgen.tr"
-                    ({ TrStr _sbt_t9677 = (_tr_strx_concatv((d), (_tr_str_lit_len("\n", 1LL)))); StringBuilder_append(decls, _sbt_t9677); _tr_str_release(_sbt_t9677); });
+                    ({ TrStr _sbt_t9870 = (_tr_strx_concatv((d), (_tr_str_lit_len("\n", 1LL)))); StringBuilder_append(decls, _sbt_t9870); _tr_str_release(_sbt_t9870); });
 #line 3062 "src/bindgen.tr"
                     n_fns = (n_fns + 1LL);
                     _tr_str_release(sym);
@@ -7904,9 +7906,9 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
                 _tr_str_release(call);
             }
 #line 3064 "src/bindgen.tr"
-            TrStr _strtmp_t9678 = _tr_str_lit_len("", 0LL);
+            TrStr _strtmp_t9871 = _tr_str_lit_len("", 0LL);
             _tr_str_release(mode);
-            mode = _strtmp_t9678;
+            mode = _strtmp_t9871;
 #line 3065 "src/bindgen.tr"
             _tr_str_release(line);
             _tr_str_release(cur_class);
@@ -7924,34 +7926,34 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 3068 "src/bindgen.tr"
     TrStr base = _tr_str_retain(out);
 #line 3069 "src/bindgen.tr"
-    if (((_tr_str_lenv((base)) > 3LL) && ({ __auto_type _ord_t9679 = ((_tr_str_lenv((base)) - 3LL)); __auto_type _ord_t9680 = (_tr_str_lenv((base))); __auto_type _wr = (({ TrStr _cmpa_t9681 = (_tr_str_slicev((base), _ord_t9679, _ord_t9680)); TrStr _cmpb_t9682 = (_tr_str_lit_len(".tr", 3LL)); _Bool _cmpr_t9683 = _tr_str_eqv(_cmpa_t9681, _cmpb_t9682); _tr_str_release(_cmpa_t9681); _cmpr_t9683; })); _wr; }))) {
+    if (((_tr_str_lenv((base)) > 3LL) && ({ __auto_type _ord_t9872 = ((_tr_str_lenv((base)) - 3LL)); __auto_type _ord_t9873 = (_tr_str_lenv((base))); __auto_type _wr = (({ TrStr _cmpa_t9874 = (_tr_str_slicev((base), _ord_t9872, _ord_t9873)); TrStr _cmpb_t9875 = (_tr_str_lit_len(".tr", 3LL)); _Bool _cmpr_t9876 = _tr_str_eqv(_cmpa_t9874, _cmpb_t9875); _tr_str_release(_cmpa_t9874); _cmpr_t9876; })); _wr; }))) {
 #line 3070 "src/bindgen.tr"
-        TrStr _strtmp_t9684 = _tr_str_slicev((base), 0LL, (_tr_str_lenv((base)) - 3LL));
+        TrStr _strtmp_t9877 = _tr_str_slicev((base), 0LL, (_tr_str_lenv((base)) - 3LL));
         _tr_str_release(base);
-        base = _strtmp_t9684;
+        base = _strtmp_t9877;
     }
 #line 3071 "src/bindgen.tr"
     TrStr shim_name = _tr_strx_concatv((base), (_tr_str_lit_len("_shim.cpp", 9LL)));
 #line 3073 "src/bindgen.tr"
     StringBuilder* sb = StringBuilder_init(4096LL);
 #line 3074 "src/bindgen.tr"
-    ({ TrStr _sbt_t9685 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("# Auto-generated C++ FFI bindings for ", 38LL)), (header))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" (tauraro-bindgen -h cpp).\n", 27LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sb, _sbt_t9685); _tr_str_release(_sbt_t9685); });
+    ({ TrStr _sbt_t9878 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("# Auto-generated C++ FFI bindings for ", 38LL)), (header))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" (tauraro-bindgen -h cpp).\n", 27LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sb, _sbt_t9878); _tr_str_release(_sbt_t9878); });
 #line 3078 "src/bindgen.tr"
-    ({ TrStr _sbt_t9686 = (({ TrStr _tr_cl = (({ TrStr _tr_cr = (_basename(shim_name)); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("# tauraro-cpp-shim: ", 20LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sb, _sbt_t9686); _tr_str_release(_sbt_t9686); });
+    ({ TrStr _sbt_t9879 = (({ TrStr _tr_cl = (({ TrStr _tr_cr = (_basename(shim_name)); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("# tauraro-cpp-shim: ", 20LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sb, _sbt_t9879); _tr_str_release(_sbt_t9879); });
 #line 3079 "src/bindgen.tr"
     StringBuilder_append(sb, _tr_str_lit_len("# tauraro-cpp-lib: stdc++\n", 26LL));
 #line 3080 "src/bindgen.tr"
     if ((!_tr_str_eqv((pkglibs), (_tr_str_lit_len("", 0LL))))) {
 #line 3080 "src/bindgen.tr"
-        ({ TrStr _sbt_t9687 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("# tauraro-cpp-linkflags:", 24LL)), (pkglibs))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sb, _sbt_t9687); _tr_str_release(_sbt_t9687); });
+        ({ TrStr _sbt_t9880 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("# tauraro-cpp-linkflags:", 24LL)), (pkglibs))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sb, _sbt_t9880); _tr_str_release(_sbt_t9880); });
     }
 #line 3081 "src/bindgen.tr"
     if ((!_tr_str_eqv((shim_cflags), (_tr_str_lit_len("", 0LL))))) {
 #line 3081 "src/bindgen.tr"
-        ({ TrStr _sbt_t9688 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("# tauraro-cpp-cflags: ", 22LL)), (shim_cflags))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sb, _sbt_t9688); _tr_str_release(_sbt_t9688); });
+        ({ TrStr _sbt_t9881 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("# tauraro-cpp-cflags: ", 22LL)), (shim_cflags))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sb, _sbt_t9881); _tr_str_release(_sbt_t9881); });
     }
 #line 3082 "src/bindgen.tr"
-    ({ TrStr _sbt_t9689 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("# (opt out with --no-auto-cpp, then: c++ -c ", 44LL)), (shim_name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" ; tauraroc app.tr --link ", 26LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (base)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("_shim.o -lstdc++)\n\n", 19LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sb, _sbt_t9689); _tr_str_release(_sbt_t9689); });
+    ({ TrStr _sbt_t9882 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("# (opt out with --no-auto-cpp, then: c++ -c ", 44LL)), (shim_name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" ; tauraroc app.tr --link ", 26LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (base)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("_shim.o -lstdc++)\n\n", 19LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sb, _sbt_t9882); _tr_str_release(_sbt_t9882); });
 #line 3083 "src/bindgen.tr"
     TrStr os_ = StringObj_as_str(StringBuilder_to_string(opaque));
 #line 3084 "src/bindgen.tr"
@@ -7993,7 +7995,7 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
         _tr_str_release(dl);
     }
 #line 3102 "src/bindgen.tr"
-    TrStr fb = ({ TrStr _at_t9691 = (_tr_strx_concatv((os_), (ds2))); __auto_type _wr = (_opaque_fallbacks(_at_t9691, defined_names)); _tr_str_release(_at_t9691); _wr; });
+    TrStr fb = ({ TrStr _at_t9884 = (_tr_strx_concatv((os_), (ds2))); __auto_type _wr = (_opaque_fallbacks(_at_t9884, defined_names)); _tr_str_release(_at_t9884); _wr; });
 #line 3103 "src/bindgen.tr"
     if ((!_tr_str_eqv((fb), (_tr_str_lit_len("", 0LL))))) {
 #line 3103 "src/bindgen.tr"
@@ -8002,12 +8004,12 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 3104 "src/bindgen.tr"
     if ((!_tr_str_eqv((os_), (_tr_str_lit_len("", 0LL))))) {
 #line 3104 "src/bindgen.tr"
-        ({ TrStr _sbt_t9692 = (_tr_strx_concatv((os_), (_tr_str_lit_len("\n", 1LL)))); StringBuilder_append(sb, _sbt_t9692); _tr_str_release(_sbt_t9692); });
+        ({ TrStr _sbt_t9885 = (_tr_strx_concatv((os_), (_tr_str_lit_len("\n", 1LL)))); StringBuilder_append(sb, _sbt_t9885); _tr_str_release(_sbt_t9885); });
     }
 #line 3105 "src/bindgen.tr"
     if ((!_tr_str_eqv((cs), (_tr_str_lit_len("", 0LL))))) {
 #line 3105 "src/bindgen.tr"
-        ({ TrStr _sbt_t9693 = (_tr_strx_concatv((cs), (_tr_str_lit_len("\n", 1LL)))); StringBuilder_append(sb, _sbt_t9693); _tr_str_release(_sbt_t9693); });
+        ({ TrStr _sbt_t9886 = (_tr_strx_concatv((cs), (_tr_str_lit_len("\n", 1LL)))); StringBuilder_append(sb, _sbt_t9886); _tr_str_release(_sbt_t9886); });
     }
 #line 3106 "src/bindgen.tr"
     if ((!_tr_str_eqv((ds2), (_tr_str_lit_len("", 0LL))))) {
@@ -8021,15 +8023,15 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
         StringBuilder_append(sb, ds2);
     }
 #line 3114 "src/bindgen.tr"
-    ({ TrStr _at_t9694 = (StringObj_as_str(StringBuilder_to_string(sb))); write_file(out, _at_t9694); _tr_str_release(_at_t9694); });
+    ({ TrStr _at_t9887 = (StringObj_as_str(StringBuilder_to_string(sb))); write_file(out, _at_t9887); _tr_str_release(_at_t9887); });
 #line 3116 "src/bindgen.tr"
     StringBuilder* sh = StringBuilder_init(4096LL);
 #line 3117 "src/bindgen.tr"
-    ({ TrStr _sbt_t9695 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("// Auto-generated C++ -> C shim for ", 36LL)), (header))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" (tauraro-bindgen -h cpp).\n", 27LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sh, _sbt_t9695); _tr_str_release(_sbt_t9695); });
+    ({ TrStr _sbt_t9888 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("// Auto-generated C++ -> C shim for ", 36LL)), (header))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" (tauraro-bindgen -h cpp).\n", 27LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sh, _sbt_t9888); _tr_str_release(_sbt_t9888); });
 #line 3118 "src/bindgen.tr"
-    ({ TrStr _sbt_t9696 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("// Compile:  c++ -c ", 20LL)), (shim_name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sh, _sbt_t9696); _tr_str_release(_sbt_t9696); });
+    ({ TrStr _sbt_t9889 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("// Compile:  c++ -c ", 20LL)), (shim_name))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\n", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sh, _sbt_t9889); _tr_str_release(_sbt_t9889); });
 #line 3119 "src/bindgen.tr"
-    ({ TrStr _sbt_t9697 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("#include \"", 10LL)), (header))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\"\n", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sh, _sbt_t9697); _tr_str_release(_sbt_t9697); });
+    ({ TrStr _sbt_t9890 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("#include \"", 10LL)), (header))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\"\n", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(sh, _sbt_t9890); _tr_str_release(_sbt_t9890); });
 #line 3120 "src/bindgen.tr"
     StringBuilder_append(sh, _tr_str_lit_len("#include <string>\n#include <string_view>\n#include <cstring>\n#include <cstdlib>\n#include <iterator>\n", 99LL));
 #line 3121 "src/bindgen.tr"
@@ -8047,7 +8049,7 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 3127 "src/bindgen.tr"
     StringBuilder_append(sh, _tr_str_lit_len("static void _tr_cpp_set_error(const char* m){ _tr_cpp_err = m ? m : \"C++ exception\"; }\n", 87LL));
 #line 3128 "src/bindgen.tr"
-    ({ TrStr _sbt_t9698 = (StringObj_as_str(StringBuilder_to_string(usings))); StringBuilder_append(sh, _sbt_t9698); _tr_str_release(_sbt_t9698); });
+    ({ TrStr _sbt_t9891 = (StringObj_as_str(StringBuilder_to_string(usings))); StringBuilder_append(sh, _sbt_t9891); _tr_str_release(_sbt_t9891); });
 #line 3129 "src/bindgen.tr"
     StringBuilder_append(sh, _tr_str_lit_len("extern \"C\" {\n", 13LL));
 #line 3130 "src/bindgen.tr"
@@ -8055,21 +8057,27 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
 #line 3131 "src/bindgen.tr"
     StringBuilder_append(sh, _tr_str_lit_len("void tauraro_cpp_clear_error(void){ _tr_cpp_err.clear(); }\n", 59LL));
 #line 3132 "src/bindgen.tr"
-    ({ TrStr _sbt_t9699 = (StringObj_as_str(StringBuilder_to_string(shim))); StringBuilder_append(sh, _sbt_t9699); _tr_str_release(_sbt_t9699); });
+    ({ TrStr _sbt_t9892 = (StringObj_as_str(StringBuilder_to_string(shim))); StringBuilder_append(sh, _sbt_t9892); _tr_str_release(_sbt_t9892); });
 #line 3133 "src/bindgen.tr"
     StringBuilder_append(sh, _tr_str_lit_len("}\n", 2LL));
 #line 3134 "src/bindgen.tr"
-    ({ TrStr _at_t9700 = (StringObj_as_str(StringBuilder_to_string(sh))); write_file(shim_name, _at_t9700); _tr_str_release(_at_t9700); });
+    ({ TrStr _at_t9893 = (StringObj_as_str(StringBuilder_to_string(sh))); write_file(shim_name, _at_t9893); _tr_str_release(_at_t9893); });
 #line 3136 "src/bindgen.tr"
-    ({ __auto_type _ord_t9701 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("bindgen: wrote ", 15LL)), (out))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" + ", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (shim_name)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" — ", 5LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(n_classes)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" classes, ", 10LL))); _tr_str_release(_tr_cl); _tr_cres; })); ({ ({ TrStr _ps = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9701); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(n_fns)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" wrappers", 9LL))); _tr_str_release(_tr_cl); _tr_cres; }); printf("%s", _tr_strz(_ps)); _tr_str_release(_ps); }); printf("\n"); }); });
+    ({ __auto_type _ord_t9894 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("bindgen: wrote ", 15LL)), (out))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" + ", 3LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (shim_name)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" — ", 5LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(n_classes)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" classes, ", 10LL))); _tr_str_release(_tr_cl); _tr_cres; })); ({ ({ TrStr _ps = ({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t9894); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(n_fns)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" wrappers", 9LL))); _tr_str_release(_tr_cl); _tr_cres; }); printf("%s", _tr_strz(_ps)); _tr_str_release(_ps); }); printf("\n"); }); });
 #line 3137 "src/bindgen.tr"
     ({ printf("%s", _tr_strz(_tr_str_lit_len("bindgen: next:  import this module and build — tauraroc auto-compiles + links the shim (zero-cost).", 101LL))); printf("\n"); });
+    _tr_drop_val((void*)(seen), ({ static const _TrDropDesc _tdd_t9895 = {_TR_DK_DICT, 0, 0}; &_tdd_t9895; }));
     _tr_str_release(ns_path);
+    _tr_drop_val((void*)(sym_used), ({ static const _TrDropDesc _tdd_t9896 = {_TR_DK_DICT, 0, 0}; &_tdd_t9896; }));
     List_TrStr_free(cstk_name);
     List_TrStr_free(cstk_qual);
     List_TrStr_free(cstk_pfx);
     _tr_str_release(fld_buf);
     List_TrStr_free(fld_stack);
+    _tr_drop_val((void*)(enum_names), ({ static const _TrDropDesc _tdd_t9897 = {_TR_DK_DICT, 0, 0}; &_tdd_t9897; }));
+    _tr_drop_val((void*)(class_names), ({ static const _TrDropDesc _tdd_t9898 = {_TR_DK_DICT, 0, 0}; &_tdd_t9898; }));
+    _tr_drop_val((void*)(value_structs), ({ static const _TrDropDesc _tdd_t9899 = {_TR_DK_DICT, 0, 0}; &_tdd_t9899; }));
+    _tr_drop_val((void*)(class_qual), ({ static const _TrDropDesc _tdd_t9900 = {_TR_DK_STRBOX, 0, 0}; static const _TrDropDesc _tdd_t9901 = {_TR_DK_DICT, &_tdd_t9900, 0}; &_tdd_t9901; }));
     List_TrStr_free(ps_name);
     List_TrStr_free(ps_pod);
     List_TrStr_free(ps_nf);
@@ -8086,6 +8094,7 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
     _tr_str_release(os_);
     _tr_str_release(cs);
     _tr_str_release(ds2);
+    _tr_drop_val((void*)(defined_names), ({ static const _TrDropDesc _tdd_t9902 = {_TR_DK_DICT, 0, 0}; &_tdd_t9902; }));
     List_TrStr_free(dlns);
     _tr_str_release(fb);
     StringBuilder__tr_fn_free(opaque);
@@ -8093,14 +8102,7 @@ __attribute__((hot)) void _cpp_generate(TrStr ir, TrStr header, TrStr out, TrStr
     StringBuilder__tr_fn_free(decls);
     StringBuilder__tr_fn_free(shim);
     StringBuilder__tr_fn_free(usings);
-    Dict_free(seen);
-    Dict_free(sym_used);
-    Dict_free(enum_names);
-    Dict_free(class_names);
-    Dict_free(value_structs);
-    Dict_free_strval(class_qual);
     StringBuilder__tr_fn_free(sb);
-    Dict_free(defined_names);
     StringBuilder__tr_fn_free(sh);
 }
 
@@ -8108,7 +8110,7 @@ __attribute__((hot)) TrStr _cpp_detect_include_dirs(TrStr cc) {
 #line 3146 "src/bindgen.tr"
     write_file(_tr_str_lit_len("_cxx_empty.cpp", 14LL), _tr_str_lit_len("\n", 1LL));
 #line 3147 "src/bindgen.tr"
-    ({ TrStr _aet_t9702 = (_tr_strx_concatv((cc), (_tr_str_lit_len(" -x c++ -E -v _cxx_empty.cpp > _cxx_pp.txt 2> _cxx_inc.txt", 58LL)))); _tr_system(_aet_t9702.data); _tr_str_release(_aet_t9702); });
+    ({ TrStr _aet_t9903 = (_tr_strx_concatv((cc), (_tr_str_lit_len(" -x c++ -E -v _cxx_empty.cpp > _cxx_pp.txt 2> _cxx_inc.txt", 58LL)))); _tr_system(_aet_t9903.data); _tr_str_release(_aet_t9903); });
 #line 3148 "src/bindgen.tr"
     TrStr out = _tr_str_lit_len("", 0LL);
 #line 3149 "src/bindgen.tr"
@@ -8124,7 +8126,7 @@ __attribute__((hot)) TrStr _cpp_detect_include_dirs(TrStr cc) {
 #line 3154 "src/bindgen.tr"
         while ((li < lines->len)) {
 #line 3155 "src/bindgen.tr"
-            TrStr ln = ({ TrStr _at_t9703 = (List_TrStr_get(lines, li)); __auto_type _wr = (_rstrip_cr(_at_t9703)); _tr_str_release(_at_t9703); _wr; });
+            TrStr ln = ({ TrStr _at_t9904 = (List_TrStr_get(lines, li)); __auto_type _wr = (_rstrip_cr(_at_t9904)); _tr_str_release(_at_t9904); _wr; });
 #line 3156 "src/bindgen.tr"
             li = (li + 1LL);
 #line 3157 "src/bindgen.tr"
@@ -8152,14 +8154,14 @@ __attribute__((hot)) TrStr _cpp_detect_include_dirs(TrStr cc) {
 #line 3167 "src/bindgen.tr"
                 if ((fpos >= 0LL)) {
 #line 3167 "src/bindgen.tr"
-                    TrStr _strtmp_t9704 = _tr_str_slicev((d), 0LL, fpos);
+                    TrStr _strtmp_t9905 = _tr_str_slicev((d), 0LL, fpos);
                     _tr_str_release(d);
-                    d = _strtmp_t9704;
+                    d = _strtmp_t9905;
                 }
 #line 3168 "src/bindgen.tr"
                 if ((!_tr_str_eqv((d), (_tr_str_lit_len("", 0LL))))) {
 #line 3169 "src/bindgen.tr"
-                    ({ TrStr _ap_t9705 = (_tr_str_lit_len(" -I\"", 4LL)); TrStr _ap_t9706 = (d); TrStr _ap_t9707 = (_tr_str_lit_len("\"", 1LL)); _tr_str_append(&out, _ap_t9705); _tr_str_append(&out, _ap_t9706); _tr_str_append(&out, _ap_t9707); });
+                    ({ TrStr _ap_t9906 = (_tr_str_lit_len(" -I\"", 4LL)); TrStr _ap_t9907 = (d); TrStr _ap_t9908 = (_tr_str_lit_len("\"", 1LL)); _tr_str_append(&out, _ap_t9906); _tr_str_append(&out, _ap_t9907); _tr_str_append(&out, _ap_t9908); });
                 }
                 _tr_str_release(d);
             }
@@ -8171,9 +8173,9 @@ __attribute__((hot)) TrStr _cpp_detect_include_dirs(TrStr cc) {
 #line 3170 "src/bindgen.tr"
     _rm_files(_tr_str_lit_len("_cxx_empty.cpp _cxx_pp.txt _cxx_inc.txt", 39LL));
 #line 3171 "src/bindgen.tr"
-    TrStr _trret1034 = _tr_str_retain(out);
+    TrStr _trret1065 = _tr_str_retain(out);
     _tr_str_release(out);
-    return _trret1034;
+    return _trret1065;
 }
 
 __attribute__((hot)) TrStr _cpp_std_flag(TrStr extra) {
@@ -8196,7 +8198,7 @@ __attribute__((hot)) long long _cpp_fatal_count(TrStr diag) {
 #line 3183 "src/bindgen.tr"
     while ((li < lines->len)) {
 #line 3184 "src/bindgen.tr"
-        TrStr ln = ({ TrStr _at_t9708 = (List_TrStr_get(lines, li)); __auto_type _wr = (_rstrip_cr(_at_t9708)); _tr_str_release(_at_t9708); _wr; });
+        TrStr ln = ({ TrStr _at_t9909 = (List_TrStr_get(lines, li)); __auto_type _wr = (_rstrip_cr(_at_t9909)); _tr_str_release(_at_t9909); _wr; });
 #line 3185 "src/bindgen.tr"
         li = (li + 1LL);
 #line 3186 "src/bindgen.tr"
@@ -8206,16 +8208,16 @@ __attribute__((hot)) long long _cpp_fatal_count(TrStr diag) {
 #line 3188 "src/bindgen.tr"
             if ((parts->len >= 3LL)) {
 #line 3188 "src/bindgen.tr"
-                f = ({ TrStr _at_t9709 = (List_TrStr_get(parts, 2LL)); __auto_type _wr = (_to_int(_at_t9709)); _tr_str_release(_at_t9709); _wr; });
+                f = ({ TrStr _at_t9910 = (List_TrStr_get(parts, 2LL)); __auto_type _wr = (_to_int(_at_t9910)); _tr_str_release(_at_t9910); _wr; });
             }
             List_TrStr_free(parts);
         }
         _tr_str_release(ln);
     }
 #line 3189 "src/bindgen.tr"
-    long long _trret1035 = f;
+    long long _trret1066 = f;
     List_TrStr_free(lines);
-    return _trret1035;
+    return _trret1066;
 }
 
 __attribute__((hot)) void _cpp_print_diag(TrStr diag) {
@@ -8228,7 +8230,7 @@ __attribute__((hot)) void _cpp_print_diag(TrStr diag) {
 #line 3196 "src/bindgen.tr"
     while ((li < lines->len)) {
 #line 3197 "src/bindgen.tr"
-        TrStr ln = ({ TrStr _at_t9710 = (List_TrStr_get(lines, li)); __auto_type _wr = (_rstrip_cr(_at_t9710)); _tr_str_release(_at_t9710); _wr; });
+        TrStr ln = ({ TrStr _at_t9911 = (List_TrStr_get(lines, li)); __auto_type _wr = (_rstrip_cr(_at_t9911)); _tr_str_release(_at_t9911); _wr; });
 #line 3198 "src/bindgen.tr"
         li = (li + 1LL);
 #line 3199 "src/bindgen.tr"
@@ -8251,7 +8253,7 @@ __attribute__((hot)) bool _cpp_ir_is_empty(TrStr ir) {
 #line 3207 "src/bindgen.tr"
     while ((li < lines->len)) {
 #line 3208 "src/bindgen.tr"
-        if (({ TrStr _at_t9711 = (List_TrStr_get(lines, li)); __auto_type _wr = (({ TrStr _cmpa_t9712 = (_rstrip_cr(_at_t9711)); TrStr _cmpb_t9713 = (_tr_str_lit_len("", 0LL)); _Bool _cmpr_t9714 = !_tr_str_eqv(_cmpa_t9712, _cmpb_t9713); _tr_str_release(_cmpa_t9712); _cmpr_t9714; })); _tr_str_release(_at_t9711); _wr; })) {
+        if (({ TrStr _at_t9912 = (List_TrStr_get(lines, li)); __auto_type _wr = (({ TrStr _cmpa_t9913 = (_rstrip_cr(_at_t9912)); TrStr _cmpb_t9914 = (_tr_str_lit_len("", 0LL)); _Bool _cmpr_t9915 = !_tr_str_eqv(_cmpa_t9913, _cmpb_t9914); _tr_str_release(_cmpa_t9913); _cmpr_t9915; })); _tr_str_release(_at_t9912); _wr; })) {
 #line 3208 "src/bindgen.tr"
             List_TrStr_free(lines);
             return false;
@@ -8308,7 +8310,7 @@ __attribute__((hot)) List_TrStr* _collect_specs(TrStr ir) {
 #line 3242 "src/bindgen.tr"
     while ((i < lines->len)) {
 #line 3243 "src/bindgen.tr"
-        TrStr ln = ({ TrStr _at_t9716 = (List_TrStr_get(lines, i)); __auto_type _wr = (_rstrip_cr(_at_t9716)); _tr_str_release(_at_t9716); _wr; });
+        TrStr ln = ({ TrStr _at_t9917 = (List_TrStr_get(lines, i)); __auto_type _wr = (_rstrip_cr(_at_t9917)); _tr_str_release(_at_t9917); _wr; });
 #line 3244 "src/bindgen.tr"
         i = (i + 1LL);
 #line 3247 "src/bindgen.tr"
@@ -8344,9 +8346,9 @@ __attribute__((hot)) List_TrStr* _collect_specs(TrStr ir) {
 #line 3258 "src/bindgen.tr"
         if ((bar >= 0LL)) {
 #line 3258 "src/bindgen.tr"
-            TrStr _strtmp_t9717 = _tr_str_slicev((rest), 0LL, bar);
+            TrStr _strtmp_t9918 = _tr_str_slicev((rest), 0LL, bar);
             _tr_str_release(detail);
-            detail = _strtmp_t9717;
+            detail = _strtmp_t9918;
         }
 #line 3259 "src/bindgen.tr"
         if ((((_tr_str_index_ofv((detail), (_tr_str_lit_len("<", 1LL))) >= 0LL) && (!_is_expr_proxy_spec(detail))) && (!_tr_dict_contains(seen, _tr_strz(detail))))) {
@@ -8360,7 +8362,7 @@ __attribute__((hot)) List_TrStr* _collect_specs(TrStr ir) {
         _tr_str_release(detail);
     }
 #line 3262 "src/bindgen.tr"
-    Dict_free(seen);
+    _tr_drop_val((void*)(seen), ({ static const _TrDropDesc _tdd_t9919 = {_TR_DK_DICT, 0, 0}; &_tdd_t9919; }));
     List_TrStr_free(lines);
     return specs;
 }
@@ -8377,9 +8379,9 @@ __attribute__((hot)) void run_bindgen_cpp(TrStr header, TrStr out, TrStr cc, TrS
         return;
     }
 #line 3269 "src/bindgen.tr"
-    ({ TrStr _at_t9718 = (_cxxwalk_src()); write_file(_tr_str_lit_len("_cxxwalk.c", 10LL), _at_t9718); _tr_str_release(_at_t9718); });
+    ({ TrStr _at_t9920 = (_cxxwalk_src()); write_file(_tr_str_lit_len("_cxxwalk.c", 10LL), _at_t9920); _tr_str_release(_at_t9920); });
 #line 3270 "src/bindgen.tr"
-    long long rc = ({ TrStr _aet_t9719 = (_tr_strx_concatv((cc), (_tr_str_lit_len(" _cxxwalk.c -o _cxxwalk.exe -lclang 2>_cxx_err.txt", 50LL)))); __auto_type _wr = (_tr_system(_aet_t9719.data)); _tr_str_release(_aet_t9719); _wr; });
+    long long rc = ({ TrStr _aet_t9921 = (_tr_strx_concatv((cc), (_tr_str_lit_len(" _cxxwalk.c -o _cxxwalk.exe -lclang 2>_cxx_err.txt", 50LL)))); __auto_type _wr = (_tr_system(_aet_t9921.data)); _tr_str_release(_aet_t9921); _wr; });
 #line 3271 "src/bindgen.tr"
     if (((rc != 0LL) || (!file_exists(_tr_str_lit_len("_cxxwalk.exe", 12LL))))) {
 #line 3272 "src/bindgen.tr"
@@ -8389,27 +8391,27 @@ __attribute__((hot)) void run_bindgen_cpp(TrStr header, TrStr out, TrStr cc, TrS
         return;
     }
 #line 3275 "src/bindgen.tr"
-    TrStr clang_args = ({ __auto_type _ord_t9720 = (({ TrStr _tr_cr = (_cpp_std_flag(extra)); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("-x c++ ", 7LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; })); __auto_type _wr = (({ TrStr _tr_cl = (_ord_t9720); TrStr _tr_cr = (_cpp_detect_include_dirs(cc)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); _wr; });
+    TrStr clang_args = ({ __auto_type _ord_t9922 = (({ TrStr _tr_cr = (_cpp_std_flag(extra)); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("-x c++ ", 7LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; })); __auto_type _wr = (({ TrStr _tr_cl = (_ord_t9922); TrStr _tr_cr = (_cpp_detect_include_dirs(cc)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); _wr; });
 #line 3276 "src/bindgen.tr"
     if ((!_tr_str_eqv((extra), (_tr_str_lit_len("", 0LL))))) {
 #line 3276 "src/bindgen.tr"
-        ({ TrStr _ap_t9721 = (_tr_str_lit_len(" ", 1LL)); TrStr _ap_t9722 = (extra); _tr_str_append(&clang_args, _ap_t9721); _tr_str_append(&clang_args, _ap_t9722); });
+        ({ TrStr _ap_t9923 = (_tr_str_lit_len(" ", 1LL)); TrStr _ap_t9924 = (extra); _tr_str_append(&clang_args, _ap_t9923); _tr_str_append(&clang_args, _ap_t9924); });
     }
 #line 3277 "src/bindgen.tr"
-    ({ TrStr _aet_t9723 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_local_exe(_tr_str_lit_len("_cxxwalk", 8LL))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" \"", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (header)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\" ", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (clang_args)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" > _cxx.ir 2> _cxx_diag.txt", 27LL))); _tr_str_release(_tr_cl); _tr_cres; })); _tr_system(_aet_t9723.data); _tr_str_release(_aet_t9723); });
+    ({ TrStr _aet_t9925 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_local_exe(_tr_str_lit_len("_cxxwalk", 8LL))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" \"", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (header)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\" ", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (clang_args)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" > _cxx.ir 2> _cxx_diag.txt", 27LL))); _tr_str_release(_tr_cl); _tr_cres; })); _tr_system(_aet_t9925.data); _tr_str_release(_aet_t9925); });
 #line 3278 "src/bindgen.tr"
     TrStr diag = _tr_str_lit_len("", 0LL);
 #line 3279 "src/bindgen.tr"
     if (file_exists(_tr_str_lit_len("_cxx_diag.txt", 13LL))) {
 #line 3279 "src/bindgen.tr"
-        TrStr _strtmp_t9724 = read_file(_tr_str_lit_len("_cxx_diag.txt", 13LL));
+        TrStr _strtmp_t9926 = read_file(_tr_str_lit_len("_cxx_diag.txt", 13LL));
         _tr_str_release(diag);
-        diag = _strtmp_t9724;
+        diag = _strtmp_t9926;
     }
 #line 3280 "src/bindgen.tr"
     long long nfatal = _cpp_fatal_count(diag);
 #line 3281 "src/bindgen.tr"
-    if (((!file_exists(_tr_str_lit_len("_cxx.ir", 7LL))) || ({ TrStr _at_t9725 = (read_file(_tr_str_lit_len("_cxx.ir", 7LL))); __auto_type _wr = (_cpp_ir_is_empty(_at_t9725)); _tr_str_release(_at_t9725); _wr; }))) {
+    if (((!file_exists(_tr_str_lit_len("_cxx.ir", 7LL))) || ({ TrStr _at_t9927 = (read_file(_tr_str_lit_len("_cxx.ir", 7LL))); __auto_type _wr = (_cpp_ir_is_empty(_at_t9927)); _tr_str_release(_at_t9927); _wr; }))) {
 #line 3282 "src/bindgen.tr"
         ({ ({ TrStr _ps = _tr_strx_concatv((_tr_str_lit_len("bindgen: no bindable declarations found in ", 43LL)), (header)); printf("%s", _tr_strz(_ps)); _tr_str_release(_ps); }); printf("\n"); });
 #line 3283 "src/bindgen.tr"
@@ -8449,26 +8451,26 @@ __attribute__((hot)) void run_bindgen_cpp(TrStr header, TrStr out, TrStr cc, TrS
 #line 3301 "src/bindgen.tr"
         StringBuilder* fsb = StringBuilder_init(512LL);
 #line 3302 "src/bindgen.tr"
-        ({ TrStr _sbt_t9727 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("#include \"", 10LL)), (header))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\"\n", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(fsb, _sbt_t9727); _tr_str_release(_sbt_t9727); });
+        ({ TrStr _sbt_t9929 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("#include \"", 10LL)), (header))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("\"\n", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(fsb, _sbt_t9929); _tr_str_release(_sbt_t9929); });
 #line 3303 "src/bindgen.tr"
         long long si = 0LL;
 #line 3304 "src/bindgen.tr"
         while ((si < specs->len)) {
 #line 3305 "src/bindgen.tr"
-            ({ TrStr _sbt_t9728 = (({ TrStr _tr_cl = (({ TrStr _tr_cr = (List_TrStr_get(specs, si)); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("template class ", 15LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(";\n", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(fsb, _sbt_t9728); _tr_str_release(_sbt_t9728); });
+            ({ TrStr _sbt_t9930 = (({ TrStr _tr_cl = (({ TrStr _tr_cr = (List_TrStr_get(specs, si)); TrStr _tr_cres = _tr_strx_concatv((_tr_str_lit_len("template class ", 15LL)), _tr_cr); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(";\n", 2LL))); _tr_str_release(_tr_cl); _tr_cres; })); StringBuilder_append(fsb, _sbt_t9930); _tr_str_release(_sbt_t9930); });
 #line 3306 "src/bindgen.tr"
             si = (si + 1LL);
         }
 #line 3307 "src/bindgen.tr"
-        ({ TrStr _at_t9729 = (StringObj_as_str(StringBuilder_to_string(fsb))); write_file(_tr_str_lit_len("_cxx_force.cpp", 14LL), _at_t9729); _tr_str_release(_at_t9729); });
+        ({ TrStr _at_t9931 = (StringObj_as_str(StringBuilder_to_string(fsb))); write_file(_tr_str_lit_len("_cxx_force.cpp", 14LL), _at_t9931); _tr_str_release(_at_t9931); });
 #line 3308 "src/bindgen.tr"
-        ({ TrStr _aet_t9730 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_local_exe(_tr_str_lit_len("_cxxwalk", 8LL))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" --inst _cxx_force.cpp ", 23LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (clang_args)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" > _cxx_inst.ir 2>> _cxx_diag.txt", 33LL))); _tr_str_release(_tr_cl); _tr_cres; })); _tr_system(_aet_t9730.data); _tr_str_release(_aet_t9730); });
+        ({ TrStr _aet_t9932 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_local_exe(_tr_str_lit_len("_cxxwalk", 8LL))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" --inst _cxx_force.cpp ", 23LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (clang_args)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" > _cxx_inst.ir 2>> _cxx_diag.txt", 33LL))); _tr_str_release(_tr_cl); _tr_cres; })); _tr_system(_aet_t9932.data); _tr_str_release(_aet_t9932); });
 #line 3309 "src/bindgen.tr"
-        if ((file_exists(_tr_str_lit_len("_cxx_inst.ir", 12LL)) && ({ TrStr _at_t9731 = (read_file(_tr_str_lit_len("_cxx_inst.ir", 12LL))); __auto_type _wr = ((!_cpp_ir_is_empty(_at_t9731))); _tr_str_release(_at_t9731); _wr; }))) {
+        if ((file_exists(_tr_str_lit_len("_cxx_inst.ir", 12LL)) && ({ TrStr _at_t9933 = (read_file(_tr_str_lit_len("_cxx_inst.ir", 12LL))); __auto_type _wr = ((!_cpp_ir_is_empty(_at_t9933))); _tr_str_release(_at_t9933); _wr; }))) {
 #line 3310 "src/bindgen.tr"
-            TrStr _strtmp_t9734 = ({ TrStr _tr_cl = (_tr_strx_concatv((ir), (_tr_str_lit_len("\n", 1LL)))); TrStr _tr_cr = (read_file(_tr_str_lit_len("_cxx_inst.ir", 12LL))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; });
+            TrStr _strtmp_t9936 = ({ TrStr _tr_cl = (_tr_strx_concatv((ir), (_tr_str_lit_len("\n", 1LL)))); TrStr _tr_cr = (read_file(_tr_str_lit_len("_cxx_inst.ir", 12LL))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; });
             _tr_str_release(ir);
-            ir = _strtmp_t9734;
+            ir = _strtmp_t9936;
 #line 3311 "src/bindgen.tr"
             n_specs = specs->len;
         }
@@ -8479,7 +8481,7 @@ __attribute__((hot)) void run_bindgen_cpp(TrStr header, TrStr out, TrStr cc, TrS
 #line 3316 "src/bindgen.tr"
     if ((!_tr_str_eqv((extra), (_tr_str_lit_len("", 0LL))))) {
 #line 3316 "src/bindgen.tr"
-        ({ TrStr _ap_t9735 = (_tr_str_lit_len(" ", 1LL)); TrStr _ap_t9736 = (extra); _tr_str_append(&shim_cflags, _ap_t9735); _tr_str_append(&shim_cflags, _ap_t9736); });
+        ({ TrStr _ap_t9937 = (_tr_str_lit_len(" ", 1LL)); TrStr _ap_t9938 = (extra); _tr_str_append(&shim_cflags, _ap_t9937); _tr_str_append(&shim_cflags, _ap_t9938); });
     }
 #line 3317 "src/bindgen.tr"
     _cpp_generate(ir, header, out, shim_cflags, pkglibs);
