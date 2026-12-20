@@ -1,0 +1,9 @@
+# EXPECT: [E-5]
+# EXPECT-TEXT: the field 'v' of 'Box' expects 'int'
+# Assigning a str to a field typed by the class's type parameter, on an instance `Box[int]`.
+class Box[T]:
+    v: T
+
+def main():
+    mut b = Box[int]()
+    b.v = "str"

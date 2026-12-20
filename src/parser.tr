@@ -700,6 +700,8 @@ extend Parser:
                         match self.peek():
                             case Token.Comma:
                                 self.pos = self.pos + 1
+                                if self.peek() == Token.RBracket:
+                                    self.emit_diag("a type argument is missing after ',' in '" + name + "[...]'", "name the missing type argument, or drop the trailing ',' (e.g. Dict[str, int]).")
                             case Token.Semicolon:
                                 # `Name[T; N]` — an int size after `;` (mirrors the fixed-array
                                 # `[T; N]` form). Used by Bits[T; N] (bitfield width) and

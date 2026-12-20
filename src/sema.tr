@@ -2435,7 +2435,13 @@ extend Sema:
                                         if _gr2.args.len == 0 and (_gr2.name == "int" or _gr2.name == "float" or _gr2.name == "bool" or _gr2.name == "str"): return _gr2.name
                                 return ""
                             case _: return ""
-                    case _: return ""
+                    case _:
+                        # a call through a value whose type is certainly `def(...) -> R` (`fns.get(i)(x)`, `obj.f(x)`)
+                        mut _cc_t = self.firm_type(callee)
+                        if _cc_t.name == "def" and _cc_t.args.len > 0:
+                            mut _cc_r = _cc_t.args.get(_cc_t.args.len - 1).read()
+                            if _cc_r.args.len == 0 and (_cc_r.name == "int" or _cc_r.name == "float" or _cc_r.name == "bool" or _cc_r.name == "str"): return _cc_r.name
+                        return ""
             case _: return ""
         return ""
 
@@ -3503,6 +3509,12 @@ extend Sema:
         if m == "to_HEX" or m == "to_bin" or m == "to_binary" or m == "to_f64" or m == "to_float" or m == "to_hex" or m == "to_hex_upper" or m == "to_i64" or m == "to_int" or m == "to_oct" or m == "to_octal" or m == "to_str" or m == "to_string": return true
         return false
 
+    # `n` is a type parameter that is open here: one of the current function's or class's generics.
+    pub def is_open_generic_name(self, n: str) -> bool:
+        if self.current_func_generics.contains(n): return true
+        if self.current_class_name != "" and self.classes.contains(self.current_class_name) and self.classes.get(self.current_class_name).generics.contains(n): return true
+        return false
+
     # Argument kinds of the built-in collection methods, from the receiver's DECLARED element types:
     # `names: List[str]` + `names.append(5)`, `d: Dict[str, int]` + `d.get(3)`, `p.offset("x")`.
     pub def check_collection_arg_types(self, ty: AstType, method: str, hl: Vec[Pointer[HirExpr]]):
@@ -3543,6 +3555,15 @@ extend Sema:
                 self.error("[E-5] Type mismatch: " + ty.name + "[" + ty.args.get(0).read().name + "]." + method + "() is given a function value.\n      FIX: call the function and pass its result, or keep functions in a " + ty.name + "[def(...) -> ...].")
             if vi >= 0 and vi < hl.len and self.family_mismatch(ef, self.firm_family(hl.get(vi))):
                 self.error("[E-5] Type mismatch: " + ty.name + "[" + ty.args.get(0).read().name + "]." + method + "() is given " + self.family_word(self.firm_family(hl.get(vi))) + ".\n      FIX: pass a '" + ty.args.get(0).read().name + "' (convert it first if needed).")
+            elif vi >= 0 and vi < hl.len and (ef == "int" or ef == "float" or ef == "bool" or ef == "str") and self.firm_family(hl.get(vi)) == "":
+                # a value typed by a generic parameter (`x: T`) can not be stored in a `List[str]` / `List[int]`: it is only
+                # that type for some instantiations (`Crate[int].add` would append an int to a `List[str]` field)
+                match hl.get(vi).read():
+                    case HirExpr.EIdent(_ga_n, _ga_t, _):
+                        mut _ga_s = self.resolve(_ga_n)
+                        if _ga_s.name != "" and _ga_s.kind == SymbolKind.SVariable and _ga_t.args.len == 0 and _ga_t.name != "" and self.is_open_generic_name(_ga_t.name):
+                            self.error("[E-5] Type mismatch: " + ty.name + "[" + ty.args.get(0).read().name + "]." + method + "() is given '" + _ga_n + "', a value of the generic type '" + _ga_t.name + "'.\n      FIX: the element type must be the type parameter itself (" + ty.name + "[" + _ga_t.name + "]) for a '" + _ga_t.name + "' value to be stored in it.")
+                    case _: pass
         elif (ty.name == "Dict" or ty.name == "Map") and ty.args.len > 1:
             mut kf = self.decl_family(ty.args.get(0).read())
             mut vf = self.decl_family(ty.args.get(1).read())
@@ -12314,6 +12335,12 @@ extend Sema:
                                         if _fo_cd.fields.get(_fo_i).name == _fname and _fo_cd.fields.get(_fo_i).ty as usize != 0 as usize:
                                             self.check_expr_assignable(_fo_cd.fields.get(_fo_i).ty.read(), hv, "the field '" + _fname + "' of '" + _fo_ty.name + "'")
                                         _fo_i = _fo_i + 1
+                                else:
+                                    # a generic instance (`Box[int]`): the lowered field type is the instantiated one; check it
+                                    # when it is a plain scalar (a still-open `T` is skipped)
+                                    mut _fg_t = hir_expr_type(htgt)
+                                    if _fg_t.args.len == 0 and (_fg_t.name == "int" or _fg_t.name == "float" or _fg_t.name == "bool" or _fg_t.name == "str"):
+                                        self.check_expr_assignable(_fg_t, hv, "the field '" + _fname + "' of '" + _fo_ty.name + "'")
                         case HirExpr.EIdent(_an_n, _an_ty, _):
                             self.check_none_into_class(_an_ty, hv, "'" + _an_n + "'")
                         case HirExpr.EIndex(_io, _, _):
@@ -15080,6 +15107,11 @@ extend Sema:
                     mut _in_bad = _in_rn == "int" or _in_rn == "float" or _in_rn == "bool" or _in_rn == "char" or _in_rn == "usize"
                     if not _in_bad and _in_rn.len > 1 and (_in_rn.starts_with("i") or _in_rn.starts_with("u") or _in_rn.starts_with("f")) and (_in_rn == "i8" or _in_rn == "i16" or _in_rn == "i32" or _in_rn == "i64" or _in_rn == "u8" or _in_rn == "u16" or _in_rn == "u32" or _in_rn == "u64" or _in_rn == "f32" or _in_rn == "f64"): _in_bad = true
                     if not _in_bad and _in_rn != "" and self.classes.contains(_in_rn) and not self.enums.contains(_in_rn) and not self.classes.get(_in_rn).is_class and self.classes.get(_in_rn).generics.len == 0 and not self.ambiguous_classes.contains(_in_rn) and not self.class_method_exists(_in_rn, "__contains__"): _in_bad = true
+                    match hright.read():
+                        case HirExpr.ETuple(_in_tis, _):
+                            if _in_tis.len == 0:
+                                self.error("[E-5] Type mismatch: the right-hand side of '" + op + "' is an empty tuple '()'.\n      FIX: put a list, dict, set or string on the right (`item in [1, 2]`); an empty tuple holds nothing to search.")
+                        case _: pass
                     if _in_bad:
                         self.error("[E-5] Type mismatch: the right-hand side of '" + op + "' must be a list, dict, set or string, but it is a '" + _in_rn + "'.\n      FIX: put the collection (or the string to search in) on the right: `item in collection`; to compare two values use '=='.")
                 if op == "+" or op == "-" or op == "*" or op == "/" or op == "//" or op == "%" or op == "**":
@@ -15111,6 +15143,13 @@ extend Sema:
                     # literal: the str side is certain enough for the str-vs-number mismatch below
                     if _bo_lf == "" and (_bo_rf == "int" or _bo_rf == "float") and hir_expr_type(hleft).name == "str" and (op == "+" or op == "-" or op == "==" or op == "!=" or op == "<" or op == ">" or op == "<=" or op == ">="): _bo_lf = "str"
                     if _bo_rf == "" and (_bo_lf == "int" or _bo_lf == "float") and hir_expr_type(hright).name == "str" and (op == "+" or op == "-" or op == "==" or op == "!=" or op == "<" or op == ">" or op == "<=" or op == ">="): _bo_rf = "str"
+                    # the mirror image: a certain str operand against a call / method result whose lowered type is a plain
+                    # int / float (a generic-class method, a call through a closure, `opt.unwrap()`)
+                    if _bo_lf == "" and _bo_rf == "str" and (hir_expr_type(hleft).name == "int" or hir_expr_type(hleft).name == "float") and (op == "==" or op == "!=" or op == "<" or op == ">" or op == "<=" or op == ">="):
+                        match hleft.read():
+                            case HirExpr.EMethodCall(_, _, _, _): _bo_lf = hir_expr_type(hleft).name
+                            case HirExpr.ECall(_, _, _): _bo_lf = hir_expr_type(hleft).name
+                            case _: pass
                     # `s + v` where `s` is firmly a str and `v` is a bound variable (a `match` payload, a loop variable)
                     # whose type is a scalar `int`/`float`: the same str-vs-number mismatch.
                     if _bo_lf == "str" and _bo_rf == "" and op == "+" and (hir_expr_type(hright).name == "int" or hir_expr_type(hright).name == "float"):
@@ -16411,6 +16450,30 @@ extend Sema:
                                         if _ig_ng != _ig_want and not self.ambiguous_classes.contains(_ig_n):
                                             self.error("[E-4] '" + _ig_n + "' takes " + _ig_want.to_str() + " type argument(s) but " + _ig_ng.to_str() + " given.\n      FIX: write " + _ig_n + "[...] with exactly " + _ig_want.to_str() + " type argument(s), as in its declaration.")
                                         self.check_static_call(_ig_n, method, hl)
+                                        # the constructor's parameters typed by the class's type parameters are checked against the
+                                        # written type arguments, as `b.put(..)` is on an instance
+                                        mut _gi_t = AstType.init(_ig_n)
+                                        mut _gi_ok = true
+                                        mut _gi_ae: Vec[Pointer[Expr]] = Vec[Pointer[Expr]].init(2)
+                                        match obj.read():
+                                            case Expr.EIndex(_, _gi_ix):
+                                                match _gi_ix.read():
+                                                    case Expr.ETuple(_gi_ts):
+                                                        mut _gi_k = 0
+                                                        while _gi_k < _gi_ts.len:
+                                                            _gi_ae.push(_gi_ts.get(_gi_k))
+                                                            _gi_k = _gi_k + 1
+                                                    case _: _gi_ae.push(_gi_ix)
+                                            case _: pass
+                                        mut _gi_j = 0
+                                        while _gi_j < _gi_ae.len:
+                                            match _gi_ae.get(_gi_j).read():
+                                                case Expr.EIdent(_gi_tn):
+                                                    if (_gi_tn == "int" or _gi_tn == "float" or _gi_tn == "bool" or _gi_tn == "str") and not self.classes.contains(_gi_tn): _gi_t.args.push(box_asttype(AstType.init(_gi_tn)))
+                                                    else: _gi_ok = false
+                                                case _: _gi_ok = false
+                                            _gi_j = _gi_j + 1
+                                        if _gi_ok and _gi_t.args.len == self.classes.get(_ig_n).generics.len: self.check_generic_method_args(_gi_t, method, hl)
                                 case _: pass
                         case _: pass
                     # Preserve generic args so Vec[T].init(n) keeps the T info.
