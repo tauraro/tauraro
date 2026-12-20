@@ -6054,6 +6054,7 @@ __attribute__((hot)) bool Sema__pc_name_captured(Sema* self, HirBlock* b, TrStr 
 __attribute__((hot)) bool Sema__stmt_assigns_name(Sema* self, HirStmt* st, TrStr nm);
 __attribute__((hot)) void Sema__insert_early_exit_drops(Sema* self, HirBlock* b, long long from_i, TrStr nm, TrStr cn, long long loop_depth);
 __attribute__((hot)) bool Sema__ret_elab_coll(Sema* self, HirExpr* rv, TrStr nm);
+__attribute__((hot)) bool Sema__ret_scalar_ctor(Sema* self, HirExpr* rv);
 __attribute__((hot)) bool Sema__res_ctor_of(Sema* self, HirExpr* rv, TrStr nm);
 __attribute__((hot)) bool Sema__term_expr_ok(Sema* self, HirExpr* ev, TrStr nm);
 __attribute__((hot)) bool Sema__block_assigns_before(Sema* self, HirBlock* b, long long upto, TrStr nm);
@@ -7068,6 +7069,7 @@ __attribute__((hot)) void CGenerator_reset_defer_stack(CGenerator* self);
 __attribute__((hot)) void CGenerator_emit_uw_defers(CGenerator* self, long long indent);
 __attribute__((hot)) void CGenerator_emit_uw_return(CGenerator* self, long long indent);
 __attribute__((hot)) void CGenerator_p_register(CGenerator* self, TrStr name, TrStr rel_c);
+__attribute__((hot)) void CGenerator_p_register_class_local(CGenerator* self, HirBlock* b, TrStr n);
 __attribute__((hot)) void CGenerator_p_mark_dropped(CGenerator* self, TrStr name);
 __attribute__((hot)) bool CGenerator_p_is_live_undropped(CGenerator* self, TrStr name);
 __attribute__((hot)) bool CGenerator_p_has_undropped(CGenerator* self);
