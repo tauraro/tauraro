@@ -215,10 +215,10 @@ __attribute__((hot)) TrStr GpuGenerator_emit(GpuGenerator* self, HirProgram* pro
         }
     }
 #line 129 "src/codegen/gpu/mod.tr"
-    TrStr _trret2659 = StringObj_as_str(StringBuilder_to_string(sb));
+    TrStr _trret2660 = StringObj_as_str(StringBuilder_to_string(sb));
     _tr_str_release(tgt);
     List_ptr_free_obj(dev_fns, _trdrop_HirFunction);
     StringBuilder__tr_fn_free(sb);
-    return _trret2659;
+    return _trret2660;
 }
 
