@@ -10272,7 +10272,20 @@ pub class CGenerator:
                 # inside a monomorphized method body.
                 mut _is_str_val = _is_str_type(self.resolve_generic_prim(call_ty.name))
                 mut _d = self.gen_expr(args.get(1))
-                if _is_str_val: _d = "_tr_str_box(" + _d + ")"
+                if _is_str_val:
+                    mut _sr_hit = ""
+                    if is_idict:
+                        mut _ik = self.gen_expr(args.get(0))
+                        _sr_hit = "_tr_str_unbox(_tr_idict_get(" + obj_s + ", " + _ik + "))"
+                        if self.eliding_get_retain:
+                            return "(_tr_idict_contains(" + obj_s + ", " + _ik + ") ? " + _sr_hit + " : (" + _d + "))"
+                        return "(_tr_idict_contains(" + obj_s + ", " + _ik + ") ? _tr_str_retain(" + _sr_hit + ") : _tr_str_retain(" + _d + "))"
+                    else:
+                        mut _k = self.dict_key_arg(args.get(0))
+                        _sr_hit = "_tr_str_unbox(_tr_dict_get(" + obj_s + ", " + _k + "))"
+                        if self.eliding_get_retain:
+                            return "(_tr_dict_contains(" + obj_s + ", " + _k + ") ? " + _sr_hit + " : (" + _d + "))"
+                        return "(_tr_dict_contains(" + obj_s + ", " + _k + ") ? _tr_str_retain(" + _sr_hit + ") : _tr_str_retain(" + _d + "))"
                 mut _res = ""
                 if is_idict:
                     mut _ik = self.gen_expr(args.get(0))
@@ -10280,7 +10293,6 @@ pub class CGenerator:
                 else:
                     mut _k = self.dict_key_arg(args.get(0))
                     _res = "(_tr_dict_contains(" + obj_s + ", " + _k + ") ? _tr_dict_get(" + obj_s + ", " + _k + ") : (void*)(uintptr_t)(" + _d + "))"
-                if _is_str_val: return "_tr_str_unbox(" + _res + ")"
                 mut _getor_c_ty = self.type_to_c(call_ty)
                 if _getor_c_ty != "void" and _getor_c_ty != "" and _getor_c_ty != "TrStr":
                     return "((" + _getor_c_ty + ")(uintptr_t)" + _res + ")"
@@ -12622,16 +12634,38 @@ pub class CGenerator:
                             elif c_ty == "__auto_type" and init_s.starts_with("_tr_trstr_join("):
                                 self.p_register(n, "_tr_str_release(" + _pcv + ");")
                             elif (c_ty == "Result" or (c_ty == "__auto_type" and (ty.name == "Result" or hir_expr_type(v).name == "Result" or _tr_str_contains(init_s, "((Result(*)")))):
-                                mut _rty = ty
-                                if _rty.name != "Result": _rty = hir_expr_type(v)
-                                mut _err_is_str = false
-                                if _rty.args.len >= 2 and _is_str_type(_rty.args.get(1).read().name): _err_is_str = true
-                                if not _err_is_str and _tr_str_contains(init_s, "((Result(*)"):
-                                    if _rty.args.len < 2 or _is_str_type(_rty.args.get(1).read().name): _err_is_str = true
-                                if _err_is_str:
-                                    self.p_register(n, "if (" + _pcv + ".tag == Result_Err && " + _pcv + ".data.Err.err) { _tr_str_release(*(TrStr*)(" + _pcv + ".data.Err.err)); _tr_free(" + _pcv + ".data.Err.err); }")
+                                if self.coll_local_sfx.contains("@res:" + n) and perceus_drops_place(self.cur_perceus_fn, n):
+                                    mut _prk = self.coll_local_sfx.get("@res:" + n)
+                                    mut _prbar = _prk.find("|")
+                                    mut _prok = self.payload_free_stmt(_pcv + ".data.Ok.val", _prk.slice(0, _prbar))
+                                    mut _prer = self.payload_free_stmt(_pcv + ".data.Err.err", _prk.slice(_prbar + 1, _prk.len()))
+                                    if self.coll_local_ty.contains("@res0:" + n): _prok = self.coll_release_stmt(_pcv + ".data.Ok.val", self.coll_local_ty.get("@res0:" + n))
+                                    if self.coll_local_ty.contains("@res1:" + n): _prer = self.coll_release_stmt(_pcv + ".data.Err.err", self.coll_local_ty.get("@res1:" + n))
+                                    if _prok != "" or _prer != "":
+                                        self.p_register(n, "if (" + _pcv + ".tag == Result_Err) { " + _prer + " } else { " + _prok + " }")
+                                else:
+                                    mut _rty = ty
+                                    if _rty.name != "Result": _rty = hir_expr_type(v)
+                                    mut _err_is_str = false
+                                    if _rty.args.len >= 2 and _is_str_type(_rty.args.get(1).read().name): _err_is_str = true
+                                    if not _err_is_str and _tr_str_contains(init_s, "((Result(*)"):
+                                        if _rty.args.len < 2 or _is_str_type(_rty.args.get(1).read().name): _err_is_str = true
+                                    if _err_is_str:
+                                        self.p_register(n, "if (" + _pcv + ".tag == Result_Err && " + _pcv + ".data.Err.err) { _tr_str_release(*(TrStr*)(" + _pcv + ".data.Err.err)); _tr_free(" + _pcv + ".data.Err.err); }")
+                            elif (ty.name == "Tuple" or ty.name == "tuple") and self.coll_local_sfx.contains("@tup:" + n) and perceus_drops_place(self.cur_perceus_fn, n):
+                                self.p_register(n, self.coll_local_sfx.get("@tup:" + n))
                             elif c_ty == "List_TrStr*" and init_s.starts_with("_tr_str_splitv(") and perceus_drops_place(self.cur_perceus_fn, n):
                                 self.p_register(n, "List_TrStr_free(" + _pcv + ");")
+                            elif self._is_builtin_coll_tn(ty.name) and not self.class_local_mono.contains(n) and self._coll_expr_fresh(v) and perceus_drops_place(self.cur_perceus_fn, n):
+                                mut _pcrel = self.coll_release_stmt(_pcv, ty)
+                                if _pcrel != "":
+                                    self.p_register(n, _pcrel)
+                            elif ty.name == "Mutex" and perceus_drops_place(self.cur_perceus_fn, n):
+                                self.p_register(n, "_tr_mutexbox_drop(" + _pcv + ");")
+                            elif (self.shared_vars.contains(n) or ty.name == "Shared") and perceus_drops_place(self.cur_perceus_fn, n):
+                                self.p_register(n, "_tr_shared_drop(" + _pcv + ");")
+                            elif ty.name == "Weak" and perceus_drops_place(self.cur_perceus_fn, n):
+                                self.p_register(n, "_tr_weak_drop(" + _pcv + ");")
                 else:
                     if is_shared:
                         self.w(" = NULL;\n")
@@ -12694,7 +12728,7 @@ pub class CGenerator:
                             mut tf_qr = "_qr" + self.next_temp()
                             mut tf_inner = self.flush_wraps(self.gen_expr(inner_tf), false)
                             self.w(pad + "Result " + tf_qr + " = (" + tf_inner + ");\n")
-                            self.w(pad + "if (" + tf_qr + ".tag == Result_Err) return " + tf_qr + ";\n")
+                            self.p_emit_qr_err_return(pad, tf_qr)
                             mut tf_c = self.type_to_c(ok_tyf)
                             if tf_c == "void" or tf_c == "__auto_type": tf_c = "long long"
                             mut tf_tmp = "_trv" + self.next_temp()
