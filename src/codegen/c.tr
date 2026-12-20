@@ -616,6 +616,25 @@ pub class CGenerator:
         self.p_live_depths.push(self.p_depth)
         self.p_live_dropped.push(false)
 
+    # A refcounted class local that sema releases at the end of its own block (a direct `SAutoDrop` of the
+    # plain class) joins the live tracker, so a `?` early exit and a `return Ok(<scalar>)` also release it.
+    # Fail-closed: only a local codegen itself treats as owning (class_local_names) with exactly the drop
+    # SAutoDrop would emit; anything else keeps today's behaviour (no unwind drop, never a double free).
+    pub def p_register_class_local(self, b: HirBlock, n: str):
+        if n.starts_with("__") or self.cur_perceus_fn.borrowed_params.has(n) or self.cur_perceus_fn.raii_pinned.has(n): return
+        if not self.class_local_names.contains(n) or self.class_local_mono.contains(n) or self.shared_vars.contains(n): return
+        mut dcls = ""
+        mut k = 0
+        while k < b.stmts.len:
+            match b.stmts.get(k).read():
+                case HirStmt.SAutoDrop(dn, dc):
+                    if dn == n and dcls == "": dcls = dc
+                case _: pass
+            k = k + 1
+        if dcls == "" or dcls.find("#") >= 0: return
+        if not self.is_heap_class_tn(dcls) or self.has_method(dcls, "free"): return
+        self.p_register(n, "_tr_obj_release(" + _safe_c_varname(n) + ", " + self.obj_drop_fn(dcls) + ");")
+
     pub def p_mark_dropped(self, name: str):
         if not self.cur_perceus_active or self.closure_env_var != "": return
         mut i = self.p_live_names.len - 1
@@ -14496,6 +14515,11 @@ pub class CGenerator:
                 self.w(pad + "    " + elem_ct + " " + cvar + " = " + self.unwrap_voidp_as(tmp + "_nx.data.Some.val", elem_ty) + ";\n")
                 self.gen_block(body, indent + 2)
                 self.w(pad + "  }\n")
+                # `__iter__` returns an OWNED reference (`return self` retains it, a fresh iterator object is
+                # rc=1): the loop's iterator handle is released once the loop is over (a `break` lands here;
+                # an early `return` out of the body still leaks it, never a double release).
+                if it_cls != "" and not iter_ret.is_borrow and iter_ret.args.len == 0 and self.classes.contains(it_cls) and self.classes.get(it_cls).generics.len == 0 and self.is_heap_class_tn(it_cls) and not self.has_method(it_cls, "free") and not self.interfaces.contains(it_cls) and not self.value_types.contains(it_cls):
+                    self.w(pad + "  _tr_obj_release(" + tmp + "_it, " + self.obj_drop_fn(it_cls) + ");\n")
                 self.w(pad + "}\n")
                 return
 
@@ -15037,6 +15061,11 @@ pub class CGenerator:
                                 self.uw_target = saved_uw
                     case _: pass
             self.gen_stmt(cur_st, indent)
+            if self.cur_perceus_active and self.closure_env_var == "":
+                match cur_st.read():
+                    case HirStmt.SLet(pcl_n, _, _, _, _, _, _):
+                        self.p_register_class_local(b, pcl_n)
+                    case _: pass
             if track_uw:
                 match cur_st.read():
                     case HirStmt.SLet(ln, _, _, _, _, _, _):

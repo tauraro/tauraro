@@ -145,11 +145,10 @@ def main():
     assert cls_basic() == 5
     assert cls_early(true) == 6 and cls_early(false) == 7
     assert DELS.len() == 3      # each moved instance destroyed exactly once
-    # (a class local of a `-> Result` function that uses `?` is not released yet -- a known open leak,
-    # independent of the move; these calls check only that the move is memory-safe on both paths)
     mut c1 = cls_unwind(1)
     assert c1.is_ok() and c1.unwrap() == 8
     mut c2 = cls_unwind(9)
     assert c2.is_err()
+    assert DELS.len() == 5      # the `?` Err path and the `Ok(..)` path both release the moved instance
     assert str_basic() == 4 and str_lit() == 5
     print("ok")

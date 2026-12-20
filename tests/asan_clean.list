@@ -118,3 +118,7 @@ tests/regression/typeinfo_builtins.tr
 tests/leak/cycles/cycle_2_3_node.tr
 tests/leak/cycles/cycle_tree_parent.tr
 tests/leak/cycles/cycle_enum_and_closure.tr
+tests/regression/generic_nested_infer.tr
+tests/regression/move_last_use.tr
+tests/regression/result_try_class_release.tr
+tests/regression/iter_protocol_release.tr

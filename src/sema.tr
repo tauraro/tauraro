@@ -8979,7 +8979,7 @@ extend Sema:
                         # `return f(nm) + 1`: a scalar result cannot alias nm, so compute it into a
                         # temporary first, release nm, then return the temporary (drop elaboration).
                         mut ert = hir_expr_type(rv)
-                        if (self.is_primitive_name(ert.name) and ert.name != "str" and ert.name != "void" and ert.name != "None" and ert.name != "lambda" and ert.name != "") or (cn.ends_with("#rc") and self._ret_elab_coll(rv, nm)):
+                        if (self.is_primitive_name(ert.name) and ert.name != "str" and ert.name != "void" and ert.name != "None" and ert.name != "lambda" and ert.name != "") or (cn.ends_with("#rc") and self._ret_elab_coll(rv, nm)) or self._ret_scalar_ctor(rv):
                             self.do_temp_ctr = self.do_temp_ctr + 1
                             mut ert_n = "_trret" + self.do_temp_ctr.to_str()
                             b.stmts.remove(k)
@@ -9082,6 +9082,22 @@ extend Sema:
                     i = i + 1
                 return seen
             case _: return self._res_ctor_of(rv, nm)
+
+    # `Ok(<scalar>)` / `Err(<scalar>)` / `Result.Ok(<scalar>)`: the built Result holds no reference to any local, so it
+    # can be computed into a temporary first, the local released, and the temporary returned.
+    pub def _ret_scalar_ctor(self, rv: Pointer[HirExpr]) -> bool:
+        if rv as usize == 0 as usize: return false
+        mut arg = Pointer[HirExpr](0)
+        match rv.read():
+            case HirExpr.ECall(rc, ras, _):
+                if ras.len == 1 and (self._pc_is_ident(rc, "Ok") or self._pc_is_ident(rc, "Err")): arg = ras.get(0)
+            case HirExpr.EMethodCall(ro, rm, ras2, _):
+                if ras2.len == 1 and (rm == "Ok" or rm == "Err") and self._pc_is_ident(ro, "Result"): arg = ras2.get(0)
+            case _: pass
+        if arg as usize == 0 as usize: return false
+        if hir_expr_type(rv).name != "Result": return false
+        mut an = hir_expr_type(arg).name
+        return an == "int" or an == "float" or an == "bool" or an == "i64" or an == "f64" or an == "i32" or an == "u8" or an == "u32" or an == "u64" or an == "usize"
 
     # `Result.Ok(nm)` / `Ok(nm)` / `Err(nm)` with nm a collection local.
     pub def _res_ctor_of(self, rv: Pointer[HirExpr], nm: str) -> bool:
@@ -9254,7 +9270,7 @@ extend Sema:
             if nm_referenced:
                 # `return (nm, k)` / `return Ok(nm)`: the tuple / Result takes its own reference to the
                 # collection, so build it into a temporary, release nm, then return the temporary.
-                if cn.ends_with("#rc") and self._ret_elab_coll(term_val, nm):
+                if (cn.ends_with("#rc") and self._ret_elab_coll(term_val, nm)) or self._ret_scalar_ctor(term_val):
                     match last.read():
                         case HirStmt.SReturn(_):
                             mut rty = hir_expr_type(term_val)
@@ -9444,6 +9460,8 @@ extend Sema:
                 # return that could carry a pointer (str/class/collection) transfers or
                 # aliases the param. Actual consumption elsewhere in the body
                 # (free/store/consuming-call) is still caught by the other cases.
+                # `return Ok(<scalar>)`: the Result holds no reference to a local read while building it.
+                if self._ret_scalar_ctor(e): return self._param_consumed_in_expr(pname, e)
                 if not self._pc_owns_return(e): return self._param_consumed_in_expr(pname, e)   # a scalar result, but the expression itself may hand `pname` on (`return self.q.on(f)`)
                 # a `str` result cannot carry a collection reference: the collection was only read
                 if self.pc_coll_mode and hir_expr_type(e).name == "str": return self._param_consumed_in_expr(pname, e)
@@ -11724,7 +11742,7 @@ extend Sema:
                                         # returning it, exactly like a primitive result (roadmap 1.3). A bare
                                         # `return s` keeps the transfer path below.
                                         mut ret_is_str_val = prim_ty.name == "str" and not self._pc_is_any_ident(prim_ret)
-                                        if (ret_is_str_val or self.is_primitive_name(prim_ty.name)) and prim_ty.name != "void" and prim_ty.name != "None" and prim_ty.name != "lambda":
+                                        if ((ret_is_str_val or self.is_primitive_name(prim_ty.name)) and prim_ty.name != "void" and prim_ty.name != "None" and prim_ty.name != "lambda") or self._ret_scalar_ctor(prim_ret):
                                             mut all_drops = HirBlock.init()
                                             self.append_drops_from_excl_multi(all_drops, ret_from, Vec[str].init(1))
                                             # Drops that were NOT excluded before behave exactly as they

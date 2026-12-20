@@ -1,0 +1,86 @@
+# `for x in obj` over a class with `__iter__` / `__next__`: `__iter__` hands back an owned reference
+# (`return self` retains, a fresh iterator object is rc=1) and the loop releases it when it ends, `break`
+# included. `__del__` appends to DELS, so a leaked iterator (too few) or a double release (too many, or an
+# ASan report) fails the assertions. LSan-clean under `--debug`.
+DELS: List[int] = []
+
+class Counter:
+    cur: int
+    stop: int
+    def __del__(self):
+        DELS.push(1)
+
+extend Counter:
+    pub def make(a: int, b: int) -> Counter:
+        mut c = Counter()
+        c.cur = a
+        c.stop = b
+        return c
+    def __iter__(self) -> Counter:
+        return self
+    def __next__(self) -> Option[int]:
+        if self.cur < self.stop:
+            mut v = self.cur
+            self.cur = self.cur + 1
+            return Option.Some(v)
+        return Option.None
+
+class Walker:
+    cur: int
+    stop: int
+    def __del__(self):
+        DELS.push(10)
+
+extend Walker:
+    def __next__(self) -> Option[int]:
+        if self.cur < self.stop:
+            mut v = self.cur
+            self.cur = self.cur + 1
+            return Option.Some(v)
+        return Option.None
+
+class Span:
+    n: int
+    def __del__(self):
+        DELS.push(100)
+
+extend Span:
+    def __iter__(self) -> Walker:
+        mut w = Walker()
+        w.cur = 0
+        w.stop = self.n
+        return w
+
+def sum_counter(a: int, b: int) -> int:
+    mut c = Counter.make(a, b)
+    mut t = 0
+    for x in c:
+        t = t + x
+    return t
+
+def sum_break() -> int:
+    mut c = Counter.make(0, 100)
+    mut t = 0
+    for x in c:
+        if x > 3:
+            break
+        t = t + x
+    return t
+
+def sum_span(n: int) -> int:
+    mut s = Span()
+    s.n = n
+    mut t = 0
+    for x in s:
+        t = t + x
+    return t
+
+def main():
+    assert sum_counter(0, 4) == 6
+    assert DELS.len() == 1          # one Counter, destroyed once (the loop's iterator handle is released)
+    assert sum_break() == 6
+    assert DELS.len() == 2
+    assert sum_span(4) == 6
+    assert DELS.len() == 4          # the Walker (10) and the Span (100) each destroyed once
+    assert DELS.get(2) + DELS.get(3) == 110
+    print("ok")

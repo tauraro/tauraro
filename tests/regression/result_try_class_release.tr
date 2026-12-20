@@ -1,0 +1,109 @@
+# A class local of a function returning `Result[..]` is released on every exit: a `?` early exit (the Err
+# path) and a `return Ok(<scalar>)` / `return Err(<scalar>)` (the success path). Each `Tok.__del__` appends
+# to DELS, so the assertions fail on a leak (too few) and on a double free (too many, or an ASan report).
+# Also LSan-clean under `--debug`.
+
+class Tok:
+    v: int
+    def __del__(self):
+        DELS.push(1)
+
+DELS: List[int] = []
+
+def may_fail(n: int) -> Result[int, str]:
+    if n > 2:
+        return Err("big")
+    return Ok(n)
+
+def two(n: int, m: int) -> Result[int, str]:
+    mut a = Tok()
+    a.v = 1
+    mut x = may_fail(n)?
+    mut b = Tok()
+    b.v = 2
+    mut y = may_fail(m)?
+    return Ok(x + y + a.v + b.v)
+
+def inner(n: int) -> Result[int, str]:
+    mut t = 0
+    if n > 0:
+        mut a = Tok()
+        a.v = 5
+        t = may_fail(n)?
+        t = t + a.v
+    return Ok(t)
+
+def looped(n: int) -> Result[int, str]:
+    mut t = 0
+    for i in range(n):
+        mut a = Tok()
+        a.v = i
+        mut r = may_fail(i)?
+        t = t + r
+    return Ok(t)
+
+def with_str(n: int) -> Result[int, str]:
+    mut s = "ab" + str(n)
+    mut xs: List[int] = []
+    xs.append(n)
+    mut v = may_fail(n)?
+    return Ok(v + s.len() + xs.len())
+
+def err_scalar(n: int) -> Result[int, int]:
+    mut a = Tok()
+    a.v = 4
+    if n > 1:
+        return Err(a.v + n)
+    return Ok(a.v)
+
+def raiser(n: int) -> int:
+    mut a = Tok()
+    a.v = 3
+    if n > 1:
+        raise "boom"
+    return a.v
+
+def tryer(n: int) -> int:
+    mut a = Tok()
+    a.v = 3
+    try:
+        return raiser(n) + a.v
+    except e:
+        pass
+    return -1
+
+def main():
+    mut r1 = two(1, 1)
+    assert r1.unwrap() == 5
+    assert DELS.len() == 2
+    mut r2 = two(9, 1)
+    assert r2.is_err()
+    assert DELS.len() == 3
+    mut r3 = two(1, 9)
+    assert r3.is_err()
+    assert DELS.len() == 5
+    mut r4 = inner(1)
+    assert r4.unwrap() == 6
+    mut r5 = inner(9)
+    assert r5.is_err()
+    mut r6 = inner(0)
+    assert r6.unwrap() == 0
+    assert DELS.len() == 7
+    mut r7 = looped(2)
+    assert r7.unwrap() == 1
+    mut r8 = looped(9)
+    assert r8.is_err()
+    assert DELS.len() == 13
+    mut r9 = with_str(1)
+    assert r9.unwrap() == 5
+    mut r10 = with_str(9)
+    assert r10.is_err()
+    mut r11 = err_scalar(0)
+    assert r11.unwrap() == 4
+    mut r12 = err_scalar(5)
+    assert r12.is_err()
+    assert DELS.len() == 15
+    assert tryer(1) == 6
+    assert tryer(5) == -1
+    assert DELS.len() == 19
+    print("ok")
