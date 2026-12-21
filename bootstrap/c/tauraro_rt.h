@@ -1627,6 +1627,9 @@ static inline TrStr _tr_str_unbox(void* p) {
 /* Chan[str]: a channel slot is one long long, so a str travels as a heap box holding a PRIVATE
  * deep copy (refcounts are thread-local, the sender keeps its own reference). _take frees the
  * box and returns the owned string (empty for the "no value" slot 0 / LLONG_MIN). */
+/* A `for` loop's iterator handle: released by cleanup on every exit of the loop. */
+typedef struct { void* p; void (*drop)(void*); } _TrObjHold;
+static inline void _tr_objhold_cleanup(_TrObjHold* h) { _tr_obj_release(h->p, h->drop); }
 static inline void _tr_str_cleanup(TrStr* s) { _tr_str_release(*s); }
 static inline long long _tr_chan_str_pack(TrStr s) {
     TrStr c = _tr_str_new(s.len);

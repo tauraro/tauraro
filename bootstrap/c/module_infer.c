@@ -41,15 +41,15 @@ __attribute__((hot)) bool _is_has_value_return(Stmt* sp) {
         return false;
     }
 #line 30 "src/infer.tr"
-    __auto_type _t7872 = _TR_PTR_DEREF(sp);
-    if (_t7872.tag == Stmt_SReturn) {
-        __auto_type v = _t7872.data.SReturn.val;
+    __auto_type _t7889 = _TR_PTR_DEREF(sp);
+    if (_t7889.tag == Stmt_SReturn) {
+        __auto_type v = _t7889.data.SReturn.val;
 #line 32 "src/infer.tr"
         return (((unsigned long long)(v)) != ((unsigned long long)(0LL)));
-    } else if (_t7872.tag == Stmt_SIf) {
-        __auto_type tb = _t7872.data.SIf.then_b;
-__auto_type elifs = _t7872.data.SIf.elifs;
-__auto_type eb = _t7872.data.SIf.else_b;
+    } else if (_t7889.tag == Stmt_SIf) {
+        __auto_type tb = _t7889.data.SIf.then_b;
+__auto_type elifs = _t7889.data.SIf.elifs;
+__auto_type eb = _t7889.data.SIf.else_b;
 #line 34 "src/infer.tr"
         if ((_ib_has_value_return(tb) || _ib_has_value_return(eb))) {
 #line 34 "src/infer.tr"
@@ -69,35 +69,35 @@ __auto_type eb = _t7872.data.SIf.else_b;
         }
 #line 39 "src/infer.tr"
         return false;
-    } else if (_t7872.tag == Stmt_SWhile) {
-        __auto_type wb = _t7872.data.SWhile.body;
-        bool _trret975 = _ib_has_value_return(wb);
-        return _trret975;
-    } else if (_t7872.tag == Stmt_SFor) {
-        __auto_type fb = _t7872.data.SFor.body;
-        bool _trret976 = _ib_has_value_return(fb);
-        return _trret976;
-    } else if (_t7872.tag == Stmt_SForUnpack) {
-        __auto_type fub = _t7872.data.SForUnpack.body;
-        bool _trret977 = _ib_has_value_return(fub);
-        return _trret977;
-    } else if (_t7872.tag == Stmt_SUnsafe) {
-        __auto_type ub = _t7872.data.SUnsafe.body;
-        bool _trret978 = _ib_has_value_return(ub);
-        return _trret978;
-    } else if (_t7872.tag == Stmt_SWith) {
-        __auto_type wb2 = _t7872.data.SWith.body;
-        bool _trret979 = _ib_has_value_return(wb2);
-        return _trret979;
-    } else if (_t7872.tag == Stmt_STaskGroup) {
-        __auto_type tg = _t7872.data.STaskGroup.body;
-        bool _trret980 = _ib_has_value_return(tg);
-        return _trret980;
-    } else if (_t7872.tag == Stmt_SDefer) {
-        __auto_type ds = _t7872.data.SDefer.stmt;
+    } else if (_t7889.tag == Stmt_SWhile) {
+        __auto_type wb = _t7889.data.SWhile.body;
+        bool _trret981 = _ib_has_value_return(wb);
+        return _trret981;
+    } else if (_t7889.tag == Stmt_SFor) {
+        __auto_type fb = _t7889.data.SFor.body;
+        bool _trret982 = _ib_has_value_return(fb);
+        return _trret982;
+    } else if (_t7889.tag == Stmt_SForUnpack) {
+        __auto_type fub = _t7889.data.SForUnpack.body;
+        bool _trret983 = _ib_has_value_return(fub);
+        return _trret983;
+    } else if (_t7889.tag == Stmt_SUnsafe) {
+        __auto_type ub = _t7889.data.SUnsafe.body;
+        bool _trret984 = _ib_has_value_return(ub);
+        return _trret984;
+    } else if (_t7889.tag == Stmt_SWith) {
+        __auto_type wb2 = _t7889.data.SWith.body;
+        bool _trret985 = _ib_has_value_return(wb2);
+        return _trret985;
+    } else if (_t7889.tag == Stmt_STaskGroup) {
+        __auto_type tg = _t7889.data.STaskGroup.body;
+        bool _trret986 = _ib_has_value_return(tg);
+        return _trret986;
+    } else if (_t7889.tag == Stmt_SDefer) {
+        __auto_type ds = _t7889.data.SDefer.stmt;
         return _is_has_value_return(ds);
-    } else if (_t7872.tag == Stmt_SMatch) {
-        __auto_type arms = _t7872.data.SMatch.arms;
+    } else if (_t7889.tag == Stmt_SMatch) {
+        __auto_type arms = _t7889.data.SMatch.arms;
 #line 48 "src/infer.tr"
         long long ai = 0LL;
 #line 49 "src/infer.tr"
@@ -112,10 +112,10 @@ __auto_type eb = _t7872.data.SIf.else_b;
         }
 #line 52 "src/infer.tr"
         return false;
-    } else if (_t7872.tag == Stmt_STry) {
-        __auto_type tb2 = _t7872.data.STry.try_body;
-__auto_type catches = _t7872.data.STry.catches;
-__auto_type fb2 = _t7872.data.STry.finally_b;
+    } else if (_t7889.tag == Stmt_STry) {
+        __auto_type tb2 = _t7889.data.STry.try_body;
+__auto_type catches = _t7889.data.STry.catches;
+__auto_type fb2 = _t7889.data.STry.finally_b;
 #line 54 "src/infer.tr"
         if ((_ib_has_value_return(tb2) || _ib_has_value_return(fb2))) {
 #line 54 "src/infer.tr"
@@ -136,7 +136,7 @@ __auto_type fb2 = _t7872.data.STry.finally_b;
 #line 59 "src/infer.tr"
         return false;
     } else if (1) {
-        __auto_type _ = _t7872;
+        __auto_type _ = _t7889;
         return false;
     }
 #line 61 "src/infer.tr"
@@ -173,14 +173,14 @@ __attribute__((hot)) void _i_collect(Program* prog, List_ptr* fns, List_TrStr* f
 #line 73 "src/infer.tr"
         if ((decl_files->len == prog->decls->len)) {
 #line 73 "src/infer.tr"
-            TrStr _strtmp_t7873 = List_TrStr_get(decl_files, i);
+            TrStr _strtmp_t7890 = List_TrStr_get(decl_files, i);
             _tr_str_release(df);
-            df = _strtmp_t7873;
+            df = _strtmp_t7890;
         }
 #line 74 "src/infer.tr"
-        __auto_type _t7874 = _TR_PTR_DEREF(((Decl*)List_ptr_get(prog->decls, i)));
-        if (_t7874.tag == Decl_DFunction) {
-            __auto_type f = _t7874.data.DFunction.func;
+        __auto_type _t7891 = _TR_PTR_DEREF(((Decl*)List_ptr_get(prog->decls, i)));
+        if (_t7891.tag == Decl_DFunction) {
+            __auto_type f = _t7891.data.DFunction.func;
 #line 76 "src/infer.tr"
             if (_i_candidate(f)) {
 #line 77 "src/infer.tr"
@@ -188,8 +188,8 @@ __attribute__((hot)) void _i_collect(Program* prog, List_ptr* fns, List_TrStr* f
 #line 78 "src/infer.tr"
                 List_TrStr_append(files, df);
             }
-        } else if (_t7874.tag == Decl_DClass) {
-            __auto_type c = _t7874.data.DClass.cls;
+        } else if (_t7891.tag == Decl_DClass) {
+            __auto_type c = _t7891.data.DClass.cls;
 #line 80 "src/infer.tr"
             long long mi = 0LL;
 #line 81 "src/infer.tr"
@@ -204,8 +204,8 @@ __attribute__((hot)) void _i_collect(Program* prog, List_ptr* fns, List_TrStr* f
 #line 85 "src/infer.tr"
                 mi = (mi + 1LL);
             }
-        } else if (_t7874.tag == Decl_DActor) {
-            __auto_type c2 = _t7874.data.DActor.cls;
+        } else if (_t7891.tag == Decl_DActor) {
+            __auto_type c2 = _t7891.data.DActor.cls;
 #line 87 "src/infer.tr"
             long long mi2 = 0LL;
 #line 88 "src/infer.tr"
@@ -220,8 +220,8 @@ __attribute__((hot)) void _i_collect(Program* prog, List_ptr* fns, List_TrStr* f
 #line 92 "src/infer.tr"
                 mi2 = (mi2 + 1LL);
             }
-        } else if (_t7874.tag == Decl_DExtend) {
-            __auto_type methods = _t7874.data.DExtend.methods;
+        } else if (_t7891.tag == Decl_DExtend) {
+            __auto_type methods = _t7891.data.DExtend.methods;
 #line 94 "src/infer.tr"
             long long mi3 = 0LL;
 #line 95 "src/infer.tr"
@@ -237,7 +237,7 @@ __attribute__((hot)) void _i_collect(Program* prog, List_ptr* fns, List_TrStr* f
                 mi3 = (mi3 + 1LL);
             }
         } else if (1) {
-            __auto_type _ = _t7874;
+            __auto_type _ = _t7891;
             /* pass */
         }
 #line 101 "src/infer.tr"
@@ -306,8 +306,8 @@ __attribute__((hot)) List_TrStr* infer_return_types(Program* prog, List_TrStr* d
 #line 131 "src/infer.tr"
             if (((List_i64_get(done, m) == 0LL) && (((unsigned long long)(((FunctionDef*)List_ptr_get(fns, m))->ret_ty)) == ((unsigned long long)(0LL))))) {
 #line 132 "src/infer.tr"
-                __auto_type _asg_t7879 = _i_box(AstType_init(_tr_str_lit_len("__unk", 5LL)));
-                ((FunctionDef*)List_ptr_get(fns, m))->ret_ty = _asg_t7879;
+                __auto_type _asg_t7896 = _i_box(AstType_init(_tr_str_lit_len("__unk", 5LL)));
+                ((FunctionDef*)List_ptr_get(fns, m))->ret_ty = _asg_t7896;
             }
 #line 133 "src/infer.tr"
             m = (m + 1LL);
@@ -321,21 +321,21 @@ __attribute__((hot)) List_TrStr* infer_return_types(Program* prog, List_TrStr* d
 #line 138 "src/infer.tr"
         while ((ci < prog->decls->len)) {
 #line 139 "src/infer.tr"
-            __auto_type _t7883 = _TR_PTR_DEREF(((Decl*)List_ptr_get(prog->decls, ci)));
-            if (_t7883.tag == Decl_DClass) {
-                __auto_type cd = _t7883.data.DClass.cls;
+            __auto_type _t7900 = _TR_PTR_DEREF(((Decl*)List_ptr_get(prog->decls, ci)));
+            if (_t7900.tag == Decl_DClass) {
+                __auto_type cd = _t7900.data.DClass.cls;
 #line 141 "src/infer.tr"
                 List_ptr_append(cls_defs, _tr_obj_retain(cd));
 #line 142 "src/infer.tr"
                 List_i64_append(cls_lens, cd->methods->len);
-            } else if (_t7883.tag == Decl_DActor) {
-                __auto_type cd2 = _t7883.data.DActor.cls;
+            } else if (_t7900.tag == Decl_DActor) {
+                __auto_type cd2 = _t7900.data.DActor.cls;
 #line 144 "src/infer.tr"
                 List_ptr_append(cls_defs, _tr_obj_retain(cd2));
 #line 145 "src/infer.tr"
                 List_i64_append(cls_lens, cd2->methods->len);
             } else if (1) {
-                __auto_type _ = _t7883;
+                __auto_type _ = _t7900;
                 /* pass */
             }
 #line 147 "src/infer.tr"
@@ -350,9 +350,9 @@ __attribute__((hot)) List_TrStr* infer_return_types(Program* prog, List_TrStr* d
 #line 151 "src/infer.tr"
         sema->heap_boxes_tuples = boxes;
 #line 152 "src/infer.tr"
-        TrStr _sfo_t7884 = sema->current_file;
+        TrStr _sfo_t7901 = sema->current_file;
         sema->current_file = _tr_str_retain(input_path);
-        _tr_str_release(_sfo_t7884);
+        _tr_str_release(_sfo_t7901);
 #line 153 "src/infer.tr"
         sema->infer_mode = true;
 #line 154 "src/infer.tr"
@@ -360,18 +360,18 @@ __attribute__((hot)) List_TrStr* infer_return_types(Program* prog, List_TrStr* d
 #line 155 "src/infer.tr"
         while ((dfi < decl_files->len)) {
 #line 156 "src/infer.tr"
-            ({ TrStr _ord_t7885 = (List_TrStr_get(decl_files, dfi)); List_TrStr_append(sema->decl_files, _ord_t7885); _tr_str_release(_ord_t7885); });
+            ({ TrStr _ord_t7902 = (List_TrStr_get(decl_files, dfi)); List_TrStr_append(sema->decl_files, _ord_t7902); _tr_str_release(_ord_t7902); });
 #line 157 "src/infer.tr"
             dfi = (dfi + 1LL);
         }
 #line 158 "src/infer.tr"
-        { __auto_type _ds_t7886 = Sema_analyze(sema, prog); _tr_obj_release(_ds_t7886, _trdrop_HirProgram); }
+        { __auto_type _ds_t7903 = Sema_analyze(sema, prog); _tr_obj_release(_ds_t7903, _trdrop_HirProgram); }
 #line 159 "src/infer.tr"
         ci = 0LL;
 #line 160 "src/infer.tr"
         while ((ci < cls_defs->len)) {
 #line 161 "src/infer.tr"
-            while (({ __auto_type _ord_t7887 = (((ClassDef*)List_ptr_get(cls_defs, ci))->methods->len); __auto_type _wr = ((_ord_t7887 > List_i64_get(cls_lens, ci))); _wr; })) {
+            while (({ __auto_type _ord_t7904 = (((ClassDef*)List_ptr_get(cls_defs, ci))->methods->len); __auto_type _wr = ((_ord_t7904 > List_i64_get(cls_lens, ci))); _wr; })) {
 #line 161 "src/infer.tr"
                 ((FunctionDef*)List_ptr_pop(((ClassDef*)List_ptr_get(cls_defs, ci))->methods));
             }
@@ -385,8 +385,8 @@ __attribute__((hot)) List_TrStr* infer_return_types(Program* prog, List_TrStr* d
 #line 166 "src/infer.tr"
             if (((((unsigned long long)(((FunctionDef*)List_ptr_get(fns, m))->ret_ty)) != ((unsigned long long)(0LL))) && _tr_str_eqv((_TR_PTR_DEREF(((FunctionDef*)List_ptr_get(fns, m))->ret_ty)->name), (_tr_str_lit_len("__unk", 5LL))))) {
 #line 167 "src/infer.tr"
-                __auto_type _asg_t7888 = (AstType**)(0LL);
-                ((FunctionDef*)List_ptr_get(fns, m))->ret_ty = _asg_t7888;
+                __auto_type _asg_t7905 = (AstType**)(0LL);
+                ((FunctionDef*)List_ptr_get(fns, m))->ret_ty = _asg_t7905;
             }
 #line 168 "src/infer.tr"
             m = (m + 1LL);
@@ -418,8 +418,8 @@ __attribute__((hot)) List_TrStr* infer_return_types(Program* prog, List_TrStr* d
 #line 179 "src/infer.tr"
                 if (((st == 0LL) || (st == 1LL))) {
 #line 180 "src/infer.tr"
-                    __auto_type _asg_t7889 = ((AstType**)List_ptr_get(sema->infer_res_ty, r));
-                    ((FunctionDef*)List_ptr_get(fns, idx))->ret_ty = _asg_t7889;
+                    __auto_type _asg_t7906 = ((AstType**)List_ptr_get(sema->infer_res_ty, r));
+                    ((FunctionDef*)List_ptr_get(fns, idx))->ret_ty = _asg_t7906;
 #line 181 "src/infer.tr"
                     List_i64_set(done, idx, 1LL);
 #line 182 "src/infer.tr"
@@ -435,7 +435,7 @@ __attribute__((hot)) List_TrStr* infer_return_types(Program* prog, List_TrStr* d
 #line 188 "src/infer.tr"
                     changed = true;
 #line 189 "src/infer.tr"
-                    ({ __auto_type _ord_t7890 = (({ TrStr _tr_cl = (List_TrStr_get(files, idx)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(":", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _ord_t7891 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t7890); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(((FunctionDef*)List_ptr_get(fns, idx))->line)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": [R-2] the returns of '", 24LL))); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _ord_t7892 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t7891); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (rf->name)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("' have different types.\n      FIX: make every `return` yield the same type, or write the return type: `def ", 107LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t7893 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t7892); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (rf->name)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(...) -> T:`", 12LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(msgs, _at_t7893); _tr_str_release(_at_t7893); });
+                    ({ __auto_type _ord_t7907 = (({ TrStr _tr_cl = (List_TrStr_get(files, idx)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(":", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _ord_t7908 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t7907); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(((FunctionDef*)List_ptr_get(fns, idx))->line)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": [R-2] the returns of '", 24LL))); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _ord_t7909 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t7908); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (rf->name)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("' have different types.\n      FIX: make every `return` yield the same type, or write the return type: `def ", 107LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t7910 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t7909); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (rf->name)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(...) -> T:`", 12LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(msgs, _at_t7910); _tr_str_release(_at_t7910); });
                 }
             }
 #line 190 "src/infer.tr"
@@ -452,7 +452,7 @@ __attribute__((hot)) List_TrStr* infer_return_types(Program* prog, List_TrStr* d
 #line 193 "src/infer.tr"
         if ((List_i64_get(done, u) == 0LL)) {
 #line 194 "src/infer.tr"
-            ({ __auto_type _ord_t7894 = (({ TrStr _tr_cl = (List_TrStr_get(files, u)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(":", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _ord_t7895 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t7894); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(((FunctionDef*)List_ptr_get(fns, u))->line)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": [R-2] cannot infer the return type of '", 41LL))); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _ord_t7896 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t7895); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (((FunctionDef*)List_ptr_get(fns, u))->name)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("' (it depends on itself or on a value whose type is not known).\n      FIX: write the return type: `def ", 103LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t7897 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t7896); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (((FunctionDef*)List_ptr_get(fns, u))->name)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(...) -> T:`", 12LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(msgs, _at_t7897); _tr_str_release(_at_t7897); });
+            ({ __auto_type _ord_t7911 = (({ TrStr _tr_cl = (List_TrStr_get(files, u)); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(":", 1LL))); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _ord_t7912 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t7911); TrStr _tr_cr = (_tr_str_wrap(_tr_int_to_str((long long)(((FunctionDef*)List_ptr_get(fns, u))->line)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, _tr_cr); _tr_str_release(_tr_cl); _tr_str_release(_tr_cr); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(": [R-2] cannot infer the return type of '", 41LL))); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _ord_t7913 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t7912); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (((FunctionDef*)List_ptr_get(fns, u))->name)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("' (it depends on itself or on a value whose type is not known).\n      FIX: write the return type: `def ", 103LL))); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _at_t7914 = (({ TrStr _tr_cl = (({ TrStr _tr_cl = (_ord_t7913); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (((FunctionDef*)List_ptr_get(fns, u))->name)); _tr_str_release(_tr_cl); _tr_cres; })); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len("(...) -> T:`", 12LL))); _tr_str_release(_tr_cl); _tr_cres; })); List_TrStr_append(msgs, _at_t7914); _tr_str_release(_at_t7914); });
         }
 #line 195 "src/infer.tr"
         u = (u + 1LL);
