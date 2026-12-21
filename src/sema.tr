@@ -9256,6 +9256,35 @@ extend Sema:
                 return seen
             case _: return false
 
+    # `return r.ok` for a `Result` local `r` whose Ok payload is a `str` or a plain class instance: the name `r`
+    # ("" when `rv` is not that shape). The payload is read into a temporary (a retained reference of its own),
+    # `r` is released (its box / payload reference), then the temporary is returned. Before, the returned
+    # expression reading `r` kept `r` out of the drops and the Result's reference leaked on every such return
+    # (std Version.init, the `if r.is_ok: return r.ok` idiom).
+    pub def _ret_result_payload_name(self, rv: Pointer[HirExpr]) -> str:
+        if rv as usize == 0 as usize or _is_invalid_ptr(rv as usize): return ""
+        match rv.read():
+            case HirExpr.EPropAccess(po, pp, _):
+                if pp != "ok" or po as usize == 0 as usize or _is_invalid_ptr(po as usize): return ""
+                mut rn = ""
+                match po.read():
+                    case HirExpr.EIdent(en, _, _): rn = en
+                    case _: return ""
+                mut ot = hir_expr_type(po)
+                if ot as usize == 0 as usize or ot.name != "Result" or ot.is_borrow: return ""
+                mut pt = hir_expr_type(rv)
+                if pt as usize == 0 as usize or pt.is_borrow: return ""
+                if pt.name == "str": return rn
+                if not self.classes.contains(pt.name) or self._is_builtin_coll_ty(pt) or pt.args.len != 0: return ""
+                mut pc = self.classes.get(pt.name)
+                if pc.generics.len > 0: return ""
+                mut pmi = 0
+                while pmi < pc.methods.len:
+                    if pc.methods.get(pmi).name == "free": return ""
+                    pmi = pmi + 1
+                return rn
+            case _: return ""
+
     pub def _ret_elab_coll(self, rv: Pointer[HirExpr], nm: str) -> bool:
         if rv as usize == 0 as usize: return false
         match rv.read():
@@ -12077,7 +12106,8 @@ extend Sema:
                                         # A class result of a compiled user call (`return p.parse()`) is a reference of its own
                                         # (every non-`-> ref` function hands back +1), so it is computed first too.
                                         mut ret_is_obj_val = self._ret_user_obj_call(prim_ret)
-                                        if ((ret_is_str_val or ret_is_obj_val or self.is_primitive_name(prim_ty.name)) and prim_ty.name != "void" and prim_ty.name != "None" and prim_ty.name != "lambda") or self._ret_scalar_ctor(prim_ret):
+                                        mut ret_res_nm = self._ret_result_payload_name(prim_ret)
+                                        if ((ret_is_str_val or ret_is_obj_val or ret_res_nm != "" or self.is_primitive_name(prim_ty.name)) and prim_ty.name != "void" and prim_ty.name != "None" and prim_ty.name != "lambda") or self._ret_scalar_ctor(prim_ret):
                                             mut all_drops = HirBlock.init()
                                             self.append_drops_from_excl_multi(all_drops, ret_from, Vec[str].init(1))
                                             # Drops that were NOT excluded before behave exactly as they
@@ -12102,7 +12132,7 @@ extend Sema:
                                                         # is outside every loop: a later loop statement can then never have
                                                         # moved/aliased the local before this exit runs (bug log D1-5).
                                                         mut ret_free_ok = self.loop_scope_base.len == 0 and self.classes.contains(adt) and self.class_has_free(adt) and self._early_exit_drop_class_ok(adt)
-                                                        if was_excl and not self._early_exit_drop_ok(adt) and not ret_free_ok: keep_d = false
+                                                        if was_excl and not self._early_exit_drop_ok(adt) and not ret_free_ok and not (adt == "Result" and adn == ret_res_nm): keep_d = false
                                                     case _: pass
                                                 if keep_d: pre_drops.push(ad)
                                                 adi = adi + 1
