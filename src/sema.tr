@@ -6777,7 +6777,11 @@ extend Sema:
                 # a method of a generic template returning its type parameter is keyed `Class.method`
                 # (the bare name is shared by every method of that name, so one borrowing `get` would
                 # decide for all of them)
-                if self._ret_is_generic_param(f): keys.push(f.class_name + "." + f.name)
+                # A class method listed in `hp.functions` is keyed `Class.method` too: under its bare name every method
+                # called `connect` / `parse` / `open` shared one verdict with every free function of that name, and a
+                # single borrowing one turned the others into "borrowed" (their fresh results were then retained again
+                # at the store site and leaked).
+                if f.class_name != "" or self._ret_is_generic_param(f): keys.push(f.class_name + "." + f.name)
                 else: keys.push(f.name)
                 fns.push(f)
             fi = fi + 1
