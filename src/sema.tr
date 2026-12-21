@@ -7552,6 +7552,14 @@ extend Sema:
                             if self.fn_param_consumes_c.contains(bk2) and not self.fn_param_consumes_c.get(bk2):
                                 hp.borrow_params.push(bc.name + "." + bm.name + "#" + (bpj - 1).to_str())
                             bpj = bpj + 1
+                    elif not dup and not bm.is_async and bm.decorators.len == 0 and bm.generics.len == 0 and bm.params.len > 0 and not bm.is_extern:
+                        # A static method (no `self`): the call-site argument index is the parameter index.
+                        mut bpj3 = 0
+                        while bpj3 < bm.params.len:
+                            mut bk3 = bc.name + "." + bm.name + "#" + bpj3.to_str()
+                            if self.fn_param_consumes_c.contains(bk3) and not self.fn_param_consumes_c.get(bk3):
+                                hp.borrow_params.push(bk3)
+                            bpj3 = bpj3 + 1
                     bmi = bmi + 1
             bci = bci + 1
 
@@ -9115,7 +9123,7 @@ extend Sema:
                         # `return f(nm) + 1`: a scalar result cannot alias nm, so compute it into a
                         # temporary first, release nm, then return the temporary (drop elaboration).
                         mut ert = hir_expr_type(rv)
-                        if (self.is_primitive_name(ert.name) and ert.name != "str" and ert.name != "void" and ert.name != "None" and ert.name != "lambda" and ert.name != "") or (cn.ends_with("#rc") and self._ret_elab_coll(rv, nm)) or self._ret_scalar_ctor(rv) or self._ret_tuple_scalar_reads(rv, nm):
+                        if (self.is_primitive_name(ert.name) and ert.name != "str" and ert.name != "void" and ert.name != "None" and ert.name != "lambda" and ert.name != "") or (cn.ends_with("#rc") and (self._ret_elab_coll(rv, nm) or self._ret_call_borrows(rv, nm))) or self._ret_scalar_ctor(rv) or self._ret_tuple_scalar_reads(rv, nm):
                             self.do_temp_ctr = self.do_temp_ctr + 1
                             mut ert_n = "_trret" + self.do_temp_ctr.to_str()
                             b.stmts.remove(k)
@@ -9266,6 +9274,57 @@ extend Sema:
                 return seen
             case _: return self._res_ctor_of(rv, nm)
 
+    # `return f(nm, ..)` / `return C.make(.., nm)`: a collection local that is only handed to parameters the
+    # callee provably BORROWS (collection-mode summary: a store into a field / tuple / return takes its own
+    # reference) and whose result is a plain class / str instance, not a collection that could alias it.
+    # The call is computed into a temporary, nm released, the temporary returned (like `return (nm, k)`).
+    pub def _ret_call_borrows(self, rv: Pointer[HirExpr], nm: str) -> bool:
+        mut saved = self.fn_param_consumes
+        self.fn_param_consumes = self.fn_param_consumes_c
+        self.pc_coll_mode = true
+        self.pc_alias_consumes = true
+        mut r = self._ret_call_borrows_in_mode(rv, nm)
+        self.pc_coll_mode = false
+        self.pc_alias_consumes = false
+        self.fn_param_consumes = saved
+        return r
+
+    # Same, with the collection-mode summaries already selected (called from the consumption walk).
+    pub def _ret_call_borrows_in_mode(self, rv: Pointer[HirExpr], nm: str) -> bool:
+        if rv as usize == 0 as usize or _is_invalid_ptr(rv as usize): return false
+        mut rt = hir_expr_type(rv)
+        if not (rt.name == "str" or (self.classes.contains(rt.name) and not self._is_builtin_coll_ty(rt) and rt.args.len == 0)): return false
+        mut ok = false
+        match rv.read():
+            case HirExpr.ECall(callee, _, _):
+                match callee.read():
+                    case HirExpr.EIdent(cn, _, _):
+                        ok = self.fn_defs.contains(cn) or self.classes.contains(cn)
+                    case _: pass
+            case HirExpr.EMethodCall(obj, _, _, _):
+                match obj.read():
+                    case HirExpr.EIdent(on, _, _):
+                        ok = self.classes.contains(on) and not self.is_local_var(on)
+                    case _: pass
+            case _: pass
+        if not ok: return false
+        if self._param_consumed_in_expr(nm, rv): return false
+        # nm may appear only as a bare argument (never nested inside an argument expression)
+        mut args = Vec[Pointer[HirExpr]].init(0)
+        match rv.read():
+            case HirExpr.ECall(_, a1, _): args = a1
+            case HirExpr.EMethodCall(_, _, a2, _): args = a2
+            case _: pass
+        mut seen = false
+        mut i = 0
+        while i < args.len:
+            if self._pc_is_ident(args.get(i), nm):
+                if not self._is_builtin_coll_ty(hir_expr_type(args.get(i))): return false
+                seen = true
+            elif not self._term_expr_ok(args.get(i), nm): return false
+            i = i + 1
+        return seen
+
     # `Ok(<scalar>)` / `Err(<scalar>)` / `Result.Ok(<scalar>)`: the built Result holds no reference to any local, so it
     # can be computed into a temporary first, the local released, and the temporary returned.
     pub def _ret_scalar_ctor(self, rv: Pointer[HirExpr]) -> bool:
@@ -9397,6 +9456,16 @@ extend Sema:
                 if m == "init" or m == "new": return true
                 mut mkey = hir_expr_type(obj).name + "." + m
                 if self.fn_ret_owned.contains(mkey) and self.fn_ret_owned.get(mkey): return true
+            case HirExpr.EBinOp(bo, bl, _, _):
+                # `a + b` on a class with a user `__add__` returning an owned instance
+                mut bd = _op_dunder_name(bo)
+                if bd != "":
+                    mut bkey = hir_expr_type(bl).name + "." + bd
+                    if self.fn_ret_owned.contains(bkey) and self.fn_ret_owned.get(bkey): return true
+            case HirExpr.EUnaryOp(uo, ue, _):
+                if uo == "-":
+                    mut ukey = hir_expr_type(ue).name + ".__neg__"
+                    if self.fn_ret_owned.contains(ukey) and self.fn_ret_owned.get(ukey): return true
             case _: pass
         return false
 
@@ -9467,7 +9536,7 @@ extend Sema:
             if nm_referenced:
                 # `return (nm, k)` / `return Ok(nm)`: the tuple / Result takes its own reference to the
                 # collection, so build it into a temporary, release nm, then return the temporary.
-                if (cn.ends_with("#rc") and self._ret_elab_coll(term_val, nm)) or self._ret_scalar_ctor(term_val) or self._ret_tuple_scalar_reads(term_val, nm):
+                if (cn.ends_with("#rc") and (self._ret_elab_coll(term_val, nm) or self._ret_call_borrows(term_val, nm))) or self._ret_scalar_ctor(term_val) or self._ret_tuple_scalar_reads(term_val, nm):
                     match last.read():
                         case HirStmt.SReturn(_):
                             mut rty = hir_expr_type(term_val)
@@ -9695,6 +9764,7 @@ extend Sema:
                 if self.pc_coll_mode and hir_expr_type(e).name == "str": return self._param_consumed_in_expr(pname, e)
                 if self.pc_coll_mode and self._pc_is_call_of(e, pname): return self._pc_call_args_ref(e, pname)
                 if self.pc_strict: return self._pc_bare_refs(e, pname) or self._param_consumed_in_expr(pname, e)
+                if self.pc_coll_mode and self._ret_call_borrows_in_mode(e, pname): return false
                 return self._pc_refs(e, pname)
             case HirStmt.SRaise(e):
                 if not self._pc_owns_return(e): return self._param_consumed_in_expr(pname, e)

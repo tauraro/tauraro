@@ -150,3 +150,12 @@ tests/lang/157_inference.tr
 tests/regression/enum_payload_drop.tr
 tests/regression/gen_multi_let_fresh_obj_arg.tr
 tests/lang/leak_core_misc.tr
+tests/lang/09_yaml.tr
+tests/lang/10_cli.tr
+tests/lang/36_lru.tr
+tests/lang/49_dotenv.tr
+tests/lang/111_collections3.tr
+tests/regression/fresh_operand_dunder_release.tr
+tests/regression/return_call_borrows_coll.tr
+tests/regression/intrinsic_str_arg_release.tr
+tests/regression/raise_releases_locals_data.tr

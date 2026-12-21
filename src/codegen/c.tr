@@ -6324,6 +6324,18 @@ pub class CGenerator:
                         if self.classes.contains(rn): rt = rn
                     case _: pass
                 return self._fn_owned_lookup(rt + "." + m)
+            case HirExpr.EBinOp(bo, bl, _, _):
+                # a user `__add__` / `__mul__` ... that returns an owned instance
+                mut bd = self._op_dunder_name(bo)
+                if bd == "": return false
+                mut bcn = self.mono_cls_name_for(hir_expr_type(bl))
+                if not self.classes.contains(bcn) or not self.has_method(bcn, bd): return false
+                return self._fn_owned_lookup(bcn + "." + bd)
+            case HirExpr.EUnaryOp(uo, ue, _):
+                if uo != "-": return false
+                mut ucn = self.mono_cls_name_for(hir_expr_type(ue))
+                if not self.classes.contains(ucn) or not self.has_method(ucn, "__neg__"): return false
+                return self._fn_owned_lookup(ucn + ".__neg__")
             case _: return false
 
     # True for an EMethodCall that is NOT proven owned (_obj_expr_owns_ref) and
@@ -7046,6 +7058,13 @@ pub class CGenerator:
             if dn_lt.args.len == 0 and self.type_subst.contains(dn_lt.name): dn_lt = AstType.init(self.resolve_generic_tyname(dn_lt.name))
             mut mono_l = self.mono_cls_name_for(dn_lt)
             if self.has_method(mono_l, dunder):
+                # A FRESH class operand (`Big.of(6) * Big.of(7)`, a nested `a + b + c`) is borrowed by the
+                # operator and owned by no one: bind it to a temp the statement releases (both operands are
+                # bound, so evaluation order stays left to right).
+                if self._is_fresh_obj_expr(l) or self._is_fresh_obj_expr(r):
+                    mut _bl = self._bind_op_operand(l, ls)
+                    mut _br = self._bind_op_operand(r, rs)
+                    return self.cls_method_c_call(mono_l, dunder, _bl, _br)
                 return self.cls_method_c_call(mono_l, dunder, ls, rs)
         if op == "**":
             if _is_float_type(lt_n) or _is_float_type(rt_n) or _hir_neg_int_lit(r): return "pow((double)(" + ls + "), (double)(" + rs + "))"
@@ -7183,6 +7202,28 @@ pub class CGenerator:
             return head + "if (" + ov + ") " + res + " = " + pick + "; " + res + "; })"
         return head + "if (__builtin_expect(" + ov + ", 0)) _tr_overflow_trap(\"" + op + "\"); " + res + "; })"
 
+    # Bind an operand of an operator-dunder call to a statement temp; a fresh class instance is released
+    # when the statement ends.
+    pub def _bind_op_operand(self, e: Pointer[HirExpr], es: str) -> str:
+        mut tn = hir_expr_type(e).name
+        mut tmp = "_bop" + self.next_temp()
+        self.wrap_temp_decls.push(self.type_to_c(hir_expr_type(e)) + " " + tmp + " = (" + es + ")")
+        if self._is_fresh_obj_expr(e):
+            self.wrap_obj_names.push(tmp)
+            self.wrap_obj_drops.push(self.obj_drop_fn(tn))
+        return tmp
+
+    # The dunder method an operator dispatches to on a class operand ("" when none).
+    pub def _op_dunder_name(self, op: str) -> str:
+        if op == "+": return "__add__"
+        if op == "-": return "__sub__"
+        if op == "*": return "__mul__"
+        if op == "/": return "__truediv__"
+        if op == "%": return "__mod__"
+        if op == "**": return "__pow__"
+        if op == "//": return "__floordiv__"
+        return ""
+
     pub def gen_unary(self, op: str, expr: Pointer[HirExpr]) -> str:
         mut inner = self.gen_expr(expr)
         mut ty_n: str = hir_expr_type(expr).name
@@ -7191,6 +7232,7 @@ pub class CGenerator:
                 return "(!(" + self.cls_method_c_call(ty_n, "__bool__", inner, "") + "))"
             return "(!" + inner + ")"
         if op == "-" and self.has_method(ty_n, "__neg__"):
+            if self._is_fresh_obj_expr(expr): inner = self._bind_op_operand(expr, inner)
             return self.cls_method_c_call(ty_n, "__neg__", inner, "")
         if op == "+" and self.has_method(ty_n, "__pos__"):
             return self.cls_method_c_call(ty_n, "__pos__", inner, "")
@@ -7677,7 +7719,7 @@ pub class CGenerator:
                 mut ord_t_n: str = hir_expr_type(args.get(0)).name
                 if ord_t_n == "char": return "((long long)(unsigned char)(" + self.gen_expr(args.get(0)) + "))"
                 # str arg: a TrStr can't be subscripted — materialize the C string first.
-                return "((long long)(unsigned char)_tr_strz(" + self.gen_expr(args.get(0)) + ")[0])"
+                return "((long long)(unsigned char)" + self.strz(self.gen_intr_str(args.get(0))) + "[0])"
             return "0LL"
         if base_callee == "chr":
             if args.len > 0: return "((char)(" + self.gen_expr(args.get(0)) + "))"
@@ -8840,6 +8882,18 @@ pub class CGenerator:
         if _is_invalid_ptr(e as usize): return false
         if not self.is_heap_class_tn(self.resolve_generic_tyname(hir_expr_type(e).name)): return false
         match e.read():
+            case HirExpr.EBinOp(bo, bl, _, _):
+                # `a + b` dispatching to a user `__add__` that returns an owned instance
+                mut bd = self._op_dunder_name(bo)
+                if bd == "": return false
+                mut bcn = self.mono_cls_name_for(hir_expr_type(bl))
+                if not self.classes.contains(bcn) or not self.has_method(bcn, bd): return false
+                return self._fn_owned_or_plus1(bcn + "." + bd)
+            case HirExpr.EUnaryOp(uo, ue, _):
+                if uo != "-": return false
+                mut ucn = self.mono_cls_name_for(hir_expr_type(ue))
+                if not self.classes.contains(ucn) or not self.has_method(ucn, "__neg__"): return false
+                return self._fn_owned_or_plus1(ucn + ".__neg__")
             case HirExpr.ECall(callee, _, ce_bty):
                 if ce_bty.is_borrow: return false
                 match callee.read():
@@ -8886,6 +8940,18 @@ pub class CGenerator:
             if cur == parent: return true
             depth = depth + 1
         return false
+
+    # An argument of a runtime intrinsic that only READS its `str` operand: a freshly produced
+    # (owned, rc=1) string is bound to a temp the statement's flush_wraps releases, otherwise a
+    # `Env.set_var(k, d[k])` / `Process.system(f())` leaked the retained operand.
+    pub def gen_intr_str(self, a: Pointer[HirExpr]) -> str:
+        mut a_s = self.gen_expr(a)
+        if _is_str_type(self.resolve_generic_prim(hir_expr_type(a).name)) and self._is_fresh_str_expr(a):
+            mut tmp = "_at" + self.next_temp()
+            self.wrap_temp_decls.push("TrStr " + tmp + " = (" + a_s + ")")
+            self.wrap_temp_names.push(tmp)
+            return tmp
+        return a_s
 
     # gen_args with an optional per-argument C cast prefix (casts.get(i), "" = none) —
     # used to upcast a subclass instance passed where the callee declares the parent
@@ -9103,7 +9169,11 @@ pub class CGenerator:
         # temporary released after the statement: a method that returns `self` retains it, so the
         # intermediate +1 of every link of the chain would otherwise leak.
         # Only when the result cannot borrow from the receiver (a retained class instance, a scalar, a str).
-        if self._is_fresh_obj_expr(obj) and (self._result_independent_of_recv(call_ty) or (call_ty.name == "Option" and self.opt_owned.contains(hir_expr_type(obj).name + "." + method) and self.opt_owned.get(hir_expr_type(obj).name + "." + method))):
+        mut _fresh_coll_res = false
+        if not call_ty.is_borrow and self._is_builtin_coll_tn(call_ty.name):
+            mut _fcr_k = hir_expr_type(obj).name + "." + method
+            _fresh_coll_res = self.coll_fresh.contains(_fcr_k) and self.coll_fresh.get(_fcr_k)
+        if self._is_fresh_obj_expr(obj) and (_fresh_coll_res or self._result_independent_of_recv(call_ty) or (call_ty.name == "Option" and self.opt_owned.contains(hir_expr_type(obj).name + "." + method) and self.opt_owned.get(hir_expr_type(obj).name + "." + method))):
             obj = self.order_operand(obj, true)
         elif self._is_builtin_coll_tn(hir_expr_type(obj).name) and self._coll_expr_fresh(obj) and self.coll_desc(hir_expr_type(obj)) != "":
             # `f().len()` / `make_list().contains(x)`: a fresh collection used only as the receiver of a
@@ -9357,7 +9427,7 @@ pub class CGenerator:
 
         # Str.join static call: Str.join(parts, sep) -> _tr_trstr_join((List_TrStr*)parts, sep)
         if obj_s == "Str" and method == "join":
-            if args.len >= 2: return "_tr_trstr_join((List_TrStr*)" + self.gen_expr(args.get(0)) + ", " + self.strz(self.gen_expr(args.get(1))) + ")"
+            if args.len >= 2: return "_tr_trstr_join((List_TrStr*)" + self.gen_expr(args.get(0)) + ", " + self.strz(self.gen_intr_str(args.get(1))) + ")"
             if args.len == 1: return "_tr_trstr_join((List_TrStr*)" + self.gen_expr(args.get(0)) + ", \"\")"
 
         # str primitive method dispatch - "hello".trim() -> _tr_str_strip("hello")
@@ -10114,24 +10184,24 @@ pub class CGenerator:
             if method == "platform":   return "(_tr_is_windows() ? _tr_str_lit(\"windows\") : _tr_str_lit(\"linux\"))"
         if obj_s == "Process" or class_name == "Process":
             if method == "system" and args.len > 0:
-                return "_tr_system(" + self.strz(self.gen_expr(args.get(0))) + ")"
+                return "_tr_system(" + self.strz(self.gen_intr_str(args.get(0))) + ")"
             if method == "shell_output" and args.len > 0:
-                return self.wrapstr("_tr_popen_read(" + self.strz(self.gen_expr(args.get(0))) + ")")
+                return self.wrapstr("_tr_popen_read(" + self.strz(self.gen_intr_str(args.get(0))) + ")")
             if method == "exit" and args.len > 0:
                 return "_tr_exit(" + self.gen_expr(args.get(0)) + ")"
         if obj_s == "Env" or class_name == "Env":
             if method == "get_var" and args.len > 0:
-                return "_tr_str_lit(_tr_getenv(" + self.strz(self.gen_expr(args.get(0))) + "))"
+                return "_tr_str_lit(_tr_getenv(" + self.strz(self.gen_intr_str(args.get(0))) + "))"
             if method == "set_var" and args.len > 1:
-                return "_tr_setenv(" + self.strz(self.gen_expr(args.get(0))) + ", " + self.strz(self.gen_expr(args.get(1))) + ")"
+                return "_tr_setenv(" + self.strz(self.gen_intr_str(args.get(0))) + ", " + self.strz(self.gen_intr_str(args.get(1))) + ")"
         if obj_s == "Hash" or class_name == "Hash":
             if method == "sha256" and args.len > 0:
-                return self.wrapstr("_tr_sha256_hex(" + self.strz(self.gen_expr(args.get(0))) + ")")
+                return self.wrapstr("_tr_sha256_hex(" + self.strz(self.gen_intr_str(args.get(0))) + ")")
             if method == "md5" and args.len > 0:
-                return self.wrapstr("_tr_md5_hex(" + self.strz(self.gen_expr(args.get(0))) + ")")
+                return self.wrapstr("_tr_md5_hex(" + self.strz(self.gen_intr_str(args.get(0))) + ")")
         if obj_s == "File" or class_name == "File":
             if method == "dir_exists" and args.len > 0:
-                return "_tr_dir_exists(" + self.strz(self.gen_expr(args.get(0))) + ")"
+                return "_tr_dir_exists(" + self.strz(self.gen_intr_str(args.get(0))) + ")"
 
         # Static call: Task.init(...) - obj is a type-name ident, hir_expr_type returns void/empty.
         # Recover class_name from obj_s when it matches a known user class.
@@ -10297,7 +10367,10 @@ pub class CGenerator:
             # it's a generic type parameter being substituted, which can only mean
             # this was a static reference through `T`, never a real instance value.
             if obj_s == class_name or self.type_subst.contains(obj_s):
-                return class_name + "_" + method_c + "(" + self.gen_args(args) + ")"
+                if obj_s == class_name and self.classes.get(class_name).generics.len == 0: self.call_fn_args = class_name + "." + method
+                mut _st_args = self.gen_args(args)
+                self.call_fn_args = ""
+                return class_name + "_" + method_c + "(" + _st_args + ")"
             # Check if method exists in own class; if not, fall back to base class dispatch
             mut ucls_inh: HirClass = self.classes.get(class_name)
             mut has_own_method: bool = false

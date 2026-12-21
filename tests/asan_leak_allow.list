@@ -18,14 +18,11 @@
 # tests/asan_clean.list and is gated in CI.  Remove a line when its test becomes leak-free.
 02_collections
 07_toml
-09_yaml
 105_crypto_modern
 106_x509_tls
 107_http2
 109_sys_ipc
-10_cli
 110_argparse_shlex
-111_collections3
 112_decimal_rational
 113_tensor
 114_image2
@@ -62,14 +59,12 @@
 31_log
 33_csv
 34_xml
-36_lru
 37_btree
 38_websocket
 41_bigint
 43_serialize
 46_gzip_tar
 47_text
-49_dotenv
 52_54_str_collections
 52_sys_tz
 54_async_sched
