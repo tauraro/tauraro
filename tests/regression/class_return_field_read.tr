@@ -1,0 +1,69 @@
+# tests/regression/class_return_field_read.tr
+# `return b.doc` (a class field of a plain refcounted class local) and `return f(a.n, k)` (a user call fed only
+# scalars read from a local) read the local in the returned expression. The expression is computed into a
+# temporary (it carries a reference of its own) before the local is released; before, the local was kept out of
+# the drops and leaked (std html_parse's parser state, PlusCode.recover_nearest's CodeArea).
+# Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+mut dels: List[str] = []
+
+pub class Doc:
+    pub id: int
+    pub def __del__(self):
+        dels.append("doc")
+
+pub class Builder:
+    pub doc: Doc
+    pub n: int
+    pub def __del__(self):
+        dels.append("builder")
+
+pub class Area:
+    pub lat: float
+    pub len_: int
+    pub def __del__(self):
+        dels.append("area")
+
+extend Doc:
+    pub def make(id: int) -> Doc:
+        mut d = Doc()
+        d.id = id
+        return d
+
+def new_builder(id: int) -> Builder:
+    mut b = Builder()
+    b.doc = Doc.make(id)
+    b.n = 3
+    return b
+
+def parse(id: int) -> Doc:
+    mut b = new_builder(id)
+    b.n = b.n + 1
+    return b.doc
+
+def encode(lat: float, n: int) throws str -> str:
+    if n < 0:
+        raise("bad length")
+    return f"{lat}/{n}"
+
+def decode(n: int) throws str -> Area:
+    mut a = Area()
+    a.lat = 1.5
+    a.len_ = n
+    return a
+
+def recover(n: int) throws str -> str:
+    mut a = decode(n)?
+    mut lat = a.lat + 1.0
+    return encode(lat, a.len_)
+
+def main():
+    mut t = TestRunner.init("class_return_field_read")
+    mut d = parse(9)
+    t.assert_eq_int(d.id, 9, "the field value survives its owner")
+    t.assert_eq_int(len(dels), 1, "the builder was released, the doc kept")
+    mut r: Result[str, str] = recover(4)
+    t.assert_eq_str(r.ok, "2.5/4", "recover")
+    t.assert_eq_int(len(dels), 2, "the area was released")
+    t.summary()
