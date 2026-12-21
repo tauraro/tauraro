@@ -6536,6 +6536,22 @@ pub class CGenerator:
                 case _: pass
         return true
 
+    # `f(..)?` whose Ok payload is a plain refcounted class carried by a CALL's temporary Result: the
+    # payload is the +1 the callee's return built, so a local bound to it owns that reference.
+    pub def _try_payload_owned_class(self, inner: Pointer[HirExpr], ok_ty: AstType) -> bool:
+        if _is_invalid_ptr(inner as usize): return false
+        if ok_ty.name == "" or ok_ty.is_borrow: return false
+        if not self._plain_rc_class_tn(ok_ty.name) or ok_ty.args.len > 0: return false
+        if not self.is_heap_class_tn(self.resolve_generic_tyname(ok_ty.name)): return false
+        match inner.read():
+            case HirExpr.ECall(callee, _, ce_bty):
+                if ce_bty.is_borrow: return false
+                match callee.read():
+                    case HirExpr.EIdent(cn, _, _): return not self.classes.contains(cn)
+                    case _: return false
+            case HirExpr.EMethodCall(_, _, _, me_bty): return not me_bty.is_borrow
+            case _: return false
+
     pub def _obj_store_needs_retain(self, e: Pointer[HirExpr]) -> bool:
         if _is_invalid_ptr(e as usize): return false
         match e.read():
@@ -13225,6 +13241,11 @@ pub class CGenerator:
                             else:
                                 self.w(pad + ok_c3 + " " + _safe_c_varname(n) + " = " + ok_val3 + ";\n")
                             self.decl_vars.insert(n, true)
+                            # `x = f(..)?` of a call returning `Result[PlainClass, E]`: the Ok payload is the
+                            # reference the callee's `return` built for us (+1), so the local OWNS it: released
+                            # at scope exit and handed over (not retained again) by `return x`.
+                            if self._try_payload_owned_class(inner_try3, ok_ty3):
+                                self.class_local_names.insert(n, true)
                             return
                         case _: pass
                 # EClosure in SLet: gen_closure outlines the body to closure_buf and

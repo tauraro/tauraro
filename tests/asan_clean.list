@@ -161,3 +161,4 @@ tests/regression/intrinsic_str_arg_release.tr
 tests/regression/raise_releases_locals_data.tr
 tests/lang/07_toml.tr
 tests/regression/class_rebind_wrapper_call.tr
+tests/regression/class_try_payload_owned.tr
