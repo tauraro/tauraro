@@ -1,0 +1,35 @@
+# tests/regression/str_intrinsic_fresh_arg.tr
+# A freshly built `str` (a slice, a concat) passed to `int()` / `float()` or as the argument of a `str` method
+# (`find`, `starts_with`, `replace`, ...) is a temporary the call only reads: it is released after the statement.
+# Also `return s.split_exact(",")` hands the list over without a second reference.
+# Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+def cols(s: str) -> List[str]:
+    return s.split_exact(",")
+
+def zone(s: str) -> int:
+    return int(s.slice(0, 2))
+
+def width(s: str) -> float:
+    return float(s.slice(0, 3) + ".5")
+
+def pos(s: str, t: str) -> int:
+    return t.find(s.slice(1, 2))
+
+def starts(s: str, t: str) -> bool:
+    return t.starts_with(s.slice(0, 2) + "")
+
+def swap(s: str, t: str) -> str:
+    return t.replace(s.slice(0, 1), s.slice(1, 2))
+
+def main():
+    mut t = TestRunner.init("str_intrinsic_fresh_arg")
+    mut f = cols("a,b,c")
+    t.assert_eq_int(len(f), 3, "split_exact return")
+    t.assert_eq_int(zone("42ab"), 42, "int(slice)")
+    t.assert_eq_float(width("123"), 123.5, 0.0001, "float(concat)")
+    t.assert_eq_int(pos("xyz", "ayb"), 1, "find(slice)")
+    t.assert_true(starts("ab", "abc"), "starts_with(concat)")
+    t.assert_eq_str(swap("ab", "aaa"), "bbb", "replace(slice, slice)")
+    t.summary()

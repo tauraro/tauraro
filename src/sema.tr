@@ -9099,7 +9099,7 @@ extend Sema:
                 # A builtin that builds a NEW collection (mirrors codegen _coll_expr_fresh).
                 mut frt = hir_expr_type(recv)
                 if self._is_builtin_coll_ty(frt) and (m == "copy" or m == "clone" or m == "keys" or m == "values" or m == "reversed" or m == "reversed_copy" or m == "slice" or m == "to_list"): return true
-                if frt.name == "str" and (m == "split" or m == "splitlines" or m == "lines" or m == "split_whitespace"): return true
+                if frt.name == "str" and (m == "split" or m == "splitlines" or m == "lines" or m == "split_whitespace" or ((m == "split_exact" or m == "split_to_vec" or m == "chars" or m == "words") and self._is_builtin_coll_ty(hir_expr_type(v)))): return true
                 if m != "init" and m != "new": return false
                 match recv.read():
                     case HirExpr.EIdent(rn, _, _): return self._pc_is_coll_tn(rn)

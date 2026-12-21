@@ -163,3 +163,8 @@ tests/lang/07_toml.tr
 tests/regression/class_rebind_wrapper_call.tr
 tests/regression/class_try_payload_owned.tr
 tests/regression/class_return_result_payload.tr
+tests/regression/str_intrinsic_fresh_arg.tr
+tests/lang/41_bigint.tr
+tests/regression/class_alias_move_release.tr
+tests/regression/class_return_field_read.tr
+tests/regression/class_return_call_fresh_args.tr
