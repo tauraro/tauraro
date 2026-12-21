@@ -70,7 +70,6 @@
 36_lru
 37_btree
 38_websocket
-39_smtp
 41_bigint
 43_serialize
 46_gzip_tar
@@ -98,7 +97,6 @@ mutex_inferred_str_payload
 runtime_mt_init_once
 shared_str_rc_threads
 thread_spawn_multiarg_shared
-zlib_out_len_c_int_abi
 126_compress2
 175_user_free_drops
 330_kat_hashes

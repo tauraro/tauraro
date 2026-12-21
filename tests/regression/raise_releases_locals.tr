@@ -1,0 +1,58 @@
+# tests/regression/raise_releases_locals.tr
+# `raise(...)` in a `throws` function leaves it like a `return`: the owned locals still live at that point
+# (a class instance, a collection of instances, a scratch List[int]) are released after the Err value is built.
+# Before, only the normal `return` path released them (every failing std decoder leaked its scratch buffers).
+# Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+mut dels: List[int] = []
+
+pub class Res:
+    pub id: int
+    pub def __del__(self):
+        dels.append(self.id)
+
+extend Res:
+    pub def init(id: int) -> Res:
+        mut r = Res()
+        r.id = id
+        return r
+
+def work(x: int) throws str -> int:
+    mut r = Res.init(1)
+    mut scratch: List[int] = [0, 0, 0]
+    mut kept: List[Res] = []
+    kept.append(Res.init(2))
+    if x == 0:
+        raise("zero")
+    if x == 1:
+        raise(f"one {scratch[1]} {r.id}")
+    return scratch[0] + r.id + x
+
+def err_text(code: int) -> str:
+    return "code " + code.to_str()
+
+# the payload is a call that READS the scratch buffer, and the buffer is also viewed through a raw pointer
+def decode(x: int) throws str -> int:
+    mut info: List[int] = [0, 7, 0]
+    mut ip = info as Pointer[int]
+    if x == 0:
+        raise(err_text(info[1]))
+    return info[1]
+
+def main():
+    mut t = TestRunner.init("raise_releases_locals")
+    mut a = work(0)
+    t.assert_true(a.is_err(), "raise path returns Err")
+    t.assert_eq_int(dels.len(), 2, "raise(literal) released the class local and the list element")
+    mut b = work(1)
+    t.assert_true(b.is_err(), "raise(f-string) returns Err")
+    t.assert_eq_int(dels.len(), 4, "raise(f-string) released the locals it read")
+    mut c = work(5)
+    t.assert_true(c.is_ok(), "normal path still Ok")
+    t.assert_eq_int(dels.len(), 6, "normal return released the locals")
+    mut d = decode(0)
+    t.assert_true(d.is_err(), "raise(call reading a local) returns Err")
+    mut d2 = decode(1)
+    t.assert_true(d2.is_ok(), "decode ok path")
+    t.summary()

@@ -757,6 +757,39 @@ pub class CGenerator:
             case _: pass
         return false
 
+    # `raise(e)` in a `throws` function leaves the function like a `return`: every live owned local still
+    # undropped is released after the Err value is built (the payload is computed first, so it may read them).
+    # A payload that is a fresh value (literal, f-string) cannot alias a local, so it never keeps one alive;
+    # any other expression keeps the conservative `_p_expr_moves_name` judgement.
+    pub def p_emit_raise_with_drops(self, pad: str, e: Pointer[HirExpr], result_c: str):
+        if not self.cur_perceus_active or self.closure_env_var != "" or not self.p_has_undropped():
+            self.w(pad + "return " + result_c + ";\n")
+            return
+        mut fresh = false
+        if e as usize != 0 as usize:
+            match e.read():
+                case HirExpr.ELitStr(_, _, _): fresh = true
+                case HirExpr.EFString(_, _): fresh = true
+                case _: pass
+        mut to_drop = Vec[str].init(2)
+        mut i = self.p_live_names.len - 1
+        while i >= 0:
+            if not self.p_live_dropped.get(i):
+                if fresh or not self._p_expr_moves_name(e, self.p_live_names.get(i)):
+                    to_drop.push(self.p_live_rels.get(i))
+            i = i - 1
+        if to_drop.len == 0:
+            self.w(pad + "return " + result_c + ";\n")
+            return
+        mut rt = "_pr_raise" + self.next_temp()
+        self.w(pad + "{ Result " + rt + " = (" + result_c + "); ")
+        mut di = 0
+        while di < to_drop.len:
+            self.w(to_drop.get(di) + " ")
+            self.perceus_ret_borrow_drops = self.perceus_ret_borrow_drops + 1
+            di = di + 1
+        self.w("return " + rt + "; }\n")
+
     pub def p_emit_return_with_drops(self, pad: str, e: Pointer[HirExpr], ret_expr_c: str):
         if not self.cur_perceus_active or self.closure_env_var != "" or self.cur_ret_c_type == "void" or self.cur_ret_c_type == "":
             self.w(pad + "return " + ret_expr_c + ";\n")
@@ -8603,6 +8636,9 @@ pub class CGenerator:
                     if me_rt == "Option" or me_rt == "Result": return false
                 return true
             case HirExpr.EBinOp(_, _, _, _): return true
+            # The owned temporary sema builds for a `raise` payload that reads a local (`_trraiseN`): its single
+            # reference moves into the Err box.
+            case HirExpr.EIdent(fi_n, _, _): return fi_n.starts_with("_trraise")
             # An f-string is built into a new rc=1 string, like a call result.
             case HirExpr.EFString(_, _): return true
             # A conditional (`if`-expression OR the `a if c else b` ternary) is
@@ -14048,7 +14084,7 @@ pub class CGenerator:
                     # previously surfaced in a LATER, unrelated function's body).
                     mut errv = self.wrap_voidp_arg(e)
                     mut result_v = self.flush_wraps("((Result){.tag=Result_Err, .data.Err.err=" + errv + "})", false)
-                    self.w(pad + "return " + result_v + ";\n")
+                    self.p_emit_raise_with_drops(pad, e, result_v)
                 else:
                     mut raise_s = self.gen_expr(e)
                     mut r_is_str = _is_str_type(self.resolve_generic_prim(hir_expr_type(e).name))

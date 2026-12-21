@@ -134,3 +134,7 @@ tests/regression/collections_linked_list.tr
 tests/regression/opt_class_call_owned.tr
 tests/regression/borrow_wrapper_temp_release.tr
 tests/regression/class_discard_return_elab.tr
+tests/regression/raise_releases_locals.tr
+tests/regression/method_vs_free_owned_key.tr
+tests/lang/39_smtp.tr
+tests/regression/zlib_out_len_c_int_abi.tr

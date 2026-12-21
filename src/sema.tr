@@ -9262,6 +9262,20 @@ extend Sema:
             case _: return false
 
     # A `return` / `break` value expression that does not read `nm` (dropping first would read freed memory).
+    # A `raise` payload that is a freshly built `str`: an f-string, or a call whose `str` result is owned.
+    pub def _raise_fresh_str(self, rv: Pointer[HirExpr]) -> bool:
+        if rv as usize == 0 as usize or _is_invalid_ptr(rv as usize): return false
+        mut rt = hir_expr_type(rv)
+        if rt as usize == 0 as usize or rt.is_borrow or rt.name != "str": return false
+        match rv.read():
+            case HirExpr.EFString(_, _): return true
+            case HirExpr.ECall(rc, _, _):
+                if rc as usize == 0 as usize: return false
+                match rc.read():
+                    case HirExpr.EIdent(_, _, _): return true
+                    case _: return false
+            case _: return false
+
     pub def _term_expr_ok(self, ev: Pointer[HirExpr], nm: str) -> bool:
         if ev as usize == 0 as usize: return true
         mut refs = Vec[str].init(2)
@@ -11988,6 +12002,56 @@ extend Sema:
                                 case _: pass
                         if not ret_pre_done:
                             self.append_drops_from_excl_multi(hb, ret_from, ret_excl)
+                    case Stmt.SRaise(_):
+                        # `raise(e)` in a `throws` function (outside any `try:` that could catch it) leaves the
+                        # function exactly like `return`: release the owned locals on this path too. Locals the
+                        # payload reads stay excluded (they leak here rather than risk a use-after-free), except
+                        # when the payload is a freshly built `str` (f-string / call): it is built into a
+                        # temporary first, then the locals are released, then the temporary is raised.
+                        if self.cur_fn_throws and self.try_catch_depth == 0 and self.closure_depth == 0:
+                            mut rz_excl = Vec[str].init(2)
+                            mut rz_expr = Pointer[HirExpr](0)
+                            match _hs.read():
+                                case HirStmt.SRaise(rz_e):
+                                    rz_expr = rz_e
+                                    self.collect_idents(rz_e, rz_excl)
+                                case _: pass
+                            mut rz_from = 0
+                            if self.fn_scope_base.len > 0:
+                                rz_from = self.fn_scope_base.get(self.fn_scope_base.len - 1)
+                            mut rz_done = false
+                            if rz_excl.len > 0 and self._raise_fresh_str(rz_expr):
+                                mut rz_all = HirBlock.init()
+                                self.append_drops_from_excl_multi(rz_all, rz_from, Vec[str].init(1))
+                                mut rz_pre = HirBlock.init()
+                                mut rzi = 0
+                                while rzi < rz_all.stmts.len:
+                                    mut rzd = rz_all.stmts.get(rzi)
+                                    mut rz_keep = true
+                                    match rzd.read():
+                                        case HirStmt.SAutoDrop(rzn, rzt):
+                                            mut rz_was = false
+                                            mut rzk = 0
+                                            while rzk < rz_excl.len:
+                                                if rz_excl.get(rzk) == rzn: rz_was = true
+                                                rzk = rzk + 1
+                                            if rz_was and not self._early_exit_drop_ok(rzt): rz_keep = false
+                                        case _: pass
+                                    if rz_keep: rz_pre.push(rzd)
+                                    rzi = rzi + 1
+                                if rz_pre.stmts.len > 0:
+                                    mut rz_ty = hir_expr_type(rz_expr)
+                                    self.do_temp_ctr = self.do_temp_ctr + 1
+                                    mut rz_tmp = "_trraise" + self.do_temp_ctr.to_str()
+                                    hb.push(box_hirstmt(HirStmt.SLet(rz_tmp, Ownership.Own, false, false, false, rz_ty, rz_expr)))
+                                    mut rzp = 0
+                                    while rzp < rz_pre.stmts.len:
+                                        hb.push(rz_pre.stmts.get(rzp))
+                                        rzp = rzp + 1
+                                    _hs = box_hirstmt(HirStmt.SRaise(box_hirexpr(HirExpr.EIdent(rz_tmp, rz_ty, false))))
+                                    rz_done = true
+                            if not rz_done:
+                                self.append_drops_from_excl_multi(hb, rz_from, rz_excl)
                     case Stmt.SBreak(_):
                         if self.loop_scope_base.len > 0:
                             self.append_drops_from(hb, self.loop_scope_base.get(self.loop_scope_base.len - 1))
