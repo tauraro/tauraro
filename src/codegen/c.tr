@@ -7861,13 +7861,13 @@ pub class CGenerator:
         # int() / float() / bool() - type coercions; int/float from str -> parse
         if base_callee == "int" or base_callee == "_tr_fn_int":
             if args.len > 0:
-                if _is_str_type(self.resolve_generic_prim(hir_expr_type(args.get(0)).name)): return "_tr_str_to_int(" + self.strz(self.gen_expr(args.get(0))) + ")"
+                if _is_str_type(self.resolve_generic_prim(hir_expr_type(args.get(0)).name)): return "_tr_str_to_int(" + self.strz(self.gen_intr_str(args.get(0))) + ")"
                 if _is_float_type(self.resolve_generic_prim(hir_expr_type(args.get(0)).name)): return "_tr_f2i((double)(" + self.gen_expr(args.get(0)) + "), 64, 1)"
                 return "(long long)(" + self.gen_expr(args.get(0)) + ")"
             return "0LL"
         if base_callee == "float" or base_callee == "_tr_fn_float":
             if args.len > 0:
-                if _is_str_type(self.resolve_generic_prim(hir_expr_type(args.get(0)).name)): return "_tr_str_to_float(" + self.strz(self.gen_expr(args.get(0))) + ")"
+                if _is_str_type(self.resolve_generic_prim(hir_expr_type(args.get(0)).name)): return "_tr_str_to_float(" + self.strz(self.gen_intr_str(args.get(0))) + ")"
                 return "(double)(" + self.gen_expr(args.get(0)) + ")"
             return "0.0"
         if base_callee == "bool":
@@ -9475,9 +9475,9 @@ pub class CGenerator:
             mut ov: str = self.strv(self._fresh_recv_str(obj, obj_s))
             mut os: str = ov + ".data"
             mut str_arg0 = ""
-            if args.len > 0: str_arg0 = self.gen_expr(args.get(0))
+            if args.len > 0: str_arg0 = self.gen_intr_str(args.get(0))
             mut str_arg1 = ""
-            if args.len > 1: str_arg1 = self.gen_expr(args.get(1))
+            if args.len > 1: str_arg1 = self.gen_intr_str(args.get(1))
             mut arg0v: str = self.strv(str_arg0)
             mut sa0: str = arg0v + ".data"
             mut arg1v: str = self.strv(str_arg1)
@@ -10132,29 +10132,29 @@ pub class CGenerator:
             if method == "pad_right" and args.len > 0:
                 return "_tr_str_pad_rightv(" + ov + ", (long long)(" + self.gen_expr(args.get(0)) + "))"
             if method == "replace" and args.len == 2:
-                return "_tr_str_replacev(" + ov + ", " + self.strv(self.gen_expr(args.get(0))) + ", " + self.strv(self.gen_expr(args.get(1))) + ")"
+                return "_tr_str_replacev(" + ov + ", " + self.strv(self.gen_intr_str(args.get(0))) + ", " + self.strv(self.gen_intr_str(args.get(1))) + ")"
             if method == "split" and args.len > 0:
-                return "_tr_str_splitv(" + ov + ", " + self.strv(self.gen_expr(args.get(0))) + ")"
+                return "_tr_str_splitv(" + ov + ", " + self.strv(self.gen_intr_str(args.get(0))) + ")"
             if method == "find" and args.len > 0:
-                return "_tr_str_index_ofv(" + ov + ", " + self.strv(self.gen_expr(args.get(0))) + ")"
+                return "_tr_str_index_ofv(" + ov + ", " + self.strv(self.gen_intr_str(args.get(0))) + ")"
             if method == "slice" and args.len == 2:
                 return "_tr_str_slicev(" + ov + ", " + self.gen_expr(args.get(0)) + ", " + self.gen_expr(args.get(1)) + ")"
             if method == "index_of" and args.len > 0:
-                return "_tr_str_index_ofv(" + ov + ", " + self.strv(self.gen_expr(args.get(0))) + ")"
+                return "_tr_str_index_ofv(" + ov + ", " + self.strv(self.gen_intr_str(args.get(0))) + ")"
             if (method == "last_index_of" or method == "rfind") and args.len > 0:
-                return "_tr_str_last_index_ofv(" + ov + ", " + self.strv(self.gen_expr(args.get(0))) + ")"
+                return "_tr_str_last_index_ofv(" + ov + ", " + self.strv(self.gen_intr_str(args.get(0))) + ")"
             if method == "len" or method == "length":
                 return "_tr_str_lenv(" + ov + ")"
             if method == "starts_with" and args.len > 0:
-                return "_tr_str_starts_withv(" + ov + ", " + self.strv(self.gen_expr(args.get(0))) + ")"
+                return "_tr_str_starts_withv(" + ov + ", " + self.strv(self.gen_intr_str(args.get(0))) + ")"
             if method == "ends_with" and args.len > 0:
-                return "_tr_str_ends_withv(" + ov + ", " + self.strv(self.gen_expr(args.get(0))) + ")"
+                return "_tr_str_ends_withv(" + ov + ", " + self.strv(self.gen_intr_str(args.get(0))) + ")"
             if method == "contains" and args.len > 0:
-                return "_tr_str_containsv(" + ov + ", " + self.strv(self.gen_expr(args.get(0))) + ")"
+                return "_tr_str_containsv(" + ov + ", " + self.strv(self.gen_intr_str(args.get(0))) + ")"
             if method == "strip_prefix" and args.len > 0:
-                return "_tr_str_strip_prefixv(" + ov + ", " + self.strv(self.gen_expr(args.get(0))) + ")"
+                return "_tr_str_strip_prefixv(" + ov + ", " + self.strv(self.gen_intr_str(args.get(0))) + ")"
             if method == "strip_suffix" and args.len > 0:
-                return "_tr_str_strip_suffixv(" + ov + ", " + self.strv(self.gen_expr(args.get(0))) + ")"
+                return "_tr_str_strip_suffixv(" + ov + ", " + self.strv(self.gen_intr_str(args.get(0))) + ")"
             if method == "repeat" and args.len > 0:
                 return "_tr_str_repeatv(" + ov + ", (long long)(" + self.gen_expr(args.get(0)) + "))"
             if method == "reverse": return "_tr_str_reversev(" + ov + ")"
@@ -10165,7 +10165,7 @@ pub class CGenerator:
                 return "_tr_str_char_at_codev(" + ov + ", " + self.gen_expr(args.get(0)) + ")"
             # str.split_once(sep) -> (left, right) at first occurrence; right="" if not found
             if method == "split_once" and args.len > 0:
-                mut _so_sepv = self.strv(self.gen_expr(args.get(0)))
+                mut _so_sepv = self.strv(self.gen_intr_str(args.get(0)))
                 mut _so_idx: str = self.next_temp()
                 return "({ TrStr _sos = (" + _so_sepv + "); long long " + _so_idx + " = _tr_str_index_ofv(" + ov + ", _sos); " + _so_idx + " >= 0 ? _tr_str_tuple2(_tr_str_slicev(" + ov + ", 0LL, " + _so_idx + "), _tr_str_slicev(" + ov + ", " + _so_idx + " + (long long)_sos.len, (long long)(" + ov + ").len)) : _tr_str_tuple2(_tr_str_retain(" + ov + "), _tr_str_new(0)); })"
 
