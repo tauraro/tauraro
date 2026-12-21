@@ -415,6 +415,9 @@ pub class CGenerator:
     pub p_live_rels:       Vec[str]               # C release stmt per tracked local
     pub p_live_depths:     Vec[int]               # block nesting depth where declared
     pub p_live_dropped:    Vec[bool]              # true once released (by legacy SAutoDrop or Perceus)
+    pub uw_floor:          int                    # tracker depth of the scope that owns the innermost unwind target (locals deeper than this die on a jump to it)
+    pub uw_pad_active:     Map[str, bool]         # locals an unwind pad of an enclosing block already releases
+    pub cur_stmt_ptr:      Pointer[HirStmt]       # the statement being generated (for the expression-position `?` exit analysis)
     pub p_depth:           int                    # current block nesting depth
     pub perceus_total_fns: int                    # stats: total functions visited
     pub perceus_switched_fns: int                 # stats: functions switched over to Perceus
@@ -561,6 +564,9 @@ pub class CGenerator:
         g.p_live_depths = Vec[int].init(8)
         g.p_live_dropped = Vec[bool].init(8)
         g.p_depth = 0
+        g.cur_stmt_ptr = 0 as Pointer[HirStmt]
+        g.uw_floor = 0
+        g.uw_pad_active = Map[str, bool].init(4)
         g.perceus_total_fns = 0
         g.perceus_switched_fns = 0
         g.perceus_unwind_drops = 0
@@ -638,6 +644,27 @@ pub class CGenerator:
         if dcls == "" or dcls.find("#") >= 0: return
         if not self.is_heap_class_tn(dcls) or self.has_method(dcls, "free"): return
         self.p_register(n, "_tr_obj_release(" + _safe_c_varname(n) + ", " + self.obj_drop_fn(dcls) + ");")
+
+    # A Result local first bound by `r = f(..)` (an untyped plain binding, lowered as an assignment): the same
+    # payload-drop tables and live-tracker registration the typed `SLet` path does, so the Err payload box (and
+    # an Ok payload the Result owns) is released at scope exit and on early exits.
+    pub def p_register_result_assign(self, n: str, rty: AstType, init_s: str):
+        if not (self.cur_perceus_active and self.closure_env_var == "" and not n.starts_with("__") and not self.cur_perceus_fn.borrowed_params.has(n) and not self.cur_perceus_fn.raii_pinned.has(n)): return
+        if rty.name != "Result" and not _tr_str_contains(init_s, "((Result(*)"): return
+        if rty.name == "Result" and rty.args.len >= 2:
+            self.coll_local_sfx.insert("@res:" + n, self.resolve_generic_prim(rty.args.get(0).read().name) + "|" + self.resolve_generic_prim(rty.args.get(1).read().name))
+            if self._is_builtin_coll_tn(rty.args.get(0).read().name): self.coll_local_ty.insert("@res0:" + n, rty.args.get(0).read())
+            if self._is_builtin_coll_tn(rty.args.get(1).read().name): self.coll_local_ty.insert("@res1:" + n, rty.args.get(1).read())
+        mut _pcv = _safe_c_varname(n)
+        if self.coll_local_sfx.contains("@res:" + n) and perceus_drops_place(self.cur_perceus_fn, n):
+            mut _prk = self.coll_local_sfx.get("@res:" + n)
+            mut _prbar = _prk.find("|")
+            mut _prok = self.payload_free_stmt(_pcv + ".data.Ok.val", _prk.slice(0, _prbar))
+            mut _prer = self.payload_free_stmt(_pcv + ".data.Err.err", _prk.slice(_prbar + 1, _prk.len()))
+            if self.coll_local_ty.contains("@res0:" + n): _prok = self.coll_release_stmt(_pcv + ".data.Ok.val", self.coll_local_ty.get("@res0:" + n))
+            if self.coll_local_ty.contains("@res1:" + n): _prer = self.coll_release_stmt(_pcv + ".data.Err.err", self.coll_local_ty.get("@res1:" + n))
+            if _prok != "" or _prer != "":
+                self.p_register(n, "if (" + _pcv + ".tag == Result_Err) { " + _prer + " } else { " + _prok + " }")
 
     pub def p_mark_dropped(self, name: str):
         if not self.cur_perceus_active or self.closure_env_var != "": return
@@ -818,6 +845,123 @@ pub class CGenerator:
             di = di + 1
         self.w("return " + rt + "; }\n")
 
+    # Expression-position `?` (see the ETryExpr case of gen_expr): the err exit releases the live owned locals.
+    # Fail-closed analysis: a local may be released there only when the statement being generated mentions it
+    # solely in positions that cannot consume it (target of an assignment, operand of an operator, receiver of a
+    # non-consuming method, base of a field/index read, f-string part). Any other mention (a call argument, a
+    # constructor argument, ...) or any expression form not listed makes the local keep its old behaviour
+    # (no release; a leak, never a double free).
+    pub def _qr_scan(self, e: Pointer[HirExpr], safe: bool, bad: Vec[str]) -> bool:
+        if _is_invalid_ptr(e as usize): return true
+        match e.read():
+            case HirExpr.EIdent(n, _, _):
+                if not safe: bad.push(n)
+                return true
+            case HirExpr.ELitInt(_, _): return true
+            case HirExpr.ELitFloat(_, _): return true
+            case HirExpr.ELitStr(_, _, _): return true
+            case HirExpr.ELitChar(_, _): return true
+            case HirExpr.ELitBool(_, _): return true
+            case HirExpr.ELitNone(_): return true
+            case HirExpr.EBinOp(_, l, r, _):
+                return self._qr_scan(l, true, bad) and self._qr_scan(r, true, bad)
+            case HirExpr.EUnaryOp(_, x, _): return self._qr_scan(x, true, bad)
+            case HirExpr.EPropAccess(o, _, _): return self._qr_scan(o, true, bad)
+            case HirExpr.EIndex(o, ix, _):
+                return self._qr_scan(o, true, bad) and self._qr_scan(ix, true, bad)
+            case HirExpr.ECast(x, _): return self._qr_scan(x, true, bad)
+            case HirExpr.ETryExpr(x, _): return self._qr_scan(x, false, bad)
+            case HirExpr.EFString(parts, _):
+                mut pi = 0
+                while pi < parts.len:
+                    if parts.get(pi).is_expr:
+                        if not self._qr_scan(parts.get(pi).expr, true, bad): return false
+                    pi = pi + 1
+                return true
+            case HirExpr.ECall(callee, args, _):
+                mut cn_safe = true
+                match callee.read():
+                    case HirExpr.EIdent(cn, _, _):
+                        # A constructor / wrapper (Ok, Err, Some, a class) or a move may take its argument over.
+                        if cn == "Ok" or cn == "Err" or cn == "Some" or self.classes.contains(cn) or cn.starts_with("_tr_"): cn_safe = false
+                    case HirExpr.EPropAccess(co, _, _):
+                        # `Class.init(..)` / `Enum.Variant(..)`: a static call or constructor, its arguments may be stored.
+                        cn_safe = false
+                        match co.read():
+                            case HirExpr.EIdent(_, _, _): pass
+                            case _: return false
+                    case _: return false
+                mut ai = 0
+                while ai < args.len:
+                    if not self._qr_scan(args.get(ai), cn_safe, bad): return false
+                    ai = ai + 1
+                return true
+            case HirExpr.EMethodCall(o, m, args, _):
+                if m == "free" or m == "destroy" or m == "close" or m == "drop" or m == "take" or m == "release" or m.starts_with("into"):
+                    if not self._qr_scan(o, false, bad): return false
+                elif not self._qr_scan(o, true, bad): return false
+                mut m_safe = not (m == "init" or m == "new" or m == "append" or m == "push" or m == "insert" or m == "set" or m == "add" or m == "put" or m == "send" or m == "extend" or m == "push_back" or m == "push_front")
+                mut mi = 0
+                while mi < args.len:
+                    if not self._qr_scan(args.get(mi), m_safe, bad): return false
+                    mi = mi + 1
+                return true
+            case _: return false
+
+    # Names the current statement mentions in a position that may consume them; `all_unsafe` is set when the
+    # statement (or an expression in it) is not understood.
+    pub def _qr_stmt_bad_names(self, bad: Vec[str]) -> bool:
+        if _is_invalid_ptr(self.cur_stmt_ptr as usize): return false
+        match self.cur_stmt_ptr.read():
+            case HirStmt.SExpr(x): return self._qr_scan(x, false, bad)
+            case HirStmt.SLet(_, _, _, _, _, _, v): return self._qr_scan(v, false, bad)
+            case HirStmt.SAssign(t, v):
+                match t.read():
+                    case HirExpr.EIdent(_, _, _): pass
+                    case _: return false
+                return self._qr_scan(v, false, bad)
+            case HirStmt.SReturn(v): return self._qr_scan(v, false, bad)
+            case HirStmt.SRaise(v): return self._qr_scan(v, false, bad)
+            case HirStmt.SIf(c, _, _): return self._qr_scan(c, false, bad)
+            case HirStmt.SWhile(c, _): return self._qr_scan(c, false, bad)
+            case _: return false
+
+    # The releases emitted before a jump to the innermost unwind target (a `raise` / exception check inside a
+    # `try`, or the function's own unwind label): the Perceus-tracked owned locals declared deeper than the
+    # scope owning that target and not released by an unwind pad. Same fail-closed name analysis as the `?` exit.
+    pub def p_uw_drops_text(self) -> str:
+        if not (self.cur_perceus_active and self.closure_env_var == "" and self.p_has_undropped()): return ""
+        mut bad = Vec[str].init(4)
+        if not self._qr_stmt_bad_names(bad): return ""
+        mut out = ""
+        mut i = self.p_live_names.len - 1
+        while i >= 0:
+            mut nm = self.p_live_names.get(i)
+            if not self.p_live_dropped.get(i) and self.p_live_depths.get(i) > self.uw_floor and not bad.contains(nm) and not self.uw_pad_active.contains(nm):
+                out = out + self.p_live_rels.get(i) + " "
+                self.perceus_unwind_drops = self.perceus_unwind_drops + 1
+            i = i - 1
+        return out
+
+    # The C text of the Err exit of an expression-position `?` whose Result temporary is `nq`.
+    pub def p_qr_expr_err_exit(self, nq: str) -> str:
+        if not (self.cur_perceus_active and self.closure_env_var == "" and self.p_has_undropped()):
+            return "return " + nq
+        mut bad = Vec[str].init(4)
+        if not self._qr_stmt_bad_names(bad): return "return " + nq
+        mut out = "{ "
+        mut i = self.p_live_names.len - 1
+        while i >= 0:
+            if not self.p_live_dropped.get(i) and not bad.contains(self.p_live_names.get(i)):
+                out = out + self.p_live_rels.get(i) + " "
+                self.perceus_unwind_drops = self.perceus_unwind_drops + 1
+            i = i - 1
+        mut wi = 0
+        while wi < self.wrap_temp_names.len:
+            out = out + "_tr_str_release(" + self.wrap_temp_names.get(wi) + "); "
+            wi = wi + 1
+        return out + "return " + nq + "; }"
+
     pub def p_emit_qr_err_return(self, pad: str, tmp_qr: str):
         if self.cur_perceus_active and self.closure_env_var == "" and self.p_has_undropped():
             self.w(pad + "if (" + tmp_qr + ".tag == Result_Err) {\n")
@@ -881,6 +1025,8 @@ pub class CGenerator:
         self.defers_pre_flushed = false
         mut saved_uw = self.uw_target
         mut saved_fn_uw = self.cur_fn_uw_label
+        mut saved_floor_fb = self.uw_floor
+        self.uw_floor = 0
         mut fn_uw = ""
         if self.prog_has_raise:
             fn_uw = "_tr_fuw" + self.next_temp()
@@ -926,6 +1072,7 @@ pub class CGenerator:
             self.emit_uw_return(indent + 1)
             self.w(pad + "}\n")
         self.uw_target = saved_uw
+        self.uw_floor = saved_floor_fb
         self.cur_fn_uw_label = saved_fn_uw
 
     # Append the outlined closure functions (accumulated during body codegen) to
@@ -4415,7 +4562,7 @@ pub class CGenerator:
                 if ok_c == "void" or ok_c == "__auto_type": ok_c = "long long"
                 mut nq = "_qr" + self.next_temp()
                 mut nq_pre = "Result " + nq + " = (" + inner_s2 + ")"
-                mut nq_chk = "if (" + nq + ".tag == Result_Err) return " + nq
+                mut nq_chk = "if (" + nq + ".tag == Result_Err) " + self.p_qr_expr_err_exit(nq)
                 if _is_str_type(ok_ty.name):
                     mut nq_tmp = "_wt" + self.next_temp()
                     self.wrap_temp_decls.push(nq_pre)
@@ -5772,7 +5919,7 @@ pub class CGenerator:
                 match db.stmts.get(db.stmts.len - 1).read():
                     case HirStmt.SExpr(dv):
                         match dv.read():
-                            case HirExpr.EIdent(dn, _, _): return dn.starts_with("__lstc") or dn.starts_with("__srt")
+                            case HirExpr.EIdent(dn, _, _): return dn.starts_with("__lstc") or dn.starts_with("__srt") or dn.starts_with("__comp") or dn.starts_with("__setc")
                             case _: return false
                     case _: return false
             case HirExpr.EBinOp(bop, bl, _, bty):
@@ -8412,6 +8559,10 @@ pub class CGenerator:
         # the box. Its own payload stays with any by-value copy a match / unwrap made of it, so
         # only the box is released here (an inner owned payload still leaks, never dangles).
         if tn == "Option" or tn == "Result" or (self.enums.contains(tn) and not self.classes.contains(tn)): return "if (" + slot + ") _tr_free(" + slot + ");"
+        # A refcounted heap-class payload (the Result owns one reference): release it.
+        mut _pf_cn = self.resolve_generic_tyname(tn)
+        if _pf_cn.find("#") < 0 and self.classes.contains(_pf_cn) and self.classes.get(_pf_cn).generics.len == 0 and self.is_heap_class_tn(_pf_cn) and not self.has_method(_pf_cn, "free") and not self.interfaces.contains(_pf_cn) and not self.value_types.contains(_pf_cn):
+            return "if (" + slot + ") _tr_obj_release(" + slot + ", " + self.obj_drop_fn(_pf_cn) + ");"
         return ""
 
     # Unwrap a `void*` Option[T]/Result[T,E] payload back to type `ty`.
@@ -8917,6 +9068,11 @@ pub class CGenerator:
             self.wrap_temp_decls.push("__auto_type " + t + " = (" + a_s + ")")
         return box_hirexpr(HirExpr.EIdent(t, ty, false))
 
+    # A fresh owned `str` receiver (`f().replace(a, b)`): the string methods copy, so the temporary can be
+    # released after the statement.
+    pub def _fresh_str_recv(self, obj: Pointer[HirExpr]) -> bool:
+        return _is_str_type(self.resolve_generic_prim(hir_expr_type(obj).name)) and self._is_fresh_str_expr(obj)
+
     pub def _result_independent_of_recv(self, t: AstType) -> bool:
         if t.is_borrow: return false
         mut n = self.resolve_generic_prim(t.name)
@@ -8969,8 +9125,8 @@ pub class CGenerator:
             if self._needs_order(parts):
                 mut obj2 = obj
                 match obj.read():
-                    case HirExpr.ECall(_, _, _): obj2 = self.order_operand(obj, false)
-                    case HirExpr.EMethodCall(_, _, _, _): obj2 = self.order_operand(obj, false)
+                    case HirExpr.ECall(_, _, _): obj2 = self.order_operand(obj, self._fresh_str_recv(obj))
+                    case HirExpr.EMethodCall(_, _, _, _): obj2 = self.order_operand(obj, self._fresh_str_recv(obj))
                     case _: pass
                 mut args2 = Vec[Pointer[HirExpr]].init(args.len)
                 pi = 0
@@ -10188,7 +10344,24 @@ pub class CGenerator:
                 # seed is regenerated.
                 mut _fo_cty = class_name + "*"
                 if self.classes.contains(class_name) and self.classes.get(class_name).generics.len > 0: _fo_cty = "__auto_type"
-                mc_out = "({ " + _fo_cty + " _fo = " + obj_s + "; " + dispatch_name + "(_fo); _tr_obj_release(_fo, NULL); })"
+                # The owned str fields are captured before free() (so it can still read them) and released after
+                # it, the collection fields released too: exactly what the scope-exit drop of such a local does.
+                mut _fo_caps = ""
+                mut _fo_rels = ""
+                if self.classes.contains(class_name) and self.classes.get(class_name).generics.len == 0:
+                    mut _fo_cls = self.classes.get(class_name)
+                    mut _fo_i = 0
+                    while _fo_i < _fo_cls.fields.len:
+                        mut _fo_fld = _fo_cls.fields.get(_fo_i)
+                        if _is_str_type(self.resolve_generic_prim(_fo_fld.ty.name)) and not (_fo_fld.ty.is_borrow and self._class_is_trusted(class_name)):
+                            mut _fo_tmp = "_fof" + self.next_temp()
+                            _fo_caps = _fo_caps + "TrStr " + _fo_tmp + " = _fo->" + _c_field(_fo_fld.name) + "; "
+                            _fo_rels = _fo_rels + "_tr_str_release(" + _fo_tmp + "); "
+                        elif self._is_builtin_coll_tn(_fo_fld.ty.name) and not _fo_fld.ty.is_borrow and not self._free_hands_off_field(class_name, _fo_fld.name):
+                            mut _fo_cr = self.coll_release_stmt("_fo->" + _c_field(_fo_fld.name), _fo_fld.ty)
+                            if _fo_cr != "": _fo_rels = _fo_rels + _fo_cr + " "
+                        _fo_i = _fo_i + 1
+                mc_out = "({ " + _fo_cty + " _fo = " + obj_s + "; " + _fo_caps + dispatch_name + "(_fo); " + _fo_rels + "_tr_obj_release(_fo, NULL); })"
             return mc_out
 
         if self.enums.contains(class_name):
@@ -12606,6 +12779,12 @@ pub class CGenerator:
         return e
 
     pub def gen_stmt(self, s_ptr: Pointer[HirStmt], indent: int):
+        mut saved_cs = self.cur_stmt_ptr
+        self.cur_stmt_ptr = s_ptr
+        self.gen_stmt_inner(s_ptr, indent)
+        self.cur_stmt_ptr = saved_cs
+
+    pub def gen_stmt_inner(self, s_ptr: Pointer[HirStmt], indent: int):
         if _is_invalid_ptr(s_ptr as usize): return
         # `return _tr_gen_ret_retain(x)` in a monomorph whose type is not a collection: plain `return x`, so every
         # existing return rule (the str / class field retain, tuple and Result returns) sees the expression itself.
@@ -13341,7 +13520,7 @@ pub class CGenerator:
                             elif _is_float_type(ok_tyf.name):
                                 self.w(pad + tf_c + " " + tf_tmp + " = _tr_ptr_to_f64(" + tf_qr + ".data.Ok.val);\n")
                             elif tf_is_str:
-                                self.w(pad + "TrStr " + tf_tmp + " = _tr_str_unbox(" + tf_qr + ".data.Ok.val);\n")
+                                self.w(pad + "TrStr " + tf_tmp + " = " + self.take_payload(tf_qr + ".data.Ok.val", "str") + ";\n")
                             elif ok_tyf.name == "Tuple" or ok_tyf.name == "tuple":
                                 self.w(pad + "TrTuple " + tf_tmp + " = " + self.take_payload(tf_qr + ".data.Ok.val", "TrTuple") + ";\n")
                             elif tf_c.ends_with("*"):
@@ -13438,6 +13617,7 @@ pub class CGenerator:
                                     if _pcrel2 != "": self.p_register(n, _pcrel2)
                             else:
                                 self.w(pad + "__auto_type " + _safe_c_varname(n) + " = " + _sa_rhs + ";\n")
+                                self.p_register_result_assign(n, hir_expr_type(v), _sa_rhs)
                                 # First binding of a tuple local to a FRESH tuple: it owns one reference per
                                 # str / class slot (released at scope exit when sema proves it is bound once
                                 # and never escapes).
@@ -14097,6 +14277,8 @@ pub class CGenerator:
                         self.w(pad + self.flush_wraps("_tr_exc_set((const char*)(" + raise_s + "))", true) + ";\n")
                     if self.uw_target != "":
                         self.uw_used.insert(self.uw_target, true)
+                        mut _rw_drops = self.p_uw_drops_text()
+                        if _rw_drops != "": self.w(pad + _rw_drops + "\n")
                         self.w(pad + "goto " + self.uw_target + ";\n")
                     else:
                         self.w(pad + "_tr_exc_unhandled();\n")
@@ -14643,17 +14825,17 @@ pub class CGenerator:
                     elem_ty = next_ret.args.get(0).read()
                     elem_ct = self.type_to_c(elem_ty)
                 self.w(pad + "{ __auto_type " + tmp + "_it = " + self.cls_method_c_call(iter_ty_n, "__iter__", iter_s, "") + ";\n")
+                # `__iter__` returns an OWNED reference (`return self` retains it, a fresh iterator object is
+                # rc=1): the loop's iterator handle is held by a cleanup variable, so EVERY exit of the loop
+                # (normal end, `break`, an early `return`, a raise / `?` jump out) releases it exactly once.
+                if it_cls != "" and not iter_ret.is_borrow and iter_ret.args.len == 0 and self.classes.contains(it_cls) and self.classes.get(it_cls).generics.len == 0 and self.is_heap_class_tn(it_cls) and not self.has_method(it_cls, "free") and not self.interfaces.contains(it_cls) and not self.value_types.contains(it_cls):
+                    self.w(pad + "  _TrObjHold " + tmp + "_hold __attribute__((cleanup(_tr_objhold_cleanup))) = { (void*)" + tmp + "_it, (void(*)(void*))" + self.obj_drop_fn(it_cls) + " };\n")
                 self.w(pad + "  while (1) {\n")
                 self.w(pad + "    __auto_type " + tmp + "_nx = " + self.cls_method_c_call(it_cls, "__next__", tmp + "_it", "") + ";\n")
                 self.w(pad + "    if (" + tmp + "_nx.tag == Option_None) break;\n")
                 self.w(pad + "    " + elem_ct + " " + cvar + " = " + self.unwrap_voidp_as(tmp + "_nx.data.Some.val", elem_ty) + ";\n")
                 self.gen_block(body, indent + 2)
                 self.w(pad + "  }\n")
-                # `__iter__` returns an OWNED reference (`return self` retains it, a fresh iterator object is
-                # rc=1): the loop's iterator handle is released once the loop is over (a `break` lands here;
-                # an early `return` out of the body still leaks it, never a double release).
-                if it_cls != "" and not iter_ret.is_borrow and iter_ret.args.len == 0 and self.classes.contains(it_cls) and self.classes.get(it_cls).generics.len == 0 and self.is_heap_class_tn(it_cls) and not self.has_method(it_cls, "free") and not self.interfaces.contains(it_cls) and not self.value_types.contains(it_cls):
-                    self.w(pad + "  _tr_obj_release(" + tmp + "_it, " + self.obj_drop_fn(it_cls) + ");\n")
                 self.w(pad + "}\n")
                 return
 
@@ -14766,6 +14948,14 @@ pub class CGenerator:
                                 self.w(pad + "    " + eu_elem_c + " " + eu_v1 + " = (" + eu_elem_c + ")" + tmp + "_c->data[" + tmp + "_i];\n")
                             self.gen_block(body, indent + 2)
                             self.w(pad + "  }\n")
+                            # `enumerate([a, b])` / `enumerate(make_list())`: the fresh collection is released after the loop.
+                            mut eu_lit = self._is_fresh_list_do(eu_col)
+                            match eu_col.read():
+                                case HirExpr.EList(_, _): eu_lit = true
+                                case _: pass
+                            if (eu_lit or (self._is_builtin_coll_tn(eu_ty.name) and self._coll_expr_fresh(eu_col))) and eu_ty.args.len > 0:
+                                mut eu_rel = self.coll_release_stmt(tmp + "_c", eu_ty)
+                                if eu_rel != "": self.w(pad + "  " + eu_rel + "\n")
                             self.w(pad + "}\n")
                             return
                         if eu_n == "zip" and eu_args.len == 2 and vars.len >= 2:
@@ -14911,10 +15101,13 @@ pub class CGenerator:
         mut post_catch_uw = outer_uw
         if has_fin: post_catch_uw = fin_lbl
         self.w(pad + "{\n")
+        mut outer_floor = self.uw_floor
         if catches.len > 0:
             self.uw_target = catch_lbl
+            self.uw_floor = self.p_depth
         else:
             self.uw_target = post_catch_uw
+            if has_fin: self.uw_floor = self.p_depth
         self.gen_block(try_body, indent + 1)
         if catches.len > 0 and self.uw_used.contains(catch_lbl):
             self.w(pad + "    goto " + ok_lbl + ";\n")
@@ -14929,6 +15122,8 @@ pub class CGenerator:
                 else:
                     self.w(pad + "        _tr_exc_clear();\n")
                 self.uw_target = post_catch_uw
+                if has_fin: self.uw_floor = self.p_depth
+                else: self.uw_floor = outer_floor
                 self.gen_block(cc.body, indent + 2)
                 self.w(pad + "    }\n")
                 i = i + 1
@@ -14942,6 +15137,7 @@ pub class CGenerator:
             self.w(pad + "    {\n")
             self.w(pad + "        _TrExcSaved " + fs_v + " = _tr_exc_save_clear();\n")
             self.uw_target = fin_end_lbl
+            self.uw_floor = self.p_depth
             self.gen_block(finally_b, indent + 2)
             if self.uw_used.contains(fin_end_lbl):
                 self.w(pad + "    " + fin_end_lbl + ":;\n")
@@ -14951,6 +15147,7 @@ pub class CGenerator:
                 self.w(pad + "    if (__builtin_expect(_tr_exc_pending(), 0)) goto " + outer_uw + ";\n")
                 self.uw_used.insert(outer_uw, true)
         self.uw_target = outer_uw
+        self.uw_floor = outer_floor
         self.w(pad + "}\n")
 
     pub def gen_chan_select(self, arms: Vec[Pointer[HirChanSelectArm]], indent: int):
@@ -15187,6 +15384,7 @@ pub class CGenerator:
                 match cur_st.read():
                     case HirStmt.SAutoDrop(dn, _):
                         if live_names.len > 0 and live_names.get(live_names.len - 1) == dn:
+                            self.uw_pad_active.remove(dn)
                             live_names.len = live_names.len - 1
                             live_labels.len = live_labels.len - 1
                             if live_labels.len > 0:
@@ -15209,6 +15407,7 @@ pub class CGenerator:
                             pad_drops.push(drop_map.get(ln))
                             live_names.push(ln)
                             live_labels.push(ulbl)
+                            self.uw_pad_active.insert(ln, true)
                             self.uw_target = ulbl
                     case _: pass
             i = i + 1
@@ -15238,6 +15437,10 @@ pub class CGenerator:
                 self.w(pad + "}\n")
                 self.in_unwind_cleanup = saved_in_uw
         self.uw_target = saved_uw
+        mut _lni = 0
+        while _lni < live_names.len:
+            self.uw_pad_active.remove(live_names.get(_lni))
+            _lni = _lni + 1
         if self.cur_perceus_active and self.closure_env_var == "":
             mut _gb_jumps = false
             if b.stmts.len > 0:
@@ -15755,10 +15958,10 @@ pub class CGenerator:
             mut inner = self.flush_wraps(expr_c, true)
             # A void-typed call/await can still yield a value in C (awaiting a void async fn yields 0LL),
             # so end the statement-expression with a dummy value instead of making it void.
-            return "({ " + inner + "; if (__builtin_expect(_tr_exc_pending(), 0)) goto " + self.uw_target + "; 0; })"
+            return "({ " + inner + "; if (__builtin_expect(_tr_exc_pending(), 0)) { " + self.p_uw_drops_text() + "goto " + self.uw_target + "; } 0; })"
         mut inner2 = self.flush_wraps(expr_c, false)
         mut tmp = "_ec" + self.next_temp()
-        return "({ __auto_type " + tmp + " = (" + inner2 + "); if (__builtin_expect(_tr_exc_pending(), 0)) goto " + self.uw_target + "; " + tmp + "; })"
+        return "({ __auto_type " + tmp + " = (" + inner2 + "); if (__builtin_expect(_tr_exc_pending(), 0)) { " + self.p_uw_drops_text() + "goto " + self.uw_target + "; } " + tmp + "; })"
 
     pub def register_program(self, prog: HirProgram):
         if not self.perceus_ready:

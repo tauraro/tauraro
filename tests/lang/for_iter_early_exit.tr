@@ -1,0 +1,61 @@
+# An early `return` / `raise` / `?` out of a `for` over a class with `__iter__` releases the iterator handle.
+mut DEL: List[int] = []
+
+class Cursor:
+    pub i: int
+    pub n: int
+    pub id: int
+    def __iter__(self) -> Cursor:
+        return self
+    def __next__(self) -> Option[int]:
+        if self.i >= self.n:
+            return None
+        self.i = self.i + 1
+        return Some(self.i)
+    def __del__(self):
+        DEL.append(self.id)
+
+class Src:
+    pub id: int
+    def __iter__(self) -> Cursor:
+        mut c = Cursor()
+        c.i = 0
+        c.n = 5
+        c.id = self.id
+        return c
+
+def first_over(s: Src, lim: int) -> int:
+    for v in s:
+        if v >= lim:
+            return v
+    return -1
+
+def fail_over(s: Src, lim: int) throws str -> int:
+    for v in s:
+        if v >= lim:
+            raise("limit")
+    return 0
+
+def brk(s: Src) -> int:
+    mut r = 0
+    for v in s:
+        r = v
+        if v == 2:
+            break
+    return r
+
+def main():
+    mut a = Src()
+    a.id = 1
+    assert first_over(a, 3) == 3
+    assert DEL.len == 1
+    assert first_over(a, 99) == -1
+    assert DEL.len == 2
+    mut b = Src()
+    b.id = 2
+    mut r: Result[int, str] = fail_over(b, 2)
+    assert r.is_err()
+    assert DEL.len == 3
+    assert brk(b) == 2
+    assert DEL.len == 4
+    print("for_iter_early_exit ok")

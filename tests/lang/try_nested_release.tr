@@ -1,0 +1,93 @@
+# `?` nested inside an expression releases the live owned locals on the Err exit.
+class Box:
+    pub v: int
+    def __del__(self):
+        DEL.append(self.v)
+
+mut DEL: List[int] = []
+
+def ok_s(s: str) throws str -> str:
+    return s + "!"
+
+def bad_s() throws str -> str:
+    raise("bad")
+
+def ok_i(n: int) throws str -> int:
+    return n
+
+def bad_i() throws str -> int:
+    raise("bad")
+
+def take_i(n: int) -> int:
+    return n + 1
+
+def take_s(s: str) -> int:
+    return len(s)
+
+def concat_loop(fail: bool) throws str -> str:
+    mut keep = Box()
+    keep.v = 1
+    mut xs: List[int] = [1, 2, 3]
+    mut t = "a" + str(len(xs))
+    t = t + ok_s("x")?
+    if fail:
+        t = t + bad_s()?
+    return t
+
+def call_arg(fail: bool) throws str -> int:
+    mut keep = Box()
+    keep.v = 2
+    mut label = "lbl" + str(DEL.len)
+    if fail:
+        return take_i(bad_i()?)
+    return take_i(ok_i(label.len)?)
+
+def ret_call(fail: bool) throws str -> int:
+    mut keep = Box()
+    keep.v = 3
+    mut m: List[str] = ["p", "q"]
+    mut n = 0
+    if fail:
+        n = take_s(bad_s()?) + m.len
+    else:
+        n = take_s(ok_s("k")?) + m.len
+    return take_i(n)
+
+def cat2(a: str, b: str) -> str:
+    return a + b
+
+def two_try(fail: bool) throws str -> str:
+    mut keep = Box()
+    keep.v = 4
+    mut m: List[str] = ["z"]
+    mut s = "pre" + str(m.len)
+    if fail:
+        return cat2(ok_s(s)?, bad_s()?)
+    return cat2(ok_s(s)?, ok_s("b")?)
+
+def main():
+    mut r1: Result[str, str] = concat_loop(false)
+    assert r1.is_ok()
+    assert DEL.len == 1
+    mut r2: Result[str, str] = concat_loop(true)
+    assert r2.is_err()
+    assert DEL.len == 2
+    mut r3: Result[int, str] = call_arg(false)
+    assert r3.is_ok()
+    assert DEL.len == 3
+    mut r4: Result[int, str] = call_arg(true)
+    assert r4.is_err()
+    assert DEL.len == 4
+    mut r5: Result[int, str] = ret_call(false)
+    assert r5.is_ok()
+    assert DEL.len == 5
+    mut r6: Result[int, str] = ret_call(true)
+    assert r6.is_err()
+    assert DEL.len == 6
+    mut r7: Result[str, str] = two_try(false)
+    assert r7.is_ok()
+    assert DEL.len == 7
+    mut r8: Result[str, str] = two_try(true)
+    assert r8.is_err()
+    assert DEL.len == 8
+    print("try_nested_release ok")

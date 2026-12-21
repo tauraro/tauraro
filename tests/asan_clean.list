@@ -138,3 +138,15 @@ tests/regression/raise_releases_locals.tr
 tests/regression/method_vs_free_owned_key.tr
 tests/lang/39_smtp.tr
 tests/regression/zlib_out_len_c_int_abi.tr
+tests/lang/05_error_handling.tr
+tests/lang/81_try_field_assign.tr
+tests/lang/try_nested_release.tr
+tests/lang/for_iter_early_exit.tr
+tests/lang/raise_release_locals.tr
+tests/lang/100_user_free_release.tr
+tests/lang/101_throws_fn_values.tr
+tests/lang/152_eval_order.tr
+tests/lang/157_inference.tr
+tests/regression/enum_payload_drop.tr
+tests/regression/gen_multi_let_fresh_obj_arg.tr
+tests/lang/leak_core_misc.tr

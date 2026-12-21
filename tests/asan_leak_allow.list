@@ -17,11 +17,8 @@
 # A test must NOT be added here to hide a regression in a clean test: the clean set is
 # tests/asan_clean.list and is gated in CI.  Remove a line when its test becomes leak-free.
 02_collections
-05_error_handling
 07_toml
 09_yaml
-100_user_free_release
-101_throws_fn_values
 105_crypto_modern
 106_x509_tls
 107_http2
@@ -61,8 +58,6 @@
 147_kv
 148_otel
 151_compiler_fixes3
-152_eval_order
-157_inference
 30_regex
 31_log
 33_csv
@@ -86,13 +81,10 @@
 71_http_client
 72_base32_cbor
 73_protobuf_cron
-81_try_field_assign
 84_free_class_move
 91_http_client_headers_body
 96_zlib_binary_len
 chan_str_tuple_fstring
-enum_payload_drop
-gen_multi_let_fresh_obj_arg
 mutex_inferred_str_payload
 runtime_mt_init_once
 shared_str_rc_threads

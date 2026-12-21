@@ -1,0 +1,59 @@
+# `raise` (in a throws function, or inside try) and a call that raises inside a try release the live owned locals.
+class Box:
+    pub v: int
+    def __del__(self):
+        DEL.append(self.v)
+
+mut DEL: List[int] = []
+
+def mk(n: int) -> Box:
+    mut b = Box()
+    b.v = n
+    return b
+
+def thrower(fail: bool) throws str -> int:
+    mut keep = mk(1)
+    mut label = "L" + str(DEL.len)
+    mut xs: List[int] = [1, 2]
+    if fail:
+        raise("failed")
+    return xs.len + keep.v + label.len - label.len
+
+def in_try(fail: bool) -> int:
+    mut out = 0
+    try:
+        mut keep = mk(2)
+        mut s = "abc" + str(out)
+        mut xs: List[int] = [1, 2, 3]
+        if fail:
+            raise("boom " + s)
+        out = xs.len + keep.v
+    except e:
+        out = -1
+    return out
+
+def res_in_try() -> int:
+    mut out = 0
+    try:
+        mut r: Result[int, str] = thrower(true)
+        if r.is_err:
+            raise(r.err)
+        out = 1
+    except e:
+        out = -2
+    return out
+
+def main():
+    mut r0: Result[int, str] = thrower(false)
+    assert r0.ok == 3
+    assert DEL.len == 1
+    mut r: Result[int, str] = thrower(true)
+    assert r.is_err
+    assert DEL.len == 2
+    assert in_try(false) == 5
+    assert DEL.len == 3
+    assert in_try(true) == -1
+    assert DEL.len == 4
+    assert res_in_try() == -2
+    assert DEL.len == 5
+    print("raise_release_locals ok")

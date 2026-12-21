@@ -7698,14 +7698,18 @@ extend Sema:
             gi = gi + 1
         mut fi = 0
         while fi < hp.functions.len:
+            self.cur_fn_throws = self._hf_throws(hp.functions.get(fi))
             self._borrow_drops_block(hp.functions.get(fi).body)
+            self.cur_fn_throws = false
             fi = fi + 1
         mut ci = 0
         while ci < hp.classes.len:
             mut c = hp.classes.get(ci)
             mut mi = 0
             while mi < c.methods.len:
+                self.cur_fn_throws = self._hf_throws(c.methods.get(mi))
                 self._borrow_drops_block(c.methods.get(mi).body)
+                self.cur_fn_throws = false
                 mi = mi + 1
             ci = ci + 1
         mut eni = 0
@@ -7713,7 +7717,9 @@ extend Sema:
             mut en = hp.enums.get(eni)
             mut emi = 0
             while emi < en.methods.len:
+                self.cur_fn_throws = self._hf_throws(en.methods.get(emi))
                 self._borrow_drops_block(en.methods.get(emi).body)
+                self.cur_fn_throws = false
                 emi = emi + 1
             eni = eni + 1
 
@@ -8006,6 +8012,9 @@ extend Sema:
             case HirStmt.SGpuBlock(gb): return self._om_block_mentions_from(gb, 0, nm)
             case _: return true
 
+    pub def _hf_throws(self, f: HirFunction) -> bool:
+        return f.throws_ty.name != ""
+
     pub def _borrow_drops_block(self, b: HirBlock):
         if b as usize == 0 as usize: return
         mut i = 0
@@ -8194,7 +8203,9 @@ extend Sema:
                         # collection) is released at block end unless it is consumed anywhere.
                         if not self._block_has_drop_or_reassign(b, nm):
                             self.pc_alias_consumes = true
+                            self.pc_rc_store_ok = true   # `o.f = nm` retains an enum value of its own (E_retain)
                             mut _el_consumed = self._param_consumed_in_block(nm, b)
+                            self.pc_rc_store_ok = false
                             self.pc_alias_consumes = false
                             if not _el_consumed:
                                 add_names.push(nm)
@@ -8228,7 +8239,9 @@ extend Sema:
                             elif self.enums.contains(aen) and self._enum_owns_payload(aen) and self._ret_yields_fresh_enum(aval) and not self._block_assigns_before(b, i, anm):
                                 if not self._block_has_drop_or_reassign_after(b, i, anm):
                                     self.pc_alias_consumes = true
+                                    self.pc_rc_store_ok = true
                                     mut _ed_consumed = self._param_consumed_in_block(anm, b)
+                                    self.pc_rc_store_ok = false
                                     self.pc_alias_consumes = false
                                     if not _ed_consumed:
                                         add_names.push(anm)
@@ -9102,7 +9115,7 @@ extend Sema:
                         # `return f(nm) + 1`: a scalar result cannot alias nm, so compute it into a
                         # temporary first, release nm, then return the temporary (drop elaboration).
                         mut ert = hir_expr_type(rv)
-                        if (self.is_primitive_name(ert.name) and ert.name != "str" and ert.name != "void" and ert.name != "None" and ert.name != "lambda" and ert.name != "") or (cn.ends_with("#rc") and self._ret_elab_coll(rv, nm)) or self._ret_scalar_ctor(rv):
+                        if (self.is_primitive_name(ert.name) and ert.name != "str" and ert.name != "void" and ert.name != "None" and ert.name != "lambda" and ert.name != "") or (cn.ends_with("#rc") and self._ret_elab_coll(rv, nm)) or self._ret_scalar_ctor(rv) or self._ret_tuple_scalar_reads(rv, nm):
                             self.do_temp_ctr = self.do_temp_ctr + 1
                             mut ert_n = "_trret" + self.do_temp_ctr.to_str()
                             b.stmts.remove(k)
@@ -9118,6 +9131,10 @@ extend Sema:
                                 eti = eti + 1
                             k = k + 1
                             want_drop = true
+                case HirStmt.SRaise(rzv):
+                    # `raise` in a `throws` function returns `Err` (a function exit): release `nm` first, unless the
+                    # raised expression still reads it.
+                    if self.cur_fn_throws and rzv as usize != 0 as usize: want_drop = self._term_expr_ok(rzv, nm)
                 case HirStmt.SBreak(bv):
                     if loop_depth == 0: want_drop = self._term_expr_ok(bv, nm)
                 case HirStmt.SContinue:
@@ -9215,6 +9232,22 @@ extend Sema:
 
     # `(nm, <scalars>)` / `Result.Ok(nm)` / `Err(nm)` for a collection local nm: the tuple / Result
     # retains its collection payload (codegen gen_tuple / wrap_res_arg), so nm may be released after it.
+    # `return (a, nm[i])`: the tuple only holds copies of scalar elements of the collection `nm` (and values that do not
+    # mention it), so it can be built into a temporary, `nm` released, and the temporary returned.
+    pub def _ret_tuple_scalar_reads(self, rv: Pointer[HirExpr], nm: str) -> bool:
+        if rv as usize == 0 as usize: return false
+        match rv.read():
+            case HirExpr.ETuple(items, _):
+                mut seen = false
+                mut i = 0
+                while i < items.len:
+                    mut it = items.get(i)
+                    if self._pc_scalar_elem_read(it, nm): seen = true
+                    elif not self._term_expr_ok(it, nm): return false
+                    i = i + 1
+                return seen
+            case _: return false
+
     pub def _ret_elab_coll(self, rv: Pointer[HirExpr], nm: str) -> bool:
         if rv as usize == 0 as usize: return false
         match rv.read():
@@ -9434,7 +9467,7 @@ extend Sema:
             if nm_referenced:
                 # `return (nm, k)` / `return Ok(nm)`: the tuple / Result takes its own reference to the
                 # collection, so build it into a temporary, release nm, then return the temporary.
-                if (cn.ends_with("#rc") and self._ret_elab_coll(term_val, nm)) or self._ret_scalar_ctor(term_val):
+                if (cn.ends_with("#rc") and self._ret_elab_coll(term_val, nm)) or self._ret_scalar_ctor(term_val) or self._ret_tuple_scalar_reads(term_val, nm):
                     match last.read():
                         case HirStmt.SReturn(_):
                             mut rty = hir_expr_type(term_val)
@@ -9501,6 +9534,17 @@ extend Sema:
         if md.params.len > 0 and md.params.get(0).name == "self": pidx = j + 1
         if pidx >= md.params.len: return ""
         return cn + "." + method + "#" + pidx.to_str()
+
+    # `pname[i]` of a scalar (int / float / bool / char) element: a copy of the value, the collection is only read.
+    pub def _pc_scalar_elem_read(self, e: Pointer[HirExpr], pname: str) -> bool:
+        if e as usize == 0 as usize: return false
+        match e.read():
+            case HirExpr.EIndex(o, ix, ity):
+                if not self._pc_is_ident(o, pname): return false
+                mut n = ity.name
+                if not (_is_int_type(n) or _is_float_type(n) or n == "bool" or n == "char" or n == "int" or n == "float"): return false
+                return not self._pc_refs(ix, pname)
+            case _: return false
 
     pub def _pc_stores_method(self, m: str) -> bool:
         return m == "push" or m == "append" or m == "insert" or m == "set" or m == "add"
@@ -9624,6 +9668,9 @@ extend Sema:
         match sp.read():
             case HirStmt.SReturn(e):
                 if self.pc_ret_ok_name != "" and self._pc_is_ident(e, self.pc_ret_ok_name): return false
+                # `return (a, xs[i])`: the tuple holds a copy of a scalar element, `xs` is only read (the elaboration in
+                # _insert_early_exit_drops / _insert_drop_before_terminator builds the tuple before `xs` is released).
+                if self.pc_coll_mode and self._ret_tuple_scalar_reads(e, pname): return false
                 # `return xs` of a collection: the caller gets its own reference (a parameter / alias is
                 # retained by apply_coll_return_retain; an owned local transfers and is not dropped on
                 # that path), so the value is not consumed.
@@ -9778,7 +9825,7 @@ extend Sema:
                     mut ti = 0
                     while ti < items.len:
                         mut tit = items.get(ti)
-                        if not (self._pc_is_ident(tit, pname) and self._is_builtin_coll_ty(hir_expr_type(tit))):
+                        if not (self._pc_is_ident(tit, pname) and self._is_builtin_coll_ty(hir_expr_type(tit))) and not self._pc_scalar_elem_read(tit, pname):
                             if self._pc_refs(tit, pname): return true
                         ti = ti + 1
                     return false
