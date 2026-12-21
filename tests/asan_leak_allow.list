@@ -17,7 +17,6 @@
 # A test must NOT be added here to hide a regression in a clean test: the clean set is
 # tests/asan_clean.list and is gated in CI.  Remove a line when its test becomes leak-free.
 02_collections
-07_toml
 105_crypto_modern
 106_x509_tls
 107_http2

@@ -6519,6 +6519,23 @@ pub class CGenerator:
                 return false
             case _: return false
 
+    # Reassigning a class local / storing into a class field or `list[i] = ..`: the target takes
+    # ONE reference. A call to a user method that is neither `-> ref` nor proven owned already
+    # carries the +1 its own `return` retained (obj_retain_wrap is_return, the same fact the SLet
+    # path relies on via _is_user_borrow_wrapper_call), so retaining again would leak one count per
+    # store (`cur = cur.obj_get(seg)` in a loop leaked the whole tree it walked).
+    pub def _assign_store_needs_retain(self, v: Pointer[HirExpr]) -> bool:
+        if self._expr_is_borrow_call(v): return false
+        if not self._obj_store_needs_retain(v): return false
+        if (not self._obj_expr_owns_ref(v)) and self._is_user_borrow_wrapper_call(v):
+            match v.read():
+                case HirExpr.EMethodCall(wrecv, wm, _, _):
+                    mut wcn = self.mono_cls_name_for(hir_expr_type(wrecv))
+                    # only a compiled user/std class method (not a runtime-provided Box/Mutex/Shared accessor)
+                    if self.classes.contains(wcn) and self.has_method(wcn, wm): return false
+                case _: pass
+        return true
+
     pub def _obj_store_needs_retain(self, e: Pointer[HirExpr]) -> bool:
         if _is_invalid_ptr(e as usize): return false
         match e.read():
@@ -14206,7 +14223,7 @@ pub class CGenerator:
                                 # `x = coll[i]` / `x = coll.get(i)`: the local co-owns the
                                 # element (released at scope exit), so retain the alias.
                                 mut _loc_rhs = _crhs
-                                if (not self._expr_is_borrow_call(v)) and self._obj_store_needs_retain(v):
+                                if self._assign_store_needs_retain(v):
                                     _loc_rhs = "_tr_obj_retain(" + _loc_rhs + ")"
                                 mut _cltmp = "_cltmp" + self.next_temp()
                                 self.w(pad + _cty2 + " " + _cltmp + " = " + _loc_rhs + ";\n")
@@ -14218,7 +14235,7 @@ pub class CGenerator:
                             # borrow-alias RHS must be retained here (fresh/owned rvalues
                             # already transfer their rc=1).
                             mut _fld_rhs = _crhs
-                            if (not self._expr_is_borrow_call(v)) and self._obj_store_needs_retain(v):
+                            if self._assign_store_needs_retain(v):
                                 _fld_rhs = "_tr_obj_retain(" + _fld_rhs + ")"
                             mut _cltmp2 = "_cltmp" + self.next_temp()
                             mut _cfld = self.gen_expr(t)
@@ -14257,7 +14274,7 @@ pub class CGenerator:
                             mut _ei_old = "((void*)" + _ei_slot + ")"
                             mut _ei_tmp = "_eitmp" + self.next_temp()
                             mut _ei_rhs = _crhs
-                            if (not self._expr_is_borrow_call(v)) and self._obj_store_needs_retain(v):
+                            if self._assign_store_needs_retain(v):
                                 _ei_rhs = "_tr_obj_retain(" + _ei_rhs + ")"
                             self.w(pad + _cty2 + " " + _ei_tmp + " = " + _ei_rhs + ";\n")
                             self.w(pad + "_tr_obj_release(" + _ei_old + ", " + _cdrop + ");\n")

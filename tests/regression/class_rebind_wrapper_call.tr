@@ -1,0 +1,74 @@
+# tests/regression/class_rebind_wrapper_call.tr
+# A user method that returns `self.items.get(i)` / `self.f` already hands the caller its own reference (the
+# return retains). Rebinding a class local (`cur = cur.child(k)` walking a tree), storing the result into a
+# field or into `xs[i]` must take that reference over, not retain a second time: the extra count leaked every
+# node the walk passed (std.encoding.toml `descend`, 07_toml). Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+mut dels: List[int] = []
+
+pub class Node:
+    pub v: int
+    pub kids: List[Node]
+    pub other: Node
+    pub def __del__(self):
+        dels.append(self.v)
+
+extend Node:
+    pub def init(v: int) -> Node:
+        mut n = Node()
+        n.v = v
+        n.kids = []
+        n.other = Node.leaf(v + 1000)
+        return n
+    pub def leaf(v: int) -> Node:
+        mut n = Node()
+        n.v = v
+        n.kids = []
+        return n
+    pub def child(self, i: int) -> Node:
+        if i < 0 or i >= len(self.kids): return Node.leaf(-1)
+        return self.kids.get(i)
+
+def walk(root: Node) -> int:
+    mut cur = root
+    mut depth = 0
+    while depth < 3:
+        cur = cur.child(0)
+        depth = depth + 1
+    return cur.v
+
+def field_store(root: Node) -> int:
+    mut holder = Node.leaf(50)
+    holder.other = root.child(0)
+    mut k = 0
+    while k < 3:
+        holder.other = root.child(1)
+        k = k + 1
+    return holder.other.v
+
+def index_store(root: Node) -> int:
+    mut xs: List[Node] = []
+    xs.append(Node.leaf(60))
+    xs[0] = root.child(1)
+    xs[0] = root.child(0)
+    return xs[0].v
+
+def run() -> int:
+    mut root = Node.init(1)
+    mut a = Node.leaf(2)
+    mut b = Node.leaf(3)
+    root.kids.append(a)
+    root.kids.append(b)
+    mut s = 0
+    s = s + walk(root)
+    s = s + field_store(root)
+    s = s + index_store(root)
+    return s
+
+def main():
+    mut t = TestRunner.init("class_rebind_wrapper_call")
+    t.assert_eq_int(run(), -1 + 3 + 2, "values read through the rebinds")
+    # every Node built (root + its `other`, a, b, holder, xs[0]'s first leaf, the two leaf(-1) misses) is released once
+    t.assert_eq_int(len(dels), 8, "nodes released")
+    t.summary()
