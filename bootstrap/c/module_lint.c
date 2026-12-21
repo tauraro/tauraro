@@ -1873,14 +1873,14 @@ __attribute__((hot)) long long _import_line_of(TrStr src, TrStr mpath, TrStr nam
 #line 827 "src/lint.tr"
             TrStr t = ({ TrStr _rt_t2150 = (_tr_str_slicev((src), start, i)); __auto_type _wr = (_tr_str_stripv((_rt_t2150))); _tr_str_release(_rt_t2150); _wr; });
 #line 828 "src/lint.tr"
-            if (_tr_str_starts_withv((t), (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("from ", 5LL)), (mpath))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" import", 7LL))); _tr_str_release(_tr_cl); _tr_cres; })))) {
+            if (({ TrStr _at_t2151 = (({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("from ", 5LL)), (mpath))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" import", 7LL))); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _wr = (_tr_str_starts_withv((t), (_at_t2151))); _tr_str_release(_at_t2151); _wr; })) {
 #line 829 "src/lint.tr"
                 if ((first == 0LL)) {
 #line 829 "src/lint.tr"
                     first = ln;
                 }
 #line 830 "src/lint.tr"
-                if (({ __auto_type _ord_t2151 = (((5LL + _tr_str_lenv((mpath))) + 7LL)); __auto_type _ord_t2152 = (_tr_str_lenv((t))); TrStr _at_t2153 = (_tr_str_slicev((t), _ord_t2151, _ord_t2152)); __auto_type _wr = (_has_word(_at_t2153, name)); _tr_str_release(_at_t2153); _wr; })) {
+                if (({ __auto_type _ord_t2152 = (((5LL + _tr_str_lenv((mpath))) + 7LL)); __auto_type _ord_t2153 = (_tr_str_lenv((t))); TrStr _at_t2154 = (_tr_str_slicev((t), _ord_t2152, _ord_t2153)); __auto_type _wr = (_has_word(_at_t2154, name)); _tr_str_release(_at_t2154); _wr; })) {
 #line 830 "src/lint.tr"
                     long long _trret205 = ln;
                     _tr_str_release(t);

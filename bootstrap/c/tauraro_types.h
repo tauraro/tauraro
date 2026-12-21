@@ -3570,6 +3570,7 @@ typedef struct Symbol {
     bool is_maybe_moved;
     bool is_maybe_init;
     bool spawn_moved;
+    bool alias_moved;
     long long ptr_region;
     bool is_freed;
     long long decl_block_depth;
@@ -5887,6 +5888,7 @@ __attribute__((hot)) void Sema_unset_clear(Sema* self, TrStr name);
 __attribute__((hot)) TrStr Sema_unset_factory_class(Sema* self, TrStr g);
 __attribute__((hot)) void Sema_unset_track(Sema* self, TrStr name, Expr* val);
 __attribute__((hot)) void Sema_mark_moved(Sema* self, TrStr name);
+__attribute__((hot)) void Sema_mark_alias_moved(Sema* self, TrStr name);
 __attribute__((hot)) void Sema_mark_freed(Sema* self, TrStr name);
 __attribute__((hot)) void Sema_check_not_moved(Sema* self, TrStr name, TrStr ty_name);
 __attribute__((hot)) void Sema_mark_borrow(Sema* self, TrStr name);
@@ -5926,6 +5928,7 @@ __attribute__((hot)) void Sema_check_ownership_cycles(Sema* self, Program* prog)
 __attribute__((hot)) void Sema__scan_class_ptrs(Sema* self, ClassDef* c);
 __attribute__((hot)) void Sema__scan_fn_ptrs(Sema* self, FunctionDef* f);
 __attribute__((hot)) bool Sema__drop_flag(Sema* self, Symbol* sym);
+__attribute__((hot)) bool Sema__alias_moved_only(Sema* self, Symbol* sym, TrStr tn);
 __attribute__((hot)) bool Sema_is_droppable_sym(Sema* self, Symbol* sym);
 __attribute__((hot)) void Sema_open_block(Sema* self);
 __attribute__((hot)) void Sema_close_block(Sema* self);
@@ -6072,6 +6075,9 @@ __attribute__((hot)) bool Sema__stmt_assigns_name(Sema* self, HirStmt* st, TrStr
 __attribute__((hot)) void Sema__insert_early_exit_drops(Sema* self, HirBlock* b, long long from_i, TrStr nm, TrStr cn, long long loop_depth);
 __attribute__((hot)) bool Sema__ret_user_obj_call(Sema* self, HirExpr* rv);
 __attribute__((hot)) bool Sema__ret_tuple_scalar_reads(Sema* self, HirExpr* rv, TrStr nm);
+__attribute__((hot)) TrStr Sema__ret_result_payload_name(Sema* self, HirExpr* rv);
+__attribute__((hot)) TrStr Sema__ret_obj_field_read_name(Sema* self, HirExpr* rv);
+__attribute__((hot)) bool Sema__ret_scalar_arg_call(Sema* self, HirExpr* rv);
 __attribute__((hot)) bool Sema__ret_elab_coll(Sema* self, HirExpr* rv, TrStr nm);
 __attribute__((hot)) bool Sema__ret_call_borrows(Sema* self, HirExpr* rv, TrStr nm);
 __attribute__((hot)) bool Sema__ret_call_borrows_in_mode(Sema* self, HirExpr* rv, TrStr nm);
@@ -7300,6 +7306,8 @@ __attribute__((hot)) bool CGenerator__shared_needs_clone(CGenerator* self, HirEx
 __attribute__((hot)) bool CGenerator__is_downgrade_call(CGenerator* self, HirExpr* e);
 __attribute__((hot)) bool CGenerator__store_is_opt_obj_field(CGenerator* self, HirExpr* t);
 __attribute__((hot)) bool CGenerator__is_fresh_some(CGenerator* self, HirExpr* e);
+__attribute__((hot)) bool CGenerator__assign_store_needs_retain(CGenerator* self, HirExpr* v);
+__attribute__((hot)) bool CGenerator__try_payload_owned_class(CGenerator* self, HirExpr* inner, AstType* ok_ty);
 __attribute__((hot)) bool CGenerator__obj_store_needs_retain(CGenerator* self, HirExpr* e);
 __attribute__((hot)) TrStr CGenerator_lv_name(CGenerator* self, TrStr n);
 __attribute__((hot)) TrStr CGenerator_typeinfo_ref(CGenerator* self, AstType* ty);
