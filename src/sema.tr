@@ -63,6 +63,7 @@ pub class Symbol:
     pub is_maybe_moved: bool  # moved in SOME but not ALL branches
     pub is_maybe_init: bool   # init in SOME but not ALL branches
     pub spawn_moved: bool     # moved into a detached thread (no drop flag: the move is inside a call)
+    pub alias_moved: bool     # the source of a plain-variable alias move (`b = a` / `mut b = a`); codegen retains for the alias, so a refcounted class source still owns its own reference
     pub ptr_region: int       # 0=LOCAL, 1=HEAP(alloc), 2=PARAM, 3=GLOBAL
     pub is_freed: bool        # [M-6] dealloc() was called on this pointer
     pub decl_block_depth: int # auto-drop: nested-block depth (if/while bodies) at declaration; only depth==0 is droppable by the enclosing scope
@@ -98,6 +99,7 @@ extend Symbol:
         s.is_maybe_moved = false
         s.is_maybe_init = false
         s.spawn_moved = false
+        s.alias_moved = false
         s.ptr_region = 0
         s.is_freed = false
         s.decl_block_depth = 0
@@ -4554,6 +4556,19 @@ extend Sema:
                 if self.capturing_moves:
                     self.branch_moved_buf.push(name)
 
+    # `b = a` / `mut b = a` hands `a` over in the language's move rules, but a refcounted class alias is built by
+    # RETAINING (codegen `b = retain(a)`), so `a` keeps its own reference: record it, so the scope-exit release
+    # of `a` is not skipped as if the move had transferred it (that reference leaked).
+    pub def mark_alias_moved(self, name: str):
+        mut i = self.scopes.len - 1
+        while i >= 0:
+            if self.scopes.get(i).variables.contains(name):
+                mut sym = self.scopes.get(i).variables.get(name)
+                sym.alias_moved = true
+                self.scopes.get(i).variables.insert(name, sym)
+                return
+            i = i - 1
+
     pub def mark_freed(self, name: str):
         mut mf_i = self.scopes.len - 1
         while mf_i >= 0:
@@ -5230,6 +5245,13 @@ extend Sema:
         self.drop_flag_names.insert(sym.name, true)
         return true
 
+    # A plain refcounted class local whose only "moves" are alias moves (`b = a`): codegen retained for the alias,
+    # so the local still owns its own reference and its scope-exit release stays balanced.
+    pub def _alias_moved_only(self, sym: Symbol, tn: str) -> bool:
+        if not sym.alias_moved or sym.spawn_moved or sym.is_freed: return false
+        if not self._is_rc_class(tn) or self.class_has_free(tn) or self.class_method_exists(tn, "dispose"): return false
+        return self.classes.get(tn).generics.len == 0
+
     pub def is_droppable_sym(self, sym: Symbol) -> bool:
         if sym.kind != SymbolKind.SVariable: return false
         if sym.is_param: return false
@@ -5337,7 +5359,11 @@ extend Sema:
         # pointer that aliases the instance's own internal buffer; auto-freeing
         # the instance would dangle that alias. Require an explicit .free().
         if tn == "StringBuilder" or tn == "StringObj": return false
-        if sym.is_moved or sym.is_freed: return false
+        if sym.is_freed: return false
+        if sym.is_moved:
+            # an alias move of a plain refcounted class (codegen retained for the alias) leaves the source
+            # owning its own reference; any other kind of move transferred it
+            if not self._alias_moved_only(sym, tn): return false
         if sym.active_borrows > 0: return false
         if not sym.is_init or sym.is_maybe_init: return false
         mut cls = self.classes.get(tn)
@@ -5362,7 +5388,7 @@ extend Sema:
             mi = mi + 1
         # A `dispose()` class self-manages its memory — hands off (no double-free).
         if has_dispose: return false
-        if sym.is_maybe_moved: return false
+        if sym.is_maybe_moved and not self._alias_moved_only(sym, tn): return false
         # Plain heap class: REFCOUNTED. Released at scope exit via _tr_obj_release,
         # which the codegen gates on class_local_names (only OWNING locals enter it).
         # Combined with retain-on-bind/store/return, this is balanced regardless of
@@ -12439,6 +12465,7 @@ extend Sema:
                                 self.check_no_active_borrows(m1_src, m1_ty.name)
                                 self.check_defer_capture_moved(m1_src)
                                 self.mark_moved(m1_src)
+                                self.mark_alias_moved(m1_src)
                                 m1_move_src = m1_src
                             elif self.class_has_free(m1_ty.name) and m1_sym.name != "" and not m1_sym.is_shared:
                                 # A destructor class whose fields all look copy-like (e.g. Url:
@@ -12955,6 +12982,7 @@ extend Sema:
                                 self.check_no_active_borrows(sa_src, sa_ty.name)
                                 self.check_defer_capture_moved(sa_src)
                                 self.mark_moved(sa_src)
+                                self.mark_alias_moved(sa_src)
                                 sa_move_src = sa_src
                             elif sa_is_known and self.class_has_free(sa_ty.name) and sa_sym.name != "" and not sa_sym.is_shared:
                                 self.mark_moved(sa_src)   # see the SLet case: single owner for auto-drop
