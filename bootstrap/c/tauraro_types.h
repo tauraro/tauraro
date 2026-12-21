@@ -6069,6 +6069,7 @@ __attribute__((hot)) bool Sema__ret_user_obj_call(Sema* self, HirExpr* rv);
 __attribute__((hot)) bool Sema__ret_elab_coll(Sema* self, HirExpr* rv, TrStr nm);
 __attribute__((hot)) bool Sema__ret_scalar_ctor(Sema* self, HirExpr* rv);
 __attribute__((hot)) bool Sema__res_ctor_of(Sema* self, HirExpr* rv, TrStr nm);
+__attribute__((hot)) bool Sema__raise_fresh_str(Sema* self, HirExpr* rv);
 __attribute__((hot)) bool Sema__term_expr_ok(Sema* self, HirExpr* ev, TrStr nm);
 __attribute__((hot)) bool Sema__block_assigns_before(Sema* self, HirBlock* b, long long upto, TrStr nm);
 __attribute__((hot)) bool Sema__block_has_drop_or_reassign_after(Sema* self, HirBlock* b, long long from_i, TrStr nm);
@@ -7094,6 +7095,7 @@ __attribute__((hot)) void CGenerator_p_emit_unwind_drops(CGenerator* self, TrStr
 __attribute__((hot)) bool CGenerator__p_is_scalar_c_ret(CGenerator* self);
 __attribute__((hot)) bool CGenerator__p_expr_moves_name(CGenerator* self, HirExpr* e, TrStr nm);
 __attribute__((hot)) bool CGenerator__p_ok_result_is_scalar(CGenerator* self, HirExpr* e);
+__attribute__((hot)) void CGenerator_p_emit_raise_with_drops(CGenerator* self, TrStr pad, HirExpr* e, TrStr result_c);
 __attribute__((hot)) void CGenerator_p_emit_return_with_drops(CGenerator* self, TrStr pad, HirExpr* e, TrStr ret_expr_c);
 __attribute__((hot)) void CGenerator_p_emit_qr_err_return(CGenerator* self, TrStr pad, TrStr tmp_qr);
 __attribute__((hot)) void CGenerator_gen_func_body_of(CGenerator* self, HirFunction* f);

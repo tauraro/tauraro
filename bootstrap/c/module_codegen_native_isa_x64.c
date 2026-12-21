@@ -26,17 +26,17 @@ __attribute__((malloc,returns_nonnull,hot)) EncodedFunc* EncodedFunc_init(TrStr 
 #line 34 "src/codegen/native/isa_x64.tr"
     EncodedFunc* e = ((EncodedFunc*)_tr_obj_alloc(sizeof(EncodedFunc)));
 #line 35 "src/codegen/native/isa_x64.tr"
-    TrStr _sfo_t16817 = e->name;
+    TrStr _sfo_t16836 = e->name;
     e->name = _tr_str_retain(name);
-    _tr_str_release(_sfo_t16817);
+    _tr_str_release(_sfo_t16836);
 #line 36 "src/codegen/native/isa_x64.tr"
     e->is_main = false;
 #line 37 "src/codegen/native/isa_x64.tr"
-    ByteBuf* _cltmp_t16818 = ByteBuf_init();
+    ByteBuf* _cltmp_t16837 = ByteBuf_init();
     _tr_obj_release(e->code, _trdrop_ByteBuf);
-    e->code = _cltmp_t16818;
+    e->code = _cltmp_t16837;
 #line 38 "src/codegen/native/isa_x64.tr"
-    { void* _cfn_t16821 = (void*)((void*)List_ptr_new()); void* _cfo_t16821 = (void*)(e->relocs); e->relocs = (List_ptr*)_cfn_t16821; _tr_ar_coll(_cfo_t16821, ({ static const _TrDropDesc _tdd_t16819 = {_TR_DK_OBJ, 0, _trdrop_Reloc}; static const _TrDropDesc _tdd_t16820 = {_TR_DK_LIST_PTR, &_tdd_t16819, 0}; &_tdd_t16820; })); }
+    { void* _cfn_t16840 = (void*)((void*)List_ptr_new()); void* _cfo_t16840 = (void*)(e->relocs); e->relocs = (List_ptr*)_cfn_t16840; _tr_ar_coll(_cfo_t16840, ({ static const _TrDropDesc _tdd_t16838 = {_TR_DK_OBJ, 0, _trdrop_Reloc}; static const _TrDropDesc _tdd_t16839 = {_TR_DK_LIST_PTR, &_tdd_t16838, 0}; &_tdd_t16839; })); }
 #line 39 "src/codegen/native/isa_x64.tr"
     return e;
 }
@@ -413,7 +413,7 @@ __attribute__((hot)) void _emit_return(ByteBuf* c, long long rv) {
 
 __attribute__((hot)) EncodedFunc* encode_func(LFunc* lf) {
 #line 220 "src/codegen/native/isa_x64.tr"
-    EncodedFunc* e = ({ TrStr _apt_t16822 = _tr_str_retain(lf->name); __auto_type _wr = (EncodedFunc_init(_apt_t16822)); _tr_str_release(_apt_t16822); _wr; });
+    EncodedFunc* e = ({ TrStr _apt_t16841 = _tr_str_retain(lf->name); __auto_type _wr = (EncodedFunc_init(_apt_t16841)); _tr_str_release(_apt_t16841); _wr; });
 #line 221 "src/codegen/native/isa_x64.tr"
     e->is_main = lf->is_main;
 #line 222 "src/codegen/native/isa_x64.tr"
@@ -444,7 +444,7 @@ __attribute__((hot)) EncodedFunc* encode_func(LFunc* lf) {
 #line 239 "src/codegen/native/isa_x64.tr"
     while ((ppi < lf->params->len)) {
 #line 240 "src/codegen/native/isa_x64.tr"
-        ({ TrStr _at_t16823 = (List_TrStr_get(lf->params, ppi)); _st_argreg(c, ppi, _var_disp(lf, _at_t16823)); _tr_str_release(_at_t16823); });
+        ({ TrStr _at_t16842 = (List_TrStr_get(lf->params, ppi)); _st_argreg(c, ppi, _var_disp(lf, _at_t16842)); _tr_str_release(_at_t16842); });
 #line 241 "src/codegen/native/isa_x64.tr"
         ppi = (ppi + 1LL);
     }
@@ -465,17 +465,17 @@ __attribute__((hot)) EncodedFunc* encode_func(LFunc* lf) {
 #line 252 "src/codegen/native/isa_x64.tr"
         while ((ii < blk->insts->len)) {
 #line 253 "src/codegen/native/isa_x64.tr"
-            __auto_type _t16827 = _TR_PTR_DEREF(((LInst*)List_ptr_get(blk->insts, ii)));
-            if (_t16827.tag == LInst_IConst) {
-                __auto_type dst = _t16827.data.IConst.dst;
-__auto_type v = _t16827.data.IConst.v;
+            __auto_type _t16846 = _TR_PTR_DEREF(((LInst*)List_ptr_get(blk->insts, ii)));
+            if (_t16846.tag == LInst_IConst) {
+                __auto_type dst = _t16846.data.IConst.dst;
+__auto_type v = _t16846.data.IConst.v;
 #line 255 "src/codegen/native/isa_x64.tr"
                 _mov_rax_imm64(c, v);
 #line 256 "src/codegen/native/isa_x64.tr"
                 _st_rax(c, _vreg_disp(dst));
-            } else if (_t16827.tag == LInst_IStr) {
-                __auto_type dst = _t16827.data.IStr.dst;
-__auto_type sidx = _t16827.data.IStr.str_idx;
+            } else if (_t16846.tag == LInst_IStr) {
+                __auto_type dst = _t16846.data.IStr.dst;
+__auto_type sidx = _t16846.data.IStr.str_idx;
 #line 258 "src/codegen/native/isa_x64.tr"
                 ByteBuf_u8(c, 72LL);
 #line 259 "src/codegen/native/isa_x64.tr"
@@ -487,9 +487,9 @@ __auto_type sidx = _t16827.data.IStr.str_idx;
 #line 262 "src/codegen/native/isa_x64.tr"
                 sr->offset = c->len;
 #line 263 "src/codegen/native/isa_x64.tr"
-                TrStr _sfo_t16828 = sr->symbol;
+                TrStr _sfo_t16847 = sr->symbol;
                 sr->symbol = _tr_str_lit_len("", 0LL);
-                _tr_str_release(_sfo_t16828);
+                _tr_str_release(_sfo_t16847);
 #line 264 "src/codegen/native/isa_x64.tr"
                 sr->kind = 1LL;
 #line 265 "src/codegen/native/isa_x64.tr"
@@ -501,23 +501,23 @@ __auto_type sidx = _t16827.data.IStr.str_idx;
 #line 268 "src/codegen/native/isa_x64.tr"
                 _st_rax(c, _vreg_disp(dst));
                 _tr_obj_release(sr, _trdrop_Reloc);
-            } else if (_t16827.tag == LInst_ILoadVar) {
-                __auto_type dst = _t16827.data.ILoadVar.dst;
-__auto_type name = _t16827.data.ILoadVar.name;
+            } else if (_t16846.tag == LInst_ILoadVar) {
+                __auto_type dst = _t16846.data.ILoadVar.dst;
+__auto_type name = _t16846.data.ILoadVar.name;
 #line 270 "src/codegen/native/isa_x64.tr"
                 _ld_rax(c, _var_disp(lf, name));
 #line 271 "src/codegen/native/isa_x64.tr"
                 _st_rax(c, _vreg_disp(dst));
-            } else if (_t16827.tag == LInst_IStoreVar) {
-                __auto_type name = _t16827.data.IStoreVar.name;
-__auto_type src = _t16827.data.IStoreVar.src;
+            } else if (_t16846.tag == LInst_IStoreVar) {
+                __auto_type name = _t16846.data.IStoreVar.name;
+__auto_type src = _t16846.data.IStoreVar.src;
 #line 273 "src/codegen/native/isa_x64.tr"
                 _ld_rax(c, _vreg_disp(src));
 #line 274 "src/codegen/native/isa_x64.tr"
                 _st_rax(c, _var_disp(lf, name));
-            } else if (_t16827.tag == LInst_ILoadGlobal) {
-                __auto_type dst = _t16827.data.ILoadGlobal.dst;
-__auto_type gidx = _t16827.data.ILoadGlobal.gidx;
+            } else if (_t16846.tag == LInst_ILoadGlobal) {
+                __auto_type dst = _t16846.data.ILoadGlobal.dst;
+__auto_type gidx = _t16846.data.ILoadGlobal.gidx;
 #line 276 "src/codegen/native/isa_x64.tr"
                 ByteBuf_u8(c, 72LL);
 #line 277 "src/codegen/native/isa_x64.tr"
@@ -529,9 +529,9 @@ __auto_type gidx = _t16827.data.ILoadGlobal.gidx;
 #line 280 "src/codegen/native/isa_x64.tr"
                 glr->offset = c->len;
 #line 281 "src/codegen/native/isa_x64.tr"
-                TrStr _sfo_t16829 = glr->symbol;
+                TrStr _sfo_t16848 = glr->symbol;
                 glr->symbol = _tr_str_lit_len("", 0LL);
-                _tr_str_release(_sfo_t16829);
+                _tr_str_release(_sfo_t16848);
 #line 282 "src/codegen/native/isa_x64.tr"
                 glr->kind = 3LL;
 #line 283 "src/codegen/native/isa_x64.tr"
@@ -543,9 +543,9 @@ __auto_type gidx = _t16827.data.ILoadGlobal.gidx;
 #line 286 "src/codegen/native/isa_x64.tr"
                 _st_rax(c, _vreg_disp(dst));
                 _tr_obj_release(glr, _trdrop_Reloc);
-            } else if (_t16827.tag == LInst_IStoreGlobal) {
-                __auto_type gidx = _t16827.data.IStoreGlobal.gidx;
-__auto_type src = _t16827.data.IStoreGlobal.src;
+            } else if (_t16846.tag == LInst_IStoreGlobal) {
+                __auto_type gidx = _t16846.data.IStoreGlobal.gidx;
+__auto_type src = _t16846.data.IStoreGlobal.src;
 #line 288 "src/codegen/native/isa_x64.tr"
                 _ld_rax(c, _vreg_disp(src));
 #line 289 "src/codegen/native/isa_x64.tr"
@@ -559,9 +559,9 @@ __auto_type src = _t16827.data.IStoreGlobal.src;
 #line 293 "src/codegen/native/isa_x64.tr"
                 gsr->offset = c->len;
 #line 294 "src/codegen/native/isa_x64.tr"
-                TrStr _sfo_t16830 = gsr->symbol;
+                TrStr _sfo_t16849 = gsr->symbol;
                 gsr->symbol = _tr_str_lit_len("", 0LL);
-                _tr_str_release(_sfo_t16830);
+                _tr_str_release(_sfo_t16849);
 #line 295 "src/codegen/native/isa_x64.tr"
                 gsr->kind = 3LL;
 #line 296 "src/codegen/native/isa_x64.tr"
@@ -571,11 +571,11 @@ __auto_type src = _t16827.data.IStoreGlobal.src;
 #line 298 "src/codegen/native/isa_x64.tr"
                 ByteBuf_u32(c, 0LL);
                 _tr_obj_release(gsr, _trdrop_Reloc);
-            } else if (_t16827.tag == LInst_IBinOp) {
-                __auto_type dst = _t16827.data.IBinOp.dst;
-__auto_type op = _t16827.data.IBinOp.op;
-__auto_type a = _t16827.data.IBinOp.a;
-__auto_type b = _t16827.data.IBinOp.b;
+            } else if (_t16846.tag == LInst_IBinOp) {
+                __auto_type dst = _t16846.data.IBinOp.dst;
+__auto_type op = _t16846.data.IBinOp.op;
+__auto_type a = _t16846.data.IBinOp.a;
+__auto_type b = _t16846.data.IBinOp.b;
 #line 300 "src/codegen/native/isa_x64.tr"
                 _ld_rax(c, _vreg_disp(a));
 #line 301 "src/codegen/native/isa_x64.tr"
@@ -608,10 +608,10 @@ __auto_type b = _t16827.data.IBinOp.b;
                 }
 #line 315 "src/codegen/native/isa_x64.tr"
                 _st_rax(c, _vreg_disp(dst));
-            } else if (_t16827.tag == LInst_ICall) {
-                __auto_type dst = _t16827.data.ICall.dst;
-__auto_type callee = _t16827.data.ICall.callee;
-__auto_type args = _t16827.data.ICall.args;
+            } else if (_t16846.tag == LInst_ICall) {
+                __auto_type dst = _t16846.data.ICall.dst;
+__auto_type callee = _t16846.data.ICall.callee;
+__auto_type args = _t16846.data.ICall.args;
 #line 317 "src/codegen/native/isa_x64.tr"
                 long long ai = 0LL;
 #line 318 "src/codegen/native/isa_x64.tr"
@@ -628,9 +628,9 @@ __auto_type args = _t16827.data.ICall.args;
 #line 323 "src/codegen/native/isa_x64.tr"
                 r->offset = c->len;
 #line 324 "src/codegen/native/isa_x64.tr"
-                TrStr _sfo_t16831 = r->symbol;
+                TrStr _sfo_t16850 = r->symbol;
                 r->symbol = _tr_str_retain(callee);
-                _tr_str_release(_sfo_t16831);
+                _tr_str_release(_sfo_t16850);
 #line 325 "src/codegen/native/isa_x64.tr"
                 r->kind = 0LL;
 #line 326 "src/codegen/native/isa_x64.tr"
@@ -645,11 +645,11 @@ __auto_type args = _t16827.data.ICall.args;
                     _st_rax(c, _vreg_disp(dst));
                 }
                 _tr_obj_release(r, _trdrop_Reloc);
-            } else if (_t16827.tag == LInst_IFBinOp) {
-                __auto_type dst = _t16827.data.IFBinOp.dst;
-__auto_type op = _t16827.data.IFBinOp.op;
-__auto_type a = _t16827.data.IFBinOp.a;
-__auto_type b = _t16827.data.IFBinOp.b;
+            } else if (_t16846.tag == LInst_IFBinOp) {
+                __auto_type dst = _t16846.data.IFBinOp.dst;
+__auto_type op = _t16846.data.IFBinOp.op;
+__auto_type a = _t16846.data.IFBinOp.a;
+__auto_type b = _t16846.data.IFBinOp.b;
 #line 332 "src/codegen/native/isa_x64.tr"
                 _ld_xmm0(c, _vreg_disp(a));
 #line 333 "src/codegen/native/isa_x64.tr"
@@ -686,9 +686,9 @@ __auto_type b = _t16827.data.IFBinOp.b;
 #line 349 "src/codegen/native/isa_x64.tr"
                     _st_xmm0(c, _vreg_disp(dst));
                 }
-            } else if (_t16827.tag == LInst_IIToF) {
-                __auto_type dst = _t16827.data.IIToF.dst;
-__auto_type src = _t16827.data.IIToF.src;
+            } else if (_t16846.tag == LInst_IIToF) {
+                __auto_type dst = _t16846.data.IIToF.dst;
+__auto_type src = _t16846.data.IIToF.src;
 #line 351 "src/codegen/native/isa_x64.tr"
                 _ld_rax(c, _vreg_disp(src));
 #line 352 "src/codegen/native/isa_x64.tr"
@@ -703,9 +703,9 @@ __auto_type src = _t16827.data.IIToF.src;
                 ByteBuf_u8(c, 192LL);
 #line 357 "src/codegen/native/isa_x64.tr"
                 _st_xmm0(c, _vreg_disp(dst));
-            } else if (_t16827.tag == LInst_IFToI) {
-                __auto_type dst = _t16827.data.IFToI.dst;
-__auto_type src = _t16827.data.IFToI.src;
+            } else if (_t16846.tag == LInst_IFToI) {
+                __auto_type dst = _t16846.data.IFToI.dst;
+__auto_type src = _t16846.data.IFToI.src;
 #line 359 "src/codegen/native/isa_x64.tr"
                 _ld_xmm0(c, _vreg_disp(src));
 #line 360 "src/codegen/native/isa_x64.tr"
@@ -720,10 +720,10 @@ __auto_type src = _t16827.data.IFToI.src;
                 ByteBuf_u8(c, 192LL);
 #line 365 "src/codegen/native/isa_x64.tr"
                 _st_rax(c, _vreg_disp(dst));
-            } else if (_t16827.tag == LInst_IFCall1) {
-                __auto_type dst = _t16827.data.IFCall1.dst;
-__auto_type callee = _t16827.data.IFCall1.callee;
-__auto_type arg = _t16827.data.IFCall1.arg;
+            } else if (_t16846.tag == LInst_IFCall1) {
+                __auto_type dst = _t16846.data.IFCall1.dst;
+__auto_type callee = _t16846.data.IFCall1.callee;
+__auto_type arg = _t16846.data.IFCall1.arg;
 #line 367 "src/codegen/native/isa_x64.tr"
                 _ld_xmm0(c, _vreg_disp(arg));
 #line 368 "src/codegen/native/isa_x64.tr"
@@ -733,9 +733,9 @@ __auto_type arg = _t16827.data.IFCall1.arg;
 #line 370 "src/codegen/native/isa_x64.tr"
                 fr->offset = c->len;
 #line 371 "src/codegen/native/isa_x64.tr"
-                TrStr _sfo_t16832 = fr->symbol;
+                TrStr _sfo_t16851 = fr->symbol;
                 fr->symbol = _tr_str_retain(callee);
-                _tr_str_release(_sfo_t16832);
+                _tr_str_release(_sfo_t16851);
 #line 372 "src/codegen/native/isa_x64.tr"
                 fr->kind = 0LL;
 #line 373 "src/codegen/native/isa_x64.tr"
@@ -750,10 +750,10 @@ __auto_type arg = _t16827.data.IFCall1.arg;
                     _st_rax(c, _vreg_disp(dst));
                 }
                 _tr_obj_release(fr, _trdrop_Reloc);
-            } else if (_t16827.tag == LInst_IFCallF) {
-                __auto_type dst = _t16827.data.IFCallF.dst;
-__auto_type callee = _t16827.data.IFCallF.callee;
-__auto_type arg = _t16827.data.IFCallF.arg;
+            } else if (_t16846.tag == LInst_IFCallF) {
+                __auto_type dst = _t16846.data.IFCallF.dst;
+__auto_type callee = _t16846.data.IFCallF.callee;
+__auto_type arg = _t16846.data.IFCallF.arg;
 #line 379 "src/codegen/native/isa_x64.tr"
                 _ld_xmm0(c, _vreg_disp(arg));
 #line 380 "src/codegen/native/isa_x64.tr"
@@ -763,9 +763,9 @@ __auto_type arg = _t16827.data.IFCallF.arg;
 #line 382 "src/codegen/native/isa_x64.tr"
                 ffr->offset = c->len;
 #line 383 "src/codegen/native/isa_x64.tr"
-                TrStr _sfo_t16833 = ffr->symbol;
+                TrStr _sfo_t16852 = ffr->symbol;
                 ffr->symbol = _tr_str_retain(callee);
-                _tr_str_release(_sfo_t16833);
+                _tr_str_release(_sfo_t16852);
 #line 384 "src/codegen/native/isa_x64.tr"
                 ffr->kind = 0LL;
 #line 385 "src/codegen/native/isa_x64.tr"
@@ -777,11 +777,11 @@ __auto_type arg = _t16827.data.IFCallF.arg;
 #line 388 "src/codegen/native/isa_x64.tr"
                 _st_xmm0(c, _vreg_disp(dst));
                 _tr_obj_release(ffr, _trdrop_Reloc);
-            } else if (_t16827.tag == LInst_IFCall2F) {
-                __auto_type dst = _t16827.data.IFCall2F.dst;
-__auto_type callee = _t16827.data.IFCall2F.callee;
-__auto_type a = _t16827.data.IFCall2F.a;
-__auto_type b = _t16827.data.IFCall2F.b;
+            } else if (_t16846.tag == LInst_IFCall2F) {
+                __auto_type dst = _t16846.data.IFCall2F.dst;
+__auto_type callee = _t16846.data.IFCall2F.callee;
+__auto_type a = _t16846.data.IFCall2F.a;
+__auto_type b = _t16846.data.IFCall2F.b;
 #line 390 "src/codegen/native/isa_x64.tr"
                 _ld_xmm0(c, _vreg_disp(a));
 #line 391 "src/codegen/native/isa_x64.tr"
@@ -793,9 +793,9 @@ __auto_type b = _t16827.data.IFCall2F.b;
 #line 394 "src/codegen/native/isa_x64.tr"
                 f2r->offset = c->len;
 #line 395 "src/codegen/native/isa_x64.tr"
-                TrStr _sfo_t16834 = f2r->symbol;
+                TrStr _sfo_t16853 = f2r->symbol;
                 f2r->symbol = _tr_str_retain(callee);
-                _tr_str_release(_sfo_t16834);
+                _tr_str_release(_sfo_t16853);
 #line 396 "src/codegen/native/isa_x64.tr"
                 f2r->kind = 0LL;
 #line 397 "src/codegen/native/isa_x64.tr"
@@ -807,23 +807,23 @@ __auto_type b = _t16827.data.IFCall2F.b;
 #line 400 "src/codegen/native/isa_x64.tr"
                 _st_xmm0(c, _vreg_disp(dst));
                 _tr_obj_release(f2r, _trdrop_Reloc);
-            } else if (_t16827.tag == LInst_IBitsF) {
-                __auto_type dst = _t16827.data.IBitsF.dst;
-__auto_type src = _t16827.data.IBitsF.src;
+            } else if (_t16846.tag == LInst_IBitsF) {
+                __auto_type dst = _t16846.data.IBitsF.dst;
+__auto_type src = _t16846.data.IBitsF.src;
 #line 404 "src/codegen/native/isa_x64.tr"
                 _ld_rax(c, _vreg_disp(src));
 #line 405 "src/codegen/native/isa_x64.tr"
                 _st_rax(c, _vreg_disp(dst));
-            } else if (_t16827.tag == LInst_IFBits) {
-                __auto_type dst = _t16827.data.IFBits.dst;
-__auto_type src = _t16827.data.IFBits.src;
+            } else if (_t16846.tag == LInst_IFBits) {
+                __auto_type dst = _t16846.data.IFBits.dst;
+__auto_type src = _t16846.data.IFBits.src;
 #line 407 "src/codegen/native/isa_x64.tr"
                 _ld_rax(c, _vreg_disp(src));
 #line 408 "src/codegen/native/isa_x64.tr"
                 _st_rax(c, _vreg_disp(dst));
-            } else if (_t16827.tag == LInst_IAddrVar) {
-                __auto_type dst = _t16827.data.IAddrVar.dst;
-__auto_type name = _t16827.data.IAddrVar.name;
+            } else if (_t16846.tag == LInst_IAddrVar) {
+                __auto_type dst = _t16846.data.IAddrVar.dst;
+__auto_type name = _t16846.data.IAddrVar.name;
 #line 410 "src/codegen/native/isa_x64.tr"
                 ByteBuf_u8(c, 72LL);
 #line 411 "src/codegen/native/isa_x64.tr"
@@ -834,12 +834,12 @@ __auto_type name = _t16827.data.IAddrVar.name;
                 ByteBuf_u32(c, _var_disp(lf, name));
 #line 414 "src/codegen/native/isa_x64.tr"
                 _st_rax(c, _vreg_disp(dst));
-            } else if (_t16827.tag == LInst_IAddrGlobal) {
+            } else if (_t16846.tag == LInst_IAddrGlobal) {
 #line 419 "src/codegen/native/isa_x64.tr"
                 _emit_return(c, 0LL);
-            } else if (_t16827.tag == LInst_IFuncAddr) {
-                __auto_type dst = _t16827.data.IFuncAddr.dst;
-__auto_type fname = _t16827.data.IFuncAddr.fname;
+            } else if (_t16846.tag == LInst_IFuncAddr) {
+                __auto_type dst = _t16846.data.IFuncAddr.dst;
+__auto_type fname = _t16846.data.IFuncAddr.fname;
 #line 421 "src/codegen/native/isa_x64.tr"
                 ByteBuf_u8(c, 72LL);
 #line 422 "src/codegen/native/isa_x64.tr"
@@ -851,9 +851,9 @@ __auto_type fname = _t16827.data.IFuncAddr.fname;
 #line 425 "src/codegen/native/isa_x64.tr"
                 fnaddr_r->offset = c->len;
 #line 426 "src/codegen/native/isa_x64.tr"
-                TrStr _sfo_t16835 = fnaddr_r->symbol;
+                TrStr _sfo_t16854 = fnaddr_r->symbol;
                 fnaddr_r->symbol = _tr_str_retain(fname);
-                _tr_str_release(_sfo_t16835);
+                _tr_str_release(_sfo_t16854);
 #line 427 "src/codegen/native/isa_x64.tr"
                 fnaddr_r->kind = 4LL;
 #line 428 "src/codegen/native/isa_x64.tr"
@@ -865,10 +865,10 @@ __auto_type fname = _t16827.data.IFuncAddr.fname;
 #line 431 "src/codegen/native/isa_x64.tr"
                 _st_rax(c, _vreg_disp(dst));
                 _tr_obj_release(fnaddr_r, _trdrop_Reloc);
-            } else if (_t16827.tag == LInst_ICallInd) {
-                __auto_type dst = _t16827.data.ICallInd.dst;
-__auto_type fnreg = _t16827.data.ICallInd.fnreg;
-__auto_type iargs = _t16827.data.ICallInd.args;
+            } else if (_t16846.tag == LInst_ICallInd) {
+                __auto_type dst = _t16846.data.ICallInd.dst;
+__auto_type fnreg = _t16846.data.ICallInd.fnreg;
+__auto_type iargs = _t16846.data.ICallInd.args;
 #line 433 "src/codegen/native/isa_x64.tr"
                 long long ci = 0LL;
 #line 434 "src/codegen/native/isa_x64.tr"
@@ -889,15 +889,15 @@ __auto_type iargs = _t16827.data.ICallInd.args;
 #line 441 "src/codegen/native/isa_x64.tr"
                     _st_rax(c, _vreg_disp(dst));
                 }
-            } else if (_t16827.tag == LInst_IAsm) {
-                __auto_type acode = _t16827.data.IAsm.code;
-__auto_type acons = _t16827.data.IAsm.cons;
+            } else if (_t16846.tag == LInst_IAsm) {
+                __auto_type acode = _t16846.data.IAsm.code;
+__auto_type acons = _t16846.data.IAsm.cons;
 #line 443 "src/codegen/native/isa_x64.tr"
                 /* pass */
-            } else if (_t16827.tag == LInst_ILoad) {
-                __auto_type dst = _t16827.data.ILoad.dst;
-__auto_type base = _t16827.data.ILoad.base;
-__auto_type off = _t16827.data.ILoad.off;
+            } else if (_t16846.tag == LInst_ILoad) {
+                __auto_type dst = _t16846.data.ILoad.dst;
+__auto_type base = _t16846.data.ILoad.base;
+__auto_type off = _t16846.data.ILoad.off;
 #line 446 "src/codegen/native/isa_x64.tr"
                 _ld_rax(c, _vreg_disp(base));
 #line 447 "src/codegen/native/isa_x64.tr"
@@ -910,10 +910,10 @@ __auto_type off = _t16827.data.ILoad.off;
                 ByteBuf_u32(c, off);
 #line 451 "src/codegen/native/isa_x64.tr"
                 _st_rax(c, _vreg_disp(dst));
-            } else if (_t16827.tag == LInst_IStore) {
-                __auto_type base = _t16827.data.IStore.base;
-__auto_type off = _t16827.data.IStore.off;
-__auto_type src = _t16827.data.IStore.src;
+            } else if (_t16846.tag == LInst_IStore) {
+                __auto_type base = _t16846.data.IStore.base;
+__auto_type off = _t16846.data.IStore.off;
+__auto_type src = _t16846.data.IStore.src;
 #line 453 "src/codegen/native/isa_x64.tr"
                 _ld_rax(c, _vreg_disp(base));
 #line 454 "src/codegen/native/isa_x64.tr"
@@ -926,10 +926,10 @@ __auto_type src = _t16827.data.IStore.src;
                 ByteBuf_u8(c, 136LL);
 #line 458 "src/codegen/native/isa_x64.tr"
                 ByteBuf_u32(c, off);
-            } else if (_t16827.tag == LInst_ILoadB) {
-                __auto_type dst = _t16827.data.ILoadB.dst;
-__auto_type base = _t16827.data.ILoadB.base;
-__auto_type off = _t16827.data.ILoadB.off;
+            } else if (_t16846.tag == LInst_ILoadB) {
+                __auto_type dst = _t16846.data.ILoadB.dst;
+__auto_type base = _t16846.data.ILoadB.base;
+__auto_type off = _t16846.data.ILoadB.off;
 #line 460 "src/codegen/native/isa_x64.tr"
                 _ld_rax(c, _vreg_disp(base));
 #line 461 "src/codegen/native/isa_x64.tr"
@@ -942,10 +942,10 @@ __auto_type off = _t16827.data.ILoadB.off;
                 ByteBuf_u32(c, off);
 #line 465 "src/codegen/native/isa_x64.tr"
                 _st_rax(c, _vreg_disp(dst));
-            } else if (_t16827.tag == LInst_IStoreB) {
-                __auto_type base = _t16827.data.IStoreB.base;
-__auto_type off = _t16827.data.IStoreB.off;
-__auto_type src = _t16827.data.IStoreB.src;
+            } else if (_t16846.tag == LInst_IStoreB) {
+                __auto_type base = _t16846.data.IStoreB.base;
+__auto_type off = _t16846.data.IStoreB.off;
+__auto_type src = _t16846.data.IStoreB.src;
 #line 467 "src/codegen/native/isa_x64.tr"
                 _ld_rax(c, _vreg_disp(base));
 #line 468 "src/codegen/native/isa_x64.tr"
@@ -961,24 +961,24 @@ __auto_type src = _t16827.data.IStoreB.src;
             ii = (ii + 1LL);
         }
 #line 474 "src/codegen/native/isa_x64.tr"
-        __auto_type _t16836 = blk->term;
-        if (_t16836.tag == LTerm_TRetInt) {
-            __auto_type rv = _t16836.data.TRetInt.v;
+        __auto_type _t16855 = blk->term;
+        if (_t16855.tag == LTerm_TRetInt) {
+            __auto_type rv = _t16855.data.TRetInt.v;
 #line 476 "src/codegen/native/isa_x64.tr"
             _emit_return(c, rv);
-        } else if (_t16836.tag == LTerm_TRetVal) {
-            __auto_type rvreg = _t16836.data.TRetVal.v;
+        } else if (_t16855.tag == LTerm_TRetVal) {
+            __auto_type rvreg = _t16855.data.TRetVal.v;
 #line 478 "src/codegen/native/isa_x64.tr"
             _ld_rax(c, _vreg_disp(rvreg));
 #line 479 "src/codegen/native/isa_x64.tr"
             ByteBuf_u8(c, 201LL);
 #line 480 "src/codegen/native/isa_x64.tr"
             ByteBuf_u8(c, 195LL);
-        } else if (_t16836.tag == LTerm_TRetVoid) {
+        } else if (_t16855.tag == LTerm_TRetVoid) {
 #line 482 "src/codegen/native/isa_x64.tr"
             _emit_return(c, 0LL);
-        } else if (_t16836.tag == LTerm_TBr) {
-            __auto_type target = _t16836.data.TBr.target;
+        } else if (_t16855.tag == LTerm_TBr) {
+            __auto_type target = _t16855.data.TBr.target;
 #line 484 "src/codegen/native/isa_x64.tr"
             ByteBuf_u8(c, 233LL);
 #line 485 "src/codegen/native/isa_x64.tr"
@@ -992,10 +992,10 @@ __auto_type src = _t16827.data.IStoreB.src;
 #line 489 "src/codegen/native/isa_x64.tr"
             ByteBuf_u32(c, 0LL);
             _tr_obj_release(jp, _trdrop_Jump);
-        } else if (_t16836.tag == LTerm_TCondBr) {
-            __auto_type cond = _t16836.data.TCondBr.cond;
-__auto_type tb = _t16836.data.TCondBr.then_b;
-__auto_type eb = _t16836.data.TCondBr.else_b;
+        } else if (_t16855.tag == LTerm_TCondBr) {
+            __auto_type cond = _t16855.data.TCondBr.cond;
+__auto_type tb = _t16855.data.TCondBr.then_b;
+__auto_type eb = _t16855.data.TCondBr.else_b;
 #line 491 "src/codegen/native/isa_x64.tr"
             _ld_rax(c, _vreg_disp(cond));
 #line 492 "src/codegen/native/isa_x64.tr"
@@ -1033,7 +1033,7 @@ __auto_type eb = _t16836.data.TCondBr.else_b;
             _tr_obj_release(jp2, _trdrop_Jump);
             _tr_obj_release(jp3, _trdrop_Jump);
         } else if (1) {
-            __auto_type _ = _t16836;
+            __auto_type _ = _t16855;
 #line 509 "src/codegen/native/isa_x64.tr"
             _emit_return(c, 0LL);
         }
@@ -1047,7 +1047,7 @@ __auto_type eb = _t16836.data.TCondBr.else_b;
 #line 515 "src/codegen/native/isa_x64.tr"
         Jump* j = ((Jump*)List_ptr_get(jumps, ji));
 #line 516 "src/codegen/native/isa_x64.tr"
-        long long rel = ({ __auto_type _ord_t16837 = (List_i64_get(block_start, j->target)); __auto_type _wr = ((_ord_t16837 - (j->patch_off + 4LL))); _wr; });
+        long long rel = ({ __auto_type _ord_t16856 = (List_i64_get(block_start, j->target)); __auto_type _wr = ((_ord_t16856 - (j->patch_off + 4LL))); _wr; });
 #line 517 "src/codegen/native/isa_x64.tr"
         ByteBuf_patch_u32(c, j->patch_off, rel);
 #line 518 "src/codegen/native/isa_x64.tr"
