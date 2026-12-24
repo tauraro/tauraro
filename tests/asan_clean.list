@@ -168,3 +168,10 @@ tests/lang/41_bigint.tr
 tests/regression/class_alias_move_release.tr
 tests/regression/class_return_field_read.tr
 tests/regression/class_return_call_fresh_args.tr
+tests/lang/31_log.tr
+tests/lang/52_sys_tz.tr
+tests/lang/122_unicode_norm.tr
+tests/lang/55_validate.tr
+tests/regression/tuple_forward_fresh.tr
+tests/regression/return_try_releases_locals.tr
+tests/regression/method_frees_self_param.tr

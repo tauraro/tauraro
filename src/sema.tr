@@ -779,6 +779,7 @@ pub class Sema:
     pub pc_cur_tparams: Vec[str]          # type parameters of the generic function being summarised (empty otherwise)
     pub pc_ret_retained: bool             # the function being summarised gets apply_coll_return_retain (a returned collection parameter is retained, so not consumed); true outside the summary fixpoint
     pub fn_param_consumes_c: Map[str, bool] # same fixpoint computed in collection mode (a bare alias `q = p` consumes p, builtins other than the read-only ones consume): consulted by the borrow-drop pass for List/Dict/Set locals
+    pub pc_self_frees: Map[str, bool]   # "Cls.m" -> the method touches `self` inside `unsafe:` (may free it raw)
     pub pc_coll_mode: bool                  # _param_consumed_* is evaluating a collection local / the collection-mode fixpoint
     pub fn_param_consumes: Map[str, bool] # parameter-ownership inference: "fnkey#i" -> true if the fn CONSUMES (moves/frees/stores/returns) param i; false = PROVEN only-borrowed. Interprocedural monotone fixpoint (compute_param_ownership); the precise per-callee effect the drop heuristics lack.
     pub ptr_aliased:     Map[str, bool] # class names reachable as Pointer[T] (raw, NOT refcounted) — excluded from the [S-2] ownership-cycle graph
@@ -1027,6 +1028,7 @@ extend Sema:
         s.pc_alias_consumes      = false
         s.cb_opt_pn              = ""
         s.pc_strict              = false
+        s.pc_self_frees = Map[str, bool].init(16)
         s.gen_drop_ok            = Map[str, bool].init(8)
 
         # -- Built-in functions -------------------------------------------------
@@ -6822,6 +6824,34 @@ extend Sema:
                     self.error("[C-1] free function '" + ff.name + "' generates the same C symbol name ('" + fc_name + "') as class/enum method '" + method_c_names.get(fc_name) + "'.\n      This compiles cleanly on its own but fails at LINK time ('multiple definition of \"" + fc_name + "\"') the moment a build pulls in both definitions.\n      FIX: rename one of the two (the free function '" + ff.name + "', or the method '" + method_c_names.get(fc_name) + "').")
             fi = fi + 1
 
+    # True when the body assigns `nm` (`nm = <value>`, at any depth) a value that is not a fresh instance of class `cn`
+    # (a constructor / owned factory): then `nm` may alias an element or field when it is returned.
+    pub def _ident_rebound_unfresh(self, b: HirBlock, nm: str, cn: str) -> bool:
+        if b as usize == 0 as usize or _is_invalid_ptr(b as usize): return false
+        mut i = 0
+        while i < b.stmts.len:
+            mut hit = false
+            match b.stmts.get(i).read():
+                case HirStmt.SAssign(t, v):
+                    match t.read():
+                        case HirExpr.EIdent(tn, _, _):
+                            if tn == nm and not self._is_fresh_owned_producer(v, cn): hit = true
+                        case _: pass
+                case HirStmt.SIf(_, tb, eb): hit = self._ident_rebound_unfresh(tb, nm, cn) or self._ident_rebound_unfresh(eb, nm, cn)
+                case HirStmt.SWhile(_, wb): hit = self._ident_rebound_unfresh(wb, nm, cn)
+                case HirStmt.SFor(_, _, fb): hit = self._ident_rebound_unfresh(fb, nm, cn)
+                case HirStmt.SForUnpack(_, _, fub): hit = self._ident_rebound_unfresh(fub, nm, cn)
+                case HirStmt.SUnsafe(ub): hit = self._ident_rebound_unfresh(ub, nm, cn)
+                case HirStmt.SMatch(_, arms):
+                    mut ai = 0
+                    while ai < arms.len and not hit:
+                        hit = self._ident_rebound_unfresh(arms.get(ai).body, nm, cn)
+                        ai = ai + 1
+                case _: pass
+            if hit: return true
+            i = i + 1
+        return false
+
     # ---- Return-ownership inference (whole-program monotone fixpoint) ----
     # A function returns an OWNED heap-class reference iff EVERY return path yields
     # one. Base cases that yield owned (codegen's obj_retain_wrap guarantees it):
@@ -6904,6 +6934,13 @@ extend Sema:
                             if not self._ret_yields_fresh_enum(rets.get(ri)): all_owned = false
                         elif not self._ret_yields_owned(rets.get(ri)):
                             all_owned = false
+                        else:
+                            # `return out` where the local was REBOUND to something that is not a fresh instance
+                            # (`out = b.jobs.get(i)`): the return does not retain it, so the result is a borrow.
+                            match rets.get(ri).read():
+                                case HirExpr.EIdent(rin, _, _):
+                                    if self._ident_rebound_unfresh(fns.get(xi).body, rin, hir_expr_type(rets.get(ri)).name): all_owned = false
+                                case _: pass
                         ri = ri + 1
                     if not all_owned:
                         self.fn_ret_owned.insert(k, false)
@@ -7402,6 +7439,33 @@ extend Sema:
                     case _: return false
             case _: return false
 
+    # Recompute the per-method-NAME verdicts (`.m`): the AND of every class/enum method called `m`
+    # (dynamic dispatch through a base/interface type), and false when a NON-tuple-typed or generic
+    # method shares the name. Run on every fixpoint pass so a forwarding `return self.other()` sees
+    # the name verdict of its callee (the `.m` keys did not exist while the fixpoint ran, so every
+    # such forwarder was wrongly judged not fresh and its callers leaked the str/class slots).
+    pub def _tuple_refresh_names(self, hp: HirProgram, keys: Vec[str], fns: Vec[HirFunction]):
+        mut ri = 0
+        while ri < fns.len:
+            if fns.get(ri).class_name != "": self.fn_tuple_fresh.insert("." + fns.get(ri).name, true)
+            ri = ri + 1
+        mut wi = 0
+        while wi < fns.len:
+            mut hf = fns.get(wi)
+            mut v = self.fn_tuple_fresh.get(keys.get(wi))
+            if hf.class_name != "": self._tuple_and("." + hf.name, v)
+            wi = wi + 1
+        mut cj = 0
+        while cj < hp.classes.len:
+            mut c2 = hp.classes.get(cj)
+            mut mj = 0
+            while mj < c2.methods.len:
+                mut m2 = c2.methods.get(mj)
+                if not (self._is_tuple_ty(m2.ret_ty) and m2.generics.len == 0 and c2.generics.len == 0):
+                    if self.fn_tuple_fresh.contains("." + m2.name): self.fn_tuple_fresh.insert("." + m2.name, false)
+                mj = mj + 1
+            cj = cj + 1
+
     pub def compute_tuple_fresh(self, hp: HirProgram):
         mut keys = Vec[str].init(32)
         mut fns  = Vec[HirFunction].init(32)
@@ -7442,6 +7506,7 @@ extend Sema:
         mut changed = true
         while changed:
             changed = false
+            self._tuple_refresh_names(hp, keys, fns)
             mut xi = 0
             while xi < fns.len:
                 mut k = keys.get(xi)
@@ -7457,24 +7522,7 @@ extend Sema:
                         self.fn_tuple_fresh.insert(k, false)
                         changed = true
                 xi = xi + 1
-        # Method names: AND across every class/enum (dynamic dispatch through a base/interface type).
-        mut wi = 0
-        while wi < fns.len:
-            mut hf = fns.get(wi)
-            mut v = self.fn_tuple_fresh.get(keys.get(wi))
-            if hf.class_name != "": self._tuple_and("." + hf.name, v)
-            wi = wi + 1
-        # Also: any NON-tuple-typed or generic method sharing the name makes it non-fresh.
-        mut cj = 0
-        while cj < hp.classes.len:
-            mut c2 = hp.classes.get(cj)
-            mut mj = 0
-            while mj < c2.methods.len:
-                mut m2 = c2.methods.get(mj)
-                if not (self._is_tuple_ty(m2.ret_ty) and m2.generics.len == 0 and c2.generics.len == 0):
-                    if self.fn_tuple_fresh.contains("." + m2.name): self.fn_tuple_fresh.insert("." + m2.name, false)
-                mj = mj + 1
-            cj = cj + 1
+        self._tuple_refresh_names(hp, keys, fns)
         mut pi = 0
         while pi < fns.len:
             mut hf2 = fns.get(pi)
@@ -7566,7 +7614,132 @@ extend Sema:
     # the precise per-callee effect the drop/escape heuristics only approximate.
     # STAGING: this pass only COMPUTES the summary into fn_param_consumes; codegen does
     # not consult it yet, so emitted C is unchanged (validated byte-identical).
+    # `nm as Pointer[..]` somewhere in a call / method-call argument tree (`_tr_c_free(self as Pointer[char])`):
+    # the value itself (not one of its fields) leaves ownership tracking as a raw pointer.
+    pub def _expr_casts_ident(self, e: Pointer[HirExpr], nm: str) -> bool:
+        if e as usize == 0 as usize or _is_invalid_ptr(e as usize): return false
+        match e.read():
+            case HirExpr.ECast(x, ct):
+                match x.read():
+                    case HirExpr.EIdent(xn, _, _): return xn == nm and (ct.name == "Pointer" or ct.name == "ptr")
+                    case _: return self._expr_casts_ident(x, nm)
+            case HirExpr.ECall(_, cargs, _):
+                mut i = 0
+                while i < cargs.len:
+                    if self._expr_casts_ident(cargs.get(i), nm): return true
+                    i = i + 1
+                return false
+            case HirExpr.EMethodCall(mo, _, margs, _):
+                if self._expr_casts_ident(mo, nm): return true
+                mut j = 0
+                while j < margs.len:
+                    if self._expr_casts_ident(margs.get(j), nm): return true
+                    j = j + 1
+                return false
+            case _: return false
+
+    # True when a statement of `b` (at any depth) is an `unsafe:` block that casts `nm` itself to a raw pointer.
+    pub def _blk_unsafe_mentions(self, b: HirBlock, nm: str) -> bool:
+        if b as usize == 0 as usize or _is_invalid_ptr(b as usize): return false
+        mut i = 0
+        while i < b.stmts.len:
+            match b.stmts.get(i).read():
+                case HirStmt.SUnsafe(ub):
+                    mut j = 0
+                    while j < ub.stmts.len:
+                        match ub.stmts.get(j).read():
+                            case HirStmt.SExpr(ue): if self._expr_casts_ident(ue, nm): return true
+                            case HirStmt.SLet(_, _, _, _, _, _, ulv): if self._expr_casts_ident(ulv, nm): return true
+                            case HirStmt.SAssign(_, uav): if self._expr_casts_ident(uav, nm): return true
+                            case _: pass
+                        j = j + 1
+                case HirStmt.SIf(_, tb, eb):
+                    if self._blk_unsafe_mentions(tb, nm) or self._blk_unsafe_mentions(eb, nm): return true
+                case HirStmt.SWhile(_, wb):
+                    if self._blk_unsafe_mentions(wb, nm): return true
+                case HirStmt.SFor(_, _, fb):
+                    if self._blk_unsafe_mentions(fb, nm): return true
+                case HirStmt.SForUnpack(_, _, fub):
+                    if self._blk_unsafe_mentions(fub, nm): return true
+                case HirStmt.SMatch(_, arms):
+                    mut ai = 0
+                    while ai < arms.len:
+                        if self._blk_unsafe_mentions(arms.get(ai).body, nm): return true
+                        ai = ai + 1
+                case _: pass
+            i = i + 1
+        return false
+
+    # True when `b` (at any depth) has a statement `self.m(..)` / `self.free()` where `Cls.m` may free the receiver.
+    pub def _blk_self_calls_freeing(self, b: HirBlock, cls: str) -> bool:
+        if b as usize == 0 as usize or _is_invalid_ptr(b as usize): return false
+        mut i = 0
+        while i < b.stmts.len:
+            match b.stmts.get(i).read():
+                case HirStmt.SExpr(e):
+                    match e.read():
+                        case HirExpr.EMethodCall(mo, mm, _, _):
+                            match mo.read():
+                                case HirExpr.EIdent(mon, _, _):
+                                    if mon == "self" and (mm == "free" or self.pc_self_frees.contains(cls + "." + mm)): return true
+                                case _: pass
+                        case _: pass
+                case HirStmt.SIf(_, tb, eb):
+                    if self._blk_self_calls_freeing(tb, cls) or self._blk_self_calls_freeing(eb, cls): return true
+                case HirStmt.SWhile(_, wb):
+                    if self._blk_self_calls_freeing(wb, cls): return true
+                case HirStmt.SFor(_, _, fb):
+                    if self._blk_self_calls_freeing(fb, cls): return true
+                case HirStmt.SUnsafe(ub):
+                    if self._blk_self_calls_freeing(ub, cls): return true
+                case HirStmt.SMatch(_, arms):
+                    mut ai = 0
+                    while ai < arms.len:
+                        if self._blk_self_calls_freeing(arms.get(ai).body, cls): return true
+                        ai = ai + 1
+                case _: pass
+            i = i + 1
+        return false
+
     pub def compute_param_ownership(self, hp: HirProgram):
+        # Methods that may free their receiver raw (`unsafe: _tr_c_free(self as Pointer[char])`): `self` is not part
+        # of the fixpoint, so a call of one on a parameter must count as consuming that parameter.
+        mut sfi = 0
+        while sfi < hp.functions.len:
+            mut sff = hp.functions.get(sfi)
+            if sff.class_name != "" and sff.params.len > 0 and sff.params.get(0).name == "self" and self._blk_unsafe_mentions(sff.body, "self"): self.pc_self_frees.insert(sff.class_name + "." + sff.name, true)
+            sfi = sfi + 1
+        mut sci = 0
+        while sci < hp.classes.len:
+            mut sfc = hp.classes.get(sci)
+            mut smi = 0
+            while smi < sfc.methods.len:
+                mut sfm = sfc.methods.get(smi)
+                if sfm.params.len > 0 and sfm.params.get(0).name == "self" and self._blk_unsafe_mentions(sfm.body, "self"): self.pc_self_frees.insert(sfc.name + "." + sfm.name, true)
+                smi = smi + 1
+            sci = sci + 1
+        # transitively: a method that calls such a method (or `.free()`) on `self` frees the receiver too
+        mut sf_changed = true
+        while sf_changed:
+            sf_changed = false
+            mut tfi = 0
+            while tfi < hp.functions.len:
+                mut tff = hp.functions.get(tfi)
+                if tff.class_name != "" and tff.params.len > 0 and tff.params.get(0).name == "self" and not self.pc_self_frees.contains(tff.class_name + "." + tff.name) and self._blk_self_calls_freeing(tff.body, tff.class_name):
+                    self.pc_self_frees.insert(tff.class_name + "." + tff.name, true)
+                    sf_changed = true
+                tfi = tfi + 1
+            mut tci = 0
+            while tci < hp.classes.len:
+                mut tfc = hp.classes.get(tci)
+                mut tmi = 0
+                while tmi < tfc.methods.len:
+                    mut tfm = tfc.methods.get(tmi)
+                    if tfm.params.len > 0 and tfm.params.get(0).name == "self" and not self.pc_self_frees.contains(tfc.name + "." + tfm.name) and self._blk_self_calls_freeing(tfm.body, tfc.name):
+                        self.pc_self_frees.insert(tfc.name + "." + tfm.name, true)
+                        sf_changed = true
+                    tmi = tmi + 1
+                tci = tci + 1
         self._pc_fixpoint(hp)
         # Collection mode: the same fixpoint with the stricter consumption rules, into its own map.
         mut saved_pc = self.fn_param_consumes
@@ -7634,7 +7807,11 @@ extend Sema:
         mut fns  = Vec[HirFunction].init(64)
         mut fi = 0
         while fi < hp.functions.len:
-            keys.push(hp.functions.get(fi).name)
+            # A method listed among the functions must NOT share the bare-name key of a free function of the
+            # same name (a static `Fuzzer.ints` made the unrelated free `ints` look param-consuming). Its summary is
+            # then used by callers, so a method that frees its receiver must be known (pc_self_frees).
+            if hp.functions.get(fi).class_name != "": keys.push(hp.functions.get(fi).class_name + "." + hp.functions.get(fi).name)
+            else: keys.push(hp.functions.get(fi).name)
             fns.push(hp.functions.get(fi))
             fi = fi + 1
         mut ci = 0
@@ -9525,6 +9702,9 @@ extend Sema:
                 match rc.read():
                     case HirExpr.EIdent(_, _, _): return true
                     case _: return false
+            # `raise(msg)` of a str local: the temporary takes its own reference (a copy of the local), the
+            # locals are released, then the temporary is raised -- the local no longer leaks its reference.
+            case HirExpr.EIdent(_, _, _): return true
             case _: return false
 
     pub def _term_expr_ok(self, ev: Pointer[HirExpr], nm: str) -> bool:
@@ -9737,6 +9917,11 @@ extend Sema:
     # not async/decorated. A method overridden in a subclass could consume where the base only borrows.
     pub def _pc_method_param_key(self, obj: Pointer[HirExpr], method: str, j: int) -> str:
         mut cn = hir_expr_type(obj).name
+        # A static call `Class.make(x)`: the receiver is the class name itself.
+        match obj.read():
+            case HirExpr.EIdent(_sn, _, _):
+                if self.classes.contains(_sn) and not self.enums.contains(_sn): cn = _sn
+            case _: pass
         if not self.classes.contains(cn) or self.enums.contains(cn): return ""
         mut cd = self.classes.get(cn)
         mut found = -1
@@ -9944,7 +10129,14 @@ extend Sema:
                     if self._pc_bare_refs(val, pname): return true
                     if self._pc_bare_refs(tgt, pname): return true
                     return self._param_consumed_in_expr(pname, val)
-                if self._pc_is_store_target(tgt) and self._pc_refs(val, pname): return true   # store into field/index
+                if self._pc_is_store_target(tgt) and self._pc_refs(val, pname):
+                    # a pure-scalar value (`r.n = s.len()`) holds no reference to the parameter: only a call inside
+                    # it can hand the parameter on
+                    if not self._pc_owns_return(val): return self._param_consumed_in_expr(pname, val)
+                    # `z.rule = Rule.parse(data)?` / `z.f = make(data)`: the stored value is the call's own owned result;
+                    # only the call's own handling of the argument decides whether `data` is handed on.
+                    if self._pc_owned_call_result(val): return self._param_consumed_in_expr(pname, val)
+                    return true   # store into field/index
                 if self.pc_alias_consumes and self._pc_is_ident(val, pname): return true      # `other = pname`: ownership moves to `other`
                 return self._param_consumed_in_expr(pname, val)
             case HirStmt.SLet(_, _, _, _, _, slty, val):
@@ -9989,6 +10181,31 @@ extend Sema:
                 return false
             case _: return false
 
+    # A call of a user function / static method (optionally under `?`) whose result is an owned `str` or
+    # refcounted class instance, never a borrow of an argument.
+    pub def _pc_owned_call_result(self, val: Pointer[HirExpr]) -> bool:
+        if val as usize == 0 as usize or _is_invalid_ptr(val as usize): return false
+        mut v = val
+        mut t = hir_expr_type(val)
+        match val.read():
+            case HirExpr.ETryExpr(ti, tty):
+                v = ti
+                t = tty
+            case _: pass
+        if t as usize == 0 as usize or t.is_borrow or t.from_param != "" or t.from_regions.len > 0: return false
+        if not (t.name == "str" or (t.args.len == 0 and self._is_rc_class(t.name))): return false
+        match v.read():
+            case HirExpr.ECall(callee, _, _):
+                if callee as usize == 0 as usize: return false
+                match callee.read():
+                    case HirExpr.EIdent(cn, _, _): return self.fn_defs.contains(cn)
+                    case _: return false
+            case HirExpr.EMethodCall(obj, _, _, _):
+                match obj.read():
+                    case HirExpr.EIdent(on, _, _): return self.classes.contains(on) and not self.is_local_var(on)
+                    case _: return false
+            case _: return false
+
     # True if the expression consumes `pname` — stores it in a container, captures it,
     # or passes it to a consuming/unknown callee position. A bare read does not consume.
     pub def _param_consumed_in_expr(self, pname: str, ep: Pointer[HirExpr]) -> bool:
@@ -10016,6 +10233,9 @@ extend Sema:
                 # owned value to a function whose body frees it is not ALSO auto-dropped
                 # (would double-free). Any other method leaves the receiver borrowed.
                 if method == "free" and self._pc_is_ident(obj, pname): return true
+                # `pname.dispose()` where `dispose` touches `self` inside `unsafe:` (it may free the receiver raw):
+                # consumed, like `.free()` (otherwise the caller's caller released it again: a double free in 144_acme)
+                if self._pc_is_ident(obj, pname) and self.pc_self_frees.contains(hir_expr_type(obj).name + "." + method): return true
                 if self.pc_coll_mode and self._res_ctor_of(ep, pname): return false     # the Result retains it (wrap_res_arg)
                 # A builtin collection insert (push/append/insert/set/add, dict set) takes its own
                 # reference to the stored value (codegen retains str / class / collection values), so
@@ -10068,7 +10288,11 @@ extend Sema:
                 return false
             case HirExpr.EBinOp(_, l, r, _): return self._param_consumed_in_expr(pname, l) or self._param_consumed_in_expr(pname, r)
             case HirExpr.EUnaryOp(_, e, _): return self._param_consumed_in_expr(pname, e)
-            case HirExpr.ECast(e, _): return self._param_consumed_in_expr(pname, e)
+            case HirExpr.ECast(e, cty):
+                # `pname as Pointer[..]` hands a raw pointer to the value out of ownership tracking (an unsafe
+                # `_tr_c_free(self as Pointer[char])` frees it): conservatively consumed
+                if (cty.name == "Pointer" or cty.name == "ptr") and self._pc_is_ident(e, pname): return true
+                return self._param_consumed_in_expr(pname, e)
             case HirExpr.EPropAccess(o, _, _):
                 if self.pc_strict and self._pc_is_ident(o, pname): return false
                 return self._param_consumed_in_expr(pname, o)

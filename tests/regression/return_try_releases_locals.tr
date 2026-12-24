@@ -1,0 +1,61 @@
+# tests/regression/return_try_releases_locals.tr
+# `return f(x)?` / `return C.make(.., x)?` in a `throws` function: the live owned locals are released on the SUCCESS
+# path too when the callee only borrows them (before, only the error exit released them); a `str` local
+# `raise(msg)`d is released after the Err value has taken its own copy; a field store of a call's owned result
+# (`z.rule = Rule.parse(data)?`) does not make `data` look consumed; a scalar field store (`z.n = data.len()`) neither.
+# Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+pub class Rule:
+    pub n: int
+
+extend Rule:
+    pub def parse(s: str) throws str -> Rule:
+        if s.len() == 0: raise("empty")
+        mut r = Rule()
+        r.n = s.len()
+        return r
+
+pub class Zone:
+    pub name: str
+    pub rule: Rule
+    pub n: int
+
+extend Zone:
+    pub def from_data(name: str, data: str) throws str -> Zone:
+        if data.len() > 100: raise("big")
+        mut z = Zone()
+        z.name = name
+        z.n = data.len()
+        z.rule = Rule.parse(data)?
+        return z
+
+    pub def load(name: str) throws str -> Zone:
+        if name.len() > 0:
+            mut data = "x" + name
+            if data.starts_with("x"): return Zone.from_data(name, data)?
+        raise("no")
+
+def mk(n: int) -> str:
+    return "e" + str(n)
+
+def fail_with(x: int) throws str -> int:
+    mut msg = mk(x)
+    if x > 0:
+        raise(msg)
+    return 0
+
+def main():
+    mut t = TestRunner.init("return_try_releases_locals")
+    mut z: Result[Zone, str] = Zone.load("q" + "r")
+    t.assert_true(z.is_ok, "load ok")
+    t.assert_eq_int(z.ok.n, 3, "scalar store")
+    t.assert_eq_int(z.ok.rule.n, 3, "rule parsed")
+    mut z2: Result[Zone, str] = Zone.load("")
+    t.assert_true(z2.is_err, "empty name raises")
+    mut r1: Result[int, str] = fail_with(1)
+    t.assert_true(r1.is_err, "raise(msg) of a str local")
+    t.assert_eq_str(r1.err, "e1", "raised text intact")
+    mut r2: Result[int, str] = fail_with(0)
+    t.assert_true(r2.is_ok, "no raise")
+    t.summary()

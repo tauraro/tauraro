@@ -80,6 +80,28 @@ extend TimeDelta:
 
 # ─── TimeZone ─────────────────────────────────────────────────────────────────
 #
+# TimeZone is a by-value struct: copies of it share its `name` / `zone` strings without taking a
+# reference of their own, so nothing can release those strings when a copy goes out of scope. The
+# names are therefore INTERNED: every zone name lives once in this process-wide pool (a bounded set:
+# one entry per distinct offset / abbreviation) and a TimeZone only ever borrows a reference to it.
+mut _tz_name_pool: Mutex[List[str]] = Mutex.init([""])
+
+pub def _tz_intern(s: str) -> str:
+    mut l = _tz_name_pool.get()
+    mut found = s
+    mut hit = false
+    mut i = 0
+    while i < len(l):
+        if l[i] == s:
+            found = l[i]
+            hit = true
+            break
+        i = i + 1
+    if not hit: l.append(s)
+    _tz_name_pool.set(l)
+    return found
+
+#
 # A TimeZone is an offset snapshot: fixed UTC offsets (arithmetic only, works
 # everywhere incl. bare-metal) plus the host system's current local timezone
 # (offset/DST/abbreviation, via runtime primitives — see runtime/tauraro_rt.h's
@@ -116,7 +138,7 @@ extend TimeZone:
         mut total_min = offset_hours * 60 + offset_minutes
         tz.offset_seconds = total_min * 60
         tz.is_dst = false
-        tz.name = TimeZone._format_offset(tz.offset_seconds)
+        tz.name = _tz_intern(TimeZone._format_offset(tz.offset_seconds))
         tz.zone = ""
         return tz
 
@@ -132,7 +154,7 @@ extend TimeZone:
         mut nm = _tr_tz_name()
         if nm.len() == 0:
             nm = TimeZone._format_offset(tz.offset_seconds)
-        tz.name = nm
+        tz.name = _tz_intern(nm)
         tz.zone = ""
         return tz
 

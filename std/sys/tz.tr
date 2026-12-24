@@ -44,7 +44,7 @@
 from std.core.string import StringBuilder
 from std.io.file import File
 from std.io.dir import Dir
-from std.sys.datetime import DateTime, TimeZone, TimeDelta
+from std.sys.datetime import DateTime, TimeZone, TimeDelta, _tz_intern
 from std.sys.tz_table import tz_table_chunks, tz_table_chunk, TZ_TABLE_VERSION
 
 extern "C":
@@ -764,11 +764,11 @@ extend Tz:
     # zone = this zone's name).
     pub def zone_at(self, ts: int) -> TimeZone:
         mut off, dst, abbr = self.offset_at(ts)
-        mut z = TimeZone.fixed(0, 0)
+        mut z = TimeZone()
         z.offset_seconds = off
         z.is_dst = dst
-        z.name = abbr
-        z.zone = self.name
+        z.name = _tz_intern(abbr)
+        z.zone = _tz_intern(self.name)
         return z
 
     pub def utc_offset_at(self, ts: int) -> int:

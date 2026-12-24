@@ -118,10 +118,14 @@ extend Font:
         f.ascent = trc_font_info(h, 2)
         f.descent = trc_font_info(h, 3)
         f.line_gap = trc_font_info(h, 4)
-        f.family = font_name_of(h, 16)
-        if f.family.len() == 0: f.family = font_name_of(h, 1)
-        f.subfamily = font_name_of(h, 17)
-        if f.subfamily.len() == 0: f.subfamily = font_name_of(h, 2)
+        # Font has a user `free`, so its fields are user-managed: a store into a field never releases the old
+        # value. Pick the name in a local (a local assignment does release) and store it once.
+        mut fam = font_name_of(h, 16)
+        if fam.len() == 0: fam = font_name_of(h, 1)
+        f.family = fam
+        mut subfam = font_name_of(h, 17)
+        if subfam.len() == 0: subfam = font_name_of(h, 2)
+        f.subfamily = subfam
         f.full_name = font_name_of(h, 4)
         f.postscript_name = font_name_of(h, 6)
         f.kerning = true
@@ -150,6 +154,12 @@ extend Font:
         if self.handle != 0:
             trc_font_free(self.handle)
             self.handle = 0
+        # Font has a user `free`, so the compiler does not drop its fields: release the name strings here
+        # (assigning "" drops the previous heap string).
+        self.family = ""
+        self.subfamily = ""
+        self.full_name = ""
+        self.postscript_name = ""
 
     # ── font-wide metrics ──
     # Pixels (or points) per font unit at `size` per em.

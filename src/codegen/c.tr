@@ -709,19 +709,48 @@ pub class CGenerator:
         if e as usize == 0 as usize: return false
         match e.read():
             case HirExpr.EIdent(en, _, _): return en == nm
-            case HirExpr.ECall(callee, args, _):
+            case HirExpr.ECall(callee, args, ecty):
                 # Direct constructor/wrapper call (Ok(x), Err(x), Some(x), Class(x)) may move x.
+                # A user function whose parameter sema proved only BORROWED (and whose result owns its own
+                # reference, never a borrow of an argument) leaves x with the caller: `return f(x)` computes
+                # the call, releases x, then returns.
+                mut bfn = ""
+                if callee as usize != 0 as usize and not ecty.is_borrow and ecty.from_param == "":
+                    match callee.read():
+                        case HirExpr.EIdent(bcn, _, _):
+                            if self.functions.contains(bcn) and not self.classes.contains(bcn) and not self.functions.get(bcn).ret_ty.is_borrow and self.functions.get(bcn).ret_ty.from_param == "": bfn = bcn
+                        case _: pass
                 mut i = 0
                 while i < args.len:
                     mut a = args.get(i)
                     if a as usize != 0 as usize:
                         match a.read():
                             case HirExpr.EIdent(an, _, _):
-                                if an == nm: return true
+                                if an == nm and not (bfn != "" and self.borrow_param.contains(bfn + "#" + i.to_str())): return true
                             case _: pass
                     i = i + 1
                 return false
-            case HirExpr.EMethodCall(mrecv, mm, margs, _):
+            case HirExpr.EMethodCall(mrecv, mm, margs, mcty):
+                # A STATIC call `Class.make(.., x)` whose parameter sema proved only borrowed (and whose result
+                # is not a borrow of an argument) leaves x with the caller, like a free function.
+                if mrecv as usize != 0 as usize and not mcty.is_borrow and mcty.from_param == "":
+                    match mrecv.read():
+                        case HirExpr.EIdent(srn, _, _):
+                            if self.classes.contains(srn) and srn != nm:
+                                mut s_ok = true
+                                mut s_k = 0
+                                while s_k < margs.len:
+                                    match margs.get(s_k).read():
+                                        case HirExpr.EIdent(san, _, _):
+                                            if san == nm and not self.borrow_param.contains(srn + "." + mm + "#" + s_k.to_str()): s_ok = false
+                                        case HirExpr.ELitInt(_, _): pass
+                                        case HirExpr.ELitFloat(_, _): pass
+                                        case HirExpr.ELitStr(_, _, _): pass
+                                        case HirExpr.ELitBool(_, _): pass
+                                        case _: s_ok = false
+                                    s_k = s_k + 1
+                                if s_ok: return false
+                        case _: pass
                 # `return p.parse()` / `return p.get(3)`: a user-class method on the live class local `nm` borrows
                 # it as `self`; a class result carries a reference of its own (callee return protocol) and a
                 # scalar result cannot alias it, so `nm` is released after the result is computed. A builtin
@@ -12989,9 +13018,9 @@ pub class CGenerator:
                             if self.cur_throws_ty != "":
                                 mut ok_c2 = self.type_to_c(ok_ty2)
                                 if _is_int_type(ok_ty2.name) or ok_ty2.name == "bool":
-                                    self.w(pad + "return ((Result){.tag=Result_Ok, .data.Ok.val=(void*)(uintptr_t)((" + ok_c2 + ")(uintptr_t)" + tmp_qr2 + ".data.Ok.val)});\n")
+                                    self.p_emit_return_with_drops(pad, inner_try2, "((Result){.tag=Result_Ok, .data.Ok.val=(void*)(uintptr_t)((" + ok_c2 + ")(uintptr_t)" + tmp_qr2 + ".data.Ok.val)})")
                                 else:
-                                    self.w(pad + "return ((Result){.tag=Result_Ok, .data.Ok.val=" + tmp_qr2 + ".data.Ok.val});\n")
+                                    self.p_emit_return_with_drops(pad, inner_try2, "((Result){.tag=Result_Ok, .data.Ok.val=" + tmp_qr2 + ".data.Ok.val})")
                             else:
                                 mut ok_c2b = self.type_to_c(ok_ty2)
                                 if _is_int_type(ok_ty2.name) or ok_ty2.name == "bool" or ok_ty2.name == "char":
@@ -13032,7 +13061,15 @@ pub class CGenerator:
                             # directly with a minimal, tauorm-unrelated repro
                             # mirroring taumigrate's introspect_schema[C,RS]
                             # returning introspect_sqlite[C,RS](...)'s own result.
-                            self.w(pad + "return (" + ret_s + ");\n")
+                            mut _rv_call = false
+                            match e.read():
+                                case HirExpr.ECall(_, _, _): _rv_call = true
+                                case HirExpr.EMethodCall(_, _, _, _): _rv_call = true
+                                case _: pass
+                            # `return f(x)` of a Result-returning call: x stays with this function when f only
+                            # borrows it, so release the live locals after the call (p_emit_return_with_drops).
+                            if _rv_call and ret_ty_n == "Result": self.p_emit_return_with_drops(pad, e, "(" + ret_s + ")")
+                            else: self.w(pad + "return (" + ret_s + ");\n")
                         elif _is_int_type(ret_ty_n) or ret_ty_n == "bool" or ret_ty_n == "char":
                             self.w(pad + "return ((Result){.tag=Result_Ok, .data.Ok.val=(void*)(uintptr_t)(" + ret_s + ")});\n")
                         elif _is_float_type(ret_ty_n):
@@ -13053,7 +13090,7 @@ pub class CGenerator:
                             # A heap-class payload follows the plain `-> T` return rule: a borrowed
                             # alias (a field, a collection element bound to a local) is retained, a
                             # tracked owned local transfers.
-                            self.w(pad + "return ((Result){.tag=Result_Ok, .data.Ok.val=(void*)(" + self.obj_retain_wrap(e, ret_s, true) + ")});\n")
+                            self.p_emit_return_with_drops(pad, e, "((Result){.tag=Result_Ok, .data.Ok.val=(void*)(" + self.obj_retain_wrap(e, ret_s, true) + ")})")
                     else:
                         # `return p.downgrade()` of a `shared` local: sema keeps `p` out of this exit's
                         # drops (the return expression reads it), which leaked the strong ref. Build the
