@@ -7,9 +7,9 @@ __attribute__((malloc,returns_nonnull,hot)) LlvmGenerator* LlvmGenerator_init() 
 #line 28 "src/codegen/llvm/mod.tr"
     g->ok = true;
 #line 29 "src/codegen/llvm/mod.tr"
-    TrStr _sfo_t16983 = g->fail_note;
+    TrStr _sfo_t17021 = g->fail_note;
     g->fail_note = _tr_str_lit_len("", 0LL);
-    _tr_str_release(_sfo_t16983);
+    _tr_str_release(_sfo_t17021);
 #line 30 "src/codegen/llvm/mod.tr"
     return g;
 }
@@ -27,9 +27,9 @@ __attribute__((hot)) TrStr LlvmGenerator_generate_nh(LlvmGenerator* self, HirPro
 #line 43 "src/codegen/llvm/mod.tr"
         self->ok = false;
 #line 44 "src/codegen/llvm/mod.tr"
-        TrStr _sfo_t16984 = self->fail_note;
+        TrStr _sfo_t17022 = self->fail_note;
         self->fail_note = _tr_str_retain(m->fail_note);
-        _tr_str_release(_sfo_t16984);
+        _tr_str_release(_sfo_t17022);
 #line 45 "src/codegen/llvm/mod.tr"
         _tr_obj_release(m, _trdrop_LModule);
         return _tr_str_lit_len("", 0LL);
