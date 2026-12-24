@@ -2641,8 +2641,11 @@ typedef struct PJob {
 } PJob;
 static void _trdrop_PJob(void* vp) {
     PJob* self = (PJob*)vp; (void)self;
+    _tr_atomic_release(self->next);
+    _tr_atomic_release(self->total);
     _tr_str_release(self->blob);
     _tr_str_release(self->base);
+    _tr_atomic_release(self->done);
 }
 static void _trrel_PJob(void* vp) { _tr_obj_release(vp, _trdrop_PJob); }
 static const TrTypeInfo _trti_PJob = { "PJob", _tr_obj_retain, _trrel_PJob, _trdrop_PJob, NULL, TR_TI_NONE, (uint32_t)sizeof(PJob) };
@@ -3576,6 +3579,7 @@ typedef struct Symbol {
     long long decl_block_depth;
     long long decl_block_id;
     bool defer_used;
+    bool atomic_handle;
     bool shared_handle;
     bool coll_escaped;
     AstType* firm_ty;

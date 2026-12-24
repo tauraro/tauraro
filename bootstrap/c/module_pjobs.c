@@ -143,19 +143,19 @@ __attribute__((hot)) List_i64* pjobs_run(List_TrStr* cmds, long long workers, Tr
 #line 77 "src/pjobs.tr"
     _TrSharedBox* job = _tr_shared_new(((PJob*)_tr_obj_alloc(sizeof(PJob))), _trdrop_PJob);
 #line 78 "src/pjobs.tr"
-    ((PJob*)(job->data))->next = _tr_atomic_new((long long)(0LL));
+    { _TrAtomic* _afn_t1976 = _tr_atomic_new((long long)(0LL)); _TrAtomic* _afo_t1976 = ((PJob*)(job->data))->next; ((PJob*)(job->data))->next = _afn_t1976; _tr_atomic_release(_afo_t1976); }
 #line 79 "src/pjobs.tr"
-    ((PJob*)(job->data))->total = _tr_atomic_new((long long)(cmds->len));
+    { _TrAtomic* _afn_t1977 = _tr_atomic_new((long long)(cmds->len)); _TrAtomic* _afo_t1977 = ((PJob*)(job->data))->total; ((PJob*)(job->data))->total = _afn_t1977; _tr_atomic_release(_afo_t1977); }
 #line 80 "src/pjobs.tr"
-    TrStr _sfo_t1976 = ((PJob*)(job->data))->blob;
+    TrStr _sfo_t1978 = ((PJob*)(job->data))->blob;
     ((PJob*)(job->data))->blob = _tr_str_retain(blob);
-    _tr_str_release(_sfo_t1976);
+    _tr_str_release(_sfo_t1978);
 #line 81 "src/pjobs.tr"
-    TrStr _sfo_t1977 = ((PJob*)(job->data))->base;
+    TrStr _sfo_t1979 = ((PJob*)(job->data))->base;
     ((PJob*)(job->data))->base = _tr_str_retain(rcbase);
-    _tr_str_release(_sfo_t1977);
+    _tr_str_release(_sfo_t1979);
 #line 82 "src/pjobs.tr"
-    ((PJob*)(job->data))->done = _tr_atomic_new((long long)(0LL));
+    { _TrAtomic* _afn_t1980 = _tr_atomic_new((long long)(0LL)); _TrAtomic* _afo_t1980 = ((PJob*)(job->data))->done; ((PJob*)(job->data))->done = _afn_t1980; _tr_atomic_release(_afo_t1980); }
 #line 83 "src/pjobs.tr"
     k = 0LL;
 #line 84 "src/pjobs.tr"
@@ -180,7 +180,7 @@ __attribute__((hot)) List_i64* pjobs_run(List_TrStr* cmds, long long workers, Tr
 #line 92 "src/pjobs.tr"
         if (file_exists(rf)) {
 #line 93 "src/pjobs.tr"
-            ({ TrStr _at_t1978 = (read_file(rf)); List_i64_append(rcs, pj_parse_int(_at_t1978)); _tr_str_release(_at_t1978); });
+            ({ TrStr _at_t1981 = (read_file(rf)); List_i64_append(rcs, pj_parse_int(_at_t1981)); _tr_str_release(_at_t1981); });
 #line 94 "src/pjobs.tr"
             _tr_file_delete(_tr_strz(rf));
         } else {
