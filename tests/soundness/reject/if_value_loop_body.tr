@@ -1,0 +1,8 @@
+# EXPECT: [E-5]
+# nightly fuzz 208100985: `i = if 0` whose body is a while loop yielded a void value into C.
+def main():
+    mut i: int = 0
+    i =  if 0
+    while i < 20:
+        i += 1
+    print(i)

@@ -1,0 +1,13 @@
+# EXPECT: [E-5]
+# EXPECT-TEXT: is declared to return an int but this returns a str
+# nightly fuzz 208100129: in a class that implements an interface, self's field kinds were unknown,
+# so a wrong-typed return reached C.
+interface Proc:
+    def run(self) -> int
+class PB implements Proc:
+    pub v: int
+extend PB:
+    pub def run(self) -> int: return self.v * "str"
+def main():
+    mut p = PB()
+    print(p.run())

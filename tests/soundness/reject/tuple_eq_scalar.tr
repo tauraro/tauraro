@@ -1,0 +1,5 @@
+# EXPECT: [E-5]
+# nightly fuzz 208091220: a tuple compared with an int reached C.
+def main():
+    mut r = (1, 2)
+    assert r == 3

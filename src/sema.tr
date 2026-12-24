@@ -2077,10 +2077,17 @@ extend Sema:
         mut nothing = AstType.init("")
         if not self.classes.contains(cls) or self.ambiguous_classes.contains(cls) or self.is_rt_builtin_class(cls): return nothing
         mut cd = self.classes.get(cls)
-        if cd.generics.len > 0: return nothing
         mut i = 0
         while i < cd.fields.len:
-            if cd.fields.get(i).name == f and cd.fields.get(i).ty as usize != 0 as usize: return cd.fields.get(i).ty.read()
+            if cd.fields.get(i).name == f and cd.fields.get(i).ty as usize != 0 as usize:
+                # a generic class's field is certain only when its declared type mentions none of the
+                # class's type parameters (`items: List[str]` in `Bag[T]`; `v: T` stays open)
+                if cd.generics.len > 0:
+                    mut gi = 0
+                    while gi < cd.generics.len:
+                        if type_mentions(cd.fields.get(i).ty.read(), cd.generics.get(gi)): return nothing
+                        gi = gi + 1
+                return cd.fields.get(i).ty.read()
             i = i + 1
         mut bi = 0
         while bi < cd.base_classes.len:
@@ -2529,6 +2536,22 @@ extend Sema:
     pub def check_not_void_call(self, h: Pointer[HirExpr], what: str):
         if _is_invalid_ptr(h as usize): return
         match h.read():
+            # an `if` / `do:` / `match` block used as a value whose last line is a statement (a loop, an
+            # assignment): it yields nothing (`i = if 0` followed by a `while` reached C as a void value)
+            case HirExpr.EDo(_, vdo_t):
+                if vdo_t.name == "void": self.error("[E-5] Type mismatch: " + what + " is a block that produces no value (its last line is a statement, not an expression).\n      FIX: end the block with the value to use, or write the block as a statement on its own.")
+            case HirExpr.EIfElse(_, vit, vie, vif_t):
+                if vif_t.name == "void" or vif_t.name == "":
+                    mut _vif_bad = false
+                    if not _is_invalid_ptr(vit as usize):
+                        match vit.read():
+                            case HirExpr.EDo(_, vt1): _vif_bad = vt1.name == "void"
+                            case _: pass
+                    if not _vif_bad and not _is_invalid_ptr(vie as usize):
+                        match vie.read():
+                            case HirExpr.EDo(_, vt2): _vif_bad = vt2.name == "void"
+                            case _: pass
+                    if _vif_bad: self.error("[E-5] Type mismatch: " + what + " is an `if` whose branch produces no value (its last line is a statement, not an expression).\n      FIX: end each branch with the value to use, and give the `if` an `else`.")
             case HirExpr.ECall(vc, _, _):
                 match vc.read():
                     case HirExpr.EIdent(vfn, _, _):
@@ -2652,6 +2675,11 @@ extend Sema:
             mut nt_got = hir_expr_type(e).name
             if nt_got != exp_ty.name and nt_got != "" and self.classes.contains(nt_got) and not self.classes.get(nt_got).is_class and exp_ty.args.len == 0:
                 self.error("[E-5] Type mismatch: " + what + " expects '" + exp_ty.name + "' but is given a '" + nt_got + "' (distinct @value_type types do not convert into each other).\n      FIX: pass a '" + exp_ty.name + "', or convert explicitly, e.g. `" + exp_ty.name + "(x.field)`.")
+        # a declared built-in Set[T] never takes a scalar, a List / Dict / tuple literal or None
+        if exp_ty.name == "Set" and not self.classes.contains("Set") and not _is_invalid_ptr(e as usize):
+            mut st_f = self.firm_family(e)
+            if st_f == "int" or st_f == "float" or st_f == "bool" or st_f == "str" or st_f == "List" or st_f == "Dict" or st_f == "Tuple" or st_f == "None":
+                self.error("[E-5] Type mismatch: " + what + " expects a Set but is given " + self.family_word(st_f) + ".\n      FIX: build a set (e.g. `Set[T].init()` or `set(xs)`), or change the declared type.")
         # `a: [T; N] = [e1, ...]`: a fixed array literal has exactly N elements of type T
         if exp_ty.name == "Array" and exp_ty.array_size > 0 and exp_ty.args.len > 0 and not _is_invalid_ptr(e as usize):
             match e.read():
@@ -2828,6 +2856,12 @@ extend Sema:
                     mut _gpf = self.decl_family(pty.read())
                     if _gpf == "int" or _gpf == "float" or _gpf == "bool" or _gpf == "str":
                         self.check_expr_assignable(pty.read(), args.get(ai), "argument " + (ai + 1).to_str() + " of " + what)
+                # `xs: List[T]` / `d: Dict[K, V]` is certainly a List / Dict whatever T is: a scalar, tuple or
+                # the other container kind never fits (a bool reached C as a TrList)
+                if pty as usize != 0 as usize and (pty.read().name == "List" or pty.read().name == "Dict") and not self.classes.contains(pty.read().name):
+                    mut _gcf = self.firm_family(args.get(ai))
+                    if _gcf != "" and _gcf != "class" and self.family_mismatch(pty.read().name, _gcf):
+                        self.error("[E-5] Type mismatch: argument " + (ai + 1).to_str() + " of " + what + " expects a " + pty.read().name + " but is given " + self.family_word(_gcf) + ".\n      FIX: pass a " + pty.read().name + " value.")
                 ai = ai + 1
                 continue
             if pty as usize != 0 as usize:
@@ -2904,7 +2938,13 @@ extend Sema:
                             self.error("[N-4] '" + bn2 + "' takes no type arguments (in a type argument of a constructor call).\n      FIX: write '" + bn2 + "' alone, or use a generic type such as List[" + bn2 + "].")
                         if not self.type_name_known(bn2):
                             self.error("[N-4] Unknown type '" + bn2 + "' (in a type argument of a constructor call).\n      FIX: check the spelling, or import it (e.g. `from std.x import " + bn2 + "`).")
-                        if bn2 == "Vec" or bn2 == "List" or bn2 == "Map" or bn2 == "Dict" or bn2 == "Set" or bn2 == "Option": self.check_type_arg_expr(idx2)
+                        if bn2 == "Vec" or bn2 == "List" or bn2 == "Map" or bn2 == "Dict" or bn2 == "Set" or bn2 == "Option":
+                            self.check_type_arg_expr(idx2)
+                            # `Box[List[void]]()`: a void element is rejected here as it is in a declaration
+                            match idx2.read():
+                                case Expr.EIdent(en2):
+                                    if en2 == "void": self.error("[N-4] 'void' is not a valid element type for " + bn2 + " (in a type argument of a constructor call).\n      FIX: name the element type, e.g. " + bn2 + "[int].")
+                                case _: pass
                     case _: pass
             case _: pass
 
@@ -11636,8 +11676,14 @@ extend Sema:
                     mut pb_sym = pb_scope.variables.get(p.name)
                     pb_sym.is_param = true
                     pb_sym.ptr_region = 2  # PARAM region
-                    if p.name == "self" and self.current_class_name != "" and self.classes.contains(self.current_class_name) and self.decl_family(AstType.init(self.current_class_name)) == "class":
+                    # (a class that only implements interfaces is still certainly itself inside its own methods:
+                    # without this its field kinds were unknown and wrong-typed returns / assignments reached C)
+                    if p.name == "self" and self.current_class_name != "" and self.classes.contains(self.current_class_name) and (self.decl_family(AstType.init(self.current_class_name)) == "class" or (self.classes.get(self.current_class_name).generics.len == 0 and self.classes.get(self.current_class_name).base_classes.len == 0 and self.classes.get(self.current_class_name).iface_names.len > 0)):
                         pb_sym.firm = "class"
+                        pb_sym.firm_cls = self.current_class_name
+                    elif p.name == "self" and self.current_class_name != "" and self.classes.contains(self.current_class_name) and self.classes.get(self.current_class_name).generics.len > 0 and self.classes.get(self.current_class_name).base_classes.len == 0:
+                        # generic class: field declarations are still certain (`items: List[str]`), so record the
+                        # class for field lookups only (no firm family: the type arguments are open)
                         pb_sym.firm_cls = self.current_class_name
                     if p.ty as usize != 0 as usize and not p.is_variadic and (f.generics.len == 0 or not self.type_mentions_generic(p_ty, f.generics)):
                         pb_sym.firm = self.decl_family(p_ty)
@@ -12437,6 +12483,12 @@ extend Sema:
                             self.check_expr_assignable(self.cur_fn_ret.read(), _ret_h, "the return value of '" + self.current_func_name + "'")
                     elif _rc_n == "Option" or _rc_n == "Result":
                         self.check_expr_assignable(self.cur_fn_ret.read(), _ret_h, "the return value of '" + self.current_func_name + "'")
+                # `-> T` (a type parameter in scope): a value of one fixed kind (`self.items[i]` of a List[str]) is not
+                # a T for every T; it only failed in C once the class was instantiated with another T
+                if e as usize != 0 as usize and self.cur_fn_ret as usize != 0 as usize and self.closure_depth == 0 and self.cur_fn_ret.read().args.len == 0 and self._is_declared_type_param(self.cur_fn_ret.read().name):
+                    mut _tp_f = self.firm_family(_ret_h)
+                    if _tp_f == "int" or _tp_f == "float" or _tp_f == "bool" or _tp_f == "str" or _tp_f == "List" or _tp_f == "Dict":
+                        self.error("[E-5] Type mismatch: '" + self.current_func_name + "' is declared to return the type parameter '" + self.cur_fn_ret.read().name + "' but this returns " + self.family_word(_tp_f) + ", which is not a " + self.cur_fn_ret.read().name + " for every " + self.cur_fn_ret.read().name + ".\n      FIX: return a value of type " + self.cur_fn_ret.read().name + " (e.g. a parameter or field declared as " + self.cur_fn_ret.read().name + "), or declare the concrete return type.")
                 if e as usize != 0 as usize and self.current_func_ret_family != "":
                     mut _rf = self.firm_family(_ret_h)
                     if self.family_mismatch(self.current_func_ret_family, _rf):
@@ -12919,6 +12971,8 @@ extend Sema:
                                     case _: pass
                             if _ra_real: self.real_assigned.insert(_as_n, true)
                             mut _as_sym = self.resolve(_as_n)
+                            # a module-level variable keeps its certain kind in global_firm (its symbol's firm stays "")
+                            if _as_sym.name != "" and _as_sym.kind == SymbolKind.SVariable and _as_sym.firm == "" and self.global_firm.contains(_as_n) and self.is_global_symbol(_as_n): _as_sym.firm = self.global_firm.get(_as_n)
                             if _as_sym.name != "" and _as_sym.kind == SymbolKind.SVariable and _as_sym.firm != "":
                                 mut _as_af = self.firm_family(hv)
                                 if self.family_mismatch(_as_sym.firm, _as_af):
@@ -15751,6 +15805,9 @@ extend Sema:
                         self.error("[E-5] Type mismatch: cannot apply '" + op + "' to " + self.family_word(_bo_lf) + " and " + self.family_word(_bo_rf) + ".\n      FIX: apply the operator to an element (xs[i] + n), or use a list operation (append, extend).")
                     mut _bo_ls = _bo_lf == "int" or _bo_lf == "float" or _bo_lf == "bool" or _bo_lf == "str"
                     mut _bo_rs = _bo_rf == "int" or _bo_rf == "float" or _bo_rf == "bool" or _bo_rf == "str"
+                    # a tuple / List / Dict compared with a scalar (`(1, 2) == 3`) has no meaning (it reached C)
+                    if (op == "==" or op == "!=" or op == "<" or op == ">" or op == "<=" or op == ">=") and (((_bo_lf == "Tuple" or _bo_lf == "List" or _bo_lf == "Dict") and _bo_rs) or ((_bo_rf == "Tuple" or _bo_rf == "List" or _bo_rf == "Dict") and _bo_ls)):
+                        self.error("[E-5] Type mismatch: cannot compare " + self.family_word(_bo_lf) + " with " + self.family_word(_bo_rf) + " using '" + op + "'.\n      FIX: compare an element (t[0] == 3) or two values of the same kind.")
                     if _bo_ls and _bo_rs:
                         mut _bo_mixed = (_bo_lf == "str") != (_bo_rf == "str")
                         mut _bo_cmp = op == "==" or op == "!=" or op == "<" or op == ">" or op == "<=" or op == ">="
@@ -16431,6 +16488,21 @@ extend Sema:
                                                         fret3 = _nt_result
                                             ret_ty = fret3
                                             hcallee = box_hirexpr(HirExpr.EIdent(gn + "__MONO_" + mangle_targ(_nt_ty), fret3, false))
+                                            # the arguments must fit the parameters with T substituted (`first[List[int]](true)`
+                                            # passed a bool as a List and reached C)
+                                            if self.fn_defs.contains(gn) and self.resolve(gn).kind == SymbolKind.SFunction:
+                                                mut _ntc_fd = self.fn_defs.get(gn)
+                                                if _ntc_fd.generics.len == 1 and not _ntc_fd.is_extern and _ntc_fd.params.len == hl.len:
+                                                    mut _ntc_i = 0
+                                                    while _ntc_i < hl.len:
+                                                        mut _ntc_p = _ntc_fd.params.get(_ntc_i)
+                                                        if _ntc_p.ty as usize != 0 as usize and not _ntc_p.is_variadic:
+                                                            mut _ntc_t = subst_type_param(_ntc_p.ty.read(), _ntc_fd.generics.get(0), _nt_ty)
+                                                            mut _ntc_f = self.decl_family(_ntc_t)
+                                                            mut _ntc_af = self.firm_family(hl.get(_ntc_i))
+                                                            if _ntc_f != "" and _ntc_af != "" and self.family_mismatch(_ntc_f, _ntc_af):
+                                                                self.error("[E-5] Type mismatch: argument " + (_ntc_i + 1).to_str() + " of '" + gn + "()' expects " + self.family_word(_ntc_f) + " but is given " + self.family_word(_ntc_af) + ".\n      FIX: pass a value of the parameter's type (T = " + _nt_ty.name + ").")
+                                                        _ntc_i = _ntc_i + 1
                                         case Expr.ETuple(ftargs):
                                             # Multi-param explicit generic call: fname[T1, T2](args).
                                             # Mangle ALL type args (joined by "_", matching the single
@@ -16978,6 +17050,12 @@ extend Sema:
                                         self.error("[E-1] No static method '" + method + "' found on type '" + _sg_n + "'.\n      FIX: `Shared[T].init(value)` creates a handle; use `.clone()`, `.downgrade()` or the inner type's methods on an existing handle.")
                                 case _: pass
                         case _: pass
+                if method == "join" and (hobj_ty.name == "List" or hobj_ty.name == "Vec") and not self.classes.contains(hobj_ty.name) and hobj_ty.args.len == 1 and self.firm_family(hobj) == "List":
+                    mut _jn_e = self.decl_family(hobj_ty.args.get(0).read())
+                    if _jn_e == "int" or _jn_e == "float" or _jn_e == "bool" or _jn_e == "List" or _jn_e == "Dict" or _jn_e == "class":
+                        self.error("[E-5] Type mismatch: join() needs a List[str], but this is a List[" + hobj_ty.args.get(0).read().name + "].\n      FIX: convert the elements first, e.g. `[str(x) for x in xs].join(\", \")`.")
+                if hobj_ty.name == "Array" and hobj_ty.array_size > 0 and (method == "as_ptr" or method == "len" or method == "length") and args.len != 0:
+                    self.error("[E-4] '" + method + "()' on a fixed-size array takes no arguments, but is given " + str(args.len) + ".\n      FIX: call it as a." + method + "().")
                 if method == "init" or method == "new" or (method == "auto" and _auto_is_self_factory):
                     match obj.read():
                         case Expr.EIdent(_ic_n):
@@ -17719,6 +17797,8 @@ extend Sema:
                     self.error("[E-7] A tuple has no field '" + prop + "'.\n      FIX: tuples have a fixed size known from the literal; read elements with t[0], t[1], ... or unpack them: a, b = t.")
                 elif _pc_f == "str" and not (prop == "len" or prop == "length" or prop == "data"):
                     self.error("[E-7] A str has no field '" + prop + "'.\n      FIX: strings expose .len and methods such as .upper(); check the spelling.")
+                if hobj_ty_n == "Array" and hir_expr_type(hobj).array_size > 0 and not (prop == "len" or prop == "length"):
+                    self.error("[E-7] A fixed-size array has no field '" + prop + "'.\n      FIX: a fixed-size array exposes only .len (its compile-time size); read elements with a[i].")
                 if hobj_ty_n == "Set" and not self.classes.contains("Set") and not (prop == "len" or prop == "length" or prop == "capacity" or prop == "data"):
                     self.error("[E-7] A Set has no field '" + prop + "'.\n      FIX: a Set exposes .len and methods such as .add(x) / .contains(x); call the method with parentheses or check the spelling.")
                 if (hobj_ty_n == "Result" or hobj_ty_n == "Option"):

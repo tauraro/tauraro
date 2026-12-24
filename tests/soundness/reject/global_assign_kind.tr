@@ -1,0 +1,7 @@
+# EXPECT: [E-5]
+# EXPECT-TEXT: holds an int but is assigned a str
+# nightly fuzz 208111395: a module-level int assigned a str inside a function reached C (late [C-1]).
+mut g = 0
+def main():
+    g = "str"
+    print(g)

@@ -1,0 +1,12 @@
+# EXPECT: [E-5]
+# EXPECT-TEXT: not a T for every T
+# nightly fuzz 208090392: a generic class method declared -> T returned a str field element; it
+# failed in C once Bag was instantiated with another T.
+class Bag[T]:
+    pub items: List[str]
+extend Bag[T]:
+    pub def get(self, i: int) -> T:
+        return self.items[i]
+def main():
+    mut b = Bag[List[int]]()
+    print(len(b.get(0)))

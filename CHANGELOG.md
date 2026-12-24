@@ -12,6 +12,18 @@ there is no deprecation period.
 ## [Unreleased]
 
 ### Fixed
+- Nightly fuzz ICEs (15 seeds): these wrong programs now get a diagnostic instead of failing late in C:
+  - a module-level variable of a certain kind assigned another kind inside a function;
+  - field kinds were unknown inside a class that implements an interface, or inside a generic class whose field type names no type parameter, so wrong-typed returns slipped through;
+  - `a.len(1)`, and an unknown field, on a fixed-size array;
+  - a declared `Set[T]` initialised with a scalar or literal;
+  - a tuple, List or Dict compared with a scalar;
+  - `join()` on a non-str List;
+  - a wrong-kind argument to an explicit `f[List[int]](..)` or to a generic `xs: List[T]` parameter;
+  - an `if` value whose branch ends in a statement;
+  - `List[void]` inside a constructor type argument;
+  - a `-> T` method returning a value of one fixed kind.
+  Each shape has a case in `tests/soundness/reject/`.
 - Leak (G-04): a class local that is the source of a `b = a` alias bind was skipped by the scope-exit release as "moved", although the alias takes its own reference: the source is now released (`tests/regression/class_alias_move_release.tr`; std `Version` comparison loops leaked every candidate).
 - Leak (G-04): `return b.doc` (a plain class field read of a local), `return Cls.f(scalars..)` returning a `Result`/`str`, and `return Cls.f(<call args>)` returning a fresh class object now read the value into a temporary, release the locals, then return it, instead of leaking every local the expression reads (`tests/regression/class_return_field_read.tr`, `class_return_call_fresh_args.tr`; `130_html` 11893 -> 2195, `112_decimal_rational` 126749 -> 7507 leaked allocations, `41_bigint` is leak-free).
 - Leak (G-04): `return s.split_exact(..)` / `split_to_vec` / `chars` / `words` returned a fresh collection that was retained a second time (`146_geo` 24235 -> 287).

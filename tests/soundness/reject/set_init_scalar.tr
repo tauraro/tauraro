@@ -1,0 +1,5 @@
+# EXPECT: [E-5]
+# nightly fuzz 208111378: a declared Set[str] initialised with a float reached C.
+def main():
+    mut s: Set[str] = 1.5
+    print(s.len)

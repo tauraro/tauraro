@@ -1,0 +1,7 @@
+# EXPECT: [N-4]
+# nightly fuzz 208110303: Box[List[void]]() reached C.
+class Box[T]:
+    pub v: T
+def main():
+    mut b = Box[List[void]]()
+    print(b.v.len)
