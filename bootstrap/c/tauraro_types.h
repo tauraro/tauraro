@@ -6090,6 +6090,8 @@ __attribute__((hot)) TrStr Sema__ret_result_payload_name(Sema* self, HirExpr* rv
 __attribute__((hot)) TrStr Sema__ret_obj_field_read_name(Sema* self, HirExpr* rv);
 __attribute__((hot)) bool Sema__ret_scalar_arg_call(Sema* self, HirExpr* rv);
 __attribute__((hot)) bool Sema__ret_elab_coll(Sema* self, HirExpr* rv, TrStr nm);
+__attribute__((hot)) bool Sema__is_result_ok_read(Sema* self, HirExpr* val);
+__attribute__((hot)) bool Sema__res_fresh_throws_call(Sema* self, HirExpr* val);
 __attribute__((hot)) bool Sema__ret_call_borrows(Sema* self, HirExpr* rv, TrStr nm);
 __attribute__((hot)) bool Sema__ret_call_borrows_in_mode(Sema* self, HirExpr* rv, TrStr nm);
 __attribute__((hot)) bool Sema__ret_scalar_ctor(Sema* self, HirExpr* rv);
