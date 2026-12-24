@@ -184,3 +184,6 @@ tests/lang/109_sys_ipc.tr
 tests/regression/shared_str_rc_threads.tr
 tests/regression/thread_spawn_multiarg_shared.tr
 tests/regression/runtime_mt_init_once.tr
+tests/lang/330_kat_hashes.tr
+tests/lang/333_kat_wycheproof_curves.tr
+tests/regression/result_borrowed_arg_drop.tr

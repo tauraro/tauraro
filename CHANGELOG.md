@@ -12,6 +12,7 @@ there is no deprecation period.
 ## [Unreleased]
 
 ### Fixed
+- A `Result` local bound to a `throws` call and handed only to borrowing parameters (`return r_hex(r)`) is released (payload box and str) once summaries prove the callee borrows it; before, passing it on kept it out of the drops. A refcounted class read out of a Result (`x = r.ok`) is released when its `dispose()` only frees a resource it holds, not the object (the "dispose() self-manages" rule leaked every `Hasher`, `Sha3Stream` and `Blake2bStream`). 330_kat_hashes (1,738 allocations) and 333_kat_wycheproof_curves (839) are LSan-clean (allow-list 57). Regression test: `tests/regression/result_borrowed_arg_drop.tr`.
 - `Atomic[T]` boxes are refcounted and no longer leak:
   - a local made with `Atomic.new(..)` is released at scope exit;
   - an Atomic field owns one reference, released by its owner's drop glue (a non-fresh store retains; an overwrite releases the old box; `obj.field.free()` releases and clears the field);

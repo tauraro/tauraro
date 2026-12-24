@@ -8445,6 +8445,17 @@ extend Sema:
                             if not self._pc_coll_consumed(nm, b):
                                 add_names.push(nm)
                                 add_cls.push(cn)
+                    elif cn == "Result" and _ty.args.len >= 2 and self._res_fresh_throws_call(val):
+                        # `mut r: Result[..] = f(..)` (a `throws` callee: a fresh Result) only read, branched on and
+                        # handed to BORROWING parameters (`r_hex(r)`): release its payload box at every exit. Passing
+                        # it on had excluded it from the drops altogether (the payload box and its str leaked).
+                        if not self._block_has_drop_or_reassign(b, nm) and not self._coll_name_dropped_deep(b, nm) and not self._coll_name_assigned_deep(b, nm, true):
+                            self.pc_ret_ok_name = nm
+                            mut _rs_consumed = self._pc_coll_consumed(nm, b)
+                            self.pc_ret_ok_name = ""
+                            if not _rs_consumed:
+                                add_names.push(nm)
+                                add_cls.push("Result")
                     elif self._pc_is_coll_tn(cn) and self._coll_fresh_val(val):
                         if not self._block_has_drop_or_reassign(b, nm) and not self._pc_name_captured(b, nm):
                             # `return nm` on some path hands the reference to the caller there (no drop is
@@ -8466,6 +8477,19 @@ extend Sema:
                             self.pc_rc_store_ok = false
                             self.pc_alias_consumes = false
                             if not _el_consumed:
+                                add_names.push(nm)
+                                add_cls.push(cn)
+                    elif _ty.args.len == 0 and self._is_rc_class(cn) and self.classes.contains(cn) and self.classes.get(cn).generics.len == 0 and not self.class_method_exists(cn, "free") and self.class_method_exists(cn, "dispose") and not self.pc_self_frees.contains(cn + ".dispose") and self._is_result_ok_read(val):
+                        # `mut x = r.ok` of a refcounted class whose dispose() only releases a resource it holds (never
+                        # the object itself): the binding retained its own reference (as for any class), but the
+                        # "dispose() self-manages" rule kept it out of the drops, so every such object leaked.
+                        if not self._block_has_drop_or_reassign(b, nm):
+                            self.pc_alias_consumes = true
+                            self.pc_rc_store_ok = true
+                            mut _dk_consumed = self._param_consumed_in_block(nm, b)
+                            self.pc_alias_consumes = false
+                            self.pc_rc_store_ok = false
+                            if not _dk_consumed:
                                 add_names.push(nm)
                                 add_cls.push(cn)
                     elif self._is_owned_droppable_class(cn) and self._is_fresh_owned_producer(val, cn):
@@ -9373,7 +9397,7 @@ extend Sema:
                         # `return f(nm) + 1`: a scalar result cannot alias nm, so compute it into a
                         # temporary first, release nm, then return the temporary (drop elaboration).
                         mut ert = hir_expr_type(rv)
-                        if (self.is_primitive_name(ert.name) and ert.name != "str" and ert.name != "void" and ert.name != "None" and ert.name != "lambda" and ert.name != "") or (cn.ends_with("#rc") and (self._ret_elab_coll(rv, nm) or self._ret_call_borrows(rv, nm))) or self._ret_scalar_ctor(rv) or self._ret_tuple_scalar_reads(rv, nm):
+                        if (self.is_primitive_name(ert.name) and ert.name != "str" and ert.name != "void" and ert.name != "None" and ert.name != "lambda" and ert.name != "") or (cn.ends_with("#rc") and (self._ret_elab_coll(rv, nm) or self._ret_call_borrows(rv, nm))) or (cn == "Result" and self._ret_call_borrows(rv, nm)) or self._ret_scalar_ctor(rv) or self._ret_tuple_scalar_reads(rv, nm):
                             self.do_temp_ctr = self.do_temp_ctr + 1
                             mut ert_n = "_trret" + self.do_temp_ctr.to_str()
                             b.stmts.remove(k)
@@ -9621,6 +9645,45 @@ extend Sema:
     # callee provably BORROWS (collection-mode summary: a store into a field / tuple / return takes its own
     # reference) and whose result is a plain class / str instance, not a collection that could alias it.
     # The call is computed into a temporary, nm released, the temporary returned (like `return (nm, k)`).
+    # `f(..)` / `Cls.m(..)` where the callee is a compiled `throws` function: its Result is built at the return
+    # (`return v` wraps a fresh Ok, `raise` a fresh Err), so the bound local owns the Result and its payload box.
+    # `r.ok` where `r` is a Result local.
+    pub def _is_result_ok_read(self, val: Pointer[HirExpr]) -> bool:
+        if val as usize == 0 as usize or _is_invalid_ptr(val as usize): return false
+        match val.read():
+            case HirExpr.EPropAccess(po, pp, _):
+                if pp != "ok": return false
+                match po.read():
+                    case HirExpr.EIdent(_, _, _): return hir_expr_type(po).name == "Result"
+                    case _: return false
+            case _: return false
+
+    pub def _res_fresh_throws_call(self, val: Pointer[HirExpr]) -> bool:
+        if val as usize == 0 as usize or _is_invalid_ptr(val as usize): return false
+        if hir_expr_type(val).name != "Result": return false
+        match val.read():
+            case HirExpr.ECall(callee, _, _):
+                match callee.read():
+                    case HirExpr.EIdent(cn, _, _):
+                        if not self.fn_defs.contains(cn) or self.is_local_var(cn): return false
+                        mut fd = self.fn_defs.get(cn)
+                        return fd.throws_ty as usize != 0 as usize and fd.throws_ty.read().name != "" and not fd.is_extern
+                    case _: return false
+            case HirExpr.EMethodCall(obj, mth, _, _):
+                match obj.read():
+                    case HirExpr.EIdent(on, _, _):
+                        if not self.classes.contains(on) or self.is_local_var(on): return false
+                        mut cd = self.classes.get(on)
+                        mut mi = 0
+                        while mi < cd.methods.len:
+                            mut md = cd.methods.get(mi)
+                            if md.name == mth:
+                                return md.throws_ty as usize != 0 as usize and md.throws_ty.read().name != "" and not md.is_extern and (md.params.len == 0 or md.params.get(0).name != "self")
+                            mi = mi + 1
+                        return false
+                    case _: return false
+            case _: return false
+
     pub def _ret_call_borrows(self, rv: Pointer[HirExpr], nm: str) -> bool:
         mut saved = self.fn_param_consumes
         self.fn_param_consumes = self.fn_param_consumes_c
@@ -9662,7 +9725,9 @@ extend Sema:
         mut i = 0
         while i < args.len:
             if self._pc_is_ident(args.get(i), nm):
-                if not self._is_builtin_coll_ty(hir_expr_type(args.get(i))): return false
+                if not self._is_builtin_coll_ty(hir_expr_type(args.get(i))) and hir_expr_type(args.get(i)).name != "Result": return false
+                # a class result might BE the Result's payload: only a str (always +1 from a call) is safe
+                if hir_expr_type(args.get(i)).name == "Result" and rt.name != "str": return false
                 seen = true
             elif not self._term_expr_ok(args.get(i), nm): return false
             i = i + 1
@@ -9882,7 +9947,7 @@ extend Sema:
             if nm_referenced:
                 # `return (nm, k)` / `return Ok(nm)`: the tuple / Result takes its own reference to the
                 # collection, so build it into a temporary, release nm, then return the temporary.
-                if (cn.ends_with("#rc") and (self._ret_elab_coll(term_val, nm) or self._ret_call_borrows(term_val, nm))) or self._ret_scalar_ctor(term_val) or self._ret_tuple_scalar_reads(term_val, nm):
+                if (cn.ends_with("#rc") and (self._ret_elab_coll(term_val, nm) or self._ret_call_borrows(term_val, nm))) or (cn == "Result" and self._ret_call_borrows(term_val, nm)) or self._ret_scalar_ctor(term_val) or self._ret_tuple_scalar_reads(term_val, nm):
                     match last.read():
                         case HirStmt.SReturn(_):
                             mut rty = hir_expr_type(term_val)
