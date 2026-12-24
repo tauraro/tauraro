@@ -175,3 +175,12 @@ tests/lang/55_validate.tr
 tests/regression/tuple_forward_fresh.tr
 tests/regression/return_try_releases_locals.tr
 tests/regression/method_frees_self_param.tr
+tests/regression/atomic_refcounted_box.tr
+tests/lang/115_audio.tr
+tests/lang/145_ogg_audio.tr
+tests/lang/60_image.tr
+tests/lang/96_zlib_binary_len.tr
+tests/lang/109_sys_ipc.tr
+tests/regression/shared_str_rc_threads.tr
+tests/regression/thread_spawn_multiarg_shared.tr
+tests/regression/runtime_mt_init_once.tr

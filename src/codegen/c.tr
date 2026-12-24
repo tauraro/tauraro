@@ -4048,6 +4048,10 @@ pub class CGenerator:
                         mut _cfree = self.coll_release_stmt("self->" + _c_field(_csfld.name), _csfld.ty)
                         if _cfree != "": self.ws("    " + _cfree + "\n")
                         _csf = _csf + 1
+                    elif _csfld.ty.name == "Atomic" and self.is_heap_class_tn(c.name) and not self._cls_has_method(c, "free"):
+                        # the field's reference to its refcounted Atomic box (every store is +1)
+                        self.ws("    _tr_atomic_release(self->" + _c_field(_csfld.name) + ");\n")
+                        _csf = _csf + 1
                     elif self.enum_owning.contains(_csfld.ty.name):
                         self.ws("    " + _csfld.ty.name + "_drop(&self->" + _c_field(_csfld.name) + ");\n")
                         _csf = _csf + 1
@@ -7530,6 +7534,12 @@ pub class CGenerator:
         # thread or is a literal): release the string and free the box after the worker.
         if arg_s.starts_with("_tr_str_box(") and _is_str_type(self.resolve_generic_prim(hir_expr_type(a).name)):
             return "_tr_owned_spawn_tramp, _tr_owned_spawn_pack(" + fnref + ", " + arg_s + ", _tr_owned_strbox_drop)"
+        # An Atomic[T] argument: the worker gets its own reference to the refcounted box (released after
+        # it returns), so the spawning scope may drop its local even if the thread outlives it.
+        if hir_expr_type(a).name == "Atomic" and not arg_s.starts_with("_tr_atomic_new("):
+            return "_tr_owned_spawn_tramp_raw, _tr_owned_spawn_pack(" + fnref + ", _tr_atomic_retain(" + arg_s + "), _tr_atomic_release_v)"
+        if hir_expr_type(a).name == "Atomic":
+            return "_tr_owned_spawn_tramp_raw, _tr_owned_spawn_pack(" + fnref + ", " + arg_s + ", _tr_atomic_release_v)"
         match a.read():
             case HirExpr.ECall(cal, cargs, cty):
                 match cal.read():
@@ -9915,7 +9925,13 @@ pub class CGenerator:
                 return "_tr_atomic_cas(" + obj_s + ", " + at_exp + ", " + at_des + ")"
             if method == "increment": return "_tr_atomic_add(" + obj_s + ", 1LL)"
             if method == "decrement": return "_tr_atomic_sub(" + obj_s + ", 1LL)"
-            if method == "free": return "_tr_atomic_free(" + obj_s + ")"
+            if method == "free":
+                # `obj.field.free()` (the manual protocol in std): give up the field's reference and clear the
+                # field, so the owner's drop glue (which releases Atomic fields) sees NULL, not a freed box
+                match obj.read():
+                    case HirExpr.EPropAccess(_, _, _): return "({ _tr_atomic_free(" + obj_s + "); " + obj_s + " = NULL; (void)0; })"
+                    case _: pass
+                return "_tr_atomic_free(" + obj_s + ")"
             # Memory-ordered variants
             if method == "load_relaxed": return "_tr_atomic_load_relaxed(" + obj_s + ")"
             if method == "load_acquire": return "_tr_atomic_load_acquire(" + obj_s + ")"
@@ -13592,6 +13608,8 @@ pub class CGenerator:
                                     self.p_register(n, _pcrel)
                             elif ty.name == "Mutex" and perceus_drops_place(self.cur_perceus_fn, n):
                                 self.p_register(n, "_tr_mutexbox_drop(" + _pcv + ");")
+                            elif ty.name == "Atomic" and init_s.starts_with("_tr_atomic_new(") and perceus_drops_place(self.cur_perceus_fn, n):
+                                self.p_register(n, "_tr_atomic_release(" + _pcv + ");")
                             elif (self.shared_vars.contains(n) or ty.name == "Shared") and perceus_drops_place(self.cur_perceus_fn, n):
                                 self.p_register(n, "_tr_shared_drop(" + _pcv + ");")
                             elif ty.name == "Weak" and perceus_drops_place(self.cur_perceus_fn, n):
@@ -14078,6 +14096,16 @@ pub class CGenerator:
                                 self.fn_uses_ar = true
                                 mut _cfs_t = self.next_temp()
                                 self.w(pad + "{ void* _cfn" + _cfs_t + " = (void*)(" + _cfs_new + "); void* _cfo" + _cfs_t + " = (void*)(" + _cfs_l + "); " + _cfs_l + " = (" + self.type_to_c(hir_expr_type(t)) + ")_cfn" + _cfs_t + "; _tr_ar_coll(_cfo" + _cfs_t + ", " + _cfs_d + "); }\n")
+                            return
+                        # An Atomic[T] field of a heap class owns one reference to its refcounted box: a fresh
+                        # `Atomic.new(..)` moves in, anything else is retained; the old value is released (its
+                        # owner's drop glue releases the last one).
+                        if hir_expr_type(t).name == "Atomic" and self.is_heap_class_tn(self.resolve_generic_tyname(hir_expr_type(_cfs_o).name)) and not self.has_method(self.resolve_generic_tyname(hir_expr_type(_cfs_o).name), "free"):
+                            mut _afs_new = _assign_rhs
+                            if not _assign_rhs.starts_with("_tr_atomic_new("): _afs_new = "_tr_atomic_retain(" + _assign_rhs + ")"
+                            mut _afs_l = self.gen_expr(t)
+                            mut _afs_t = self.next_temp()
+                            self.w(pad + "{ _TrAtomic* _afn" + _afs_t + " = " + _afs_new + "; _TrAtomic* _afo" + _afs_t + " = " + _afs_l + "; " + _afs_l + " = _afn" + _afs_t + "; _tr_atomic_release(_afo" + _afs_t + "); }\n")
                             return
                     case _: pass
                 mut _gen_str_field = false
@@ -14712,6 +14740,9 @@ pub class CGenerator:
                 elif adc == "Tuple" or adc == "tuple":
                     if self.coll_local_sfx.contains("@tup:" + adn):
                         self.w(pad + self.coll_local_sfx.get("@tup:" + adn) + "\n")
+                elif adc == "Atomic":
+                    # Atomic[T] local initialised from a fresh Atomic.new(..): its reference to the box
+                    self.w(pad + "_tr_atomic_release(" + _safe_c_varname(adn) + ");\n")
                 elif adc == "Mutex":
                     # Mutex[T] local: rc-guarded drop — frees the box (unlocking a
                     # still-held guard) and releases an owned fresh payload. Only fires

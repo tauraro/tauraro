@@ -12,6 +12,11 @@ there is no deprecation period.
 ## [Unreleased]
 
 ### Fixed
+- `Atomic[T]` boxes are refcounted and no longer leak:
+  - a local made with `Atomic.new(..)` is released at scope exit;
+  - an Atomic field owns one reference, released by its owner's drop glue (a non-fresh store retains; an overwrite releases the old box; `obj.field.free()` releases and clears the field);
+  - `Thread.spawn` / pool spawns give the worker its own reference, through a trampoline that drops non-object arguments directly (the old one ran `_tr_obj_release` on them).
+  109_sys_ipc, shared_str_rc_threads, thread_spawn_multiarg_shared and runtime_mt_init_once are LSan-clean, and so are 115_audio, 145_ogg_audio, 60_image and 96_zlib_binary_len, cleaned earlier (allow-list 59). Regression test: `tests/regression/atomic_refcounted_box.tr`.
 - Parameter ownership: a method that frees its receiver raw (`unsafe: _tr_c_free(self as Pointer[char])`, or calls such a method / `free()` on `self`) now counts as consuming a parameter it is called on; a raw `p as Pointer[..]` of a parameter is consuming too. Once method summaries got their own `Class.method` keys, `HttpConn.send_response(resp)` (which calls `resp.dispose()`) looked borrowing and the caller released `resp` a second time, a double free in `144_acme` (`tests/regression/method_frees_self_param.tr`).
 - Nightly fuzz ICEs (15 seeds): these wrong programs now get a diagnostic instead of failing late in C:
   - a module-level variable of a certain kind assigned another kind inside a function;

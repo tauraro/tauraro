@@ -1613,6 +1613,14 @@ static void* _tr_owned_spawn_tramp(void* p) {
     _tr_free(s);
     return r;
 }
+/* Same, for an argument that is not an object (an Atomic box): `drop` releases it directly. */
+static void* _tr_owned_spawn_tramp_raw(void* p) {
+    _TrOwnedSpawn* s = (_TrOwnedSpawn*)p;
+    void* r = s->fn(s->arg);
+    if (s->drop) s->drop(s->arg);
+    _tr_free(s);
+    return r;
+}
 
 static inline TrStr _tr_str_unbox(void* p) {
     if (!p) return _tr_str_lit("");
@@ -3529,11 +3537,19 @@ static inline void _tr_async_pool_submit(_TrThreadPool* p, void*(*fn)(void*), vo
 }
 
 /* ── Atomic[T]: lock-free atomic integer (C11 _Atomic) ───────────────── */
-typedef struct { _Atomic long long val; } _TrAtomic;
+/* The box is refcounted (`rc`, 1 at creation): an Atomic local owns one reference and drops it
+ * at scope exit, a class field owns one (released by the owner's drop glue; a non-fresh store
+ * retains), and Thread.spawn hands the worker its own reference. The last release frees it. */
+typedef struct { _Atomic long long val; _Atomic int rc; } _TrAtomic;
 _TR_XLINK _TrAtomic* _tr_atomic_new(long long init) {
     _TrAtomic* a = (_TrAtomic*)TAURARO_ALLOC(sizeof(_TrAtomic));
-    atomic_init(&a->val, init); return a;
+    atomic_init(&a->val, init); atomic_init(&a->rc, 1); return a;
 }
+_TR_XLINK _TrAtomic* _tr_atomic_retain(_TrAtomic* a) { if (a) atomic_fetch_add_explicit(&a->rc, 1, memory_order_relaxed); return a; }
+_TR_XLINK void _tr_atomic_release(_TrAtomic* a) {
+    if (a && atomic_fetch_sub_explicit(&a->rc, 1, memory_order_acq_rel) == 1) TAURARO_FREE(a);
+}
+_TR_XLINK void _tr_atomic_release_v(void* a) { _tr_atomic_release((_TrAtomic*)a); }
 /* Hot-path ops: null-check removed — codegen never emits NULL _TrAtomic* */
 _TR_XLINK long long _tr_atomic_load(_TrAtomic* a)               { return atomic_load(&a->val); }
 _TR_XLINK void _tr_atomic_store(_TrAtomic* a, long long v)  { atomic_store(&a->val, v); }
@@ -3543,7 +3559,8 @@ _TR_XLINK long long _tr_atomic_swap(_TrAtomic* a, long long v)   { return atomic
 _TR_XLINK bool _tr_atomic_cas(_TrAtomic* a, long long expected, long long desired) {
     return atomic_compare_exchange_strong(&a->val, &expected, desired);
 }
-_TR_XLINK void _tr_atomic_free(_TrAtomic* a) { if (a) TAURARO_FREE(a); }
+/* `a.free()` gives up the caller's reference (other owners -- a field, a thread -- keep theirs). */
+_TR_XLINK void _tr_atomic_free(_TrAtomic* a) { _tr_atomic_release(a); }
 
 /* Atomic[T]: explicit memory-order variants (C11 stdatomic) */
 _TR_XLINK long long _tr_atomic_load_relaxed(_TrAtomic* a) { return atomic_load_explicit(&a->val, memory_order_relaxed); }

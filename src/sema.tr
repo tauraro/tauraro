@@ -69,6 +69,7 @@ pub class Symbol:
     pub decl_block_depth: int # auto-drop: nested-block depth (if/while bodies) at declaration; only depth==0 is droppable by the enclosing scope
     pub decl_block_id: int    # auto-drop: id of the innermost if/while C block open at declaration within the current scope; 0 = scope top-level
     pub defer_used: bool      # auto-drop: referenced by a `defer` body, which runs AFTER the scope-exit drops - dropping it would be a use-after-free, so it is never auto-dropped (a leak, not a UAF)
+    pub atomic_handle: bool   # auto-drop: a local initialised from a fresh `Atomic.new(..)` owns one reference to the refcounted box
     pub shared_handle: bool   # auto-drop: a plain local holding an OWNED Shared[T] handle (`Shared[T].init(..)` / `.clone()`): one strong ref to release at scope exit
     pub coll_escaped: bool    # auto-drop: a List/Vec/Dict/Map/Set local that is ever read in a non-receiver position (call/method arg, assigned to another var, returned, stored in a literal) - raw unrefcounted pointer, so any alias must disable auto-free to avoid UAF
     pub firm_ty: AstType      # the FULL declared / inferred type this variable is certain to have (name == "" when unsure)
@@ -107,6 +108,7 @@ extend Symbol:
         s.coll_escaped = false
         s.defer_used = false
         s.shared_handle = false
+        s.atomic_handle = false
         s.borrows_region = ""
         s.dangling_src = ""
         s.open_coll = false
@@ -5307,6 +5309,11 @@ extend Sema:
         # released and the payload reclaimed at count 0 (codegen routes SAutoDrop for
         # a shared_vars name to _tr_shared_drop). A `Weak[T]` local likewise releases
         # its weak handle. Both were previously leaked (manual `.drop()` only).
+        if sym.atomic_handle:
+            if sym.is_moved or sym.is_maybe_moved or sym.is_freed or sym.alias_moved: return false
+            if self.alias_assigned.contains(sym.name): return false
+            if not sym.is_init or sym.is_maybe_init: return false
+            return true
         if sym.shared_handle:
             if sym.is_moved or sym.is_maybe_moved or sym.is_freed: return false
             if not sym.is_init or sym.is_maybe_init: return false
@@ -13014,6 +13021,24 @@ extend Sema:
                                         if self.resolve(_shrn).shared_handle: _sh_owned = true
                                     case _: pass
                         case _: pass
+                    mut _at_owned = false
+                    match hval.read():
+                        case HirExpr.EMethodCall(_atr, _atm, _, _):
+                            if _atm == "new" or _atm == "init":
+                                match _atr.read():
+                                    case HirExpr.EIdent(_atrn, _, _):
+                                        if _atrn == "Atomic" and not self.classes.contains("Atomic") and hir_expr_type(hval).name == "Atomic": _at_owned = true
+                                    case _: pass
+                        case _: pass
+                    if _at_owned:
+                        mut _ati = self.scopes.len - 1
+                        while _ati >= 0:
+                            if self.scopes.get(_ati).variables.contains(name):
+                                mut _at_sym = self.scopes.get(_ati).variables.get(name)
+                                _at_sym.atomic_handle = true
+                                self.scopes.get(_ati).variables.insert(name, _at_sym)
+                                break
+                            _ati = _ati - 1
                     if _sh_owned:
                         mut _shi = self.scopes.len - 1
                         while _shi >= 0:
@@ -13195,6 +13220,16 @@ extend Sema:
                                     case _: pass
                             if _ra_real: self.real_assigned.insert(_as_n, true)
                             mut _as_sym = self.resolve(_as_n)
+                            # an Atomic local that is reassigned no longer certainly holds its own fresh box: no drop
+                            if _as_sym.atomic_handle:
+                                mut _ari = self.scopes.len - 1
+                                while _ari >= 0:
+                                    if self.scopes.get(_ari).variables.contains(_as_n):
+                                        mut _ar_sym = self.scopes.get(_ari).variables.get(_as_n)
+                                        _ar_sym.atomic_handle = false
+                                        self.scopes.get(_ari).variables.insert(_as_n, _ar_sym)
+                                        break
+                                    _ari = _ari - 1
                             # a module-level variable keeps its certain kind in global_firm (its symbol's firm stays "")
                             if _as_sym.name != "" and _as_sym.kind == SymbolKind.SVariable and _as_sym.firm == "" and self.global_firm.contains(_as_n) and self.is_global_symbol(_as_n): _as_sym.firm = self.global_firm.get(_as_n)
                             if _as_sym.name != "" and _as_sym.kind == SymbolKind.SVariable and _as_sym.firm != "":
