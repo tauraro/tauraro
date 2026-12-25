@@ -4499,6 +4499,14 @@ pub class CGenerator:
                 mut _pn = self.resolve_generic_prim(pty.name)
                 if self._is_fresh_obj_expr(o) and (_is_int_type(_pn) or _is_float_type(_pn) or _pn == "int" or _pn == "float" or _pn == "bool" or _pn == "char"):
                     return self.gen_prop_access(self.order_operand(o, true), p)
+                # `make().items.len` / `len(make().name)`: the length is copied out, so the fresh instance is bound to a
+                # statement temporary as above
+                if p == "len" or p == "length":
+                    match o.read():
+                        case HirExpr.EPropAccess(_lo, _lf, _lfty):
+                            if self._is_fresh_obj_expr(_lo):
+                                return self.gen_prop_access(box_hirexpr(HirExpr.EPropAccess(self.order_operand(_lo, true), _lf, _lfty)), p)
+                        case _: pass
                 return self.gen_prop_access(o, p)
             case HirExpr.EIndex(o, idx, _): return self.gen_index(o, idx)
             case HirExpr.ESizeOf(target_ty, _):
@@ -5298,7 +5306,8 @@ pub class CGenerator:
         if (pb as usize) == 0 as usize: return   # field unset (synthetic fn) → empty
         mut spi = 0
         while spi < pb.len:
-            self.cur_proven_borrows.insert(pb.get(spi), true)
+            # a local sema made owning (borrowed init later rebound to a fresh instance) is never an elided borrow
+            if not self.ret_owned.contains(self.cur_fn_key + "|" + pb.get(spi)): self.cur_proven_borrows.insert(pb.get(spi), true)
             spi = spi + 1
 
     pub def str_retain_wrap(self, e: Pointer[HirExpr], s: str, is_return: bool) -> str:
@@ -7744,6 +7753,11 @@ pub class CGenerator:
         if base_callee == "len":
             if args.len > 0:
                 mut arg0 = args.get(0)
+                # len(make().items): the length is copied out; bind the fresh instance to a statement temporary
+                match arg0.read():
+                    case HirExpr.EPropAccess(_lo, _lf, _lfty):
+                        if self._is_fresh_obj_expr(_lo): arg0 = box_hirexpr(HirExpr.EPropAccess(self.order_operand(_lo, true), _lf, _lfty))
+                    case _: pass
                 mut arg0_ty_n: str = hir_expr_type(arg0).name
                 if _is_str_type(arg0_ty_n): return "_tr_str_lenv(" + self.strv(self.gen_expr(arg0)) + ")"
                 mut ln_cls = self.dunder_cls_for(hir_expr_type(arg0))
@@ -11794,6 +11808,10 @@ pub class CGenerator:
                 else:
                     self.w(pad + "TrStr " + vname + " = _tr_str_retain(_tr_str_unbox((void*)(uintptr_t)" + tmp + ".data[" + i.to_str() + "]));\n")
                 self.str_local_names.insert(names.get(i), true)
+                # join the live tracker (as a plain str `SLet` does), so a `?` / early return releases it too
+                mut _mln = names.get(i)
+                if self.cur_perceus_active and self.closure_env_var == "" and not _mln.starts_with("__") and not self.cur_perceus_fn.borrowed_params.has(_mln) and not self.cur_perceus_fn.raii_pinned.has(_mln):
+                    self.p_register(_mln, "_tr_str_release(" + vname + ");")
             elif _is_float_type(elem_ty_n):
                 # Float slots hold the f64 BIT PATTERN (stored via _tr_f64_to_ptr):
                 # reinterpret the bits — an arithmetic (double) cast of the raw
@@ -13619,6 +13637,11 @@ pub class CGenerator:
                                     # nobody retained, an over-release regression confirmed via the
                                     # local suite: 09_yaml/10_cli/32_prof/35_ini/40_archive all
                                     # broke when this fix wasn't narrowed to user wrappers only).
+                                    _owns = true
+                                # a borrowed-read init of a local later rebound to a fresh instance (sema's
+                                # ret_owned_locals): the local owns from the start
+                                if not _owns and self.ret_owned.contains(self.cur_fn_key + "|" + n) and not self._is_fresh_obj_expr(v):
+                                    init_s = "_tr_obj_retain(" + init_s + ")"
                                     _owns = true
                                 if _owns:
                                     self.class_local_names.insert(n, true)

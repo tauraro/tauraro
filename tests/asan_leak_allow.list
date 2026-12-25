@@ -34,7 +34,6 @@
 128_http_compress
 129_tls_server
 130_html
-131_version
 132_config
 133_jwk
 134_oauth
@@ -63,7 +62,6 @@
 58_cache
 59_events
 71_http_client
-72_base32_cbor
 73_protobuf_cron
 84_free_class_move
 91_http_client_headers_body

@@ -348,6 +348,19 @@ jobs:
         shell: bash
         run: LEAKS=1 JOBS=2 TAURAROC=./tauraroc bash scripts/asan_check.sh $(cat tests/asan_clean.list)
 
+      # The tests that still leak (tests/asan_leak_allow.list) are swept too, for memory ERRORS only
+      # (use-after-free, double free, overflow): a leak is a documented limitation, corruption never is.
+      # 135_proxy needs outbound network and is skipped.
+      - name: ASan error sweep, leak-allowed set (Linux x64)
+        if: matrix.platform == 'linux-x64'
+        shell: bash
+        run: |
+          files=()
+          for n in $(grep -v '^[[:space:]]*#' tests/asan_leak_allow.list | grep . | grep -vx 135_proxy); do
+            for f in tests/lang/$n.tr tests/regression/$n.tr; do [ -f "$f" ] && { files+=("$f"); break; }; done
+          done
+          JOBS=2 TAURAROC=./tauraroc bash scripts/asan_check.sh "${files[@]}"
+
       # --debug runtime checks for user destructors (__del__): the exit report of objects kept
       # alive only by reference cycles, and the runtime [D-2]/exception-in-__del__ aborts.
       - name: Destructor --debug runtime checks (Linux x64)

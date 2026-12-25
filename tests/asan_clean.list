@@ -190,3 +190,7 @@ tests/regression/result_borrowed_arg_drop.tr
 tests/lang/43_serialize.tr
 tests/regression/freed_param_consumed.tr
 tests/regression/return_paths_owned.tr
+tests/regression/owned_rebind_and_coll_args.tr
+tests/lang/131_version.tr
+tests/lang/72_base32_cbor.tr
+tests/regression/return_call_on_local.tr
