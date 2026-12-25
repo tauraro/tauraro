@@ -1,0 +1,50 @@
+# tests/lang/171_alloc_method_ret.tr - a user method named `alloc` (static or instance)
+# returns its DECLARED type, not the receiver class (bug log C1-1 / D1-3: `Foo.alloc(n)`
+# typed its result as `Foo`, so `p.offset(0).write(..)` was "[E-1] No method 'write'
+# found on type 'Foo'" and an instance `a.alloc(n)` was a C pointer-type error).
+
+from std.test import TestRunner
+
+pub class Foo:
+    _d: int
+
+extend Foo:
+    pub def alloc(n: int) -> Pointer[char]:
+        return _tr_c_malloc(n + 1)
+
+pub class Arena:
+    pub used: int
+
+extend Arena:
+    pub def alloc(self, n: int) -> Pointer[char]:
+        self.used = self.used + n
+        return _tr_c_malloc(n + 1)
+
+    pub def count(self) -> int:
+        return self.used
+
+def static_alloc() -> int:
+    mut p = Foo.alloc(3)
+    mut r = 0
+    unsafe:
+        p.offset(0).write('a')
+        p.offset(1).write('b')
+        r = p.offset(0).read() as int + p.offset(1).read() as int
+        _tr_c_free(p)
+    return r
+
+def instance_alloc() -> int:
+    mut a = Arena()
+    mut p = a.alloc(4)
+    mut q = a.alloc(2)
+    unsafe:
+        p.offset(3).write('z')
+        _tr_c_free(p)
+        _tr_c_free(q)
+    return a.count()
+
+def main():
+    mut t = TestRunner.init("171_alloc_method_ret")
+    t.assert_eq_int(static_alloc(), 97 + 98, "static Foo.alloc(n) is a Pointer[char]")
+    t.assert_eq_int(instance_alloc(), 6, "instance a.alloc(n) is a Pointer[char], the receiver is untouched")
+    t.summary()

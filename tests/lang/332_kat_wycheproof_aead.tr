@@ -1,0 +1,120 @@
+# tests/lang/332_kat_wycheproof_aead.tr
+# Project Wycheproof vectors (https://github.com/C2SP/wycheproof, Apache-2.0) for AES-GCM (128/256-bit keys),
+# ChaCha20-Poly1305 and AES-CBC with PKCS#7 padding (128/256-bit keys), read from tests/vectors/wp_*.kat
+# (regenerate with scripts/gen_crypto_kat.py). 'valid' vectors must seal/encrypt to the expected bytes and
+# open/decrypt back; 'invalid' ones (modified tags, ciphertexts, padding) must be rejected, never decrypted.
+# Run from the repository root.
+
+from std.test import TestRunner
+from std.crypto.native import _cn_hex, _cn_unhex, _cn_alloc, _cn_take
+from std.crypto.aead import Aead, AEAD_AES_128_GCM, AEAD_AES_256_GCM, AEAD_CHACHA20_POLY1305
+from std.crypto.aes import Aes
+from std.io.file import read_file
+from std.string.str import Str
+
+# ── shared helpers (a test file is one compilation unit, so each KAT test carries its own copy) ──
+def unhex(h: str) -> str:
+    if h == "-":
+        return ""
+    mut r: Result[str, str] = _cn_unhex(h)
+    return r.ok
+
+def hx(s: str) -> str:
+    return _cn_hex(s)
+
+# Data lines of a tests/vectors/*.kat file: '#' comments and blank lines dropped.
+def load(path: str) -> List[str]:
+    mut out: List[str] = []
+    mut text = read_file(path)
+    mut ls = Str.split_keep_empty(text, "\n")
+    mut i = 0
+    while i < ls.len:
+        mut ln = Str.trim(ls.get(i))
+        if ln.len() > 0 and ln.slice(0, 1) != "#":
+            out.push(ln)
+        i = i + 1
+    return out
+
+def fields(line: str) -> Vec[str]:
+    return Str.split_keep_empty(line, "|")
+
+# n bytes: byte i = i % 251 when pat, else the constant b (binary-safe str built through a raw buffer).
+def make_bytes(n: int, pat: bool, b: int) -> str:
+    mut buf = _cn_alloc(n + 1)
+    mut i = 0
+    while i < n:
+        mut v = b
+        if pat:
+            v = i % 251
+        unsafe: buf.offset(i).write(v as char)
+        i = i + 1
+    return _cn_take(buf, n)
+
+# AEAD: tcId|result|key|iv|aad|msg|ct|tag
+def test_aead(t: TestRunner, label: str, chacha: bool, path: str):
+    t.section(label)
+    mut lines = load(path)
+    t.assert_gt_int(lines.len, 100, "vector file loaded")
+    mut i = 0
+    while i < lines.len:
+        mut f = fields(lines[i])
+        mut name = f"{label} tc{f.get(0)}"
+        mut key = unhex(f.get(2))
+        mut iv = unhex(f.get(3))
+        mut aad = unhex(f.get(4))
+        mut msg = unhex(f.get(5))
+        mut sealed = unhex(f.get(7))
+        if f.get(6) != "-":
+            sealed = unhex(f.get(6) + f.get(7))
+        mut want_pt = f.get(5)
+        if want_pt == "-":
+            want_pt = ""
+        mut alg = AEAD_CHACHA20_POLY1305
+        if not chacha:
+            alg = AEAD_AES_128_GCM
+            if key.len() == 32:
+                alg = AEAD_AES_256_GCM
+        mut valid = f.get(1) == "valid"
+        mut o: Result[str, str] = Aead.open(alg, key, iv, aad, sealed)
+        if valid:
+            t.assert_true(o.is_ok, name + " opens")
+            if o.is_ok:
+                t.assert_eq_str(_cn_hex(o.ok), want_pt, name + " plaintext")
+            mut s: Result[str, str] = Aead.seal(alg, key, iv, aad, msg)
+            t.assert_true(s.is_ok, name + " seals")
+            if s.is_ok:
+                t.assert_eq_str(_cn_hex(s.ok), _cn_hex(sealed), name + " ciphertext||tag")
+        else:
+            t.assert_true(o.is_err, name + " rejected")
+        i = i + 1
+
+# AES-CBC/PKCS#7: tcId|result|key|iv|msg|ct
+def test_cbc(t: TestRunner):
+    t.section("AES-CBC PKCS#7 (Wycheproof)")
+    mut lines = load("tests/vectors/wp_aes_cbc_pkcs5.kat")
+    t.assert_gt_int(lines.len, 100, "vector file loaded")
+    mut i = 0
+    while i < lines.len:
+        mut f = fields(lines[i])
+        mut name = f"AES-CBC tc{f.get(0)}"
+        mut key = unhex(f.get(2))
+        mut iv = unhex(f.get(3))
+        mut msg = unhex(f.get(4))
+        mut ct = unhex(f.get(5))
+        mut ok: List[bool] = [true]
+        mut pt = Aes.decrypt_cbc_checked(ct, ct.len(), key, key.len(), iv, ok)
+        if f.get(1) == "valid":
+            t.assert_true(ok[0], name + " padding accepted")
+            t.assert_eq_str(_cn_hex(pt), _cn_hex(msg), name + " plaintext")
+            mut enc = Aes.encrypt_cbc(msg, msg.len(), key, key.len(), iv)
+            t.assert_eq_str(_cn_hex(enc), f.get(5), name + " encrypts to ct")
+        else:
+            t.assert_false(ok[0], name + " rejected")
+        i = i + 1
+
+def main():
+    mut t = TestRunner.init("332_kat_wycheproof_aead")
+    test_aead(t, "AES-GCM", false, "tests/vectors/wp_aes_gcm.kat")
+    test_aead(t, "ChaCha20-Poly1305", true, "tests/vectors/wp_chacha20_poly1305.kat")
+    test_cbc(t)
+    t.summary()

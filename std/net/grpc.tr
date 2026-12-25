@@ -941,7 +941,7 @@ extend GrpcServer:
         h.add("grpc-message", Grpc.percent_encode(msg))
         mut r: Result[bool, str] = _srv_respond_end_status(req, http_status, h)
 
-    def _handle(self, req: H2ServerRequest):
+    def _handle(self, req: mut ref H2ServerRequest):
         self.calls = self.calls + 1
         if req.method != "POST":
             self._plain_error(req, 405, GRPC_UNIMPLEMENTED(), "gRPC requires POST")

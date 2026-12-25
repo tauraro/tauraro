@@ -102,7 +102,10 @@ extend Font:
     # Parse font number `index` of a collection (0 for a single font).
     pub def load_index(data: str, index: int) throws str -> Font:
         mut dp = data as Pointer[char]
-        mut h = trc_font_load(dp, data.len(), index)
+        mut h: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            h = trc_font_load(dp, data.len(), index)
         if h == 0: raise("font: out of memory")
         if trc_font_ok(h) == 0:
             mut msg = font_error_of(h)
@@ -115,10 +118,14 @@ extend Font:
         f.ascent = trc_font_info(h, 2)
         f.descent = trc_font_info(h, 3)
         f.line_gap = trc_font_info(h, 4)
-        f.family = font_name_of(h, 16)
-        if f.family.len() == 0: f.family = font_name_of(h, 1)
-        f.subfamily = font_name_of(h, 17)
-        if f.subfamily.len() == 0: f.subfamily = font_name_of(h, 2)
+        # Font has a user `free`, so its fields are user-managed: a store into a field never releases the old
+        # value. Pick the name in a local (a local assignment does release) and store it once.
+        mut fam = font_name_of(h, 16)
+        if fam.len() == 0: fam = font_name_of(h, 1)
+        f.family = fam
+        mut subfam = font_name_of(h, 17)
+        if subfam.len() == 0: subfam = font_name_of(h, 2)
+        f.subfamily = subfam
         f.full_name = font_name_of(h, 4)
         f.postscript_name = font_name_of(h, 6)
         f.kerning = true
@@ -139,12 +146,20 @@ extend Font:
     # the bytes are not a font.
     pub def collection_count(data: str) -> int:
         mut dp = data as Pointer[char]
-        return trc_font_count(dp, data.len())
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return trc_font_count(dp, data.len())
 
     pub def free(self):
         if self.handle != 0:
             trc_font_free(self.handle)
             self.handle = 0
+        # Font has a user `free`, so the compiler does not drop its fields: release the name strings here
+        # (assigning "" drops the previous heap string).
+        self.family = ""
+        self.subfamily = ""
+        self.full_name = ""
+        self.postscript_name = ""
 
     # ── font-wide metrics ──
     # Pixels (or points) per font unit at `size` per em.
@@ -215,7 +230,10 @@ extend Font:
     # True when every code point of `text` has a glyph (controls and
     # variation selectors aside).
     pub def covers(self, text: str) -> bool:
-        mut n = trc_font_shape(self.handle, text as Pointer[char], text.len(), 0)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_font_shape(self.handle, text as Pointer[char], text.len(), 0)
         mut i = 0
         while i < n:
             if trc_font_sg_gid(self.handle, i) == 0:
@@ -230,7 +248,10 @@ extend Font:
     pub def glyph_metrics(self, gid: int) -> GlyphMetrics:
         mut box: List[int] = [0, 0, 0, 0]
         mut bp = box as Pointer[int]
-        mut ne = trc_font_glyph_box(self.handle, gid, bp)
+        mut ne: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            ne = trc_font_glyph_box(self.handle, gid, bp)
         mut m = GlyphMetrics()
         m.advance = trc_font_advance(self.handle, gid)
         m.lsb = trc_font_lsb(self.handle, gid)
@@ -278,7 +299,10 @@ extend Font:
     # kerning).
     pub def shape(self, text: str) -> List[ShapedGlyph]:
         mut out: List[ShapedGlyph] = []
-        mut n = trc_font_shape(self.handle, text as Pointer[char], text.len(), self._flags())
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_font_shape(self.handle, text as Pointer[char], text.len(), self._flags())
         mut pen = 0.0
         mut i = 0
         while i < n:
@@ -296,7 +320,9 @@ extend Font:
     # Advance width of `text` in font units (one line: newlines are not
     # special).
     pub def measure_units(self, text: str) -> float:
-        trc_font_shape(self.handle, text as Pointer[char], text.len(), self._flags())
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_font_shape(self.handle, text as Pointer[char], text.len(), self._flags())
         return trc_font_sg_total(self.handle)
 
     # Advance width of `text` at `size` per em.

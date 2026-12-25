@@ -267,9 +267,9 @@ match shape:
     case Shape.Rect(w, h):     # OK
 ```
 
-**Forgetting `case _:` when not all variants are handled** — the compiler does not currently
-enforce exhaustive matching. A missing variant silently falls through without executing any arm.
-Always include a catch-all unless you are certain every variant is covered:
+**Forgetting `case _:` when not all variants are handled** — the compiler rejects a `match`
+that does not cover every variant (arms with a guard do not count as covering). Add the missing
+variant or a catch-all:
 
 ```python
 # RISKY — East and West silently unhandled
@@ -517,11 +517,17 @@ you have provably handled all variants.
 
 ### How it works
 
-The compiler does **not** currently enforce exhaustive matching. A `match` with missing arms
-silently falls through without executing any arm. There is no warning.
+The compiler enforces exhaustive matching: a `match` over an enum that misses a variant (and has
+no `case _:`) is a compile error. Guarded arms (`case X if cond:`) never count as covering. The
+built-in `Option` (`Some`/`None`) and `Result` (`Ok`/`Err`) are checked the same way, and a `match`
+*expression* over an `int`/`str`/`bool` value needs a `case _:` (or, for `bool`, both `true` and
+`false`), because otherwise it has no value. Nested patterns are checked too: with
+`case W.One(Sh.Circle(r)):` and `case W.Two:` only, the error names the missing value
+`W.One(Sh.Sq(_))` (the same holds inside `Option.Some(...)` / `Result.Ok(...)`).
 
 ```python
-# RISKY — if Direction gains a new variant (e.g. Up), it falls through silently
+# ERROR [E-1] — East and West are not covered (if Direction later gains a variant, every
+# match that does not list it, and has no `case _:`, stops compiling)
 match d:
     case Direction.North: go_north()
     case Direction.South: go_south()

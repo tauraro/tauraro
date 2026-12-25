@@ -1,0 +1,10 @@
+# EXPECT: [G-1]
+interface Shown:
+    def show(self) -> str
+class Box[T: Shown]:
+    pub v: T
+extend Box[T]:
+    pub def both(self, o: T) -> T:
+        return self.v + o
+def main():
+    pass

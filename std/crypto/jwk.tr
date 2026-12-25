@@ -54,19 +54,19 @@ pub def b64url_encode(data: str) -> str:
 pub def b64url_decode(s: str) throws str -> str:
     return _cn_unb64(1, s)?
 
-def _jwk_qs(sb: StringBuilder, s: str):
+def _jwk_qs(sb: mut ref StringBuilder, s: str):
     sb.append_char(34)
     _json_escape(s, sb)
     sb.append_char(34)
 
-def _jwk_member(sb: StringBuilder, first: bool, name: str, value: str) -> bool:
+def _jwk_member(sb: mut ref StringBuilder, first: bool, name: str, value: str) -> bool:
     if not first: sb.append_char(44)
     _jwk_qs(sb, name)
     sb.append_char(58)
     _jwk_qs(sb, value)
     return false
 
-def _jwk_b64_member(sb: StringBuilder, first: bool, name: str, raw: str) -> bool:
+def _jwk_b64_member(sb: mut ref StringBuilder, first: bool, name: str, raw: str) -> bool:
     mut enc = b64url_encode(raw)
     return _jwk_member(sb, first, name, enc)
 
@@ -118,7 +118,9 @@ def _jwk_ct_eq(a: str, b: str) -> bool:
     if a.len() != b.len(): return false
     mut ap = a as Pointer[char]
     mut bp = b as Pointer[char]
-    return trc_ct_eq(ap, a.len(), bp, b.len()) == 1
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return trc_ct_eq(ap, a.len(), bp, b.len()) == 1
 
 # Hash id for a JWS alg ("RS256" -> ALG_SHA256), or 0.
 pub def jws_alg_hash(alg: str) -> int:
@@ -326,7 +328,7 @@ extend Jwk:
 
     # JWK for an RSA / EC / Ed25519 PKey (private members included when the
     # PKey holds a private key).
-    pub def from_pkey(key: PKey) throws str -> Jwk:
+    pub def from_pkey(key: ref PKey) throws str -> Jwk:
         mut kind = key.kind()
         if kind == KEY_RSA:
             mut j = Jwk._blank("RSA")

@@ -1,0 +1,10 @@
+# EXPECT: [E-5]
+# Returning `g()` (a List[str]) from a function declared `-> List[int]` reached C ([C-1]).
+def g() -> List[str]:
+    return ["a"]
+
+def f() -> List[int]:
+    return g()
+
+def main():
+    print(len(f()))

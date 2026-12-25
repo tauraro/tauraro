@@ -1,0 +1,11 @@
+# EXPECT: [B-1]
+# Loop-carried: the borrow is used at the top of the next iteration after the body's mut borrow.
+def main():
+    mut xs: List[int] = [1, 2, 3]
+    mut i = 0
+    mut a: ref List[int] = xs
+    while i < 3:
+        print(a.len())
+        mut b: mut ref List[int] = xs
+        b.append(i)
+        i = i + 1

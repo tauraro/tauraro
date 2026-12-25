@@ -1,0 +1,7 @@
+# EXPECT: [E-5]
+# `.append(42)` on a StringBuilder field (str expected) reached C ([C-1]).
+class Doc:
+    pub sb: StringBuilder
+def main():
+    mut d = Doc()
+    d.sb.append(42)

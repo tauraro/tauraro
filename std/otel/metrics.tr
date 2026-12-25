@@ -209,7 +209,7 @@ extend Instrument:
             self.stores.push(_new_store(now_unix_nano()))
         return self.stores.get(r)
 
-    def _point(self, pstore: PointStore, attrs: Attributes, now: int) -> DataPoint:
+    def _point(self, pstore: mut ref PointStore, attrs: ref Attributes, now: int) -> DataPoint:
         mut key = attrs.canonical()
         if pstore.index.contains(key):
             return pstore.points.get(pstore.index.get(key))
@@ -288,7 +288,7 @@ extend Instrument:
             j = j + 1
         seen.free()
 
-    def _num_point(self, sb: StringBuilder, p: DataPoint, start_ns: int, now: int):
+    def _num_point(self, sb: mut ref StringBuilder, p: DataPoint, start_ns: int, now: int):
         sb.append("{\"attributes\":")
         p.attrs.write_json(sb)
         sb.append(",\"startTimeUnixNano\":")
@@ -303,7 +303,7 @@ extend Instrument:
             json_double(sb, p.fsum)
         sb.append_char(125)
 
-    def _hist_point(self, sb: StringBuilder, p: DataPoint, start_ns: int, now: int):
+    def _hist_point(self, sb: mut ref StringBuilder, p: DataPoint, start_ns: int, now: int):
         sb.append("{\"attributes\":")
         p.attrs.write_json(sb)
         sb.append(",\"startTimeUnixNano\":")

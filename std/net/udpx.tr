@@ -58,7 +58,9 @@ extend UdpEndpoint:
         mut gp = g as Pointer[char]
         mut lo = 0
         if loopback: lo = 1
-        if trc_udpx_join4(self.fd, gp, ttl, lo) != 0: raise(f"UDP: cannot join multicast group {group}")
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_udpx_join4(self.fd, gp, ttl, lo) != 0: raise(f"UDP: cannot join multicast group {group}")
 
     pub def set_multicast_ttl(self, ttl: int): trc_udpx_set_multicast_ttl(self.fd, ttl)
 
@@ -69,7 +71,9 @@ extend UdpEndpoint:
         mut dp = data as Pointer[char]
         mut h = host + ""
         mut hp = h as Pointer[char]
-        if trc_udpx_sendto(self.fd, dp, data.len(), hp, port) < 0: raise(f"UDP: send to {host}:{port} failed")
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_udpx_sendto(self.fd, dp, data.len(), hp, port) < 0: raise(f"UDP: send to {host}:{port} failed")
 
     # Next datagram within timeout_ms (-1 = wait forever); check .timed_out.
     pub def recv(self, cap: int, timeout_ms: int) throws str -> Datagram:
@@ -77,7 +81,10 @@ extend UdpEndpoint:
         mut addr = _cn_alloc(64)
         mut pbox = [0]
         mut pp = pbox as Pointer[int]
-        mut n = trc_udpx_recvfrom(self.fd, buf, cap, timeout_ms, addr, pp)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_udpx_recvfrom(self.fd, buf, cap, timeout_ms, addr, pp)
         mut d = Datagram()
         d.timed_out = false
         if n == -2:

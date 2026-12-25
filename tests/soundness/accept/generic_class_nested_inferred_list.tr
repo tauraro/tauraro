@@ -1,0 +1,21 @@
+# A nested collection type argument reaches a generic body through inference and through a field:
+# Box[List[int]] keeps its list, a method indexes into it, and the instance is dropped cleanly.
+class Box[T]:
+    pub v: T
+extend Box[T]:
+    pub def get(self) -> T:
+        return self.v
+
+class Holder:
+    pub inner: Box[List[int]]
+
+def main():
+    mut h = Holder()
+    h.inner = Box[List[int]]()
+    h.inner.v = [4, 5, 6]
+    mut total = 0
+    for x in h.inner.v:
+        total = total + x
+    assert total == 15
+    assert h.inner.get()[1] == 5
+    print(total)

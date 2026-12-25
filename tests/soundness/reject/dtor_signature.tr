@@ -1,0 +1,10 @@
+# EXPECT: [D-1]
+# __del__ takes only self.
+class Res:
+    pub id: int
+extend Res:
+    pub def __del__(self, why: str):
+        print(why)
+def main():
+    mut r = Res()
+    print(r.id)

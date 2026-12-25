@@ -1,0 +1,8 @@
+app root trusted=False unsafe_blocks=0 unsafe_defs=0 unsafe_sendable=0 extern_blocks=1 extern_fns=2 pointer_sites=0 asm=0 c_shims=0
+  site app.tr:5: extern block
+helper user trusted=False unsafe_blocks=2 unsafe_defs=1 unsafe_sendable=1 extern_blocks=0 extern_fns=0 pointer_sites=3 asm=0 c_shims=0
+  site ./helper.tr:4: UnsafeSendable
+  site ./helper.tr:7: unsafe def
+  site ./helper.tr:12: unsafe block
+  site ./helper.tr:17: unsafe block
+vend package trusted=False unsafe_blocks=0 unsafe_defs=0 unsafe_sendable=0 extern_blocks=0 extern_fns=0 pointer_sites=0 asm=0 c_shims=0

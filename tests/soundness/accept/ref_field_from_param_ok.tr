@@ -1,0 +1,14 @@
+# EXPECT: pass
+# Roadmap 2.2: 'mk -> Holder from s' declares the borrow; t is reassigned after h's last use.
+class Holder:
+    pub r: ref str
+def mk(s: ref str) -> Holder from s:
+    mut h = Holder()
+    h.r = s
+    return h
+def main():
+    mut t = "a" + "b"
+    mut h = mk(t)
+    print(h.r)
+    t = "c"
+    print(t)

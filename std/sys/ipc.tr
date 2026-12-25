@@ -49,7 +49,10 @@ extern "C":
 # The calling thread's last IPC error text.
 pub def _ipc_error() -> str:
     mut out = _cn_alloc(256)
-    mut n = trc_ipc_last_error(out, 256)
+    mut n: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        n = trc_ipc_last_error(out, 256)
     return _cn_take(out, n)
 
 # C string (NUL-terminated copy) for passing a path/name.

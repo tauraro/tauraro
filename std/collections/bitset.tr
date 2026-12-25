@@ -222,7 +222,7 @@ extend BitSet:
             self.words[i] = self.words[i] & (~other.words[i] & 0xFFFFFFFF)
             i = i + 1
 
-    pub def is_subset_of(self, other: BitSet) -> bool:
+    pub def is_subset_of(self, other: ref BitSet) -> bool:
         mut i = 0
         while i < len(self.words):
             mut c = 0

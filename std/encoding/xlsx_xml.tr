@@ -27,7 +27,7 @@ def _xx_byte(s: str, i: int) -> int:
         return (p.offset(i).read() as int) & 255
 
 # Append code point `cp` to `sb` as UTF-8.
-pub def xlsx_put_utf8(sb: StringBuilder, cp: int):
+pub def xlsx_put_utf8(sb: ref StringBuilder, cp: int):
     if cp < 0x80:
         sb.append_char(cp)
     elif cp < 0x800:

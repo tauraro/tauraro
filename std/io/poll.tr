@@ -73,15 +73,21 @@ extend IOPoll:
 
     # Register fd for readiness events. userdata is an opaque int (index / id).
     pub def add(self, fd: int, events: int, userdata: int) -> bool:
-        return _tr_iopoll_add_h(self.handle, fd, events, userdata) == 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_iopoll_add_h(self.handle, fd, events, userdata) == 0
 
     # Update registered events for fd.
     pub def modify(self, fd: int, events: int, userdata: int) -> bool:
-        return _tr_iopoll_mod_h(self.handle, fd, events, userdata) == 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_iopoll_mod_h(self.handle, fd, events, userdata) == 0
 
     # Remove fd from poll set.
     pub def remove(self, fd: int) -> bool:
-        return _tr_iopoll_del_h(self.handle, fd) == 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_iopoll_del_h(self.handle, fd) == 0
 
     # Wait up to timeout_ms milliseconds for events.
     # Pass timeout_ms = -1 to block indefinitely.
@@ -90,7 +96,10 @@ extend IOPoll:
         mut ev_size = 16
         mut max_evs = 64
         mut raw_buf = _tr_c_malloc(ev_size * max_evs)
-        mut n = _tr_iopoll_wait_raw(self.handle, raw_buf, max_evs, timeout_ms)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = _tr_iopoll_wait_raw(self.handle, raw_buf, max_evs, timeout_ms)
         mut result = Vec[IOEvent].init(n)
         mut i = 0
         while i < n:
@@ -106,9 +115,13 @@ extend IOPoll:
                 ev.userdata = base.offset(2).read() as int
             result.push(ev)
             i = i + 1
-        _tr_free(raw_buf)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_free(raw_buf)
         return result
 
     pub def destroy(self):
-        _tr_iopoll_destroy_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_iopoll_destroy_h(self.handle)
         self.handle = 0 as Pointer[char]

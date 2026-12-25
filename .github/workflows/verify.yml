@@ -1,0 +1,187 @@
+name: Verify (fixpoint, fuzz, docs)
+
+# Gates for checks that used to be manual (roadmap 4.2 / 5.2):
+#   docs               retired safety overclaims stay retired; the --explain table matches the docs
+#   bootstrap-fixpoint stage0 (bootstrap/c) -> stage1 -> stage2 -> stage3, stage2 == stage3,
+#                      and bootstrap/c is the C the current compiler emits
+#   fuzz-and-fmt       formatter gate (scripts/fmt_check.sh), audit + lint gates, then the invalid-program + token + differential fuzzers, fixed seed budget:
+#                      fails on any [C-1] / [ICE] / raw C error / compiler crash
+#   std-strict         std strict-clean % (scripts/std_strict_metric.sh); fails if a listed module regresses
+#   compile-speed      tauraroc on its own source: check/emit seconds, peak MB, lines/s, self-host build time (a metric, not a gate)
+#   fuzz-nightly       the same fuzzers with a much larger, date-seeded budget
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: verify-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  docs:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retired safety claims
+        run: bash scripts/check_doc_claims.sh
+      - name: --explain table in sync with docs/lang/19_compiler_errors.md
+        run: python3 scripts/gen_explain.py --check
+      - name: Project metrics (std strict-clean share, leak allowlist size, corpus sizes; a report)
+        run: bash scripts/project_metrics.sh
+
+  bootstrap-fixpoint:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: stage0 -> stage1 -> stage2 -> stage3, cmp stage2 stage3, seed freshness
+        env:
+          CC: gcc
+          WORK: ${{ runner.temp }}/fixpoint
+        run: bash scripts/fixpoint.sh
+
+  fuzz-and-fmt:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build tauraroc (stage0 from bootstrap/c, then stage1)
+        run: |
+          set -e
+          CC=gcc bash scripts/stage0.sh ./stage0
+          ./stage0 src/main.tr -o tauraroc --link runtime/tauraro_llvm.c
+          rm -rf build stage0
+          ./tauraroc --version
+      - name: Formatter gate (tests/fmt fixtures are fmt --check clean; fmt idempotent on std/ + src/)
+        run: bash scripts/fmt_check.sh ./tauraroc
+      - name: tauraroc audit gate (fixture counts, JSON, --forbid; std unsafe surface in the log)
+        run: |
+          bash scripts/audit_check.sh ./tauraroc | tee audit.txt
+          echo "### $(grep 'std unsafe surface' audit.txt)" >> "$GITHUB_STEP_SUMMARY"
+      - name: tauraroc lint gate (every lint fires on its fixture; pragmas, -A/-W/-D; --check output unchanged)
+        run: bash scripts/lint_check.sh ./tauraroc
+      - name: Fuzz (fixed seeds; fails on any [C-1]/[ICE]/raw C error/crash)
+        # Blocking since its first green run on master (f7e1eb5). The fixed seeds make a
+        # failure reproducible: `python3 tests/fuzz/badprog.py <seed> 1` (or tokfuzz.py / run2.py).
+        id: fuzz
+        env:
+          TAURAROC: ${{ github.workspace }}/tauraroc
+          FUZZ_OUT: ${{ runner.temp }}/fuzz_out
+        run: bash tests/fuzz/ci_fuzz.sh ci
+      - name: Upload failing fuzz cases
+        if: steps.fuzz.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-failures
+          path: ${{ runner.temp }}/fuzz_out
+          if-no-files-found: ignore
+
+  std-strict:
+    # Roadmap 2.7: check every std module as user code under --strict and publish the
+    # strict-clean share; a module listed in tests/std_strict_clean.list that stops passing
+    # fails the job (the metric only moves up).
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build tauraroc (stage0 from bootstrap/c, then stage1)
+        run: |
+          set -e
+          CC=gcc bash scripts/stage0.sh ./stage0
+          ./stage0 src/main.tr -o tauraroc --link runtime/tauraro_llvm.c
+          rm -rf build stage0
+      - name: std strict-clean metric (monotonic)
+        run: |
+          bash scripts/std_strict_metric.sh --errors | tee std_strict.txt
+          echo "### $(head -1 std_strict.txt)" >> "$GITHUB_STEP_SUMMARY"
+
+  ub-oracle:
+    # Roadmap 5.1: the UB oracle. --debug builds check every elided borrow's source at each read
+    # of the borrower (THM-ELISION at run time) and raw pointers against their alloc block; the
+    # oracle self-tests (tests/ub_oracle) plus the language/regression suites and the soundness
+    # accept corpus run in that mode; SELFCOMPILE=1 adds the --debug compiler compiling itself and
+    # tests/lang/139_xlsx (catches a slow or false-positive check). Non-blocking while it beds in.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build tauraroc (stage0 from bootstrap/c, then stage1)
+        run: |
+          set -e
+          CC=gcc bash scripts/stage0.sh ./stage0
+          ./stage0 src/main.tr -o tauraroc --link runtime/tauraro_llvm.c
+          rm -rf build stage0
+      - name: UB oracle (self-tests under --debug; lang, regression and accept suites under --ub-oracle)
+        run: SELFCOMPILE=1 JOBS=4 TAURAROC=./tauraroc bash scripts/ub_oracle_check.sh
+
+  compile-speed:
+    # Roadmap 5.2 / 5.4: track how fast tauraroc processes its own source (check, emit, and the
+    # stage0 -> stage1 self-host build). A METRIC, never a gate: shared runners are noisy, so the
+    # job is continue-on-error and only publishes numbers to the step summary. Opt-in limits
+    # exist in scripts/compile_speed.sh (COMPILE_SPEED_MAX_*_S) for local use.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Self-host build (stage0 from bootstrap/c, then stage1), timed
+        run: |
+          set -e
+          t0=$(date +%s)
+          CC=gcc bash scripts/stage0.sh ./stage0
+          t1=$(date +%s)
+          ./stage0 src/main.tr -o tauraroc --link runtime/tauraro_llvm.c
+          t2=$(date +%s)
+          rm -rf build stage0
+          echo "stage0 (gcc over bootstrap/c): $((t1 - t0)) s; stage1 (stage0 compiles src/main.tr, gcc included): $((t2 - t1)) s"
+          {
+            echo "### Self-host build time"
+            echo
+            echo "| step | seconds |"
+            echo "|---|---|"
+            echo "| stage0: gcc over bootstrap/c | $((t1 - t0)) |"
+            echo "| stage1: stage0 compiles src/main.tr (front end + gcc) | $((t2 - t1)) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Compile-speed metric (check and emit on src/main.tr, seconds / peak MB / lines per s)
+        run: bash scripts/compile_speed.sh --json compile_speed.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compile-speed
+          path: compile_speed.json
+
+  fuzz-nightly:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build tauraroc
+        run: |
+          set -e
+          CC=gcc bash scripts/stage0.sh ./stage0
+          ./stage0 src/main.tr -o tauraroc --link runtime/tauraro_llvm.c
+          rm -rf build stage0
+      - name: Fuzz (long run, date-seeded)
+        env:
+          TAURAROC: ${{ github.workspace }}/tauraroc
+          FUZZ_OUT: ${{ runner.temp }}/fuzz_out
+        run: bash tests/fuzz/ci_fuzz.sh nightly
+      - name: Upload failing fuzz cases
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-nightly-failures
+          path: ${{ runner.temp }}/fuzz_out
+          if-no-files-found: ignore

@@ -1,0 +1,18 @@
+# EXPECT: [T-8]
+# Roadmap 3.2: the thread-run property of a function-typed parameter travels through hand-offs:
+# `worker` runs on another thread and passes `bump` to `relay`, which hands it to `run_cb`, which
+# calls it -- so `bump`'s write to the unsynchronised global `counter` happens on that thread.
+mut counter = 0
+def bump() -> void:
+    counter = counter + 1
+def run_cb(f: def() -> void) -> void:
+    f()
+def relay(g: def() -> void) -> void:
+    run_cb(g)
+def worker() -> void:
+    relay(bump)
+async def main():
+    task_group:
+        spawn worker()
+        spawn worker()
+    print(counter)

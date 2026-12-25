@@ -1,0 +1,12 @@
+# audit fixture: a root module, a user module and a vendored package
+from helper import poke
+from vend import vend_sum
+
+extern "C":
+    def getpid() -> int
+    def rand() -> int
+
+def main():
+    # unsafe: in a comment does not count, nor "unsafe:" in a string
+    print("unsafe: Pointer UnsafeSendable")
+    print(poke(3) + vend_sum(2) + (getpid() - getpid()))

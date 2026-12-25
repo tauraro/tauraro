@@ -1,0 +1,67 @@
+# User destructors on every backend (roadmap 1.5): __del__ runs once, when the last
+# reference dies, before the fields are released (in declaration order); a derived
+# class runs its base's __del__; a retain/release of `self` inside __del__ is balanced.
+# (Objects are built in place: the native/LLVM backends do not yet release an object
+# returned by a user function, a pre-existing ARC gap there, so its __del__ would not run.)
+class Part:
+    pub name: str
+
+extend Part:
+    pub def __del__(self):
+        print("part " + self.name)
+
+class Whole:
+    pub tag: str
+    pub first: Part
+    pub second: Part
+
+extend Whole:
+    pub def __del__(self):
+        me = self
+        print("whole " + me.tag + " sees " + self.first.name)
+
+class Base:
+    pub id: int
+
+extend Base:
+    pub def __del__(self):
+        print("base " + str(self.id))
+
+class Derived(Base):
+    pub extra: int
+
+def scope_exit():
+    mut w = Whole()
+    w.tag = "w"
+    w.first = Part()
+    w.first.name = "w.1"
+    w.second = Part()
+    w.second.name = "w.2"
+    print("using " + w.tag)
+
+def reassign():
+    mut p = Part()
+    p.name = "old"
+    p = Part()
+    p.name = "new"
+    print("holding " + p.name)
+
+def loop_body():
+    mut i = 0
+    while i < 2:
+        mut p = Part()
+        p.name = "loop" + str(i)
+        print("got " + p.name)
+        i = i + 1
+
+def inherited():
+    mut d = Derived()
+    d.id = 7
+    print("derived alive")
+
+def main():
+    scope_exit()
+    reassign()
+    loop_body()
+    inherited()
+    print("end")

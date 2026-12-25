@@ -1,0 +1,28 @@
+# Roadmap 0.2: functions with `pass`, `defer`, `chan_select:` and `task_group:`
+# are borrow-checked under --strict; borrows that end before the mutation (NLL)
+# are still accepted.
+class Counter:
+    pub n: int
+    pub def bump(self):
+        self.n = self.n + 1
+def work(k: int):
+    print(k)
+async def main():
+    mut counter = Counter()
+    defer print("done")
+    cb: ref Counter = counter
+    print(cb.n)
+    counter.bump()
+    mut ch: Chan[int] = Chan.init(2)
+    ch.send(7)
+    ch.close()
+    chan_select:
+        case v = ch.recv():
+            print(v)
+        case default:
+            pass
+    task_group:
+        spawn work(1)
+    if counter.n > 100:
+        pass
+    print(counter.n)

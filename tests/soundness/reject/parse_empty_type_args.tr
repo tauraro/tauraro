@@ -1,0 +1,5 @@
+# EXPECT: parse-error
+# `List[]` with no type argument (nightly tokfuzz seed 208401564) used to reach the C compiler.
+def main():
+    mut fresh: List[] = [1]
+    print(len(fresh))

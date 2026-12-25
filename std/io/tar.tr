@@ -47,7 +47,7 @@ pub def TYPEFLAG_DIR() -> int:      return 53   # '5'
 # Write `value` as a zero-padded NUL-terminated octal ASCII field of exactly
 # `width` bytes (USTAR numeric fields, e.g. width=12 for size, width=8 for
 # mode/uid/gid) into `buf` starting at self.len.
-def _push_octal(buf: ByteBuf, value: int, width: int):
+def _push_octal(buf: mut ref ByteBuf, value: int, width: int):
     # width-1 octal digits + trailing NUL, per USTAR (e.g. 11 digits + '\0' for a 12-byte field).
     mut digits = width - 1
     mut tmp = _tr_c_malloc(digits + 1)
@@ -86,7 +86,7 @@ def _read_octal(data: str, off: int, width: int) -> int:
 # Append `s` (its first `n` bytes, or fewer if a NUL is hit first — tar
 # name/magic fields are NUL-padded C strings) into a fixed `width`-byte
 # field, zero-padding the remainder.
-def _push_fixed_str(buf: ByteBuf, s: str, width: int):
+def _push_fixed_str(buf: mut ref ByteBuf, s: str, width: int):
     mut p = s as Pointer[char]
     mut i = 0
     unsafe:
@@ -120,7 +120,9 @@ def _read_fixed_str(data: str, off: int, width: int) -> str:
         unsafe:
             _tr_c_memcpy(out, (data as Pointer[char]).offset(off), n)
     unsafe: out.offset(n).write('\0')
-    return _tr_str_wrap_len(out, n)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(out, n)
 
 def _tar_str_len(s: str) -> int:
     mut p = s as Pointer[char]
@@ -339,7 +341,9 @@ extend TarReader:
         unsafe:
             _tr_c_memcpy(out, (self.data as Pointer[char]).offset(e.data_off), e.size)
             out.offset(e.size).write('\0')
-        return _tr_str_wrap_len(out, e.size)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_str_wrap_len(out, e.size)
 
 def _is_zero_block(data: str, off: int) -> bool:
     mut p = data as Pointer[char]

@@ -118,6 +118,35 @@ from std.async.thread import Atomic
 | `a.decrement()` | Shorthand for `a.sub(1)` |
 | `a.free()` | Free the atomic |
 
+`Atomic[bool]` holds a flag: `Atomic.new(false)`, `f.store(true)`, and
+`f.load()` / `f.swap(v)` return `bool`.
+
+`Atomic[Pointer[T]]` holds a raw address (Rust's `AtomicPtr`): `Atomic.new(p)`, `a.store(p)`,
+`a.cas(expected, new)`, and `a.load()` / `a.swap(p)` return `Pointer[T]`. All of them take the
+same optional ordering argument. There is no atomic pointer arithmetic (`add`/`sub`/`increment`
+are `[E-6]`): load, compute the new address with `.offset(n)` inside `unsafe:`, and `cas` it in.
+Reading through the loaded pointer still needs `unsafe:`.
+
+### Memory ordering
+
+Every operation is sequentially consistent unless you pass an ordering as a
+trailing argument (Rust's `Ordering`, C11's `memory_order`):
+
+```python
+from std.async.thread import Relaxed, Acquire, Release, AcqRel, SeqCst
+
+data.store(42, Relaxed)
+ready.store(true, Release)        # publish
+while not ready.load(Acquire):    # consume: sees data == 42
+    pass
+hits.add(1, Relaxed)
+ok = c.cas(cur, cur + 1, AcqRel)
+```
+
+`load`/`get`, `store`/`set`, `add`, `sub`, `swap` and `cas` accept it. An
+ordering that is not valid for the operation (a `Release` load, an `Acquire`
+store) is strengthened to the nearest valid one, never weakened.
+
 ### Example
 
 ```python
@@ -279,6 +308,7 @@ from std.async.semaphore  import Semaphore
 from std.async.waitgroup  import WaitGroup
 from std.async.barrier    import Barrier
 from std.async.once       import Once
+from std.async.lazy       import Lazy
 from std.async.timer      import Timer, Ticker
 ```
 
@@ -410,11 +440,38 @@ bar.free()
 
 ### Once
 
+Three states: incomplete, running, complete. `call(f)` runs `f` on exactly one
+thread; every other caller blocks until `f` has returned (Rust's
+`Once::call_once`), so nobody sees half-initialised state.
+
 ```python
 mut once = Once.new()
-mut first = once.do_once()    # true
-mut again = once.do_once()    # false
+once.call(init_tables)        # runs init_tables() once; racing callers wait for it
+
+if once.begin():              # explicit form: true for exactly one thread
+    init_tables()
+    once.finish()             # wakes every waiting thread (abort() lets one retry)
+
+once.wait()                   # block until complete
+once.is_completed()           # true after finish()
 once.free()
+```
+
+`do_once()` is the older claim-only call: it returns true exactly once but
+runs nothing, so threads that get `false` do **not** wait for the winner's
+code. Use it only when nobody depends on that code having finished.
+
+### Lazy[T]
+
+A value computed on first use, once, thread-safely (Rust's `LazyLock`):
+
+```python
+from std.async.lazy import Lazy
+
+def load() -> int: ...
+mut table = Lazy[int].new(load)
+table.get()                   # first call runs load(); others block, then read
+table.is_ready()
 ```
 
 ### Timer / Ticker

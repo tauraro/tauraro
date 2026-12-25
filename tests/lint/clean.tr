@@ -1,0 +1,9 @@
+# lint fixture: pragmas silence findings
+# lint: allow(mutable_global)
+mut counter = 0
+
+def main():
+    mut tmp = 1   # lint: allow(unused_variable)
+    mut _ignored = 2
+    counter = counter + 1
+    print(counter)

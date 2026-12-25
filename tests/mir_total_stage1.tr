@@ -1,0 +1,95 @@
+# OC-MIR Stage 1: Total MIR shadow-mode test covering raise, ?, try-except-finally,
+# defer, pass, for/for-unpack, tuple destructuring, match bindings, do/loop/while exprs,
+# comprehensions, f-strings, and closures.
+
+enum Val:
+    Num(x: int)
+    Pair(a: int, b: int)
+    Empty
+
+def may_fail(flag: bool) -> Result[int, str]:
+    if flag:
+        return Result.Err("boom")
+    return Result.Ok(42)
+
+def use_try_q(flag: bool) -> Result[int, str]:
+    mut log = 0
+    defer log = log + 1
+    mut v = may_fail(flag)?
+    return Result.Ok(v + 1)
+
+def always_raise(flag: bool) -> int:
+    mut log = 0
+    defer log = log + 1
+    if flag:
+        raise "uncaught"
+    return log
+
+def use_try_except_finally(do_raise: bool) -> int:
+    mut acc = 0
+    try:
+        if do_raise:
+            raise "err"
+        acc = acc + 10
+    except str as e:
+        acc = acc + 20
+    finally:
+        acc = acc + 5
+    return acc
+
+def use_pass_and_defer(x: int) -> int:
+    mut n = x
+    defer n = n + 1
+    pass
+    if x > 0:
+        return n + 2
+    return n
+
+def use_binders_and_exprs() -> int:
+    mut total = 0
+    mut xs = [1, 2, 3]
+    for item in xs:
+        total = total + item
+    for a, b in enumerate(xs):
+        total = total + a + b
+    mut pr = (5, 6)
+    mut p, q = pr
+    total = total + p + q
+    mut v = Val.Pair(7, 8)
+    match v:
+        case Val.Num(k) if k > 0:
+            total = total + k
+        case Val.Num(_):
+            pass
+        case Val.Pair(pa, pb):
+            total = total + pa + pb
+        case Val.Empty:
+            pass
+    mut d = do:
+        mut inner = 9
+        inner
+    total = total + d
+    mut lp = loop:
+        break 10
+    total = total + lp
+    mut sq = [x * 2 for x in xs if x > 1]
+    total = total + sq.len()
+    mut s = f"total={total}"
+    mut f = lambda y: y + total
+    return f(s.len())
+
+def main():
+    mut r1 = use_try_q(false)
+    mut r2 = use_try_q(true)
+    mut u0 = always_raise(false)
+    mut t1 = use_try_except_finally(false)
+    mut t2 = use_try_except_finally(true)
+    mut d1 = use_pass_and_defer(3)
+    mut b1 = use_binders_and_exprs()
+    assert u0 == 1
+    assert t1 == 15
+    assert t2 == 25
+    assert d1 >= 5
+    assert b1 > 0
+    print("mir_total_stage1 ok")
+

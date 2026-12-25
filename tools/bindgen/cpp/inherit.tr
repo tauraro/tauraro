@@ -3,11 +3,11 @@
 #   c++ -c inherit_shim.cpp -o inherit_shim.o
 #   tauraroc yourapp.tr --link inherit_shim.o -lstdc++ -o app
 
-class Base:
+pub class Base:
     pass
-class Mid:
+pub class Mid:
     pass
-class Leaf:
+pub class Leaf:
     pass
 
 extern "C":

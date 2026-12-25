@@ -1,0 +1,21 @@
+# tests/fmt/literals.tr - formatter fixture: must be `tauraroc fmt --check` clean.
+# Covers: a u64 literal above i64 max, f-string literal braces, control-byte
+# escapes, and a module header comment above imports and an extern block.
+from std.test import TestRunner
+
+extern "C":
+    def getpid() -> i32
+
+def fnv(s: str) -> u64:
+    mut h: u64 = 14695981039346656037 as u64
+    return h
+
+def main():
+    mut t = TestRunner.init("fmt_literals")
+    mut name = "x"
+    mut s = f"{{literal}} {name}"
+    mut z = "a\x00b\x01"
+    t.assert_eq_str(s, "{literal} x", "braces")
+    t.assert_eq_int(len(z), 4, "control bytes")
+    t.assert_true(fnv("") > (0 as u64), "u64 literal")
+    t.summary()

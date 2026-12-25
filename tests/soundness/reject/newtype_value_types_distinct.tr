@@ -1,0 +1,21 @@
+# EXPECT: [E-5]
+# Roadmap 4.5 newtypes: two @value_type classes are distinct types even when their fields
+# agree, so a `Secs` cannot be passed where a `Meters` is expected (this used to reach the C
+# compiler as a struct type mismatch).
+@value_type
+class Meters:
+    pub v: float
+
+@value_type
+class Secs:
+    pub v: float
+
+def speed(d: Meters, t: Secs) -> float:
+    return d.v / t.v
+
+def main():
+    mut d = Meters()
+    d.v = 10.0
+    mut t = Secs()
+    t.v = 4.0
+    print(speed(t, d))

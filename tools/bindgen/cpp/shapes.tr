@@ -3,13 +3,13 @@
 #   c++ -c shapes_shim.cpp -o shapes_shim.o
 #   tauraroc yourapp.tr --link shapes_shim.o -lstdc++ -o app
 
-class Shape:
+pub class Shape:
     pass
 
 type Kind = c_int
-const Circle = 0
-const Square = 2
-const Triangle = 3
+pub const Circle = 0
+pub const Square = 2
+pub const Triangle = 3
 
 extern "C":
     def geo_Shape_new(x: c_double, y: c_double) -> Shape

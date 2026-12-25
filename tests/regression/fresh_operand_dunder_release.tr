@@ -1,0 +1,51 @@
+# tests/regression/fresh_operand_dunder_release.tr
+# A FRESH class instance used as an operand of an operator dunder (`__add__`, `__neg__`, `__eq__`, `__lt__` ...)
+# is borrowed by the operator and owned by nobody: it is released when the statement ends. So is a dunder
+# result that is only used as a receiver (`(a + b).val()`). Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+mut dels: List[int] = []
+
+pub class N:
+    pub v: int
+    pub def __del__(self):
+        dels.append(1)
+
+extend N:
+    pub def mk(v: int) -> N:
+        mut n = N()
+        n.v = v
+        return n
+    pub def __add__(self, o: N) -> N:
+        return N.mk(self.v + o.v)
+    pub def __neg__(self) -> N:
+        return N.mk(0 - self.v)
+    pub def __eq__(self, o: N) -> bool:
+        return self.v == o.v
+    pub def __lt__(self, o: N) -> bool:
+        return self.v < o.v
+    pub def val(self) -> int:
+        return self.v
+
+def total(a: N, b: N) -> int:
+    return (a + b).val()
+
+def main():
+    mut t = TestRunner.init("fresh_operand_dunder_release")
+    t.assert_eq_int((N.mk(3) + N.mk(4)).val(), 7, "sum")
+    t.assert_eq_int(len(dels), 3, "two operands and the result released")
+    t.assert_eq_int((-N.mk(9)).val(), -9, "neg")
+    t.assert_eq_int(len(dels), 5, "operand and result released")
+    t.assert_true(N.mk(5) == N.mk(5), "eq")
+    t.assert_eq_int(len(dels), 7, "both eq operands released")
+    t.assert_true(N.mk(5) < N.mk(6), "lt")
+    t.assert_eq_int(len(dels), 9, "both lt operands released")
+    mut x = N.mk(1)
+    mut y = N.mk(2)
+    t.assert_eq_int(total(x, y), 3, "named operands")
+    t.assert_eq_int(len(dels), 10, "only the temporary result released; x and y alive")
+    t.assert_eq_int(x.v + y.v, 3, "x and y still alive")
+    mut z = x + y
+    t.assert_eq_int(z.v, 3, "bound result")
+    t.assert_eq_int(len(dels), 10, "bound result kept")
+    t.summary()

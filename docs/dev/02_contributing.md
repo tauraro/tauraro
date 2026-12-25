@@ -122,6 +122,26 @@ it as the new baseline for future bootstraps.
 
 ---
 
+## Metrics and known-answer vectors
+
+Two scripts publish numbers rather than pass/fail verdicts (CI posts them to the step summary):
+
+- `bash scripts/compile_speed.sh [--full] [--json FILE]` — how fast `tauraroc` processes its own source:
+  best-of-`RUNS` seconds, peak RSS and Tauraro source lines per second for `--check` and `--emit c`
+  (`--full` adds the complete self-host build, gcc included). Run it before and after a change that touches
+  the front end or codegen; compare on a quiet machine, since shared CI runners are noisy.
+- `bash scripts/project_metrics.sh` — std strict-clean share, ASan leak-allowlist size, corpus sizes and
+  documented diagnostic codes, counted from the committed lists.
+
+Crypto changes: `tests/vectors/*.kat` hold the known-answer vectors read by `tests/lang/330`-`335`
+(Project Wycheproof plus FIPS/NIST/RFC values); regenerate them with `python3 scripts/gen_crypto_kat.py`.
+A change to a `std.crypto` primitive must keep those tests green, and a fix for a mismatch gets a vector.
+
+Platform and edition rules live in [11 — Platform Support Tiers](11_platform_support_tiers.md) and
+[12 — Language Editions Policy](12_editions_policy.md).
+
+---
+
 ## Running a Single Example
 
 ```bash

@@ -1,0 +1,8 @@
+# EXPECT: [E-5]
+# Nightly-fuzz-found (tokfuzz seed 208410958): unary '*' applied to an int loop variable reached
+# the C compiler as a late C-1 error.
+def main():
+    mut row: List[int] = []
+    for j in range(3):
+        row.append( * j)
+    print(len(row))

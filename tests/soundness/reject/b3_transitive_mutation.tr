@@ -1,0 +1,16 @@
+# EXPECT: [B-3]
+# Roadmap 2.4: add2() mutates self only through add(), which appends to a field;
+# the transitive mutation summary makes calling it through a shared `ref` an error.
+class Bag:
+    pub items: List[int]
+    pub def add(self, x: int):
+        self.items.append(x)
+    pub def add2(self, x: int):
+        self.add(x)
+def peek(b: ref Bag) -> int:
+    b.add2(7)
+    return b.items.len()
+def main():
+    mut b = Bag()
+    b.items = []
+    print(peek(b))

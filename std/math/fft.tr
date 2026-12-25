@@ -79,7 +79,7 @@ def _fft_scale(n: int, norm: str, inverse: bool) throws str -> float:
         return 1.0 / (n as float)
     raise(f"fft: unknown norm '{norm}' (use backward, ortho or forward)")
 
-def _check_complex(z: List[float], what: str) throws str -> int:
+def _check_complex(z: ref List[float], what: str) throws str -> int:
     if len(z) % 2 != 0: raise(f"{what}: complex input must have an even number of floats (interleaved re, im)")
     if len(z) == 0: raise(f"{what}: empty input")
     return len(z) / 2
@@ -212,7 +212,7 @@ pub def rfftfreq(n: int, d: float) -> List[float]:
         i = i + 1
     return out
 
-def _roll(x: List[float], shift: int, width: int) -> List[float]:
+def _roll(x: ref List[float], shift: int, width: int) -> List[float]:
     # rotate elements (each `width` floats) right by shift
     mut n = len(x) / width
     mut out = fft_zeros(len(x))
@@ -245,7 +245,9 @@ pub def fft_norm(z: List[float], norm: str) throws str -> List[float]:
     mut out = fft_zeros(2 * n)
     mut ip = z as Pointer[float]
     mut op = out as Pointer[float]
-    if trc_fft_c2c_n(n, ip, op, 0, sc) != 0: raise("fft: out of memory")
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        if trc_fft_c2c_n(n, ip, op, 0, sc) != 0: raise("fft: out of memory")
     return out
 
 pub def ifft_norm(z: List[float], norm: str) throws str -> List[float]:
@@ -254,7 +256,9 @@ pub def ifft_norm(z: List[float], norm: str) throws str -> List[float]:
     mut out = fft_zeros(2 * n)
     mut ip = z as Pointer[float]
     mut op = out as Pointer[float]
-    if trc_fft_c2c_n(n, ip, op, 1, sc) != 0: raise("ifft: out of memory")
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        if trc_fft_c2c_n(n, ip, op, 1, sc) != 0: raise("ifft: out of memory")
     return out
 
 # Forward complex FFT (unscaled).
@@ -273,7 +277,9 @@ pub def rfft_norm(x: List[float], norm: str) throws str -> List[float]:
     mut out = fft_zeros(2 * (n / 2 + 1))
     mut ip = x as Pointer[float]
     mut op = out as Pointer[float]
-    if trc_fft_r2c_n(n, ip, op, sc) != 0: raise("rfft: out of memory")
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        if trc_fft_r2c_n(n, ip, op, sc) != 0: raise("rfft: out of memory")
     return out
 
 pub def rfft(x: List[float]) throws str -> List[float]: return rfft_norm(x, "backward")?
@@ -297,7 +303,9 @@ pub def irfft_norm(spec: List[float], n: int, norm: str) throws str -> List[floa
     mut out = fft_zeros(nn)
     mut ip = src as Pointer[float]
     mut op = out as Pointer[float]
-    if trc_fft_c2r_n(nn, ip, op, sc) != 0: raise("irfft: out of memory")
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        if trc_fft_c2r_n(nn, ip, op, sc) != 0: raise("irfft: out of memory")
     return out
 
 pub def irfft(spec: List[float], n: int) throws str -> List[float]: return irfft_norm(spec, n, "backward")?
@@ -312,7 +320,9 @@ pub def fft2_norm(z: List[float], rows: int, cols: int, norm: str, inverse: bool
     mut op = out as Pointer[float]
     mut inv = 0
     if inverse: inv = 1
-    if trc_fft2_c2c(rows, cols, ip, op, inv, sc) != 0: raise("fft2: out of memory")
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        if trc_fft2_c2c(rows, cols, ip, op, inv, sc) != 0: raise("fft2: out of memory")
     return out
 
 pub def fft2(z: List[float], rows: int, cols: int) throws str -> List[float]: return fft2_norm(z, rows, cols, "backward", false)?
@@ -339,7 +349,10 @@ extend FftPlan:
         return p
 
     # True when the length is handled by Bluestein's algorithm.
-    pub def uses_bluestein(self) -> bool: return trc_fft_plan_is_bluestein(self.handle) == 1
+    pub def uses_bluestein(self) -> bool:
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return trc_fft_plan_is_bluestein(self.handle) == 1
 
     # Transform `z` (2n floats) with an explicit direction and output scale.
     pub def execute(self, z: List[float], inverse: bool, scale: float) throws str -> List[float]:
@@ -350,7 +363,9 @@ extend FftPlan:
         mut op = out as Pointer[float]
         mut inv = 0
         if inverse: inv = 1
-        trc_fft_c2c(self.handle, ip, op, inv, scale)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_fft_c2c(self.handle, ip, op, inv, scale)
         return out
 
     # Transform in place (no allocation).
@@ -360,14 +375,18 @@ extend FftPlan:
         mut ip = z as Pointer[float]
         mut inv = 0
         if inverse: inv = 1
-        trc_fft_c2c(self.handle, ip, ip, inv, scale)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_fft_c2c(self.handle, ip, ip, inv, scale)
 
     pub def forward(self, z: List[float]) throws str -> List[float]: return self.execute(z, false, 1.0)?
     pub def inverse(self, z: List[float]) throws str -> List[float]: return self.execute(z, true, 1.0 / (self.n as float))?
 
     pub def dispose(self):
         if _null_check(self.handle):
-            trc_fft_plan_free(self.handle)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_fft_plan_free(self.handle)
             self.handle = 0 as Pointer[char]
 
 # A reusable real FFT plan for one length.
@@ -392,7 +411,9 @@ extend RfftPlan:
         mut out = fft_zeros(2 * (self.n / 2 + 1))
         mut ip = x as Pointer[float]
         mut op = out as Pointer[float]
-        trc_rfft_r2c(self.handle, ip, op, 1.0)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_rfft_r2c(self.handle, ip, op, 1.0)
         return out
 
     # n/2+1 complex bins -> n real samples (scaled by 1/n).
@@ -402,10 +423,14 @@ extend RfftPlan:
         mut out = fft_zeros(self.n)
         mut ip = spec as Pointer[float]
         mut op = out as Pointer[float]
-        trc_rfft_c2r(self.handle, ip, op, 1.0 / (self.n as float))
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_rfft_c2r(self.handle, ip, op, 1.0 / (self.n as float))
         return out
 
     pub def dispose(self):
         if _null_check(self.handle):
-            trc_rfft_plan_free(self.handle)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_rfft_plan_free(self.handle)
             self.handle = 0 as Pointer[char]

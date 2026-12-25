@@ -4,7 +4,7 @@
 
 ## What Tauraro Is
 
-Tauraro is a **compiled, statically-typed, systems programming language** with Python-inspired syntax. It lowers to a shared intermediate representation, then a *backend* produces a native binary — the default **C** backend (via `gcc`/`clang`/bundled `zig cc`) or an optimizing **LLVM** backend. The result: Python-readable code that runs at C speed with no garbage collector, no virtual machine, and no runtime overhead — and it **cross-compiles to any target** (Linux/Windows/macOS, ARM/RISC-V, WebAssembly, bare-metal) from a single download. See [Compiling, Backends & Cross-Compilation](22_compiling_and_cross_compilation.md).
+Tauraro is a **compiled, statically-typed, systems programming language** with Python-inspired syntax. It lowers to a shared intermediate representation, then a *backend* produces a native binary — the default **C** backend (via `gcc`/`clang`/bundled `zig cc`) or an optimizing **LLVM** backend. The result: Python-readable code that runs at C speed with no garbage collector and no virtual machine — memory is managed by compiler-inserted reference counting, much of which the compiler proves unnecessary and removes — and it **cross-compiles to any target** (Linux/Windows/macOS, ARM/RISC-V, WebAssembly, bare-metal) from a single download. See [Compiling, Backends & Cross-Compilation](22_compiling_and_cross_compilation.md).
 
 > **Core promise:** Python syntax. C performance. The compiler handles the hard parts.
 
@@ -25,7 +25,7 @@ Systems languages force a trade-off:
 | Python | ✗ GC | ✓ GC | ✓ easy |
 | **Tauraro** | **✓** | **✓ inferred** | **✓ Python-like** |
 
-Tauraro's answer to the trilemma: **move the burden to the compiler**. You write clean, readable code. The compiler analyzes ownership, injects `free()` calls at scope exit, enforces type safety, and emits optimized C. You don't write lifetime annotations. You don't fight a borrow checker. You don't write `free`.
+Tauraro's answer to the trilemma: **move the burden to the compiler**. You write clean, readable code. The compiler inserts reference counting (ARC) for every owned heap value, removes the retain/release pairs it can prove unnecessary, frees values at scope exit, enforces type safety, and emits optimized C. Rust-style borrow, region and move proofs are available on request with `--strict`. You don't write lifetime annotations. You don't fight a borrow checker. You don't write `free`.
 
 ---
 
@@ -33,7 +33,7 @@ Tauraro's answer to the trilemma: **move the burden to the compiler**. You write
 
 ### 1. The Compiler Carries the Complexity
 
-Every heap-allocated variable is tracked. Every `free()` is injected automatically at scope exit. Every type conversion is explicit. The user writes intent; the compiler handles mechanics.
+Every heap-allocated variable is tracked. Every retain, release and `free()` is inserted automatically. The user writes intent; the compiler handles mechanics.
 
 ### 2. Zero-Cost Abstractions
 
@@ -43,15 +43,15 @@ Every heap-allocated variable is tracked. Every `free()` is injected automatical
 - Enums → tagged unions (no heap allocation)
 - Generics → monomorphized at compile time (no boxing, no erasure)
 
-There is no abstraction in Tauraro that costs more than its direct C equivalent would.
+These abstractions cost no more than their direct C equivalents. The one systematic cost is memory management: owned heap values carry a reference count, and a retain/release remains wherever the compiler cannot prove it unnecessary (the same trade Swift makes).
 
 ### 3. Safe by Default, Unsafe by Choice
 
-All code is memory-safe unless you explicitly write `unsafe:`. Inside `unsafe:` you get raw pointers, pointer arithmetic, and inline assembly. Outside it, the compiler prevents dangling pointers, double-frees, and use-after-move. The unsafe surface is auditable — one keyword, clearly marked.
+Memory safety is the default and `unsafe:` is the only way out of it. Inside `unsafe:` you get raw pointer reads, writes and arithmetic, manual allocation, and inline assembly. Outside it, the reference-counting floor guards against dangling pointers and double-frees, and the compiler rejects use of a class or enum value after it has been moved. `--strict` adds Rust-style move checking for every non-`Copy` type plus borrow, region and cycle proofs. The unsafe surface is auditable — one keyword, clearly marked. The exact guarantees are in the [Safety Specification](advanced/09_safety_spec.md), and the places where the implementation still falls short are listed in [Known Soundness Gaps](advanced/10_known_soundness_gaps.md).
 
 ### 4. Compiled, Not Interpreted
 
-There is no runtime, no REPL, no interpreter. Source goes through:
+There is no virtual machine, no REPL and no interpreter. A small C runtime (reference counting, strings, collections, the thread scheduler) is compiled into each binary. Source goes through:
 ```
 .tr → Lexer → Parser → AST → Sema → HIR → C → GCC/Clang → native binary
 ```
@@ -248,7 +248,7 @@ tauraroc --strict program.tr
 | `--backend c\|llvm\|native` | Code generator (default `c`; `llvm` self-hosts + auto-vectorizes) |
 | `--no-heap` | Reject all heap-allocating constructs [H-1] (bare-metal zero-heap) |
 | `--freestanding` / `--no-std` | Bare-metal (`core`) / no-OS (`alloc`) runtime tiers |
-| `--strict` | Enable strict mode: `alloc` outside `unsafe:` is error [U-1] |
+| `--strict` | Opt-in Rust-style proofs: borrows `[B-*]`, regions `[L-*]`, moves `[M-*]`, strong cycles `[S-2]`; implies `--checked-pointers` |
 | `-O0` | No optimization |
 | `-O1` | Basic optimization |
 | `-O2` | Standard optimization (default) |

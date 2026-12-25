@@ -3,11 +3,11 @@
 #   c++ -c mapdemo_shim.cpp -o mapdemo_shim.o
 #   tauraroc yourapp.tr --link mapdemo_shim.o -lstdc++ -o app
 
-class std__map_int__double_:
+pub class std__map_int__double_:
     pass
-class std__less_int_:
+pub class std__less_int_:
     pass
-class std__allocator_std__pair_const_int__double__:
+pub class std__allocator_std__pair_const_int__double__:
     pass
 
 extern "C":

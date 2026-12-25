@@ -1,0 +1,16 @@
+# Helper module for the private-constructor accept tests (not a test itself).
+pub class Token:
+    text: str
+
+extend Token:
+    def init(text: str) -> Token:
+        mut t = Token()
+        t.text = text
+        return t
+
+    pub def parse(s: str) -> Option[Token]:
+        if s.len() == 0: return Option.None
+        return Option.Some(Token.init(s))
+
+    pub def get(self) -> str:
+        return self.text

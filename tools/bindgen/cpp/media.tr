@@ -3,23 +3,23 @@
 #   c++ -c media_shim.cpp -o media_shim.o
 #   tauraroc yourapp.tr --link media_shim.o -lstdc++ -o app
 
-class Buffer:
+pub class Buffer:
     pass
-class Stats:
+pub class Stats:
     pass
-class Encoder:
+pub class Encoder:
     pass
-class FastEncoder:
+pub class FastEncoder:
     pass
 
 type Codec = c_int
-const H264 = 0
-const H265 = 1
-const AV1 = 2
+pub const H264 = 0
+pub const H265 = 1
+pub const AV1 = 2
 type Flags = c_uint
-const FLAG_NONE = 0
-const FLAG_FAST = 1
-const FLAG_HQ = 2
+pub const FLAG_NONE = 0
+pub const FLAG_FAST = 1
+pub const FLAG_HQ = 2
 
 extern "C":
     def media_Buffer_new() -> Buffer

@@ -1,0 +1,41 @@
+# Concurrency corpus — AsyncPool work stealing. Tasks submitted from a pool worker go onto that
+# worker's own Chase-Lev deque (the owner push / thief steal path); tasks submitted from main go
+# through the injector. Idle workers park and must be woken for every submission (the park loop
+# used to be able to sleep through a submission that landed between its empty pass and its wait).
+# Every leaf must run exactly once; under TSan the deque slots and task hand-off must be race-free.
+from std.async.pool import AsyncPool, AsyncTask
+from std.sys.time import Clock
+
+async def leaf(out: Atomic[int], n: int) -> int:
+    out.add(n)
+    return n
+
+async def fanout(pool: AsyncPool, out: Atomic[int], spawned: Atomic[int]) -> int:
+    mut i = 0
+    while i < 16:
+        mut t = pool.spawn(leaf, out, 1)
+        spawned.add(1)
+        i = i + 1
+    return 0
+
+async def main():
+    mut pool = AsyncPool.new(4)
+    mut out: Atomic[int] = Atomic.new(0)
+    mut spawned: Atomic[int] = Atomic.new(0)
+    mut round = 0
+    while round < 40:
+        mut a = pool.spawn(fanout, pool, out, spawned)
+        mut b = pool.spawn(fanout, pool, out, spawned)
+        a.join()
+        b.join()
+        a.free()
+        b.free()
+        round = round + 1
+    mut waited = 0
+    while out.load() < 40 * 2 * 16 and waited < 20000:
+        Clock.sleep_ms(1)
+        waited = waited + 1
+    mut msg = "async_pool_steal leaves=" + out.load().to_str() + " spawned=" + spawned.load().to_str()
+    if out.load() == 1280 and spawned.load() == 1280: print("OK " + msg)
+    else: print("FAIL " + msg)
+    pool.free()

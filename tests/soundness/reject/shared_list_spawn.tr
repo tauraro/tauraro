@@ -1,0 +1,13 @@
+# EXPECT: [T-1]
+# Roadmap 3.1 / G-14 (probe p05): `Shared[T]` gives every holder unsynchronised MUTABLE access, so
+# its payload must be Sync. A List is not: two threads appending to one list race (realloc under the
+# other's write). A list can be handed to ONE thread, or shared behind a Mutex.
+def worker(xs: Shared[List[int]]) -> void:
+    xs.append(1)
+async def main():
+    mut items = [1, 2, 3]
+    mut s = Shared[List[int]].init(items)
+    task_group:
+        spawn worker(s)
+        spawn worker(s)
+    print("done")

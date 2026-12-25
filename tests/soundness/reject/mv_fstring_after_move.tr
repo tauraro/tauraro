@@ -1,0 +1,8 @@
+# EXPECT: [M-1]
+# Interpolating a moved value.
+def take(s: List[int]):
+    print(s)
+def main():
+    mut s = [1, 2]
+    take(s)
+    print(f"{len(s)}")

@@ -1,0 +1,8 @@
+# EXPECT: [E-5]
+# nightly fuzz 208110864: first[List[int]](true) passed a bool as a List and reached C.
+def first[T](xs: List[T]) -> T:
+    return xs[0]
+def main():
+    mut ll = true
+    mut r = first[List[int]](ll)
+    print(r.len)

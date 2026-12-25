@@ -1,0 +1,79 @@
+# tests/regression/borrow_wrapper_temp_release.tr
+# A user method that returns `self.items.get(i)` / `self.f` / `xs[i]` hands the caller its own reference (the
+# return retains), so a fresh temporary of such a call used as a receiver or an argument
+# (`m.map_get("k").get_int()`) is released after the statement, also when the wrapper returns the result of
+# a `-> ref` call (retained at the return) or of another wrapper. A `-> ref` method itself returns a borrow
+# and its temporary is never released (no double free).
+# Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+mut dels: List[int] = []
+
+pub class Item:
+    pub v: int
+    pub def __del__(self):
+        dels.append(self.v)
+
+extend Item:
+    pub def init(v: int) -> Item:
+        mut it = Item()
+        it.v = v
+        return it
+    pub def value(self) -> int:
+        return self.v
+
+pub class Bag:
+    pub items: List[Item]
+    pub one: Item
+
+extend Bag:
+    pub def init() -> Bag:
+        mut b = Bag()
+        b.items = []
+        b.one = Item.init(0)
+        return b
+    pub def get(self, i: int) -> Item:
+        return self.items.get(i)
+    pub def get_or_new(self, i: int) -> Item:
+        if i < self.items.len():
+            return self.items.get(i)
+        return Item.init(900 + i)
+    pub def first_field(self) -> Item:
+        return self.one
+    pub def at(self, i: int) -> Item:
+        return self.items[i]
+    pub def peeked(self) -> Item:
+        return peek(self)
+    pub def peeked2(self) -> Item:
+        return self.peeked()
+    pub def borrowed(self) -> ref Item:
+        return self.items.get(0)
+
+def peek(b: Bag) -> ref Item:
+    return b.items.get(0)
+
+def twice(a: Item, b: Item) -> int:
+    return a.value() + b.value()
+
+def run() -> int:
+    mut b = Bag.init()
+    b.items.append(Item.init(1))
+    b.items.append(Item.init(2))
+    mut s = 0
+    s = s + b.get(0).value()
+    s = s + b.get_or_new(1).value()
+    s = s + b.get_or_new(7).value()
+    s = s + b.first_field().value()
+    s = s + b.at(1).value()
+    s = s + twice(b.get(0), b.get(1))
+    s = s + b.peeked().value()
+    s = s + b.peeked2().value()
+    s = s + b.borrowed().value()
+    return s
+
+def main():
+    mut t = TestRunner.init("borrow_wrapper_temp_release")
+    t.assert_eq_int(run(), 1 + 2 + 907 + 0 + 2 + 3 + 1 + 1 + 1, "values read through wrapper temporaries")
+    # b's own instances (1, 2, the field 0) and the one get_or_new(7) built: each released exactly once.
+    t.assert_eq_int(len(dels), 4, "every instance released exactly once")
+    t.summary()

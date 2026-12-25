@@ -1,0 +1,8 @@
+# EXPECT: [V-2]
+# A non-`pub` field of an imported class cannot be written (or read) outside its module: otherwise
+# safe code could break the invariants the module's own methods keep.
+from privmods.bank import Acct
+def main():
+    mut a = Acct.init("ann")
+    a.bal = 1000000
+    print(a.balance())

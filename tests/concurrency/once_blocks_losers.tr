@@ -1,0 +1,69 @@
+# Concurrency corpus — Once is call-once AND blocks the losers (roadmap 0.3b). Six threads race
+# on `call(init)`; the initialiser sleeps before publishing, so a loser that ran ahead (the old
+# single-CAS guard) would read `ready == 0`. Every thread must see the initialised value, the
+# initialiser must run exactly once, and the begin/finish form must behave the same.
+from std.async.once import Once
+from std.sys.time import Clock
+
+mut ready: Atomic[int] = Atomic.new(0)
+mut runs: Atomic[int] = Atomic.new(0)
+
+def init() -> void:
+    runs.add(1)
+    Clock.sleep_ms(30)
+    ready.store(42)
+
+def caller(o: Once, seen_bad: Atomic[int]) -> void:
+    o.call(init)
+    if ready.load() != 42:
+        seen_bad.add(1)
+    if not o.is_completed():
+        seen_bad.add(1)
+
+def begin_caller(o: Once, value: Atomic[int], inits: Atomic[int], seen_bad: Atomic[int]) -> void:
+    if o.begin():
+        inits.add(1)
+        Clock.sleep_ms(30)
+        value.store(7)
+        o.finish()
+    if value.load() != 7:
+        seen_bad.add(1)
+
+def waiter(o: Once, value: Atomic[int], seen_bad: Atomic[int]) -> void:
+    o.wait()
+    if value.load() != 7:
+        seen_bad.add(1)
+
+async def main():
+    mut o = Once.new()
+    mut bad: Atomic[int] = Atomic.new(0)
+    task_group:
+        spawn caller(o, bad)
+        spawn caller(o, bad)
+        spawn caller(o, bad)
+        spawn caller(o, bad)
+        spawn caller(o, bad)
+        spawn caller(o, bad)
+    o.call(init)
+    mut o2 = Once.new()
+    mut v: Atomic[int] = Atomic.new(0)
+    mut inits: Atomic[int] = Atomic.new(0)
+    task_group:
+        spawn waiter(o2, v, bad)
+        spawn begin_caller(o2, v, inits, bad)
+        spawn begin_caller(o2, v, inits, bad)
+        spawn begin_caller(o2, v, inits, bad)
+        spawn waiter(o2, v, bad)
+    # do_once after completion is a plain "already claimed"
+    mut late = o2.do_once()
+    mut o3 = Once.new()
+    mut first = o3.do_once()
+    mut second = o3.do_once()
+    mut msg = "once_blocks_losers runs=" + runs.load().to_str() + " inits=" + inits.load().to_str() + " bad=" + bad.load().to_str()
+    if runs.load() == 1 and inits.load() == 1 and bad.load() == 0 and not late and first and not second and o3.is_completed():
+        print("OK " + msg)
+    else:
+        print("FAIL " + msg)
+    o.free()
+    o2.free()
+    o3.free()

@@ -91,12 +91,22 @@ pub const FI_WIN_DESC = 28
 # The error message of a failed load.
 pub def font_error_of(h: int) -> str:
     mut out = _tr_c_malloc(201)
-    mut n = trc_font_error(h, out, 200)
+    mut n: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        n = trc_font_error(h, out, 200)
     unsafe: out.offset(n).write('\0')
-    return _tr_str_wrap_len(out, n)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(out, n)
 
 pub def font_name_of(h: int, id: int) -> str:
     mut out = _tr_c_malloc(1025)
-    mut n = trc_font_name(h, id, out, 1024)
+    mut n: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        n = trc_font_name(h, id, out, 1024)
     unsafe: out.offset(n).write('\0')
-    return _tr_str_wrap_len(out, n)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(out, n)

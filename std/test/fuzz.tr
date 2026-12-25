@@ -59,7 +59,7 @@ extend Fuzzer:
 
     # Generate one random int in [lo, hi]. Exposed so this generator can be
     # composed into a ListFuzzer[int] via .as_gen() + ListFuzzer.lists().
-    pub def gen_one(self, rng: Random) -> int:
+    pub def gen_one(self, rng: mut ref Random) -> int:
         return rng.randint(self.lo, self.hi)
 
     # Run `property_fn` against `iterations` random ints in [lo, hi].
@@ -128,7 +128,7 @@ extend StrFuzzer:
     # Generate one random string of length in [0, max_len].
     # Weighted so empty and very short strings show up often (cheap, common
     # edge cases), not just "typical" medium-length strings.
-    pub def gen_one(self, rng: Random) -> str:
+    pub def gen_one(self, rng: mut ref Random) -> str:
         mut roll = rng.randint(0, 9)
         mut len_ = 0
         if roll == 0:
@@ -147,7 +147,7 @@ extend StrFuzzer:
 
     # One random "interesting" character: letters, digits, whitespace, and
     # ASCII punctuation/symbols -- but never NUL (see module header).
-    pub def _rand_char(self, rng: Random) -> str:
+    pub def _rand_char(self, rng: mut ref Random) -> str:
         mut class_ = rng.randint(0, 3)
         mut code = 65
         if class_ == 0:
@@ -219,7 +219,7 @@ extend ListFuzzer[T]:
         return f
 
     # Generate one random Vec[T], length in [0, max_len] (weighted small).
-    pub def gen_one(self, rng: Random) -> Vec[T]:
+    pub def gen_one(self, rng: mut ref Random) -> Vec[T]:
         mut roll = rng.randint(0, 9)
         mut len_ = 0
         if roll == 0:

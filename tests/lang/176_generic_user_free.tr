@@ -1,0 +1,60 @@
+# tests/lang/176_generic_user_free.tr - a GENERIC class with a user `free()` has its
+# struct released after free() runs, at scope exit and on an explicit `x.free()`, just
+# like a non-generic class (bug log D1-4, partial: the struct used to leak because the
+# #16 release skipped generic classes). Run under ASan with leak detection by
+# scripts/asan_check.sh (listed in tests/asan_clean.list).
+
+from std.test import TestRunner
+from std.core.vec import Vec
+
+mut frees = 0
+
+class Ring[T]:
+    buf: Vec[T]
+    head: int
+
+extend Ring[T]:
+    pub def init(cap: int) -> Ring[T]:
+        mut r = Ring[T]()
+        r.buf = Vec[T].init(cap)
+        r.head = 0
+        return r
+
+    pub def push(self, x: T):
+        self.buf.push(x)
+
+    pub def size(self) -> int:
+        return self.buf.len
+
+    pub def free(self):
+        frees = frees + 1
+        self.buf.free()
+
+def scope_exit(n: int) -> int:
+    mut r = Ring[int].init(4)
+    mut i = 0
+    while i < n:
+        r.push(i)
+        i = i + 1
+    mut s = r.size()
+    return s
+
+def explicit_free() -> int:
+    mut r = Ring[float].init(2)
+    r.push(1.5)
+    mut s = r.size()
+    r.free()
+    return s
+
+def main():
+    mut t = TestRunner.init("176_generic_user_free")
+    mut i = 0
+    mut tot = 0
+    while i < 4:
+        tot = tot + scope_exit(i)
+        i = i + 1
+    t.assert_eq_int(tot, 6, "sizes")
+    t.assert_eq_int(frees, 4, "free() ran once per scope exit")
+    t.assert_eq_int(explicit_free(), 1, "explicit free")
+    t.assert_eq_int(frees, 5, "explicit free() ran once (no second scope-exit free)")
+    t.summary()

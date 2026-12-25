@@ -1,0 +1,18 @@
+# EXPECT: [T-8]
+# Roadmap 3.2: a call through a global holding a function value resolves to every function stored
+# in that global; `install` stores `bump`, which writes `counter`.
+mut counter = 0
+def bump() -> void:
+    counter = counter + 1
+def quiet() -> void:
+    pass
+mut handler = quiet
+def install() -> void:
+    handler = bump
+def worker() -> void:
+    handler()
+async def main():
+    install()
+    task_group:
+        spawn worker()
+    print(counter)

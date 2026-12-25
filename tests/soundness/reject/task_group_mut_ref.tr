@@ -1,0 +1,12 @@
+# EXPECT: [T-6]
+# Roadmap 3.4: `task_group:` threads are scoped (joined before the block exits), so they may borrow
+# with a shared `ref` -- but not a `mut ref`: two threads would write through it at once.
+def grow(xs: mut ref List[int]) -> void:
+    xs.append(1)
+async def main():
+    mut items: List[int] = [1, 2, 3]
+    mut r: mut ref List[int] = items
+    task_group:
+        spawn grow(r)
+        spawn grow(r)
+    print(len(items))

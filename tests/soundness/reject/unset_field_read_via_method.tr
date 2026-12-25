@@ -1,0 +1,15 @@
+# EXPECT: [I-2]
+# The collection field is first read inside a method reached through another method
+# (per-call [I-2] summary): the call itself dereferences the null field.
+class Bag:
+    pub items: List[int]
+    pub def add(self, x: int):
+        self.items.append(x)
+    pub def add2(self, x: int):
+        self.add(x)
+def peek(b: ref Bag) -> int:
+    b.add2(7)
+    return b.items.len()
+def main():
+    mut b = Bag()
+    print(peek(b))

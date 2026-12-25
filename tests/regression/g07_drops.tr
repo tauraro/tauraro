@@ -1,0 +1,54 @@
+# tests/regression/g07_drops.tr
+# Gap G-07: objects that leaked so their `__del__` never ran. Heap locals declared inside
+# if / elif / else branches are released at the end of the branch, a `Shared[T].init(..)` local
+# releases its strong handle at scope exit, and an `Option.Some(Class(..))` local releases its
+# payload. Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+mut events: List[str] = []
+
+pub class Tok:
+    pub name: str
+
+extend Tok:
+    pub def init(n: str) -> Tok:
+        mut t = Tok()
+        t.name = n
+        return t
+
+    pub def __del__(self):
+        events.append(self.name)
+
+def branches(k: int):
+    if k == 0:
+        mut a = Tok.init("if")
+        print(a.name.len())
+    elif k == 1:
+        mut b = Tok.init("elif")
+        print(b.name.len())
+    else:
+        mut c = Tok.init("else")
+        print(c.name.len())
+
+def shared_local():
+    mut s = Shared[Tok].init(Tok.init("shared"))
+    print(1)
+
+def option_local():
+    mut o = Option.Some(Tok.init("opt"))
+    match o:
+        case Option.Some(t): print(t.name.len())
+        case Option.None: print(0)
+
+def main():
+    mut t = TestRunner.init("g07_drops")
+    branches(0)
+    branches(1)
+    branches(2)
+    t.assert_eq_int(len(events), 3, "branch locals released")
+    t.assert_eq_str(events[1], "elif", "elif branch local")
+    shared_local()
+    t.assert_eq_str(events[len(events) - 1], "shared", "Shared[T].init local released")
+    option_local()
+    t.assert_eq_str(events[len(events) - 1], "opt", "Option.Some(Class) local released")
+    t.summary()

@@ -203,7 +203,9 @@ def main():
     t.assert_eq_int(pnul_n, 10, "embedded-NUL str: encoded size (1 tag + 4 len + 5 data)")
     mut pnul_back = Pickle.loads(pnul_b, pnul_n)
     t.assert_eq_int(pnul_back.get_str_len(), 5, "embedded-NUL str: decoded length is 5, not strlen's 2")
-    mut nulp = pnul_back.get_str() as Pointer[char]
+    # bind the str first: a raw pointer cast of a fresh temporary could never release it
+    mut nul_s = pnul_back.get_str()
+    mut nulp = nul_s as Pointer[char]
     unsafe:
         t.assert_eq_int(nulp.offset(0).read() as int, 97, "embedded-NUL str: byte 0 = 'a'")
         t.assert_eq_int(nulp.offset(1).read() as int, 98, "embedded-NUL str: byte 1 = 'b'")
@@ -401,7 +403,8 @@ def main():
     mut mnul_b, mnul_n = Msgpack.dumps_len(mnul_v)
     mut mnul_back = Msgpack.loads(mnul_b, mnul_n)
     t.assert_eq_int(mnul_back.get_str_len(), 5, "msgpack embedded-NUL str: decoded length is 5")
-    mut mnulp = mnul_back.get_str() as Pointer[char]
+    mut mnul_s = mnul_back.get_str()
+    mut mnulp = mnul_s as Pointer[char]
     unsafe:
         t.assert_eq_int(mnulp.offset(0).read() as int, 120, "msgpack embedded-NUL str: byte 0 = 'x'")
         t.assert_eq_int(mnulp.offset(2).read() as int, 0,   "msgpack embedded-NUL str: byte 2 = 0x00 (preserved)")

@@ -1,0 +1,6 @@
+# EXPECT: [LEX-3]
+# Nightly tokfuzz: `def getpid()) -> int` in an extern block silently dropped the return type.
+extern "C":
+    def getpid()) -> int
+def main():
+    print(getpid() > 0)

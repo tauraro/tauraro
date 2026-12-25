@@ -1,0 +1,44 @@
+# tests/regression/spawn_moved_release.tr
+# A refcounted instance MOVED into a detached thread (the spawn is its last use, so the
+# spawning frame no longer releases it) is owned by the thread: it is released after the
+# worker returns, so it no longer leaks and its `__del__` runs; a `str` argument (moved or a
+# literal) travels in a box the thread releases. Gated by
+# scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+mut dels: Atomic[int] = Atomic.new(0)
+
+pub class Job:
+    pub n: int
+    pub tag: str
+
+extend Job:
+    pub def __del__(self):
+        dels.add(1)
+
+def work(j: Job):
+    print(j.n + j.tag.len())
+
+def run_one(k: int):
+    mut j = Job()
+    j.n = k
+    j.tag = "job" + k.to_str()
+    mut t: Thread = Thread.spawn(work, j)
+    t.join()
+
+def work_s(s: str):
+    print(s.len())
+
+def run_str(k: int):
+    mut s = "text" + k.to_str()
+    mut th: Thread = Thread.spawn(work_s, s)
+    th.join()
+
+def main():
+    mut t = TestRunner.init("spawn_moved_release")
+    run_one(1)
+    run_one(2)
+    t.assert_eq_int(dels.load(), 2, "moved instances released after the thread body")
+    run_str(3)
+    run_str(4)
+    t.summary()

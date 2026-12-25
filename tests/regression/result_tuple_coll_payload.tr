@@ -1,0 +1,73 @@
+# tests/regression/result_tuple_coll_payload.tr
+# A Result co-owns a List / Dict / Set payload (Ok / Err retain a borrowed collection, a fresh
+# one moves in) and a dropped Result local releases it; a tuple co-owns its collection slots the
+# same way and a fresh tuple local releases them. `return Ok(xs)` / `return (xs, n)` of a local
+# collection hands its reference over. Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+pub class Holder:
+    pub items: List[int]
+
+def build(n: int) -> Result[List[int], str]:
+    mut xs: List[int] = []
+    xs.append(n)
+    xs.append(n + 1)
+    if n < 0:
+        return Err("neg")
+    return Ok(xs)
+
+def lit(n: int) -> Result[List[int], str]:
+    if n > 0:
+        return Ok([1, 2, n])
+    return Err("bad")
+
+def held(h: Holder) -> Result[List[int], str]:
+    return Ok(h.items)
+
+def dres(n: int) -> Result[Dict[str, int], str]:
+    mut d: Dict[str, int] = {}
+    d["a"] = n
+    return Ok(d)
+
+def tup(n: int) -> (List[int], int):
+    mut xs: List[int] = [n]
+    xs.append(2)
+    return (xs, n)
+
+def tlit(n: int) -> (List[int], int):
+    return ([n, n], n)
+
+def run() -> int:
+    mut tot = 0
+    mut r = build(3)
+    match r:
+        case Result.Ok(v): tot = tot + len(v)
+        case Result.Err(e): tot = tot - 100
+    mut r0 = build(-1)
+    match r0:
+        case Result.Ok(v0): tot = tot + 100
+        case Result.Err(e0): tot = tot + 1
+    mut r1 = lit(4)
+    match r1:
+        case Result.Ok(v1): tot = tot + len(v1)
+        case Result.Err(e1): tot = tot - 100
+    mut h = Holder()
+    h.items = [1, 2, 3, 4]
+    mut r2 = held(h)
+    match r2:
+        case Result.Ok(v2): tot = tot + len(v2)
+        case Result.Err(e2): tot = tot - 100
+    mut r3 = dres(5)
+    match r3:
+        case Result.Ok(d3): tot = tot + d3["a"]
+        case Result.Err(e3): tot = tot - 100
+    mut t1 = tup(6)
+    tot = tot + t1[1]
+    mut t2 = tlit(7)
+    tot = tot + t2[1]
+    return tot + len(h.items)
+
+def main():
+    mut t = TestRunner.init("result_tuple_coll_payload")
+    t.assert_eq_int(run(), 2 + 1 + 3 + 4 + 5 + 6 + 7 + 4, "payloads read back")
+    t.summary()

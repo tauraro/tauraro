@@ -119,7 +119,8 @@ from std.async.timer import Timer, Ticker   # one-shot / repeating timers -> Cha
 | `WaitGroup` | "wait until these N workers finish" (`.add(n)`, `.done()`, `.wait()`) |
 | `Semaphore` | rate-limit / cap concurrency (`.acquire()`, `.release()`, `try_acquire`) |
 | `Barrier` | phased/lock-step computation (`.wait()` until all arrive) |
-| `Once` | thread-safe lazy init (`.do_once()` returns true to the first caller only) |
+| `Once` | thread-safe one-time init: `.call(f)` runs `f` once and blocks racing callers until it returns (`.do_once()` only claims, it does not wait) |
+| `Lazy[T]` | a value computed once on first `.get()`, thread-safely (`std.async.lazy`) |
 | `Channel` | producer/consumer, fan-out/fan-in (`.send`, `.recv`, `try_*`, `*_timeout`, `.close`) |
 | `Timer`/`Ticker` | timeouts and periodic work (fire onto a `Channel`) |
 

@@ -1,0 +1,36 @@
+# Roadmap 3.2: function values cross threads -- `Thread.spawn(f)` through a user wrapper, a function value
+# as a spawn argument, a local bound to a named function -- because each one handed to a thread is
+# thread-safe (`bump` writes a plain global but is only ever called on the main thread).
+from std.async.thread import Thread
+mut counter = Atomic[int].init(0)
+mut plain = 0
+def bump() -> void:
+    plain = plain + 1
+def quiet() -> void:
+    counter.add(1)
+def add_n(n: int) -> void:
+    counter.add(n)
+def run_bg(f: def() -> void) -> Thread:
+    return Thread.spawn(f)
+def run_bg1(f: def(int) -> void, n: int) -> Thread:
+    return Thread.spawn(f, n)
+def run_cb(f: def() -> void) -> void:
+    f()
+def call_now(f: def() -> void) -> void:
+    f()
+async def main():
+    call_now(bump)
+    mut t1 = run_bg(quiet)
+    t1.join()
+    mut t2 = run_bg1(add_n, 5)
+    t2.join()
+    task_group:
+        spawn run_cb(quiet)
+        spawn run_cb(quiet)
+    mut cb = quiet
+    task_group:
+        spawn run_cb(cb)
+    if counter.load() == 9 and plain == 1:
+        print("OK")
+    else:
+        print("FAIL", counter.load())

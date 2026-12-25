@@ -1,0 +1,85 @@
+# Callees that CONSUME their collection argument (return it, store it in a field or collection, a subclass
+# override that stores it, a generic method that stores it): the caller must not also release it (ASan/LSan-clean).
+def keep[T](xs: List[T]) -> List[T]:
+    return xs
+
+def stash[T](holder: List[List[T]], xs: List[T]):
+    holder.append(xs)
+
+def pass_on[T](x: T) -> T:
+    return x
+
+class Bag:
+    items: List[int]
+    others: List[List[int]]
+extend Bag:
+    pub def make() -> Bag:
+        mut b = Bag()
+        b.items = []
+        b.others = []
+        return b
+    pub def take(self, xs: List[int]):
+        self.items = xs
+    pub def add(self, xs: List[int]):
+        self.others.append(xs)
+    pub def echo(self, xs: List[int]) -> List[int]:
+        return xs
+    pub def peek(self, xs: List[int]) -> int:
+        return xs.len()
+
+class Base:
+    n: int
+extend Base:
+    pub def look(self, xs: List[int]) -> int:
+        return xs.len()
+class Sub extends Base:
+    kept: List[int]
+extend Sub:
+    pub def look(self, xs: List[int]) -> int:
+        self.kept = xs
+        return 0
+
+class GBox[T]:
+    v: T
+    held: List[T]
+extend GBox[T]:
+    pub def hold(self, xs: List[T]):
+        self.held = xs
+    pub def size(self, xs: List[T]) -> int:
+        return xs.len()
+
+def main():
+    mut a: List[int] = [1, 2]
+    mut k = keep(a)
+    assert k.len() == 2
+    mut h: List[List[int]] = []
+    mut b: List[int] = [3]
+    stash(h, b)
+    assert h[0][0] == 3
+    mut c: List[int] = [4, 5, 6]
+    mut d = pass_on(c)
+    assert d.len() == 3
+    mut bag = Bag.make()
+    mut e: List[int] = [7]
+    bag.take(e)
+    mut f: List[int] = [8]
+    bag.add(f)
+    mut g: List[int] = [9, 10]
+    mut g2 = bag.echo(g)
+    mut p: List[int] = [11]
+    assert bag.peek(p) == 1
+    assert bag.items[0] == 7 and bag.others[0][0] == 8 and g2.len() == 2
+    mut s = Sub()
+    s.kept = []
+    mut q: List[int] = [12]
+    assert s.look(q) == 0
+    assert s.kept[0] == 12
+    mut gb = GBox[int]()
+    gb.v = 1
+    gb.held = []
+    mut r: List[int] = [13, 14]
+    gb.hold(r)
+    mut t: List[int] = [15]
+    assert gb.size(t) == 1
+    assert gb.held.len() == 2
+    print("ok")

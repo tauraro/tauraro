@@ -1,0 +1,17 @@
+# EXPECT: [B-1]
+# Roadmap 2.2: with `class Cursor from src`, `c.attach(s)` makes c borrow s; reassigning s
+# while c is still used is a conflict.
+class Cursor from src:
+    pub text: ref str from src
+    pub pos: int
+extend Cursor:
+    pub def attach(self, t: ref str):
+        self.text = t
+        self.pos = 0
+def main():
+    mut c = Cursor()
+    c.pos = 0
+    mut s = "ab" + "c"
+    c.attach(s)
+    s = "other"
+    print(c.text)

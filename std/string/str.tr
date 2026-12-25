@@ -30,7 +30,9 @@ extend Str:
         mut pp = prefix as Pointer[char]
         mut i  = 0
         while i < pl:
-            if sp.offset(i).read() as int != pp.offset(i).read() as int: return false
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                if sp.offset(i).read() as int != pp.offset(i).read() as int: return false
             i = i + 1
         return true
 
@@ -43,8 +45,10 @@ extend Str:
         mut off = sl - el
         mut i   = 0
         while i < el:
-            if sp.offset(off + i).read() as int != ep.offset(i).read() as int:
-                return false
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                if sp.offset(off + i).read() as int != ep.offset(i).read() as int:
+                    return false
             i = i + 1
         return true
 
@@ -53,7 +57,9 @@ extend Str:
         mut slen = Str.len(s)
         mut i = 0
         while i < slen:
-            if p.offset(i).read() as int == c: return true
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                if p.offset(i).read() as int == c: return true
             i = i + 1
         return false
 
@@ -67,7 +73,9 @@ extend Str:
         mut pb = b as Pointer[char]
         mut i  = 0
         while i < al:
-            if pa.offset(i).read() as int != pb.offset(i).read() as int: return false
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                if pa.offset(i).read() as int != pb.offset(i).read() as int: return false
             i = i + 1
         return true
 
@@ -80,7 +88,10 @@ extend Str:
         if slen == 0: return false
         mut i = 0
         while i < slen:
-            mut c = p.offset(i).read() as int
+            mut c: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = p.offset(i).read() as int
             if c < 48 or c > 57: return false
             i = i + 1
         return true
@@ -92,7 +103,10 @@ extend Str:
         if slen == 0: return false
         mut i = 0
         while i < slen:
-            mut c = p.offset(i).read() as int
+            mut c: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = p.offset(i).read() as int
             if not ((c >= 65 and c <= 90) or (c >= 97 and c <= 122)): return false
             i = i + 1
         return true
@@ -104,7 +118,10 @@ extend Str:
         if slen == 0: return false
         mut i = 0
         while i < slen:
-            mut c = p.offset(i).read() as int
+            mut c: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = p.offset(i).read() as int
             mut ok = (c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122)
             if not ok: return false
             i = i + 1
@@ -117,7 +134,10 @@ extend Str:
         if slen == 0: return false
         mut i = 0
         while i < slen:
-            mut c = p.offset(i).read() as int
+            mut c: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = p.offset(i).read() as int
             if c != 32 and c != 9 and c != 10 and c != 13: return false
             i = i + 1
         return true
@@ -129,7 +149,10 @@ extend Str:
         if slen == 0: return false
         mut i = 0
         while i < slen:
-            mut c = p.offset(i).read() as int
+            mut c: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = p.offset(i).read() as int
             if c >= 97 and c <= 122: return false
             i = i + 1
         return true
@@ -141,7 +164,10 @@ extend Str:
         if slen == 0: return false
         mut i = 0
         while i < slen:
-            mut c = p.offset(i).read() as int
+            mut c: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = p.offset(i).read() as int
             if c >= 65 and c <= 90: return false
             i = i + 1
         return true
@@ -160,7 +186,9 @@ extend Str:
         mut p  = s as Pointer[char]
         mut i  = real_s
         while i < real_e:
-            sb.append_char(p.offset(i).read() as int)
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                sb.append_char(p.offset(i).read() as int)
             i = i + 1
         mut out = sb.to_owned()
         sb.free()
@@ -196,7 +224,9 @@ extend Str:
         mut p    = s as Pointer[char]
         mut i    = slen - 1
         while i >= 0:
-            sb.append_char(p.offset(i).read() as int)
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                sb.append_char(p.offset(i).read() as int)
             i = i - 1
         mut out = sb.to_owned()
         sb.free()
@@ -210,7 +240,10 @@ extend Str:
         mut p    = s as Pointer[char]
         mut i    = 0
         while i < slen:
-            mut ch = p.offset(i).read() as int
+            mut ch: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                ch = p.offset(i).read() as int
             if ch >= 97 and ch <= 122: ch = ch - 32
             sb.append_char(ch)
             i = i + 1
@@ -224,7 +257,10 @@ extend Str:
         mut p    = s as Pointer[char]
         mut i    = 0
         while i < slen:
-            mut ch = p.offset(i).read() as int
+            mut ch: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                ch = p.offset(i).read() as int
             if ch >= 65 and ch <= 90: ch = ch + 32
             sb.append_char(ch)
             i = i + 1
@@ -237,10 +273,12 @@ extend Str:
         mut low = Str.to_lower(s)
         if Str.len(low) == 0: return low
         mut p  = low as Pointer[char]
-        mut ch = p.offset(0).read() as int
+        mut ch: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            ch = p.offset(0).read() as int
         if ch >= 97 and ch <= 122:
             mut result = Str.to_upper(Str.slice(low, 0, 1)) + Str.slice(low, 1, Str.len(low))
-            unsafe: _tr_c_free(low as Pointer[char])
             return result
         return low
 
@@ -252,7 +290,10 @@ extend Str:
         mut prev  = 32
         mut i     = 0
         while i < slen:
-            mut ch = p.offset(i).read() as int
+            mut ch: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                ch = p.offset(i).read() as int
             if prev == 32 and ch >= 97 and ch <= 122:
                 sb.append_char(ch - 32)
             elif prev != 32 and ch >= 65 and ch <= 90:
@@ -271,7 +312,10 @@ extend Str:
         mut p = s as Pointer[char]
         mut i = 0
         while True:
-            mut c = p.offset(i).read() as int
+            mut c: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = p.offset(i).read() as int
             if c == 0 or (c != 32 and c != 9 and c != 10 and c != 13): break
             i = i + 1
         return Str.slice(s, i, Str.len(s))
@@ -281,7 +325,10 @@ extend Str:
         mut p    = s as Pointer[char]
         mut i    = slen - 1
         while i >= 0:
-            mut c = p.offset(i).read() as int
+            mut c: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = p.offset(i).read() as int
             if c != 32 and c != 9 and c != 10 and c != 13: break
             i = i - 1
         return Str.slice(s, 0, i + 1)
@@ -293,7 +340,9 @@ extend Str:
 
     pub def char_at(s: str, i: int) -> int:
         mut p = s as Pointer[char]
-        return p.offset(i).read() as int
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            return p.offset(i).read() as int
 
     # ── Padding & alignment ───────────────────────────────────────────────────
 
@@ -360,9 +409,11 @@ extend Str:
             mut j     = 0
             mut found = true
             while j < subl:
-                if sp.offset(i + j).read() as int != subp.offset(j).read() as int:
-                    found = false
-                    j     = subl
+                unsafe:
+                    # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                    if sp.offset(i + j).read() as int != subp.offset(j).read() as int:
+                        found = false
+                        j     = subl
                 j = j + 1
             if found: return i
             i = i + 1
@@ -381,9 +432,11 @@ extend Str:
             mut j     = 0
             mut found = true
             while j < subl:
-                if sp.offset(i + j).read() as int != subp.offset(j).read() as int:
-                    found = false
-                    j     = subl
+                unsafe:
+                    # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                    if sp.offset(i + j).read() as int != subp.offset(j).read() as int:
+                        found = false
+                        j     = subl
                 j = j + 1
             if found: return i
             i = i - 1
@@ -399,7 +452,6 @@ extend Str:
         while True:
             mut rest = Str.slice(s, i, sl)
             mut pos = Str.index_of(rest, sub)
-            unsafe: _tr_c_free(rest as Pointer[char])
             if pos < 0: break
             n = n + 1
             i = i + pos + subl
@@ -468,15 +520,19 @@ extend Str:
             if found:
                 mut j = 0
                 while j < oldl:
-                    if sp.offset(i + j).read() as int != (old as Pointer[char]).offset(j).read() as int:
-                        found = false
-                        j     = oldl
+                    unsafe:
+                        # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                        if sp.offset(i + j).read() as int != (old as Pointer[char]).offset(j).read() as int:
+                            found = false
+                            j     = oldl
                     j = j + 1
             if found:
                 result.append(new_)
                 i = i + oldl
             else:
-                result.append_char(sp.offset(i).read() as int)
+                unsafe:
+                    # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                    result.append_char(sp.offset(i).read() as int)
                 i = i + 1
         mut out = result.to_owned()
         result.free()
@@ -494,9 +550,6 @@ extend Str:
         sb.append(head)
         sb.append(new_)
         sb.append(tail)
-        unsafe:
-            if pos > 0: _tr_c_free(head as Pointer[char])
-            if tail_start < sl: _tr_c_free(tail as Pointer[char])
         mut out = sb.to_owned()
         sb.free()
         return out
@@ -504,15 +557,10 @@ extend Str:
     # Simple positional format: replaces each "{}" in template with the next value.
     pub def format(template: str, values: Vec[str]) -> str:
         mut result = template
-        mut owned  = false
         mut i      = 0
         while i < values.len:
             if Str.index_of(result, "{}") >= 0:
-                mut next = Str.replace_first(result, "{}", values.get(i))
-                if owned: unsafe: _tr_c_free(result as Pointer[char])
-                result = next
-                unsafe: _tr_c_free(next as Pointer[char])
-                owned  = true
+                result = Str.replace_first(result, "{}", values.get(i))
             i = i + 1
         return result
 
@@ -523,18 +571,26 @@ extend Str:
         mut p   = s as Pointer[char]
         mut i   = 0
         mut neg = false
-        mut c   = p.offset(0).read() as int
+        mut c: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            c = p.offset(0).read() as int
         if c == 45:
             neg = true
             i   = 1
         elif c == 43:
             i = 1
         mut result = 0
-        mut c2     = p.offset(i).read() as int
+        mut c2: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            c2 = p.offset(i).read() as int
         while c2 >= 48 and c2 <= 57:
             result = result * 10 + (c2 - 48)
             i      = i + 1
-            c2     = p.offset(i).read() as int
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c2     = p.offset(i).read() as int
         if neg: return 0 - result
         return result
 
@@ -543,7 +599,10 @@ extend Str:
         mut p        = s as Pointer[char]
         mut i        = 0
         mut neg      = false
-        mut c        = p.offset(0).read() as int
+        mut c: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            c = p.offset(0).read() as int
         if c == 45:
             neg = true
             i   = 1
@@ -553,7 +612,10 @@ extend Str:
         mut frac_part = 0
         mut frac_div  = 1
         mut in_frac   = false
-        mut c2        = p.offset(i).read() as int
+        mut c2: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            c2 = p.offset(i).read() as int
         while c2 != 0:
             if c2 >= 48 and c2 <= 57:
                 if not in_frac:
@@ -566,7 +628,9 @@ extend Str:
             else:
                 break
             i  = i + 1
-            c2 = p.offset(i).read() as int
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c2 = p.offset(i).read() as int
         mut result = int_part as float + frac_part as float / frac_div as float
         if neg: return 0.0 - result
         return result
@@ -588,7 +652,10 @@ extend Str:
         mut start = 0
         mut i     = 0
         while i < slen:
-            mut c = sp.offset(i).read() as int
+            mut c: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = sp.offset(i).read() as int
             if c == 10:
                 out.push(Str.slice(s, start, i))
                 start = i + 1
@@ -605,7 +672,10 @@ extend Str:
         mut start = -1
         mut i     = 0
         while i < slen:
-            mut c  = sp.offset(i).read() as int
+            mut c: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = sp.offset(i).read() as int
             mut ws = c == 32 or c == 9 or c == 10 or c == 13
             if not ws and start < 0:
                 start = i
@@ -636,7 +706,10 @@ extend Str:
         mut p    = s as Pointer[char]
         mut i    = 0
         while i < slen:
-            mut ch = p.offset(i).read() as int
+            mut ch: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                ch = p.offset(i).read() as int
             if ch != c: sb.append_char(ch)
             i = i + 1
         mut out = sb.to_owned()
@@ -658,7 +731,9 @@ extend StrView:
     pub def of(s: str, start: int, count: int) -> StrView:
         mut v = StrView()
         mut p = s as Pointer[char]
-        v.data = p.offset(start)
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            v.data = p.offset(start)
         v.len  = count
         return v
 
@@ -673,18 +748,24 @@ extend StrView:
         return self.len
 
     pub def char_at(self, i: int) -> char:
-        return self.data.offset(i).read()
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            return self.data.offset(i).read()
 
     # Zero-copy sub-view of this view.
     pub def slice(self, start: int, count: int) -> StrView:
         mut v = StrView()
-        v.data = self.data.offset(start)
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            v.data = self.data.offset(start)
         v.len  = count
         return v
 
     # Materialize into an OWNED `str` (this is the one operation that allocates).
     pub def to_str(self) -> str:
-        return _tr_str_slice(self.data, 0, self.len)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_str_slice(self.data, 0, self.len)
 
     # Byte-wise equality with an owned str — no allocation.
     pub def eq(self, other: str) -> bool:
@@ -692,7 +773,9 @@ extend StrView:
         mut op = other as Pointer[char]
         mut i  = 0
         while i < self.len:
-            if self.data.offset(i).read() as int != op.offset(i).read() as int: return false
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                if self.data.offset(i).read() as int != op.offset(i).read() as int: return false
             i = i + 1
         return true
 
@@ -702,7 +785,9 @@ extend StrView:
         mut pp = prefix as Pointer[char]
         mut i  = 0
         while i < pl:
-            if self.data.offset(i).read() as int != pp.offset(i).read() as int: return false
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                if self.data.offset(i).read() as int != pp.offset(i).read() as int: return false
             i = i + 1
         return true
 

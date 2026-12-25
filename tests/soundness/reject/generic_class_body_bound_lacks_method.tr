@@ -1,0 +1,19 @@
+# EXPECT: [G-1]
+interface Shown:
+    def show(self) -> str
+class Box[T: Shown]:
+    pub v: T
+extend Box[T]:
+    pub def init(v: T) -> Box[T]:
+        mut b = Box[T]()
+        b.v = v
+        return b
+    pub def go(self) -> str:
+        return self.v.other()
+class Item:
+    pub def show(self) -> str:
+        return "i"
+    pub def other(self) -> str:
+        return "o"
+def main():
+    print(Box[Item].init(Item()).go())

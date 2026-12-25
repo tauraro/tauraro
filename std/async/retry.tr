@@ -156,7 +156,6 @@ pub class _Call implements Sendable, UnsafeSendable:
     pub ops:       Mutex[_Ops]
     pub done:      Atomic[int]        # 1 once the worker finished
     pub code:      Atomic[int]        # worker's result code
-    pub keepalive: _Call              # self-reference, set only when abandoned
 
 extend _Call:
     pub def wrap(o: _Ops) -> _Call:
@@ -169,6 +168,15 @@ extend _Call:
     pub def release(self):
         self.done.free()
         self.code.free()
+
+# Calls whose worker outlived its timeout. The detached worker holds a raw pointer to the record,
+# so the record is kept alive here for the rest of the process.
+mut _abandoned_calls: Mutex[List[_Call]] = Mutex.init([])
+
+def _abandon_call(c: _Call):
+    mut l = _abandoned_calls.get()
+    l.append(c)
+    _abandoned_calls.set(l)
 
 # Worker thread body. The op runs while holding the (otherwise private)
 # `ops` lock; nobody else ever takes it.
@@ -212,9 +220,9 @@ def _run_with_timeout(c: _Call, timeout_ms: int) -> TimeoutResult:
         c.release()
         return res
     # Timed out. The detached worker still holds a raw pointer to `c`, so the
-    # record must outlive this scope: make it reference itself (a deliberate,
-    # tiny leak) before our local reference is dropped.
-    c.keepalive = c
+    # record must outlive this scope: park it in the process-wide abandoned list (a deliberate,
+    # tiny, still-reachable leak: no ownership cycle) before our local reference is dropped.
+    _abandon_call(c)
     t.detach()
     return res
 
@@ -569,7 +577,7 @@ extend RetryPolicy:
         return d
 
     # backoff_ms() with this policy's jitter applied, drawing from `rng`.
-    pub def jittered_ms(self, attempt: int, rng: Random) -> int:
+    pub def jittered_ms(self, attempt: int, rng: mut ref Random) -> int:
         mut d = self.backoff_ms(attempt)
         if self.jitter_pct <= 0 or d <= 0: return d
         mut lo = d - (d * self.jitter_pct) / 100
@@ -595,7 +603,7 @@ extend RetryPolicy:
 # One attempt: honours attempt_timeout_ms. Returns the op's failure code, or
 # RETRY_TIMEOUT_CODE() if it did not finish in time (so an op must not itself
 # use -1 as a failure code when per-attempt timeouts are in play).
-def _attempt(o: _Ops, timeout_ms: int) -> int:
+def _attempt(o: ref _Ops, timeout_ms: int) -> int:
     if timeout_ms > 0:
         # (Read the field into a local before returning: `return tr.code`
         # directly leaks `tr` -- compiler ARC gap.)

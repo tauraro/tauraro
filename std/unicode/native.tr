@@ -56,25 +56,39 @@ pub const UNI_SEG_SENTENCE = 3
 # Run a byte-producing operation on `s` and return the result as a new str.
 pub def uni_transform(op: int, s: str) -> str:
     mut sp = s as Pointer[char]
-    mut h = trc_uni_transform(op, sp, s.len())
+    mut h: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        h = trc_uni_transform(op, sp, s.len())
     if h == 0: return ""
     mut n = trc_uni_buf_len(h)
     mut buf = _tr_c_malloc(n + 1)
-    trc_uni_buf_take(h, buf)
-    return _tr_str_wrap_len(buf, n)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_uni_buf_take(h, buf)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(buf, n)
 
 # Bytes s[start, start+n) as a new str.
 pub def uni_sub(s: str, start: int, n: int) -> str:
     mut sp = s as Pointer[char]
     mut buf = _tr_c_malloc(n + 1)
-    trc_uni_copy(sp, start, n, buf)
-    return _tr_str_wrap_len(buf, n)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_uni_copy(sp, start, n, buf)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(buf, n)
 
 # Split `s` into the segments of the given kind.
 pub def uni_segments(kind: int, s: str) -> List[str]:
     mut out: List[str] = []
     mut sp = s as Pointer[char]
-    mut h = trc_uni_segment(kind, sp, s.len())
+    mut h: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        h = trc_uni_segment(kind, sp, s.len())
     if h == 0: return out
     mut cnt = trc_uni_seg_count(h)
     mut i = 0
@@ -89,7 +103,10 @@ pub def uni_segments(kind: int, s: str) -> List[str]:
 pub def uni_segment_offsets(kind: int, s: str) -> List[int]:
     mut out: List[int] = []
     mut sp = s as Pointer[char]
-    mut h = trc_uni_segment(kind, sp, s.len())
+    mut h: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        h = trc_uni_segment(kind, sp, s.len())
     if h == 0: return out
     mut cnt = trc_uni_seg_count(h)
     mut i = 0
@@ -103,5 +120,10 @@ pub def uni_segment_offsets(kind: int, s: str) -> List[int]:
 # UTF-8 encoding of one code point (U+FFFD for surrogates / out of range).
 pub def uni_chr(cp: int) -> str:
     mut buf = _tr_c_malloc(8)
-    mut n = trc_uni_encode(cp, buf)
-    return _tr_str_wrap_len(buf, n)
+    mut n: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        n = trc_uni_encode(cp, buf)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(buf, n)

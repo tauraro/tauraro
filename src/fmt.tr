@@ -16,6 +16,24 @@ from core.vec import Vec
 from core.string import StringBuilder
 from ast import Program, Decl, Expr, Stmt, AstType, Block, MatchArm, Pattern, FunctionDef, ClassDef, EnumDef, InterfaceDef, VariantDef, FieldDef, Param, Decorator, FStringPart, Ownership, CatchClause, Comprehension, ChanSelectArm, ElifClause, ImportItem
 
+# An integer literal is never negative in the AST (`-5` is a unary minus), so a negative
+# value is a literal above i64 max (e.g. `14695981039346656037 as u64`) that wrapped:
+# print it as the unsigned decimal it was written as.
+pub def fmt_int_lit(v: int) -> str:
+    if v >= 0: return v.to_str()
+    mut u = v as u64
+    mut digits = ""
+    while u > 0 as u64:
+        mut d = (u % (10 as u64)) as int
+        digits = "0123456789".slice(d, d + 1) + digits
+        u = u / (10 as u64)
+    return digits
+
+# `\xHH` for a control byte, so NUL and friends survive a round trip.
+pub def fmt_hex_escape(c: int) -> str:
+    mut h = "0123456789abcdef"
+    return "\\x" + h.slice(c / 16, c / 16 + 1) + h.slice(c % 16, c % 16 + 1)
+
 pub class Formatter:
     pub out:    StringBuilder
     pub indent: int
@@ -26,6 +44,7 @@ pub class Formatter:
     pub ci:         int   # index of next unemitted comment
     pub unsupported: bool # set if an AST construct the formatter can't render is hit
     pub in_fstring: bool  # inside an f-string interpolation: emit str literals single-quoted
+    pub decl_lines: Vec[int]  # source line of each top-level decl (from the parser); may be empty
 
 extend Formatter:
     pub def init(c_lines: Vec[int], c_texts: Vec[str], c_trailing: Vec[bool]) -> Formatter:
@@ -38,6 +57,7 @@ extend Formatter:
         f.ci = 0
         f.unsupported = false
         f.in_fstring = false
+        f.decl_lines = Vec[int].init(0)
         return f
 
     # --- low-level emit helpers ----------------------------------------------
@@ -114,6 +134,7 @@ extend Formatter:
             elif c == 10: sb.append("\\n")
             elif c == 9:  sb.append("\\t")
             elif c == 13: sb.append("\\r")
+            elif (c >= 0 and c < 32) or c == 127: sb.append(fmt_hex_escape(c))
             else: sb.append_char(c)
             i = i + 1
         return sb.to_string().as_str()
@@ -145,6 +166,7 @@ extend Formatter:
             elif c == 10: sb.append("\\n")
             elif c == 9:  sb.append("\\t")
             elif c == 13: sb.append("\\r")
+            elif (c >= 0 and c < 32) or c == 127: sb.append(fmt_hex_escape(c))
             else: sb.append_char(c)
             i = i + 1
         return sb.to_string().as_str()
@@ -223,7 +245,7 @@ extend Formatter:
     pub def expr_str(self, e: Pointer[Expr]) -> str:
         if e as usize == 0 as usize: return ""
         match e.read():
-            case Expr.ELitInt(v): return v.to_str()
+            case Expr.ELitInt(v): return fmt_int_lit(v)
             case Expr.ELitFloat(v): return v.to_str()
             case Expr.ELitStr(v, _):
                 # Inside an f-string interpolation, use single quotes so an
@@ -301,7 +323,8 @@ extend Formatter:
                     s = s + ":" + part.fmt_spec
                 s = s + "}"
             else:
-                s = s + self.escape_str(part.text)
+                # literal braces were written `{{` / `}}` in the source
+                s = s + self.escape_str(part.text).replace("{", "{{").replace("}", "}}")
             i = i + 1
         return s + "\""
 
@@ -599,7 +622,7 @@ extend Formatter:
         match p:
             case Pattern.PWild: return "_"
             case Pattern.PBind(n): return n
-            case Pattern.PLitInt(v): return v.to_str()
+            case Pattern.PLitInt(v): return fmt_int_lit(v)
             case Pattern.PLitStr(v, _): return "\"" + self.escape_str(v) + "\""
             case Pattern.PLitBool(b):
                 if b: return "True"
@@ -612,6 +635,14 @@ extend Formatter:
                 while i < fs.len:
                     if i > 0: s = s + ", "
                     s = s + fs.get(i)
+                    i = i + 1
+                return s + ")"
+            case Pattern.PVariantNested(tn, vn, subs):
+                mut s = tn + "." + vn + "("
+                mut i = 0
+                while i < subs.len:
+                    if i > 0: s = s + ", "
+                    s = s + self.pattern_str(subs.get(i))
                     i = i + 1
                 return s + ")"
             case Pattern.PTuple(a, b): return "(" + a + ", " + b + ")"
@@ -630,6 +661,7 @@ extend Formatter:
         mut s = ""
         if f.is_public: s = "pub "
         if f.is_async: s = s + "async "
+        if f.is_unsafe: s = s + "unsafe "
         s = s + "def " + f.name
         if f.generics.len > 0:
             s = s + "["
@@ -666,6 +698,22 @@ extend Formatter:
 
     pub def emit_class(self, c: ClassDef, kw: str):
         self.flush_standalone_before(c.line)
+        # `newtype Name = T` (parser desugars it into a class; print it back as written)
+        mut nti = 0
+        while nti < c.decorators.len:
+            if c.decorators.get(nti).name == "newtype" and c.fields.len == 1:
+                mut ntd = 0
+                while ntd < c.decorators.len:
+                    mut ntdn = c.decorators.get(ntd).name
+                    if ntdn != "newtype" and ntdn != "value_type":
+                        if c.decorators.get(ntd).args.len > 0: self.line("@" + ntdn + "(" + self.args_str(c.decorators.get(ntd).args) + ")")
+                        else: self.line("@" + ntdn)
+                    ntd = ntd + 1
+                mut nth = ""
+                if c.is_public: nth = "pub "
+                self.line(nth + "newtype " + c.name + " = " + self.type_str(c.fields.get(0).ty))
+                return
+            nti = nti + 1
         self.emit_decorators(c.decorators)
         mut head = ""
         if c.is_public: head = "pub "
@@ -828,7 +876,13 @@ extend Formatter:
         match dp.read():
             case Decl.DFunction(_): return true
             case Decl.DDecoratorDef(_): return true
-            case Decl.DClass(_): return true
+            case Decl.DClass(bc):
+                # a one-line `newtype Name = T` stays tight, like a `type` alias
+                mut bci = 0
+                while bci < bc.decorators.len:
+                    if bc.decorators.get(bci).name == "newtype": return false
+                    bci = bci + 1
+                return true
             case Decl.DActor(_): return true
             case Decl.DEnum(_): return true
             case Decl.DInterface(_): return true
@@ -844,6 +898,9 @@ extend Formatter:
             # first output). The blank precedes any comments attached to it.
             if i > 0 and self.is_block_decl(dp) and self.out.len() > 0:
                 self.out.append("\n")
+            # Comments above a declaration stay above it, whatever its kind: imports,
+            # `extern`/`extend` blocks and type aliases carry no line of their own.
+            if i < self.decl_lines.len: self.flush_standalone_before(self.decl_lines.get(i))
             self.emit_decl(dp)
             i = i + 1
         self.flush_remaining()

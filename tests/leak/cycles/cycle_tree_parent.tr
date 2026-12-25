@@ -1,0 +1,43 @@
+# OC-MIR Stage 6: Tree with List[TNode] children and Option[TNode] parent back-links.
+
+class TNode:
+    pub name: str
+    pub children: List[TNode]
+    pub parent: Option[TNode]
+
+def make_node(nm: str) -> TNode:
+    mut n = TNode()
+    n.name = nm
+    n.children = []
+    return n
+
+def build_tree() -> int:
+    mut root = make_node("root")
+    mut total_nodes = 1
+    mut i = 0
+    while i < 4:
+        mut ch = make_node("child_" + i.to_str())
+        ch.parent = Some(root)
+        mut j = 0
+        while j < 3:
+            mut gc = make_node("gc_" + i.to_str() + "_" + j.to_str())
+            gc.parent = Some(ch)
+            ch.children.append(gc)
+            total_nodes = total_nodes + 1
+            j = j + 1
+        root.children.append(ch)
+        total_nodes = total_nodes + 1
+        i = i + 1
+
+    # Verify parent links work
+    mut first_child = root.children[0]
+    assert first_child.parent.is_some()
+    assert first_child.parent.unwrap().name == "root"
+    return total_nodes
+
+def main():
+    mut k = 0
+    while k < 10:
+        assert build_tree() == 17
+        k = k + 1
+    print("cycle_tree_parent: PASS")

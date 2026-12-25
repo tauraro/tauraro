@@ -1,0 +1,46 @@
+# Bug log G-1: a `match` whose scrutinee is a call with a fresh `str` argument (`look(x, mk("hi"))`)
+# hoists a temporary for that argument; it used to be emitted into the first statement of the
+# first arm instead of the scrutinee's declaration (a late [C-1] "'_at_t5' undeclared").
+from std.test import TestRunner
+
+def mk(s: str) -> str:
+    return s + "!"
+
+def look(a: str, b: str) -> Option[str]:
+    if a + "!" == b:
+        return Option.Some(a)
+    return Option.None
+
+def parse(a: str, b: str) -> Result[int, str]:
+    if a == b:
+        return Result.Ok(a.len())
+    return Result.Err("differ: " + b)
+
+def classify(a: str, b: str) -> int:
+    match a.len() + b.len():
+        case 4: return 4
+        case _: return 0
+
+def main():
+    mut t = TestRunner.init("match_scrutinee_call_arg")
+    mut x = "hi"
+    mut got = ""
+    match look(x, mk("hi")):
+        case Option.Some(v): got = v
+        case Option.None: got = "none"
+    t.assert_eq_str(got, "hi", "Some arm sees the payload")
+    match look(x, mk("ho")):
+        case Option.Some(v): got = v
+        case Option.None: got = "none"
+    t.assert_eq_str(got, "none", "None arm")
+    mut n = -1
+    match parse("ab", "a" + "b"):
+        case Result.Ok(k): n = k
+        case Result.Err(e): n = 0
+    t.assert_eq_int(n, 2, "Result Ok with a concatenated argument")
+    match parse("ab", mk("ab")):
+        case Result.Ok(k): n = k
+        case Result.Err(e): got = e
+    t.assert_eq_str(got, "differ: ab!", "Result Err payload")
+    t.assert_eq_int(classify(mk("a"), mk("b")), 4, "int scrutinee with two fresh arguments")
+    t.summary()

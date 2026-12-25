@@ -1,0 +1,5 @@
+# EXPECT: [N-4]
+# `List[void[int]].init()`: a primitive type with type arguments reached C ([C-1]).
+def main():
+    mut g = List[void[int]].init()
+    print(len(g))

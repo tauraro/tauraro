@@ -1,0 +1,26 @@
+# Roadmap 0.1 oracle: a `ref T` class field is OWNING at runtime in default mode
+# (THM-ELISION: elide only if proven). The default-mode C for a store into a
+# `ref str` / `ref Node` field must retain the stored value, and the holder's
+# drop function must release it. (Before the fix the store was a plain pointer
+# copy, `h.r = local; return h` was a heap use-after-free.)
+# ORACLE-GREP: h->s = _tr_str_retain\(s\)
+# ORACLE-GREP: _tr_obj_retain\(n\)
+# ORACLE-GREP: self->s\)
+# ORACLE-GREP: _tr_obj_release\(self->r, _trdrop_Node\)
+class Node:
+    pub k: int
+class Holder:
+    pub s: ref str
+    pub r: ref Node
+def mk() -> Holder:
+    mut h = Holder()
+    mut s = "he" + "llo"
+    h.s = s
+    mut n = Node()
+    n.k = 5
+    h.r = n
+    return h
+def main():
+    mut h = mk()
+    print(h.s + "!")
+    print(h.r.k)

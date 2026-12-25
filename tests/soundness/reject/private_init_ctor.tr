@@ -1,0 +1,6 @@
+# EXPECT: [V-1]
+# A non-`pub` init is a private constructor: `Token("x")` (= `Token.init("x")`) outside its module.
+from privmods.token import Token
+def main():
+    t = Token("x")
+    print(t.get())

@@ -1,0 +1,68 @@
+# OC-MIR Stage 4A test: exercises Perceus dup/drop insertion, last-use move,
+# branch-join reconciliation, loop backedge drops, reassignment overwrite drops,
+# and ? error-return ABI unwind-edge drops.
+
+class Boxed:
+    pub label: str
+
+def consume_str(s: str) -> str:
+    return s
+
+def last_use_move(flag: bool) -> str:
+    mut a = "hello" + "_world"
+    if flag:
+        return a
+    mut b = "other" + "_str"
+    return b
+
+def non_last_use_dup() -> str:
+    mut s = "shared" + "_val"
+    mut t = consume_str(s)
+    mut u = s + "_" + t
+    return u
+
+def branch_join(cond: bool) -> int:
+    mut s = "branch" + "_str"
+    if cond:
+        print(s)
+        return 1
+    return 0
+
+def loop_backedge(n: int) -> int:
+    mut outer = "prefix" + ":"
+    mut total = 0
+    mut i = 0
+    while i < n:
+        mut inner = outer + i.to_str()
+        total = total + inner.len()
+        i = i + 1
+    return total
+
+def reassign_drop() -> str:
+    mut s = "first" + "_v"
+    s = "second" + "_v"
+    return s
+
+def may_fail(ok: bool) -> Result[int, str]:
+    if ok:
+        return Ok(42)
+    return Err("boom")
+
+def unwind_error_edge(ok: bool) -> Result[int, str]:
+    mut live_before = "keep" + "_me"
+    mut v = may_fail(ok)?
+    return Ok(v + live_before.len())
+
+def main() -> int:
+    mut m1 = last_use_move(true)
+    mut m2 = last_use_move(false)
+    mut d1 = non_last_use_dup()
+    mut b1 = branch_join(true)
+    mut b2 = branch_join(false)
+    mut l1 = loop_backedge(3)
+    mut r1 = reassign_drop()
+    mut u1 = unwind_error_edge(true)
+    mut u2 = unwind_error_edge(false)
+    print(m1 + "|" + m2 + "|" + d1 + "|" + r1)
+    print(b1 + b2 + l1)
+    return 0

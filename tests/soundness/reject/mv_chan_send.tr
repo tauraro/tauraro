@@ -1,0 +1,7 @@
+# EXPECT: [M-1]
+# Sending a value on a channel moves it.
+def main():
+    mut ch: Chan[List[int]] = Chan.init(4)
+    mut s = [1, 2]
+    ch.send(s)
+    print(s)

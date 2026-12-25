@@ -1,0 +1,14 @@
+# EXPECT: [T-8]
+# Thread.spawn'd workers append to a module-level list through a function value.
+mut entries: List[int] = []
+def push_it(x: int) -> void:
+    entries.append(x)
+def worker(n: int) -> void:
+    mut cb = push_it
+    cb(n)
+async def main():
+    mut t1 = Thread.spawn(worker, 1)
+    mut t2 = Thread.spawn(worker, 2)
+    t1.join()
+    t2.join()
+    print(len(entries))

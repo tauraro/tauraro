@@ -1,0 +1,17 @@
+# Regression (G-40): a field read directly off a call to a generic function that
+# returns a class (`sum2(a, b).v`) never emitted sum2's monomorphised instance
+# ([C-1]); only `mut s = sum2(...)` did. The mono pre-pass now looks inside field,
+# index, cast and `?` operands.
+class Num:
+    pub v: int
+extend Num:
+    pub def init(v: int) -> Num:
+        mut n = Num()
+        n.v = v
+        return n
+    pub def __add__(self, o: Num) -> Num:
+        return Num.init(self.v + o.v)
+def sum2[T](a: T, b: T) -> T:
+    return a + b
+def main():
+    print(sum2(Num.init(2), Num.init(3)).v)

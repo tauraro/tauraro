@@ -1,0 +1,49 @@
+# OC-MIR Stage 6: a `__del__` that tears the ring apart itself (clears its own links) while the collector is
+# finalizing the garbage set: the members are held for the duration, so none is freed under the finalizer, and
+# the re-check afterwards frees each exactly once.
+
+class Link:
+    pub id: int
+    pub data: List[int]
+    pub nxt: Option[Link]
+    pub prv: Option[Link]
+    def __del__(self):
+        gone.append(self.id)
+        assert self.data.len() == 3
+        self.nxt = None
+        self.prv = None
+
+mut gone: List[int] = []
+
+def make_link(id: int) -> Link:
+    mut l = Link()
+    l.id = id
+    l.data = [id, id + 1, id + 2]
+    l.nxt = None
+    l.prv = None
+    return l
+
+def garbage_triple(base: int):
+    mut a = make_link(base)
+    mut b = make_link(base + 1)
+    mut c = make_link(base + 2)
+    a.nxt = Some(b)
+    b.prv = Some(a)
+    b.nxt = Some(c)
+    c.prv = Some(b)
+    c.nxt = Some(a)
+    a.prv = Some(c)
+
+def main():
+    mut r = 0
+    while r < 500:
+        garbage_triple(r * 3)
+        r = r + 1
+    assert gone.len() > 300
+    mut seen: Set[int] = set()
+    mut i = 0
+    while i < gone.len():
+        assert not seen.contains(gone[i])
+        seen.add(gone[i])
+        i = i + 1
+    print("cycle_del_clears_links: PASS")

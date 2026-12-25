@@ -1,0 +1,11 @@
+# EXPECT: [D-1]
+# A value type is copied, never reference-counted, so it has no single moment of death.
+@value_type
+class P:
+    pub x: int
+extend P:
+    pub def __del__(self):
+        print("bye")
+def main():
+    mut p = P()
+    print(p.x)

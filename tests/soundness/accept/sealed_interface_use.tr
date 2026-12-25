@@ -1,0 +1,7 @@
+# EXPECT: pass
+# A sealed interface can still be used and its module's implementations built from outside.
+from privmods.shapes import Shape, Sq, total
+
+def main():
+    s: Shape = Sq(3)
+    print(total(s) + total(Sq(2)))

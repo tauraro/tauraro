@@ -1,0 +1,18 @@
+# std.collections.trie: UTF-8 keys (bytes >= 128) index the 256-slot child table in range
+# (the former raw signed `char` read produced a negative index).
+from std.test import TestRunner
+from std.collections.trie import Trie
+
+def main():
+    mut t = TestRunner.init("trie_utf8_keys")
+    mut tr = Trie[int].init()
+    tr.insert("café", 1)
+    tr.insert("caffè", 2)
+    tr.insert("naïve", 3)
+    t.assert_true(tr.has("café"), "has café")
+    t.assert_true(tr.has("caffè"), "has caffè")
+    t.assert_true(not tr.has("cafe"), "no cafe")
+    t.assert_eq_int(tr.starts_with("caf").len, 2, "prefix caf")
+    t.assert_true(tr.remove("café"), "remove café")
+    t.assert_eq_int(tr.len(), 2, "len after remove")
+    t.summary()

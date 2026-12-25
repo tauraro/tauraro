@@ -43,19 +43,31 @@ def _flate_err(code: int) -> str:
 def _flate_in(data: str, mode: int, max_out: int) throws str -> str:
     mut info: List[int] = [0, 0, 0]
     mut ip = info as Pointer[int]
-    mut out = trc_flate_inflate(data as Pointer[char], data.len(), max_out, mode, ip)
+    mut out: Pointer[char] = 0 as Pointer[char]
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        out = trc_flate_inflate(data as Pointer[char], data.len(), max_out, mode, ip)
     if out as int == 0: raise(_flate_err(info[1]))
-    return _tr_str_wrap_len(out, info[0])
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(out, info[0])
 
 def _flate_out(data: str, level: int, framing: int) -> str:
     mut n = data.len()
     mut buf = _tr_c_malloc(trc_flate_bound(n) + 1)
-    mut m = trc_flate_deflate(data as Pointer[char], n, buf, level, framing)
+    mut m: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        m = trc_flate_deflate(data as Pointer[char], n, buf, level, framing)
     if m < 0:
-        _tr_c_free(buf)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_free(buf)
         return ""
     unsafe: buf.offset(m).write('\0')
-    return _tr_str_wrap_len(buf, m)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(buf, m)
 
 pub class Flate:
     _dummy: int
@@ -80,8 +92,14 @@ extend Flate:
     pub def decompress_auto(data: str) throws str -> str: return _flate_in(data, FLATE_AUTO, FLATE_DEFAULT_MAX_OUT)?
     pub def decompress_auto_max(data: str, max_out: int) throws str -> str: return _flate_in(data, FLATE_AUTO, max_out)?
 
-    pub def crc32(data: str) -> int: return trc_flate_crc32(data as Pointer[char], data.len())
-    pub def adler32(data: str) -> int: return trc_flate_adler32(data as Pointer[char], data.len())
+    pub def crc32(data: str) -> int:
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return trc_flate_crc32(data as Pointer[char], data.len())
+    pub def adler32(data: str) -> int:
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return trc_flate_adler32(data as Pointer[char], data.len())
 
     pub def is_gzip(data: str) -> bool:
         if data.len() < 2: return false

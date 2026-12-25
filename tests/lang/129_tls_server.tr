@@ -11,6 +11,7 @@ from std.test import TestRunner
 from std.net.tls import TlsStream, TlsOptions, TlsListener, TlsServerConfig
 from std.net.http_server import HttpServer, HttpConn
 from std.net.client import HttpSession, HttpReply
+from std.net.https import HttpsClient
 
 def rsa_cert() -> str:
     return """-----BEGIN CERTIFICATE-----
@@ -286,10 +287,32 @@ def test_https(t: TestRunner):
     th.join()
     t.assert_eq_int(f.hits.load(), 2, "both requests handled")
 
+# std.net.https.HttpsClient against the same local server: its response parser frees the raw read buffer itself
+# (a `Result` payload handed to a parameter the callee frees raw), which the caller then released a second time --
+# heap corruption that only showed in CI runs with internet access (57_net_https).
+def test_https_client(t: TestRunner):
+    t.section("HttpsClient GET / POST over a local TLS server")
+    shared f = HSrv()
+    f.port = 18984
+    f.hits = Atomic.new(0)
+    mut th = Thread.spawn(https_server, f)
+    Thread.sleep(300)
+    mut c = HttpsClient.init("localhost", 18984)
+    c.set_ca_pem(rsa_cert())
+    c.set_timeout(10000)
+    mut r = c.get("/hello")
+    t.assert_eq_int(r.status, 200, "HttpsClient GET status")
+    t.assert_eq_str(r.body, "hello over https", "HttpsClient GET body")
+    mut p = c.post("/echo", "payload=2")
+    t.assert_eq_str(p.body, "got:payload=2", "HttpsClient POST body")
+    th.join()
+    t.assert_eq_int(f.hits.load(), 2, "both HttpsClient requests handled")
+
 def main():
     mut t = TestRunner.init("129_tls_server")
     test_config_errors(t)
     test_tls(t, 0, 18981, rsa_cert(), "RSA certificate")
     test_tls(t, 1, 18982, p256_cert(), "ECDSA P-256 certificate")
     test_https(t)
+    test_https_client(t)
     t.summary()

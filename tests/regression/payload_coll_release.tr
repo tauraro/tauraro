@@ -1,0 +1,71 @@
+# tests/regression/payload_coll_release.tr - collections held by Option / user-enum payloads
+# are released (LSan-gated: tests/asan_clean.list).
+#  * `mut o = find(..)` where every return of `find` is None / Option.Some(<fresh collection>):
+#    the local owns the payload and releases it at scope exit.
+#  * a user enum variant with a List/Dict payload co-owns it: the ctor retains, the drop glue
+#    (E_drop) releases; a fresh argument is released after the constructing statement, a
+#    borrowed one (a parameter) stays valid for its owner.
+#  * `case Option.Some(l)` binds a collection payload with its C type (was a void*).
+#  * a list literal takes over a fresh str element (`["a" + s]` leaked one reference).
+from std.test import TestRunner
+
+enum Msg:
+    Data(xs: List[int])
+    Names(ns: List[str])
+    Table(d: Dict[str, int])
+    Empty
+
+def find(n: int) -> Option[List[int]]:
+    if n > 0:
+        return Option.Some([n, n + 1])
+    return Option.None
+
+def mk_msg(n: int) -> Msg:
+    if n % 4 == 0:
+        return Msg.Data([n, n + 1, n + 2])
+    if n % 4 == 1:
+        return Msg.Names(["a" + n.to_str(), "b"])
+    if n % 4 == 2:
+        return Msg.Table({"k": n})
+    return Msg.Empty
+
+def msg_size(m: Msg) -> int:
+    match m:
+        case Msg.Data(xs): return len(xs)
+        case Msg.Names(ns): return len(ns)
+        case Msg.Table(d): return len(d)
+        case Msg.Empty: return 0
+
+def opt_len(n: int) -> int:
+    mut o = find(n)
+    mut k = 0
+    match o:
+        case Option.Some(l): k = len(l) + l[0]
+        case Option.None: k = 0
+    return k
+
+def borrowed_payload(xs: List[int]) -> int:
+    mut m = Msg.Data(xs)
+    return msg_size(m)
+
+def fresh_strs(n: int) -> int:
+    mut s = "s" + n.to_str()
+    mut l = ["a" + n.to_str(), s.upper(), f"x{n}", "lit", s]
+    return len(l) + l[0].len()
+
+def main():
+    mut t = TestRunner.init("payload_coll_release")
+    mut i = 0
+    mut total = 0
+    while i < 8:
+        total = total + opt_len(i)
+        mut m = mk_msg(i)
+        total = total + msg_size(m)
+        i = i + 1
+    t.assert_eq_int(total, 42 + 12, "Option / enum collection payloads")
+    mut xs = [1, 2, 3, 4]
+    t.assert_eq_int(borrowed_payload(xs), 4, "a borrowed payload")
+    t.assert_eq_int(borrowed_payload(xs), 4, "the owner's list survives the enum's drop")
+    t.assert_eq_int(len(xs), 4, "the list is intact")
+    t.assert_eq_int(fresh_strs(7), 7, "fresh str list elements")
+    t.summary()

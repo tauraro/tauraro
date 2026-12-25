@@ -1,0 +1,13 @@
+# EXPECT: [E-5]
+# Nightly-fuzz-found: a generic function declared to return a List returning an int (was a late C-1 error).
+interface It:
+    def nx(self) -> int
+class C implements It:
+    pub v: int
+extend C:
+    pub def nx(self) -> int:
+        return 1
+def drain[I: It](it: I) -> List[int]:
+    return it.nx()
+def main():
+    print(len(drain(C())))

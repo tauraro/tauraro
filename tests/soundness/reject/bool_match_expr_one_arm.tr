@@ -1,0 +1,7 @@
+# EXPECT: [E-1]
+# A bool match expression covering only `true`.
+def main():
+    b = false
+    n = match b:
+        case true: 1
+    print(n)

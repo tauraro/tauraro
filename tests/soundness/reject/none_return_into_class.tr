@@ -1,0 +1,9 @@
+# EXPECT: [M-7]
+# `return None` from a `-> Class` function would hand back a null handle (segfault on use).
+class A:
+    pub x: int
+def mk() -> A:
+    return None
+def main():
+    b = mk()
+    print(b.x)

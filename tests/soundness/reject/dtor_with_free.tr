@@ -1,0 +1,12 @@
+# EXPECT: [D-1]
+# A class with a manual free() is managed by hand, so its __del__ would never run.
+class Res:
+    pub id: int
+extend Res:
+    pub def free(self):
+        print("free")
+    pub def __del__(self):
+        print("bye")
+def main():
+    mut r = Res()
+    r.free()

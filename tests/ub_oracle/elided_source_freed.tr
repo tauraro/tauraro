@@ -1,0 +1,16 @@
+# The UB oracle (--debug / --ub-oracle) must catch an elided borrow whose source dies while the
+# borrow is live. `v` borrows a dict value with its refcount elided (the outlives proof sees no
+# write to `d`); unsafe code then replaces that value through a raw alias the proof cannot see,
+# freeing the borrowed string. The next read of `v` must abort naming the elision site.
+# EXPECT-ABORT: elided borrow `v` (
+def show(d: ref Dict[str, str], p: Pointer[Dict[str, str]]):
+    for k in d.keys():
+        v: ref str = d.get(k)
+        unsafe:
+            p.read().insert(k, "new" + str(k.len()))
+        print(v.len())
+
+def main():
+    mut m: Dict[str, str] = {}
+    m.insert("one", "alpha" + str(1))
+    show(m, &m)

@@ -1,0 +1,16 @@
+# EXPECT: [G-1]
+class P:
+    pub x: int
+class Box[T]:
+    pub v: T
+extend Box[T]:
+    pub def init(v: T) -> Box[T]:
+        mut b = Box[T]()
+        b.v = v
+        return b
+    pub def twice(self) -> T:
+        return self.v + self.v
+def main():
+    mut p = P()
+    mut b = Box[P].init(p)
+    print(b.twice().x)

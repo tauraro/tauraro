@@ -1,0 +1,7 @@
+# EXPECT: [E-4]
+# `str.slice` takes (start, end): one argument was a late [C-1] "expected expression before ')'".
+def mk() -> str:
+    return "ab"
+
+def main():
+    print(mk().slice(0))

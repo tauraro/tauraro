@@ -45,7 +45,7 @@ extend Wrap:
 
     # Wrap a single paragraph (no embedded newlines) and append its output
     # lines to `out`.
-    pub def _wrap_paragraph(para: str, width: int, out: List[str]):
+    pub def _wrap_paragraph(para: str, width: int, out: mut ref List[str]):
         mut words = Str.words(para)
         if words.len == 0:
             out.append("")

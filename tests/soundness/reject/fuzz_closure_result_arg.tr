@@ -1,0 +1,11 @@
+# EXPECT: [E-5]
+# A call through a `def(int) -> str` value passed to an int parameter reached C ([C-1]).
+def make_adder(base: int) -> def(int) -> str:
+    return lambda x: str(x + base)
+
+def take(a: int) -> int:
+    return a
+
+def main():
+    adder = make_adder(10)
+    print(take(adder(1)))

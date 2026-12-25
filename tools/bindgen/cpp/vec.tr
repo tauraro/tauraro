@@ -3,9 +3,9 @@
 #   c++ -c vec_shim.cpp -o vec_shim.o
 #   tauraroc yourapp.tr --link vec_shim.o -lstdc++ -o app
 
-class std__vector_int_:
+pub class std__vector_int_:
     pass
-class std__allocator_int_:
+pub class std__allocator_int_:
     pass
 
 extern "C":

@@ -75,7 +75,9 @@ extend Module:
     # This is the target of the compiler's `@kernel` → LLVM → PTX/SPIR-V path.
     pub def load_il(il: Pointer[char], nbytes: int) -> Module:
         mut m = Module()
-        m.handle = _tr_gpu_module_load_il(il, nbytes)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            m.handle = _tr_gpu_module_load_il(il, nbytes)
         return m
 
     # Alias: load a SPIR-V binary (OpenCL/Vulkan compute).
@@ -116,11 +118,15 @@ extend Module:
     # Look up a kernel entry point by name.
     pub def kernel(self, name: str) -> Kernel:
         mut k = Kernel()
-        k.handle = _tr_gpu_kernel_get(self.handle, name)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            k.handle = _tr_gpu_kernel_get(self.handle, name)
         return k
 
     pub def free(self):
-        _tr_gpu_module_free(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_gpu_module_free(self.handle)
 
 pub class Kernel:
     pub handle: Pointer[char]
@@ -133,29 +139,41 @@ extend Kernel:
     # Bind a device buffer as argument `idx`, given its handle (`buf.handle`).
     # Returns self for chaining, e.g. k.arg_buffer(0, a.handle).arg_f32(1, 2.0)
     pub def arg_buffer(self, idx: int, handle: Pointer[char]) -> Kernel:
-        _tr_gpu_kernel_set_arg_buf(self.handle, idx, handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_gpu_kernel_set_arg_buf(self.handle, idx, handle)
         return self
 
     pub def arg_i32(self, idx: int, v: int) -> Kernel:
-        _tr_gpu_kernel_set_arg_i32(self.handle, idx, v)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_gpu_kernel_set_arg_i32(self.handle, idx, v)
         return self
 
     pub def arg_i64(self, idx: int, v: int) -> Kernel:
-        _tr_gpu_kernel_set_arg_i64(self.handle, idx, v)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_gpu_kernel_set_arg_i64(self.handle, idx, v)
         return self
 
     pub def arg_f32(self, idx: int, v: float) -> Kernel:
-        _tr_gpu_kernel_set_arg_f32(self.handle, idx, v)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_gpu_kernel_set_arg_f32(self.handle, idx, v)
         return self
 
     pub def arg_f64(self, idx: int, v: float) -> Kernel:
-        _tr_gpu_kernel_set_arg_f64(self.handle, idx, v)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_gpu_kernel_set_arg_f64(self.handle, idx, v)
         return self
 
     # Launch with explicit grid (number of blocks) and block (threads/block).
     # Returns 0 on success, non-zero on failure (see Device.last_error()).
     pub def launch(self, grid: Dim3, block: Dim3) -> int:
-        return _tr_gpu_launch(self.handle, grid.x, grid.y, grid.z, block.x, block.y, block.z)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_gpu_launch(self.handle, grid.x, grid.y, grid.z, block.x, block.y, block.z)
 
     # Convenience 1-D launch covering `n` elements with `block_size` threads
     # per block (grid size is computed with ceil division).
@@ -164,7 +182,11 @@ extend Kernel:
         if bs < 1: bs = 1
         mut blocks = (n + bs - 1) / bs
         if blocks < 1: blocks = 1
-        return _tr_gpu_launch(self.handle, blocks, 1, 1, bs, 1, 1)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_gpu_launch(self.handle, blocks, 1, 1, bs, 1, 1)
 
     pub def free(self):
-        _tr_gpu_kernel_free(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_gpu_kernel_free(self.handle)

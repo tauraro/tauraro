@@ -52,5 +52,22 @@ CF="$(ls "$OUT"/build/*.c 2>/dev/null | head -1)"
 if [ -n "$CF" ] && grep -q 'unsigned long long)(.*<<' "$CF"; then ok "#23 int << emitted via unsigned"
 else bad "#23 int << emitted via unsigned"; fi
 
+# S1-4 / D1-6: the incremental object cache must never run a stale program: after
+# `--emit c` of a CHANGED source (C written, nothing compiled) the next `--run` of the
+# same source used to reuse the old build/main.o; a failed compile must not run the
+# previous executable either.
+mkdir -p "$OUT/inc"
+printf 'def main():\n    print("one")\n' > "$OUT/inc/f.tr"
+( cd "$OUT/inc" && "$TAURAROC" --run f.tr >/dev/null 2>&1 )
+printf 'def main():\n    print("two")\n' > "$OUT/inc/f.tr"
+( cd "$OUT/inc" && "$TAURAROC" --emit c f.tr >/dev/null 2>&1 )
+got="$(cd "$OUT/inc" && "$TAURAROC" --run f.tr 2>&1 | tail -1)"
+if [ "$got" = "two" ]; then ok "S1-4 --run after --emit c rebuilds the changed module"
+else bad "S1-4 --run after --emit c rebuilds the changed module (got '$got')"; fi
+printf 'def main():\n    print(nosuch_name_here)\n' > "$OUT/inc/f.tr"
+out="$(cd "$OUT/inc" && "$TAURAROC" --run f.tr 2>&1)"; rc=$?
+if [ "$rc" != "0" ] && ! printf '%s' "$out" | grep -qx 'two'; then ok "D1-6 a failed build does not run the previous executable"
+else bad "D1-6 a failed build does not run the previous executable (rc=$rc)"; fi
+
 [ "$FAILS" = "0" ] && { echo "driver checks: all clean"; exit 0; }
 echo "driver checks: $FAILS failed"; exit 1

@@ -1,0 +1,67 @@
+# tests/lang/190_box_unique.tr - roadmap 2.5: `Box[T]` is the opt-in unique owner. It erases to
+# T (same ARC object, same drop), reads like a T, and lets an owned tree pass the --strict cycle
+# check [S-2]. This file also compiles under --strict (scripts/run_strict_subset.sh style).
+
+from std.test import TestRunner
+
+class Tree:
+    pub v: int
+    pub left: Option[Box[Tree]]
+    pub kids: List[Box[Tree]]
+
+def node(v: int) -> Tree:
+    mut t = Tree()
+    t.v = v
+    t.left = Option.None()
+    t.kids = []
+    return t
+
+def boxed(v: int) -> Box[Tree]:
+    return Box(node(v))
+
+def total(t: ref Tree) -> int:
+    mut s = t.v
+    for k in t.kids:
+        s = s + total(k)
+    match t.left:
+        case Option.Some(l): s = s + total(l)
+        case Option.None(): pass
+    return s
+
+def depth(t: ref Tree) -> int:
+    mut d = 0
+    match t.left:
+        case Option.Some(l): d = depth(l)
+        case Option.None(): pass
+    return d + 1
+
+def main():
+    mut t = TestRunner.init("190_box_unique")
+    mut root = node(1)
+    mut a = node(2)
+    a.kids.append(Box(node(4)))
+    a.kids.append(boxed(5))
+    root.left = Option.Some(Box(a))
+    mut b = node(3)
+    root.kids.append(Box(b))
+    t.assert_eq_int(total(root), 15, "sum over Box edges")
+    t.assert_eq_int(depth(root), 2, "Option[Box] chain")
+    t.assert_eq_int(root.kids.len(), 1, "List[Box] length")
+    mut bb = boxed(7)
+    t.assert_eq_int(bb.v, 7, "a Box reads its fields directly")
+    t.assert_eq_int(total(bb), 7, "a Box passes as a ref T")
+    mut bi: Box[int] = Box(41)
+    t.assert_eq_int(bi + 1, 42, "Box[int] erases to int")
+    mut bs: List[Box[str]] = []
+    bs.append(Box("x"))
+    t.assert_eq_str(bs[0], "x", "List[Box[str]]")
+    # a long Box chain: every node is released through the ARC drop (ASan/LSan clean)
+    mut chain = node(0)
+    mut i = 1
+    while i < 200:
+        mut n = node(i)
+        n.left = Option.Some(Box(chain))
+        chain = n
+        i = i + 1
+    t.assert_eq_int(depth(chain), 200, "200-deep Box chain")
+    t.summary()

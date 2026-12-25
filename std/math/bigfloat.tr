@@ -41,13 +41,13 @@ extend BigFloat:
     pub def from_decimal(d: Decimal, prec: int) -> BigFloat:
         return BigFloat.make(d, prec)
 
-    def _p(self, o: BigFloat) -> int:
+    def _p(self, o: ref BigFloat) -> int:
         if o.prec > self.prec: return o.prec
         return self.prec
 
-    pub def add(self, o: BigFloat) -> BigFloat: return BigFloat.make(self.v.add(o.v), self._p(o))
-    pub def sub(self, o: BigFloat) -> BigFloat: return BigFloat.make(self.v.sub(o.v), self._p(o))
-    pub def mul(self, o: BigFloat) -> BigFloat: return BigFloat.make(self.v.mul(o.v), self._p(o))
+    pub def add(self, o: ref BigFloat) -> BigFloat: return BigFloat.make(self.v.add(o.v), self._p(o))
+    pub def sub(self, o: ref BigFloat) -> BigFloat: return BigFloat.make(self.v.sub(o.v), self._p(o))
+    pub def mul(self, o: ref BigFloat) -> BigFloat: return BigFloat.make(self.v.mul(o.v), self._p(o))
 
     pub def div(self, o: BigFloat) throws str -> BigFloat:
         mut p = self._p(o)
@@ -171,7 +171,7 @@ extend BigFloat:
         mut pi_fixed = a.mul(BigInt.from_int(16)).sub(b.mul(BigInt.from_int(4)))
         return BigFloat.make(Decimal.make(pi_fixed, 0 - guard), prec)
 
-    def _arctan_inv(x: int, unity: BigInt) -> BigInt:
+    def _arctan_inv(x: int, unity: ref BigInt) -> BigInt:
         mut xx = BigInt.from_int(x)
         mut x2 = BigInt.from_int(x * x)
         mut term = unity.div(xx)

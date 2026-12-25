@@ -1,0 +1,11 @@
+# EXPECT: [E-5]
+# Nightly-fuzz-found: a field read on the result of a method that returns nothing (a line starting with a dot) (was a late C-1 error).
+class T:
+    pub n: int
+extend T:
+    pub def chk(self, x: int):
+        self.n = x
+def main():
+    mut t = T()
+    t.chk(1)
+    .flag.free()

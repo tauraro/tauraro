@@ -1,0 +1,18 @@
+# Helper module for the sealed-interface accept tests (not a test itself).
+@sealed
+pub interface Shape:
+    def area(self) -> int
+
+pub class Sq implements Shape:
+    pub s: int
+
+extend Sq:
+    pub def init(s: int) -> Sq:
+        mut q = Sq()
+        q.s = s
+        return q
+    pub def area(self) -> int:
+        return self.s * self.s
+
+pub def total(x: Shape) -> int:
+    return x.area()

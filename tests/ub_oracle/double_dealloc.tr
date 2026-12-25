@@ -1,0 +1,9 @@
+# Raw-pointer provenance (--debug): releasing an alloc block twice is reported before free() runs.
+# EXPECT-ABORT: (double dealloc)
+def main():
+    mut ps: List[int] = []
+    unsafe:
+        mut b = alloc[int](4)
+        ps.push(b as int)
+        dealloc(b)
+        dealloc(ps[0] as Pointer[int])

@@ -1,0 +1,125 @@
+# tests/lang/158_destructors.tr - user destructors (roadmap 1.5): `def __del__(self)` runs
+# exactly once when the last reference goes away, BEFORE the object's fields are
+# released, and the fields are then released in declaration order. Covers scope
+# exit (function, loop body), reassignment, containers, Shared[T],
+# inheritance (a derived class without its own __del__ runs the base's), and a __del__
+# that retains/releases `self` internally (balanced, no re-entry).
+
+from std.test import TestRunner
+
+mut events: List[str] = []
+
+pub class Part:
+    pub name: str
+
+extend Part:
+    pub def init(n: str) -> Part:
+        mut p = Part()
+        p.name = n
+        return p
+
+    pub def __del__(self):
+        events.append("part " + self.name)
+
+pub class Whole:
+    pub tag: str
+    pub first: Part
+    pub second: Part
+
+extend Whole:
+    pub def init(t: str) -> Whole:
+        mut w = Whole()
+        w.tag = t
+        w.first = Part.init(t + ".1")
+        w.second = Part.init(t + ".2")
+        return w
+
+    pub def describe(self) -> str:
+        return "whole " + self.tag
+
+    pub def __del__(self):
+        # Fields are still intact here; calling a method on self is fine.
+        events.append(self.describe() + " sees " + self.first.name)
+
+pub class Base:
+    pub id: int
+
+extend Base:
+    pub def __del__(self):
+        events.append("base " + self.id.to_str())
+
+pub class Derived(Base):
+    pub extra: int
+
+def joined() -> str:
+    mut s = ""
+    mut i = 0
+    while i < events.len:
+        if i > 0: s = s + "|"
+        s = s + events.get(i)
+        i = i + 1
+    return s
+
+def reset():
+    events.clear()
+
+def scope_exit():
+    w = Whole.init("a")
+    events.append("using " + w.tag)
+
+def loop_body():
+    mut i = 0
+    while i < 2:
+        p = Part.init("loop" + i.to_str())
+        events.append("got " + p.name)
+        i = i + 1
+
+def reassign():
+    mut p = Part.init("old")
+    p = Part.init("new")
+    events.append("holding " + p.name)
+
+def in_list():
+    mut ps: List[Part] = []
+    ps.append(Part.init("x"))
+    ps.append(Part.init("y"))
+    events.append("list built")
+
+def shared_handles():
+    shared s1 = Part.init("sh")
+    shared s2 = s1
+    events.append("two handles")
+
+def inherited():
+    mut d = Derived()
+    d.id = 7
+    events.append("derived alive")
+
+def main():
+    mut t = TestRunner.init("158_destructors")
+
+    scope_exit()
+    t.assert_eq_str(joined(), "using a|whole a sees a.1|part a.1|part a.2", "__del__ before fields; fields in declaration order")
+    reset()
+
+    loop_body()
+    t.assert_eq_str(joined(), "got loop0|part loop0|got loop1|part loop1", "loop-body locals die every iteration")
+    reset()
+
+    reassign()
+    t.assert_eq_str(joined(), "part old|holding new|part new", "reassignment releases the old value")
+    reset()
+
+    in_list()
+    t.assert_eq_str(joined(), "list built|part x|part y", "a dying list destroys its elements")
+    reset()
+
+    shared_handles()
+    t.assert_eq_str(joined(), "two handles|part sh", "__del__ runs once, when the last Shared handle drops")
+    reset()
+
+    inherited()
+    t.assert_eq_str(joined(), "derived alive|base 7", "a derived class runs the inherited __del__ once")
+    reset()
+
+    t.summary()

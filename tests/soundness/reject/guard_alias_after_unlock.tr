@@ -1,0 +1,12 @@
+# EXPECT: [T-9]
+# A Mutex guard copied to another name (`h = g`) and used after the unlock: the alias is tracked
+# like the guard itself.
+class A:
+    pub v: int
+def main():
+    mut m: Mutex[A] = Mutex.init(A())
+    mut g = m.get()
+    mut h = g
+    m.unlock()
+    h.v = 5
+    print(h.v)

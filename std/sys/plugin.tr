@@ -43,7 +43,7 @@ pub class PluginHost:
     pub plugins: List[Plugin]
     pub errors:  List[str]       # "path: reason" for libraries discover() skipped
 
-def _plugin_str(lib: DynLib, fn_name: str) throws str -> str:
+def _plugin_str(lib: ref DynLib, fn_name: str) throws str -> str:
     mut noargs: List[str] = []
     return lib.call_str(fn_name, noargs)?
 
@@ -89,7 +89,7 @@ extend PluginHost:
         p.path = path
         p.lib = lib
         self.plugins.append(p)
-        return p
+        return self.plugins[len(self.plugins) - 1]
 
     # Load every shared library in `dir` (by this platform's extension).
     # Libraries that fail to load are listed in `errors`. Returns how many loaded.

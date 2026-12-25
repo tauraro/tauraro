@@ -1,0 +1,13 @@
+# EXPECT: [B-1]
+# Roadmap 0.2 (fail closed): a `defer` used to disable the --strict borrow check
+# for the whole function. Deferred statements are now lowered at every exit.
+class Counter:
+    pub n: int
+    pub def bump(self):
+        self.n = self.n + 1
+def main():
+    mut counter = Counter()
+    defer print("bye")
+    cb: ref Counter = counter
+    counter.bump()
+    print(cb.n)

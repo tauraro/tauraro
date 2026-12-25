@@ -1,0 +1,6 @@
+# Raw-pointer provenance (--debug): dealloc needs the block's base pointer, not one inside it.
+# EXPECT-ABORT: dealloc of a pointer 8 byte(s) into an alloc block of 32 bytes
+def main():
+    unsafe:
+        mut b = alloc[int](4)
+        dealloc(b.offset(1))

@@ -1,0 +1,10 @@
+# Roadmap 3.4: a fresh list whose last use is the spawn, never aliased before it, is HANDED to the
+# scoped thread (Send, not Sync: only that thread touches it until the group joins).
+def fill(xs: List[int]) -> void:
+    xs.append(4)
+    print(len(xs))
+async def main():
+    mut items: List[int] = [1, 2, 3]
+    task_group:
+        spawn fill(items)
+    print("done")

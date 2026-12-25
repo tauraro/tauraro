@@ -1,0 +1,10 @@
+# EXPECT: [B-1]
+# Roadmap 2.3 (G-23): a borrow that outlives the iteration (kept in an outer variable) sees a
+# different `i` next time, so xs[i + 1] of one iteration is xs[i] of the next: they overlap.
+def main():
+    mut xs: List[str] = ["a", "b", "c", "d"]
+    mut keep: ref str = xs[0]
+    for i in range(3):
+        keep = xs[i + 1]
+        xs[i] = "z"
+    print(keep)

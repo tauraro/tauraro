@@ -1,0 +1,33 @@
+class P:
+    pub v: int
+extend P:
+    pub def frob(self) -> int:
+        return self.v
+class Box[T]:
+    pub v: T
+extend Box[T]:
+    pub def get(self) -> T:
+        return self.v
+class Holder[T]:
+    pub v: T
+extend Holder[T]:
+    pub def first_sum(self) -> int:
+        return self.v[0].frob()
+def mk[U](x: U) -> int:
+    mut b = Holder[List[U]]()
+    b.v = [x]
+    return b.first_sum()
+def main():
+    mut p = P()
+    p.v = 41
+    print(mk(p) + 1)
+    mut b = Box[List[int]]()
+    b.v = [1, 2, 3]
+    print(len(b.get()))
+    mut o = Box[Option[int]]()
+    o.v = Some(7)
+    print(o.get().unwrap())
+    mut bb = Box[Box[int]]()
+    bb.v = Box[int]()
+    bb.v.v = 9
+    print(bb.get().get())

@@ -1,0 +1,13 @@
+# EXPECT: [E-5]
+# Fuzz-found (ci_fuzz seed 910068): a str passed to an `n: int` parameter of a generic
+# class's method reached the C compiler as a late [C-1].
+pub class Box[K]:
+    pub k: K
+
+extend Box[K]:
+    pub def count(self, key: K, n: int) -> int:
+        return n
+
+def main():
+    mut b = Box[str]()
+    print(b.count("abc", "str"))

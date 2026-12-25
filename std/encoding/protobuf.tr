@@ -77,7 +77,9 @@ def _pb_slice(data: str, off: int, n: int) -> str:
         unsafe:
             _tr_c_memcpy(out, (data as Pointer[char]).offset(off), n)
     unsafe: out.offset(n).write('\0')
-    return _tr_str_wrap_len(out, n)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(out, n)
 
 # Logical (zero-filling) right shift of a signed int by 1..63.
 def _pb_lsr(v: int, n: int) -> int:
@@ -297,7 +299,7 @@ extend ProtoWriter:
         self.write_bytes(field, s)
 
     # Embed another writer's bytes as a sub-message.
-    pub def write_message(self, field: int, sub: ProtoWriter):
+    pub def write_message(self, field: int, sub: ref ProtoWriter):
         mut n = sub.buf.len()
         self.write_tag(field, 2)
         self.put_varint(n)

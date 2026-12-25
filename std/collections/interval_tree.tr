@@ -66,7 +66,7 @@ extend IntervalTree[V]:
         return a < b
 
     # Split subtree t into (< key node, >= key node); returns via out list [l, r].
-    def _split(self, t: int, key: int, out: List[int]):
+    def _split(self, t: int, key: int, out: mut ref List[int]):
         if t < 0:
             out[0] = -1
             out[1] = -1
@@ -145,7 +145,7 @@ extend IntervalTree[V]:
     pub def lo_of(self, id: int) -> int: return self.lo[id]
     pub def hi_of(self, id: int) -> int: return self.hi[id]
 
-    def _collect(self, t: int, qlo: int, qhi: int, out: List[int]):
+    def _collect(self, t: int, qlo: int, qhi: int, out: mut ref List[int]):
         if t < 0 or self.maxhi[t] <= qlo: return
         self._collect(self.left[t], qlo, qhi, out)
         if self.lo[t] < qhi and self.hi[t] > qlo: out.append(t)
@@ -181,7 +181,7 @@ extend IntervalTree[V]:
         self._inorder(self.root, out)
         return out
 
-    def _inorder(self, t: int, out: List[int]):
+    def _inorder(self, t: int, out: mut ref List[int]):
         if t < 0: return
         self._inorder(self.left[t], out)
         out.append(t)

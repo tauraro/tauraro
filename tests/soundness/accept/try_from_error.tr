@@ -1,0 +1,43 @@
+# Roadmap 4.4: `?` converts layered errors through a structural `from_error` hook
+# (str payload and class payload), with no leak or double release (ASan/LSan).
+class IoErr:
+    pub path: str
+
+class AppErr:
+    pub msg: str
+
+extend AppErr:
+    pub def from_error(e: IoErr) -> AppErr:
+        mut a = AppErr()
+        a.msg = "io: " + e.path
+        return a
+    pub def from_text(e: str) -> AppErr:
+        mut a = AppErr()
+        a.msg = "text: " + e
+        return a
+
+def open_file(p: str) throws IoErr -> int:
+    if p == "":
+        mut e = IoErr()
+        e.path = "<none>"
+        raise(e)
+    return len(p)
+
+def parse(s: str) throws str -> int:
+    if s == "x": raise("bad " + s)
+    return 7
+
+def run(p: str, s: str) throws AppErr -> int:
+    mut a = open_file(p)?
+    mut b = parse(s)?
+    return a + b
+
+def show(p: str, s: str):
+    match run(p, s):
+        case Result.Ok(v): print(f"ok {v}")
+        case Result.Err(e): print(f"err {e.msg}")
+
+def main():
+    show("abc", "1")
+    show("", "1")
+    show("abc", "x")

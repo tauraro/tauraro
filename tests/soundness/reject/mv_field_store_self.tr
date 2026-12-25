@@ -1,0 +1,11 @@
+# EXPECT: [M-1]
+# Storing a parameter into self.field moves it.
+class Holder:
+    pub name: List[int]
+extend Holder:
+    pub def rename(self, nm: List[int]):
+        self.name = nm
+        print(nm)
+def main():
+    mut h = Holder()
+    h.rename([1, 2])

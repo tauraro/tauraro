@@ -4,7 +4,7 @@
 #   tauraroc yourapp.tr --link geo_shim.o -lstdc++ -o app
 
 @value_type
-class Vec3:
+pub class Vec3:
     pub x: c_float
     pub y: c_float
     pub z: c_float

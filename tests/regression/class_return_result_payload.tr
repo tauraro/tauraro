@@ -1,0 +1,50 @@
+# tests/regression/class_return_result_payload.tr
+# `if r.is_ok: return r.ok` of a Result local (a plain class or a str payload): the payload is read into a
+# temporary, the Result is released, the temporary is returned. The returned expression reading `r` used to
+# keep `r` out of the drops, so the Result's own reference (class payload) / box (str payload) leaked.
+# Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+mut dels: List[int] = []
+
+pub class Item:
+    pub v: int
+    pub def __del__(self):
+        dels.append(self.v)
+
+extend Item:
+    pub def make(v: int) -> Item:
+        mut i = Item()
+        i.v = v
+        return i
+
+def parse(n: int) throws str -> Item:
+    if n < 0:
+        raise("neg")
+    return Item.make(n)
+
+def parse_s(n: int) throws str -> str:
+    if n < 0:
+        raise("neg")
+    return f"item{n}"
+
+def get(n: int) -> Item:
+    mut r: Result[Item, str] = parse(n)
+    if r.is_ok: return r.ok
+    return Item.make(-1)
+
+def get_s(n: int) -> str:
+    mut r: Result[str, str] = parse_s(n)
+    if r.is_ok: return r.ok
+    return "bad"
+
+def main():
+    mut t = TestRunner.init("class_return_result_payload")
+    mut a = get(5)
+    t.assert_eq_int(a.v, 5, "ok payload returned")
+    mut b = get(-3)
+    t.assert_eq_int(b.v, -1, "err path")
+    t.assert_eq_str(get_s(7), "item7", "str payload returned")
+    t.assert_eq_str(get_s(-1), "bad", "str err path")
+    t.assert_eq_int(len(dels), 0, "live instances not released early")
+    t.summary()

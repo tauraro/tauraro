@@ -35,7 +35,10 @@ extend PipeEnd:
         mut n0 = cap
         if n0 < 1: n0 = 1
         mut out = _cn_alloc(n0)
-        mut n = trc_fd_read(self.fd, out, n0)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_fd_read(self.fd, out, n0)
         if n == -2:
             _cn_free(out)
             raise("pipe: no data available (non-blocking)")
@@ -63,14 +66,21 @@ extend PipeEnd:
     pub def write(self, data: str) throws str:
         if self.fd < 0: raise("pipe: closed")
         mut dp = data as Pointer[char]
-        if trc_fd_write(self.fd, dp, data.len()) < 0:
-            mut e = _ipc_error()
-            raise(e)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_fd_write(self.fd, dp, data.len()) < 0:
+                mut e = _ipc_error()
+                raise(e)
 
     pub def close(self):
         if self.fd >= 0:
             trc_fd_close(self.fd)
             self.fd = -1
+
+    # RAII: an end still open when its last reference goes away is closed. The standard
+    # streams (fd 0-2) are never closed implicitly, so wrapping stdin/stdout is harmless.
+    pub def __del__(self):
+        if self.fd > 2: self.close()
 
 pub class Pipe:
     pub reader: PipeEnd
@@ -80,9 +90,11 @@ extend Pipe:
     pub def create() throws str -> Pipe:
         mut fds = [0, 0]
         mut fp = fds as Pointer[int]
-        if trc_pipe(fp) < 0:
-            mut e = _ipc_error()
-            raise(e)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_pipe(fp) < 0:
+                mut e = _ipc_error()
+                raise(e)
         mut p = Pipe()
         p.reader = PipeEnd.from_fd(fds[0])
         p.writer = PipeEnd.from_fd(fds[1])
@@ -100,15 +112,20 @@ extend Fifo:
     pub def create(path: str, mode: int) throws str:
         mut p = _ipc_cstr(path)
         mut pp = p as Pointer[char]
-        if trc_mkfifo(pp, mode) < 0:
-            mut e = _ipc_error()
-            raise(e)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_mkfifo(pp, mode) < 0:
+                mut e = _ipc_error()
+                raise(e)
 
     # Opening for reading blocks until a writer opens the FIFO (and vice versa).
     pub def open_read(path: str) throws str -> PipeEnd:
         mut p = _ipc_cstr(path)
         mut pp = p as Pointer[char]
-        mut fd = trc_fd_open(pp, 0, 0)
+        mut fd: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            fd = trc_fd_open(pp, 0, 0)
         if fd < 0:
             mut e = _ipc_error()
             raise(e)
@@ -117,7 +134,10 @@ extend Fifo:
     pub def open_write(path: str) throws str -> PipeEnd:
         mut p = _ipc_cstr(path)
         mut pp = p as Pointer[char]
-        mut fd = trc_fd_open(pp, 1, 0)
+        mut fd: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            fd = trc_fd_open(pp, 1, 0)
         if fd < 0:
             mut e = _ipc_error()
             raise(e)
@@ -126,6 +146,8 @@ extend Fifo:
     pub def remove(path: str) throws str:
         mut p = _ipc_cstr(path)
         mut pp = p as Pointer[char]
-        if trc_unlink_path(pp) < 0:
-            mut e = _ipc_error()
-            raise(e)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_unlink_path(pp) < 0:
+                mut e = _ipc_error()
+                raise(e)

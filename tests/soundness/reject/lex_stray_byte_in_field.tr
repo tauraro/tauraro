@@ -1,0 +1,11 @@
+# EXPECT: [LEX-2]
+# Nightly tokfuzz: a stray byte between a field name and its type was skipped, so the field
+# became an int and a str store into it reached the C compiler.
+class C:
+    pub n: int
+    pub name√ str
+def main():
+    mut c = C()
+    c.n = 1
+    c.name = "c" + c.n.to_str()
+    print(c.name)

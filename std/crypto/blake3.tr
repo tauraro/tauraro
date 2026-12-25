@@ -26,7 +26,9 @@ def _b3(mode: int, key: str, data: str, outlen: int) -> str:
     mut p = _cn_alloc(n)
     mut kp = key as Pointer[char]
     mut dp = data as Pointer[char]
-    trc_blake3(mode, kp, key.len(), dp, data.len(), p, n)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_blake3(mode, kp, key.len(), dp, data.len(), p, n)
     return _cn_take(p, n)
 
 pub class Blake3:
@@ -67,7 +69,9 @@ extend Blake3Stream:
         mut s = Blake3Stream()
         s._st = _cn_alloc(trc_blake3_state_size())
         mut kp = key as Pointer[char]
-        trc_blake3_begin(s._st, mode, kp, key.len())
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_blake3_begin(s._st, mode, kp, key.len())
         s._live = true
         return s
 
@@ -82,13 +86,17 @@ extend Blake3Stream:
     pub def update(self, data: str):
         if not self._live: return
         mut dp = data as Pointer[char]
-        trc_blake3_update(self._st, dp, data.len())
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_blake3_update(self._st, dp, data.len())
 
     pub def finish(self, outlen: int) -> str:
         mut n = outlen
         if n < 0: n = 0
         mut p = _cn_alloc(n)
-        if self._live: trc_blake3_finish(self._st, p, n)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if self._live: trc_blake3_finish(self._st, p, n)
         return _cn_take(p, n)
 
     pub def finish_hex(self) -> str:

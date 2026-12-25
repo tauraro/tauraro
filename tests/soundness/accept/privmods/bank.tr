@@ -1,0 +1,29 @@
+# Helper module for the privacy accept tests (not a test itself).
+pub class Acct:
+    bal: int
+    pub owner: str
+
+extend Acct:
+    pub def init(owner: str) -> Acct:
+        mut a = Acct()
+        a.bal = 0
+        a.owner = owner
+        return a
+    pub def deposit(self, n: int):
+        if n > 0: self.bal = self.bal + n
+    pub def balance(self) -> int:
+        return self.bal
+    def audit(self) -> int:
+        return self.bal
+
+class Ledger:
+    pub n: int
+
+def secret() -> int:
+    return 42
+
+pub def open_fn() -> int:
+    return 1
+
+mut total = 0
+pub mut visible_total = 0

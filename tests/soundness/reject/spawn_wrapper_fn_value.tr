@@ -1,0 +1,18 @@
+# EXPECT: [T-8]
+# Roadmap 3.2: a user-written spawn wrapper inherits the thread-safety rule. `run_bg`'s parameter is
+# run on another thread, so every caller must pass a function that touches no unsynchronised global;
+# `bump` writes `counter`.
+from std.async.thread import Thread
+mut counter = 0
+def bump() -> void:
+    counter = counter + 1
+def quiet() -> void:
+    pass
+def run_bg(f: def() -> void) -> Thread:
+    return Thread.spawn(f)
+def main():
+    mut t1 = run_bg(quiet)
+    t1.join()
+    mut t2 = run_bg(bump)
+    t2.join()
+    print(counter)

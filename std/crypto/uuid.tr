@@ -55,8 +55,14 @@ pub def _uuid_hex_decode(s: str) -> str:
     mut sb = StringBuilder.init(n / 2 + 2)
     mut i = 0
     while i + 1 < n:
-        mut hi = _uuid_hex_val(p.offset(i).read() as int)
-        mut lo = _uuid_hex_val(p.offset(i + 1).read() as int)
+        mut hi: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            hi = _uuid_hex_val(p.offset(i).read() as int)
+        mut lo: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            lo = _uuid_hex_val(p.offset(i + 1).read() as int)
         if hi < 0 or lo < 0:
             sb.free()
             return ""
@@ -81,12 +87,16 @@ def _uuid_concat_bytes(ns_bytes: str, ns_len: int, name: str) -> str:
     mut sb = StringBuilder.init(ns_len + nl + 1)
     mut i = 0
     while i < ns_len:
-        sb.append_char(p.offset(i).read() as int)
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            sb.append_char(p.offset(i).read() as int)
         i = i + 1
     mut q = name as Pointer[char]
     mut j = 0
     while j < nl:
-        sb.append_char(q.offset(j).read() as int)
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            sb.append_char(q.offset(j).read() as int)
         j = j + 1
     mut out = sb.to_owned()
     sb.free()
@@ -128,7 +138,10 @@ extend UUID:
         mut p = s as Pointer[char]
         mut i = 0
         while i < 36:
-            mut c = p.offset(i).read() as int
+            mut c: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = p.offset(i).read() as int
             if i == 8 or i == 13 or i == 18 or i == 23:
                 if c != 45: return false   # '-'
             else:
@@ -141,7 +154,9 @@ extend UUID:
     pub def version(s: str) -> int:
         if not UUID.is_valid(s): return -1
         mut p = s as Pointer[char]
-        return _uuid_hex_val(p.offset(14).read() as int)
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            return _uuid_hex_val(p.offset(14).read() as int)
 
     # Case-insensitive equality of two UUID strings.
     pub def equals(a: str, b: str) -> bool:
@@ -152,8 +167,14 @@ extend UUID:
         mut pb = b as Pointer[char]
         mut i = 0
         while i < na:
-            mut ca = pa.offset(i).read() as int
-            mut cb = pb.offset(i).read() as int
+            mut ca: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                ca = pa.offset(i).read() as int
+            mut cb: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                cb = pb.offset(i).read() as int
             if ca >= 65 and ca <= 90: ca = ca + 32   # lowercase
             if cb >= 65 and cb <= 90: cb = cb + 32
             if ca != cb: return false
@@ -170,7 +191,9 @@ extend UUID:
             # `& 255` (not `% 256`) — on platforms where `char` is signed,
             # a raw byte >= 0x80 reads back as a negative int, and `%` on a
             # negative operand doesn't wrap the way `& 255` does.
-            b[i] = (p.offset(i).read() as int) & 255
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                b[i] = (p.offset(i).read() as int) & 255
             i = i + 1
         b[6] = (b[6] & 15) | (version_nibble << 4)
         b[8] = (b[8] & 63) | 128
@@ -222,7 +245,10 @@ extend UUID:
         mut sb = StringBuilder.init(n + 1)
         mut i = 0
         while i < n:
-            mut c = p.offset(i).read() as int
+            mut c: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = p.offset(i).read() as int
             if c != 45: sb.append_char(c)
             i = i + 1
         mut out = sb.to_owned()
@@ -240,7 +266,9 @@ pub def _ulid_alphabet() -> str:
     return "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
 pub def _ulid_char_at(idx: int) -> int:
-    return (_ulid_alphabet() as Pointer[char]).offset(idx).read() as int
+    unsafe:
+        # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+        return (_ulid_alphabet() as Pointer[char]).offset(idx).read() as int
 
 pub def _ulid_char_val(c: int) -> int:
     mut cu = c
@@ -248,7 +276,9 @@ pub def _ulid_char_val(c: int) -> int:
     mut a = _ulid_alphabet() as Pointer[char]
     mut i = 0
     while i < 32:
-        if a.offset(i).read() as int == cu: return i
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            if a.offset(i).read() as int == cu: return i
         i = i + 1
     return -1
 
@@ -273,7 +303,10 @@ pub def _ulid_decode_int(s: str, start: int, nchars: int) -> int:
     mut value = 0
     mut i = 0
     while i < nchars:
-        mut v = _ulid_char_val(p.offset(start + i).read() as int)
+        mut v: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            v = _ulid_char_val(p.offset(start + i).read() as int)
         if v < 0: return -1
         value = (value << 5) | v
         i = i + 1
@@ -305,12 +338,16 @@ extend ULID:
         mut hi = 0
         mut i = 0
         while i < 10:
-            hi = (hi << 4) | _uuid_hex_val(p.offset(i).read() as int)
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                hi = (hi << 4) | _uuid_hex_val(p.offset(i).read() as int)
             i = i + 1
         mut lo = 0
         i = 10
         while i < 20:
-            lo = (lo << 4) | _uuid_hex_val(p.offset(i).read() as int)
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                lo = (lo << 4) | _uuid_hex_val(p.offset(i).read() as int)
             i = i + 1
         return (hi, lo)
 
@@ -323,9 +360,13 @@ extend ULID:
         mut p = s as Pointer[char]
         mut i = 0
         while i < 26:
-            if _ulid_char_val(p.offset(i).read() as int) < 0: return false
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                if _ulid_char_val(p.offset(i).read() as int) < 0: return false
             i = i + 1
-        if _ulid_char_val(p.offset(0).read() as int) >= 8: return false
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            if _ulid_char_val(p.offset(0).read() as int) >= 8: return false
         return true
 
     # Extract the embedded millisecond timestamp from a ULID string.

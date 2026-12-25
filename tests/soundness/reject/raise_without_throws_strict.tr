@@ -1,0 +1,10 @@
+# EXPECT: [F-7]
+# Roadmap 4.4: under --strict a `raise` that can leave the function needs `throws E`
+# in the signature (or `panic(msg)` for an unrecoverable error).
+def half(n: int) -> int:
+    if n % 2 != 0:
+        raise("odd")
+    return n / 2
+
+def main():
+    print(half(4))

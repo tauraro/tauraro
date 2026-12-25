@@ -1,0 +1,9 @@
+# EXPECT: [U-3]
+# Roadmap 2.6: an unsafe def can only be called inside unsafe: (or another unsafe def).
+unsafe def peek(p: Pointer[int], i: int) -> int:
+    return p.offset(i).read()
+def main():
+    mut p: Pointer[int] = Pointer[int](0)
+    unsafe:
+        p = alloc[int](2)
+    print(peek(p, 0))

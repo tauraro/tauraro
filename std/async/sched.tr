@@ -255,7 +255,7 @@ def parse_cron(expr: str) throws str -> Job:
 # True if `dt` (current wall-clock moment) matches every field of the job's
 # cron spec. day-of-week uses DateTime.isoweekday() (0=Sunday..6=Saturday,
 # C tm_wday convention) and additionally accepts 7 as Sunday.
-def _cron_matches(j: Job, dt: DateTime) -> bool:
+def _cron_matches(j: ref Job, dt: DateTime) -> bool:
     if not j.cron_min.matches(dt.minute): return false
     if not j.cron_hour.matches(dt.hour): return false
     if not j.cron_dom.matches(dt.day): return false

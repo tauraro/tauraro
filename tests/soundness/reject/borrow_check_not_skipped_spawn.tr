@@ -1,0 +1,16 @@
+# EXPECT: [B-1]
+# Roadmap 0.2: functions containing `spawn` / `task_group` are borrow-checked too
+# (they used to be skipped under --strict).
+class Counter:
+    pub n: int
+    pub def bump(self):
+        self.n = self.n + 1
+def work(k: int):
+    print(k)
+async def main():
+    mut counter = Counter()
+    cb: ref Counter = counter
+    task_group:
+        spawn work(1)
+    counter.bump()
+    print(cb.n)

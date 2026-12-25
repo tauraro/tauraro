@@ -41,12 +41,17 @@ extend Dir:
         if handle as int == 0:
             return entries
         while true:
-            mut name = _tr_readdir(handle)
+            mut name: str = ""
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                name = _tr_readdir(handle)
             if name == "":
                 break
             if name != "." and name != "..":
                 entries.push(name)
-        _tr_closedir(handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_closedir(handle)
         return entries
 
     # Return the number of entries (excluding "." and "..").

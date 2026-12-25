@@ -14,20 +14,36 @@ These operations are quarantined behind the `unsafe:` keyword. Every `unsafe:` b
 doing pointer arithmetic (`.offset()`) outside an `unsafe:` block is a compile error
 `[P-2]` **on by default** — you don't need `--strict`. Together with ARC (no
 use-after-free / double-free), bounds-checked indexing, and immutable-by-default
-bindings, this means an *ordinary* Tauraro program is memory-safe with no flags at
-all: the **only** path to undefined behavior is an explicit `unsafe:` block. That is
-the same contract as Rust — reached with **zero lifetime annotations**.
+bindings, this means an *ordinary* Tauraro program is designed to be memory-safe
+with no flags at all: the intended **only** path to undefined behavior is an explicit
+`unsafe:` block. That is the same contract as Rust — reached with **zero lifetime
+annotations**. The places where the implementation does not yet meet that contract
+are listed in [Known Soundness Gaps](advanced/10_known_soundness_gaps.md).
 
-**`--strict` mode** adds the leak/allocation guarantees on top: using `alloc` or
-`dealloc` outside an `unsafe:` block becomes `[U-1]`, and `[S-2]` rejects
-strong-ownership cycles — so a `--strict` program that compiles is provably
-leak-free as well as memory-safe.
+Manual allocation is also contained by default: `alloc`/`dealloc` outside an
+`unsafe:` block is `[U-1]` in every build. **`--strict` mode** adds `[S-2]`, which
+rejects strong-ownership cycles (the main source of ARC leaks), plus the
+borrow/region/move checks.
 
-> **`# @trusted` pragma.** The compiler's own source and the standard library are
-> marked `# @trusted` at the top of the module, which exempts them from `[P-2]` —
+Creating or converting a pointer is *not* an unsafe operation — `&x`, `x as
+Pointer[T]`, `p as usize` and `addr as Pointer[T]` compile anywhere, as in Rust
+(`&raw const x`, `addr as *const T`). Only *using* the pointer (`read`, `write`,
+`offset`, indexing) needs `unsafe:`.
+
+> **`# @trusted` pragma.** The compiler's own source is marked `# @trusted` at the
+> top of each module, and the standard library is trusted by its path; both are
+> exempt from `[P-2]` —
 > they *are* the audited unsafe core that implements the safe abstractions. User
 > code never needs `@trusted`; reach for a safe type (`List[T]`, `str`, `StrView`)
 > instead.
+>
+> The pragma is honoured **only** for modules under the `std/` directory and the
+> compiler's own `src/` / `tools/` directories of a Tauraro tree (the directory that
+> holds `runtime/tauraro_rt.h`). In any other module it is ignored with the warning
+> `[U-2]`, so the module keeps `[P-2]` and the `--strict` checks. To vouch for a
+> module of your own explicitly, pass `--allow-trusted=<module>` (the dotted import
+> path, or the root file's name); the build prints a `note:` naming every module
+> trusted this way, so the trust boundary stays visible and auditable.
 
 ---
 
@@ -61,17 +77,27 @@ unsafe:
 print(f"y = {y}, x = {x}")     # y = 42, x = 100
 ```
 
-**Operations that require `unsafe:`:**
+An `unsafe:` body is a block, like the body of an `if`: a name declared inside it (`p` above)
+ends with the block, and using it afterwards is `[N-3]`. Declare a variable before the block
+and assign it inside when the value is needed later (`mut n = 0` then `unsafe: n = c_call(buf)`).
+
+**Operations that require `unsafe:`** (an error outside it in every build):
 
 | Operation | Why unsafe |
 |-----------|-----------|
-| `&x` address-of | Produces a raw pointer that ownership tracking cannot follow |
-| `p.read()` | May access freed or invalid memory — outside `unsafe:` this is `[P-2]` (**default-on**) |
+| `p.read()` | May access freed or invalid memory — outside `unsafe:` this is `[P-2]` |
 | `p.write(v)` | May corrupt memory — outside `unsafe:` this is `[P-1]` |
-| `p.offset(n)` | May produce an out-of-bounds pointer — outside `unsafe:` this is `[P-2]` (**default-on**) |
-| `alloc[T](n)` | Bypasses automatic memory management |
-| `dealloc(ptr)` | Bypasses ownership tracking |
+| `p.offset(n)` | May produce an out-of-bounds pointer — outside `unsafe:` this is `[P-2]` |
+| `alloc[T](n)` | Bypasses automatic memory management — outside `unsafe:` this is `[U-1]` |
+| `dealloc(ptr)` | Bypasses ownership tracking — outside `unsafe:` this is `[U-1]` |
 | `asm(...)` | Emits arbitrary machine instructions with side effects |
+
+**Allowed anywhere, but unchecked** (they only *produce* a pointer; nothing is
+dereferenced until a `read`/`write`/`offset` inside `unsafe:`):
+
+| Operation | Note |
+|-----------|------|
+| `&x` address-of | Produces a raw pointer that ownership tracking cannot follow |
 | `x as Pointer[T]` | Reinterprets the value as a pointer — no type safety |
 
 **What remains safe inside `unsafe:`:**
@@ -109,12 +135,60 @@ unsafe:
     buf.offset(i).read()    # why is i in bounds? nobody knows
 ```
 
+### Bounds-checked access: `Span[T]`
+
+`Pointer[T].offset(i)` with a non-literal index is not range-checked in release builds,
+because a bare pointer does not know how long its block is. When you know the length,
+wrap the block in `std.collections.span.Span[T]` (`Span[int].init(p, n)`): `get`, `set`
+and `sub(lo, hi)` are checked against `n` in every build and abort with a clear message.
+
 ### Best Practices
 
 1. Keep `unsafe:` blocks as small as possible — just the raw operation, nothing else.
 2. Add a `# SAFETY:` comment to every `unsafe:` block explaining the invariant you are upholding.
 3. Wrap unsafe code in a class with a safe public API so callers never see `unsafe:`.
 4. Never use pointer arithmetic to iterate collections — use `List[T]` with index access instead.
+
+---
+
+## `unsafe def`: Functions With Unchecked Preconditions
+
+A safe method that wraps an `unsafe:` block promises that *no* argument can make it misbehave.
+When a function instead relies on its caller (an index already checked, a pointer known to be
+live), declare it `unsafe def`. Two rules follow, both on in every build:
+
+- The body of an `unsafe def` is an `unsafe:` context: raw pointer operations need no inner block.
+- Every call of an `unsafe def` — and every use of it as a function value — must be inside
+  `unsafe:` or inside another `unsafe def`. Otherwise the compiler reports `[U-3]`.
+
+```python
+class Buf:
+    pub ptr: Pointer[int]
+    pub n: int
+
+extend Buf:
+    # SAFETY contract: 0 <= i < self.n.
+    pub unsafe def get_unchecked(self, i: int) -> int:
+        return self.ptr.offset(i).read()
+
+    pub def get(self, i: int) -> int:
+        if i < 0 or i >= self.n:
+            return -1
+        unsafe:
+            # SAFETY: i was checked against n above.
+            return self.get_unchecked(i)
+
+def main():
+    ...
+    b.get_unchecked(2)          # [U-3]: the caller must vouch for the index
+    unsafe:
+        b.get_unchecked(2)      # OK: the unsafe: block is the caller's promise
+```
+
+Write the precondition as a `# SAFETY contract:` comment above the `unsafe def`, and a `# SAFETY:`
+comment at each call explaining why it holds. `unsafe def` is Rust's `unsafe fn`: the keyword moves
+the proof obligation from the function to its callers, and `unsafe:` stays the single place where
+such obligations are discharged.
 
 ---
 
@@ -302,7 +376,7 @@ Use the class wrapper pattern above to avoid this.
 
 1. Always pair `alloc` and `dealloc` in the same function, or wrap them in a class `init`/`drop` pair.
 2. Zero-initialize with `alloc` (it is always zero-filled); never assume random bytes.
-3. Under `--strict`, `alloc` outside `unsafe:` is error `[U-1]`.
+3. `alloc`/`dealloc` outside `unsafe:` is error `[U-1]` (in every build).
 
 ---
 
@@ -610,9 +684,94 @@ unsafe:
 3. **Wrap in safe abstractions.** Put `unsafe:` inside class methods; callers see a safe API.
 4. **Always match `alloc` with `dealloc`.** Use the class wrapper pattern for any non-trivial allocation.
 5. **Null-check C pointers.** Never dereference a pointer returned from C without checking for null.
-6. **Use `--strict`.** Under `--strict`, `alloc` outside `unsafe:` is error `[U-1]`.
+6. **Use `--strict`.** It adds the borrow/region/move checks and `[S-2]` cycle rejection on top of the default `[P-1]`/`[P-2]`/`[U-1]` containment.
 7. **Audit with search.** Find all unsafe usage in a project by searching for the literal string `unsafe:`.
 
 ---
 
 Next: [Modules →](15_modules.md)
+
+---
+
+## Undefined Behaviour and the `@trusted` Contract
+
+Safe Tauraro code (outside `unsafe:`, `unsafe def` and trusted modules) cannot cause undefined
+behaviour, except through the open entries of
+[Known Soundness Gaps](advanced/10_known_soundness_gaps.md). Code that can reach the operations
+below must make sure they never happen. **Undefined behaviour** is:
+
+1. Reading or writing through a `Pointer[T]` that is null, dangling (its `alloc` block was
+   `dealloc`'d, or it points at a local whose function returned), or outside the block it points into.
+2. `dealloc` of a pointer that did not come from `alloc`, or of the same block twice.
+3. Reading memory as a type it does not hold (`as` casts between unrelated pointer types,
+   uninitialised memory read as a class reference, `str` or collection).
+4. Breaking the ARC invariants: storing a class, `str` or collection reference into raw memory
+   without a retain, releasing one the code does not own, or freeing a value that is still referenced.
+5. A data race: two threads touching the same raw memory or plain (non-atomic, unlocked) object
+   field at the same time, at least one of them writing.
+6. Calling a C function in a way its contract forbids (wrong argument types, a callback that outlives
+   its environment, a buffer shorter than the length passed), or unwinding a panic through C frames.
+7. Calling an `unsafe def` when its documented precondition does not hold.
+8. Inline `asm` that breaks the calling convention, clobbers registers it does not declare, or
+   violates any of the rules above.
+
+**What trusted code must uphold.** The standard library and the compiler's own modules are
+*trusted*: their functions are exempt from `[P-2]`/`[P-5]` and from the `--strict` checks (a
+`# @trusted` pragma elsewhere is honoured only with `--allow-trusted=<module>`). Being trusted is a
+promise, not a licence. Every public function of a trusted module must:
+
+- never cause any of the undefined behaviour above, **for every argument a safe caller can
+  pass** — including empty collections, out-of-range indices, negative counts, aliased arguments
+  (`f(xs, xs)`) and values shared with other threads through `Shared`/`Mutex`;
+- check every precondition it does not state in its signature, and panic (or return an error)
+  instead of relying on the caller; a precondition the caller must uphold makes it an `unsafe def`;
+- leave every value it returns or stores fully initialised and correctly refcounted, so the ARC
+  floor holds for the caller;
+- keep a `Sendable`/`UnsafeSendable` claim true: a type it marks as safe to share is actually
+  synchronised;
+- keep its raw-pointer code small and local, ideally in `unsafe def` cores whose preconditions
+  are written down, wrapped by safe functions that check them.
+
+The std strict-clean metric (`scripts/std_strict_metric.sh`) checks each std module as user code
+under `--strict`; the modules that pass no longer rely on trust at all.
+
+---
+
+## What `unsafe:` Does and Does Not Check
+
+Inside `unsafe:` you take over the guarantees the compiler gives everywhere else. Precisely:
+
+**Checked at compile time (even inside `unsafe:`)**
+- `[M-6]` use / double `dealloc`, followed through aliases, branches, loops, field paths and calls to
+  functions that `dealloc` a parameter.
+- `[L-1]` returning, or storing into a parameter / field / global / container, the address of a local.
+- `[P-3]` a pointer that is certainly null being dereferenced; a constant `offset`/index outside a literal
+  `alloc[T](n)` block (the constant may be a literal or a local that is definitely a known constant here,
+  e.g. `n = 5; p.offset(n)`; an interior pointer `q = p.offset(2)` is tracked with the elements left); `dealloc` of a stack address or null; a negative literal `alloc` count.
+- `[P-4]` (warning) an `alloc` block that leaks on some path.
+- `[P-2]` `*p`, `p[i]`, `p + n`, `.read()`, `.offset()` and `p.field` outside `unsafe:`.
+
+**Checked at run time**
+- Release builds (default): nothing. `Pointer[T]` index/`offset`/`read`/`write` are plain C pointer operations.
+  An out-of-range or freed access is undefined behaviour; a crash prints
+  `tauraro: fatal: invalid memory access ...` (or `stack overflow` for runaway recursion).
+- `--checked-pointers` (also implied by `--strict`, or set `TAURARO_PTR_CHECK=1`): the same range check on
+  `p[i]` / `p.offset(k)` / `p.read()` / `p.write(v)` as `--debug`, in an optimised release build and without AddressSanitizer. Every
+  `alloc[T](n)` block is recorded in a table, so each access costs a hash lookup (interior pointers a
+  scan); an out-of-range access prints `raw pointer ... out of bounds` and traps. Pointers into memory the
+  table does not know (stack, globals, C-owned) stay unchecked. Not available on Windows or bare-metal.
+- `--debug` builds (AddressSanitizer + UBSan): every `p[i]`, `p.offset(k)`, `p.read()` and `p.write(v)` is
+  checked against the `alloc` block `p` points into (interior pointers such as `p.offset(2)` are resolved
+  to their block through a page index, on every platform) (`raw pointer ... out of bounds`).
+  Provenance is checked too: a pointer into a block that `dealloc` already released aborts with
+  `... that dealloc already released (use after dealloc ...)`; a second `dealloc` of a block reports
+  `(double dealloc)`, and `dealloc` of a pointer into the middle of a block reports that `dealloc` needs the
+  block's base pointer. ASan additionally traps use-after-free, double free and heap-buffer-overflow on
+  every read/write. Leaks are reported at exit. The same builds run the UB oracle for elided borrows (see
+  [the safety spec](advanced/09_safety_spec.md)); `--ub-oracle` turns on all of these checks without
+  the sanitizers, except the use-after-dealloc and double-dealloc reports, which need ASan's quarantine.
+
+**Never checked (your responsibility)**
+- Offsets computed at run time when the pointer is not into a heap `alloc` block (stack, global, `List`
+  data, memory from C), pointer type punning via `as`, aliasing between a `Pointer` and a live `List`
+  buffer that is later resized, data races on raw memory, and the lifetime of memory owned by C code.

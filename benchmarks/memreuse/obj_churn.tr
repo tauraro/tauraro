@@ -1,0 +1,26 @@
+# 7D: allocate and drop one small class instance per iteration.
+from std.sys.time import Clock
+extern "C":
+    def _tr_int_to_str(n: int) -> str
+
+class Point:
+    pub x: int
+    pub y: int
+
+def mk(x: int, y: int) -> Point:
+    mut p = Point()
+    p.x = x
+    p.y = y
+    return p
+
+def main():
+    mut clock = Clock.init()
+    mut total = 0
+    mut i = 0
+    while i < 30000000:
+        mut p = mk(i, i + 1)
+        total = total + p.x + p.y
+        i = i + 1
+    mut ms = clock.elapsed_ms()
+    print(total)
+    print("TIME_MS:" + _tr_int_to_str(ms))

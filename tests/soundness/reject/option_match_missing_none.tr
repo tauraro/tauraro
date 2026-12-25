@@ -1,0 +1,9 @@
+# EXPECT: [E-1]
+# A match on Option must cover None (or have `case _:`).
+def g(o: Option[int]) -> int:
+    match o:
+        case Option.Some(v):
+            return v
+    return -1
+def main():
+    print(g(Option.None))

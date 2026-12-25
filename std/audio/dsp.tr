@@ -19,7 +19,7 @@ from std.math.dsp import hann, spectrogram, welch_window, Spectrogram, Psd, Biqu
 extern "C":
     def sqrt(x: float) -> float
 
-def _channel(buf: AudioBuffer, c: int) -> List[float]:
+def _channel(buf: ref AudioBuffer, c: int) -> List[float]:
     mut n = buf.frames()
     mut out = fft_zeros(n)
     mut i = 0
@@ -28,7 +28,7 @@ def _channel(buf: AudioBuffer, c: int) -> List[float]:
         i = i + 1
     return out
 
-def _put_channel(buf: AudioBuffer, c: int, xs: List[float]):
+def _put_channel(buf: mut ref AudioBuffer, c: int, xs: List[float]):
     mut i = 0
     while i < len(xs):
         buf.samples[i * buf.channels + c] = xs[i]
@@ -62,7 +62,7 @@ pub class AudioDsp:
 
 extend AudioDsp:
     # Mono mix-down as a plain signal.
-    pub def mono_samples(buf: AudioBuffer) -> List[float]:
+    pub def mono_samples(buf: ref AudioBuffer) -> List[float]:
         mut m = buf.to_mono()
         return m.samples
 
@@ -109,7 +109,7 @@ extend AudioDsp:
         return welch_window(x, buf.sample_rate as float, hann(n, false), n / 2, n, true, "density")?
 
     # Run a biquad over every channel (fresh state per channel).
-    pub def biquad(buf: AudioBuffer, bq: Biquad) -> AudioBuffer:
+    pub def biquad(buf: ref AudioBuffer, bq: Biquad) -> AudioBuffer:
         mut out = buf.copy()
         mut c = 0
         while c < buf.channels:

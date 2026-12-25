@@ -42,7 +42,9 @@ extend Buffer[T]:
     # Upload a host Vec[T] into a fresh device buffer.
     pub def from_vec(v: Vec[T]) -> Buffer[T]:
         mut b = Buffer[T].alloc(v.len)
-        _tr_gpu_h2d(b.handle, v.data, v.len * sizeof(T))
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_gpu_h2d(b.handle, v.data, v.len * sizeof(T))
         return b
 
     # True when the underlying allocation succeeded.
@@ -51,31 +53,45 @@ extend Buffer[T]:
 
     # Copy `n` elements from a host raw pointer into this device buffer.
     pub def copy_from_ptr(self, src: Pointer[T], n: int):
-        _tr_gpu_h2d(self.handle, src as Pointer[char], n * sizeof(T))
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_gpu_h2d(self.handle, src as Pointer[char], n * sizeof(T))
 
     # Copy `n` elements from this device buffer into a host raw pointer.
     pub def copy_to_ptr(self, dst: Pointer[T], n: int):
-        _tr_gpu_d2h(self.handle, dst as Pointer[char], n * sizeof(T))
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_gpu_d2h(self.handle, dst as Pointer[char], n * sizeof(T))
 
     # Upload every element of a host Vec[T] (clamped to this buffer's size).
     pub def upload(self, v: Vec[T]):
-        _tr_gpu_h2d(self.handle, v.data, v.len * sizeof(T))
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_gpu_h2d(self.handle, v.data, v.len * sizeof(T))
 
     # Download this buffer's contents into a fresh host Vec[T].
     pub def download(self) -> Vec[T]:
         mut v = Vec[T].init(self.len)
         v.len = self.len
-        _tr_gpu_d2h(self.handle, v.data, self.len * sizeof(T))
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_gpu_d2h(self.handle, v.data, self.len * sizeof(T))
         return v
 
     # Set every byte of the buffer to `val` (like C memset).
     pub def fill_bytes(self, val: int):
-        _tr_gpu_memset(self.handle, val, self.len * sizeof(T))
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_gpu_memset(self.handle, val, self.len * sizeof(T))
 
     # Allocated size in bytes.
     pub def byte_size(self) -> int:
-        return _tr_gpu_buffer_size(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_gpu_buffer_size(self.handle)
 
     # Release the device allocation.
     pub def free(self):
-        _tr_gpu_free(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_gpu_free(self.handle)

@@ -1,0 +1,8 @@
+# EXPECT: [E-5]
+# Nightly-fuzz-found (badprog seed 207911496): a str read from an RwLock plus an int literal
+# reached the C compiler as a late C-1 error.
+def main():
+    mut rw: RwLock[str] = RwLock.init("x")
+    s = rw.read()
+    rw.read_unlock()
+    rw.write_set(s + 42)

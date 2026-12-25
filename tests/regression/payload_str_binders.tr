@@ -1,0 +1,56 @@
+# tests/regression/payload_str_binders.tr
+# A named `str` payload binder of a Result / Option match (`case Result.Ok(s)`) borrows the
+# box's string (like a parameter: storing or returning it retains), so it is no longer leaked;
+# an Option[str] local bound to a function or method whose every return is None / Some(..)
+# owns the fresh box and releases it at scope exit. Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+pub class Names:
+    pub first: str
+
+extend Names:
+    pub def find(self, k: int) -> Option[str]:
+        if k > 0:
+            return Option.Some(self.first)
+        return Option.None()
+
+def mk(n: int) -> Result[str, str]:
+    if n > 0:
+        return Ok("v" + str(n))
+    return Err("e" + str(n))
+
+def mo(n: int) -> Option[str]:
+    if n > 0:
+        return Option.Some("o" + str(n))
+    return Option.None()
+
+def res_len(n: int) -> int:
+    mut r = mk(n)
+    match r:
+        case Result.Ok(s): return s.len()
+        case Result.Err(e): return 0 - e.len()
+
+def opt_keep(n: int) -> str:
+    mut o = mo(n)
+    match o:
+        case Option.Some(s): return s
+        case Option.None: return "none"
+
+def method_opt(nm: Names, k: int) -> int:
+    mut o = nm.find(k)
+    match o:
+        case Option.Some(s): return s.len()
+        case Option.None: return -1
+
+def main():
+    mut t = TestRunner.init("payload_str_binders")
+    t.assert_eq_int(res_len(12), 3, "Ok binder")
+    t.assert_eq_int(res_len(-4), -3, "Err binder")
+    t.assert_eq_str(opt_keep(5), "o5", "returned binder retained")
+    t.assert_eq_str(opt_keep(0), "none", "None arm")
+    mut nm = Names()
+    nm.first = "ann" + str(1)
+    t.assert_eq_int(method_opt(nm, 1), 4, "method Option[str]")
+    t.assert_eq_int(method_opt(nm, 0), -1, "method None")
+    t.assert_eq_str(nm.first, "ann1", "field intact")
+    t.summary()

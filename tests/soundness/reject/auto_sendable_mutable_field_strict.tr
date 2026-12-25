@@ -1,0 +1,15 @@
+# EXPECT: [T-3]
+# Roadmap 3.1: a class with only Sendable fields is Sendable without `implements Sendable`
+# (structural, like Rust's auto traits) -- and under --strict it is held to the same rule as a
+# declared one: a plain field written after construction is unsynchronised shared mutable state.
+class Stats:
+    pub hits: int
+def bump(s: Shared[Stats]) -> void:
+    s.hits = s.hits + 1
+async def main():
+    mut s0 = Stats()
+    s0.hits = 0
+    shared s = s0
+    task_group:
+        spawn bump(s.clone())
+    print("done")

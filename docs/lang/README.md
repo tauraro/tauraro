@@ -38,6 +38,8 @@ Every core doc covers: **What it is → When to use it → How it works → Comm
 | 22 | [Compiling, Backends & Cross-Compilation](22_compiling_and_cross_compilation.md) | `--backend c/llvm/native`, `--target` (Linux/Windows/macOS/ARM/RISC-V/WASM/bare-metal), the bundled zig toolchain, `--static`, `--no-heap`, full CLI reference |
 | 23 | [Casting with `as`](23_casting_with_as.md) | Every `as` cast case (numbers, `str`↔`Pointer[char]`, pointer↔pointer, pointer↔`usize`, `Pointer[void]`, callbacks, MMIO) — required vs recommended, why, and the exact error without it |
 | 24 | [Bindgen: C & C++ bindings](24_bindgen.md) | `tauraroc bindgen` for C and C++ (`-h cpp`); `--pkg` pkg-config auto-discovery; zero-cost auto-linking; std-container / `std::string`/`string_view` / `std::function` mapping; `--export-cpp` (Tauraro→C++); best practices + troubleshooting |
+| 25 | [`tauraroc audit`](25_audit.md) | Unsafe-surface report per module, dependencies included (cargo-geiger style): `unsafe:`, `unsafe def`, `UnsafeSendable`, `@trusted`, FFI, raw pointers; `--json`, `--forbid` |
+| 26 | [Lints](26_lints.md) | `tauraroc lint`: named lints (unused variable/import, shadowing, unreachable code, needless clone, mutable global, unused Result), allow/warn/deny by flag or `# lint:` pragma |
 
 ---
 
@@ -58,6 +60,7 @@ These topics are **optional** for everyday Tauraro development. Normal programs 
 | A9 | [Safety Specification](advanced/09_safety_spec.md) | **Normative**: ARC-floor invariants, what `--strict` proves/elides, how it's verified |
 | A10 | [Macros](advanced/10_macros.md) | `macro def` + `@` — compile-time code generation via f-string templates over an `item` reflection |
 | A11 | [Bare-Metal & Freestanding](advanced/11_bare_metal.md) | The `std`/`--no-std`/`--freestanding` runtime tiers, cross-compilation, `@entry`/`@allocator`/`@output`, `@section`/`@naked`/`@interrupt`, `--emit-ld`, `std/hal/mmio` — MCU firmware & drivers, 100% in Tauraro |
+| A12 | [Known Soundness Gaps](advanced/10_known_soundness_gaps.md) | Every known place where the implementation falls short of the safety spec, with mode and status |
 
 ---
 

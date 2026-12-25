@@ -9,7 +9,7 @@ pub class Stats:
 extend Stats:
     # ── Central tendency ──────────────────────────────────────────────────────
 
-    pub def sum(v: Vec[int]) -> int:
+    pub def sum(v: ref Vec[int]) -> int:
         mut total = 0
         mut i     = 0
         while i < v.len:
@@ -23,7 +23,7 @@ extend Stats:
         return Stats.sum(v) / v.len
 
     # Arithmetic mean as float.
-    pub def mean(v: Vec[int]) -> float:
+    pub def mean(v: ref Vec[int]) -> float:
         if v.len == 0: return 0.0
         return Stats.sum(v) as float / v.len as float
 
@@ -67,7 +67,7 @@ extend Stats:
             i = i + 1
         return best
 
-    pub def max(v: Vec[int]) -> int:
+    pub def max(v: ref Vec[int]) -> int:
         if v.len == 0: return 0
         mut best = v.get(0)
         mut i    = 1

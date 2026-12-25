@@ -1,0 +1,12 @@
+# EXPECT: [E-5]
+# Nightly-fuzz-found: a bare return in a method declared to return a generic class (was a late C-1 error).
+pub class Box[K]:
+    pub v: K
+extend Box[K]:
+    pub def init(v: K) -> Box[K]:
+        mut b = Box[K]()
+        b.v = v
+        return
+def main():
+    mut b = Box.init(1)
+    print(b.v)

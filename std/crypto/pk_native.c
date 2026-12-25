@@ -24,6 +24,19 @@
 #include <stdio.h>
 #include <time.h>
 
+/* TRC_CT_DECLASSIFY(p, n): marks a value derived from secrets as public (a validity check's
+ * outcome, a signature). A no-op except in the constant-time taint check (tests/ct, built
+ * with -DTRC_CT_CHECK under MemorySanitizer). */
+#if defined(TRC_CT_CHECK) && defined(__has_feature)
+#  if __has_feature(memory_sanitizer)
+#    include <sanitizer/msan_interface.h>
+#    define TRC_CT_DECLASSIFY(p, n) __msan_unpoison((p), (n))
+#  endif
+#endif
+#ifndef TRC_CT_DECLASSIFY
+#  define TRC_CT_DECLASSIFY(p, n) ((void)0)
+#endif
+
 typedef uint8_t u8;
 typedef uint32_t u32;
 typedef uint64_t u64;
@@ -501,20 +514,24 @@ static void pt_dbl(const curve* c, jpt* r, const jpt* p) {
     fsub(c, y3, y3, t2);
     memcpy(r->x, x3, sizeof x3); memcpy(r->y, y3, sizeof y3); memcpy(r->z, z3, sizeof z3);
 }
+static void pt_cmov(jpt* r, const jpt* a, int n, u32 cond) {
+    bn_cmov(r->x, a->x, n, cond); bn_cmov(r->y, a->y, n, cond); bn_cmov(r->z, a->z, n, cond);
+}
+/* Constant time (roadmap 5.5): no branch on the operands. The exceptional cases -- either
+ * input at infinity, p == q (doubling), p == -q (the generic formula already gives z = 0) --
+ * are resolved with masked moves, so a scalar multiplication does not reveal where the
+ * scalar's leading zero bits end (the nonce-length leak behind Minerva/TPM-Fail). */
+static u32 bn_zero_mask(const u32* a, int n) { u32 acc = 0; int i; for (i = 0; i < n; i++) acc |= a[i]; return (u32)(((u64)acc - 1) >> 63); }
 static void pt_add(const curve* c, jpt* r, const jpt* p, const jpt* q) {
     u32 z1z1[12], z2z2[12], u1[12], u2[12], s1[12], s2[12], h[12], i[12], j[12], rr[12], v[12], t[12];
-    jpt out; int n = c->nl;
-    if (bn_is_zero(p->z, n)) { *r = *q; return; }
-    if (bn_is_zero(q->z, n)) { *r = *p; return; }
-    fmul(c, z1z1, p->z, p->z); fmul(c, z2z2, q->z, q->z);
-    fmul(c, u1, p->x, z2z2); fmul(c, u2, q->x, z1z1);
-    fmul(c, s1, p->y, q->z); fmul(c, s1, s1, z2z2);
-    fmul(c, s2, q->y, p->z); fmul(c, s2, s2, z1z1);
+    jpt out, dbl, pc = *p, qc = *q; int n = c->nl; u32 pinf, qinf, same;
+    pinf = bn_zero_mask(pc.z, n); qinf = bn_zero_mask(qc.z, n);
+    fmul(c, z1z1, pc.z, pc.z); fmul(c, z2z2, qc.z, qc.z);
+    fmul(c, u1, pc.x, z2z2); fmul(c, u2, qc.x, z1z1);
+    fmul(c, s1, pc.y, qc.z); fmul(c, s1, s1, z2z2);
+    fmul(c, s2, qc.y, pc.z); fmul(c, s2, s2, z1z1);
     fsub(c, h, u2, u1); fsub(c, rr, s2, s1);
-    if (bn_is_zero(h, n)) {
-        if (bn_is_zero(rr, n)) { pt_dbl(c, r, p); return; }
-        memset(r, 0, sizeof *r); return;
-    }
+    same = bn_zero_mask(h, n) & bn_zero_mask(rr, n) & (pinf ^ 1) & (qinf ^ 1);
     fadd(c, i, h, h); fmul(c, i, i, i);
     fmul(c, j, h, i);
     fadd(c, rr, rr, rr);
@@ -522,11 +539,12 @@ static void pt_add(const curve* c, jpt* r, const jpt* p, const jpt* q) {
     fmul(c, out.x, rr, rr); fsub(c, out.x, out.x, j); fsub(c, out.x, out.x, v); fsub(c, out.x, out.x, v);
     fsub(c, t, v, out.x); fmul(c, out.y, rr, t);
     fmul(c, t, s1, j); fadd(c, t, t, t); fsub(c, out.y, out.y, t);
-    fadd(c, t, p->z, q->z); fmul(c, t, t, t); fsub(c, t, t, z1z1); fsub(c, t, t, z2z2); fmul(c, out.z, t, h);
+    fadd(c, t, pc.z, qc.z); fmul(c, t, t, t); fsub(c, t, t, z1z1); fsub(c, t, t, z2z2); fmul(c, out.z, t, h);
+    pt_dbl(c, &dbl, &pc);
+    pt_cmov(&out, &dbl, n, same);
+    pt_cmov(&out, &pc, n, qinf);
+    pt_cmov(&out, &qc, n, pinf);
     *r = out;
-}
-static void pt_cmov(jpt* r, const jpt* a, int n, u32 cond) {
-    bn_cmov(r->x, a->x, n, cond); bn_cmov(r->y, a->y, n, cond); bn_cmov(r->z, a->z, n, cond);
 }
 /* r = k * p, k given as nl limbs (normal form). Double-and-add-always with
  * conditional moves; processes every bit of the field width. */
@@ -551,8 +569,9 @@ static void f_inv(const curve* c, u32* r, const u32* a) {
 }
 /* Jacobian -> affine normal-form big-endian x||y. Returns -1 at infinity. */
 static int pt_to_affine(const curve* c, const jpt* p, u8* x, u8* y) {
-    u32 zi[12], zi2[12], ax[12], ay[12];
-    if (bn_is_zero(p->z, c->nl)) return -1;
+    u32 zi[12], zi2[12], ax[12], ay[12]; int inf = bn_is_zero(p->z, c->nl);
+    TRC_CT_DECLASSIFY(&inf, sizeof inf);     /* a result at infinity only comes from invalid input */
+    if (inf) return -1;
     f_inv(c, zi, p->z);
     fmul(c, zi2, zi, zi);
     fmul(c, ax, p->x, zi2);
@@ -599,7 +618,15 @@ static void pt_gen(const curve* c, jpt* g) {
     memcpy(g->x, c->gx, sizeof g->x); memcpy(g->y, c->gy, sizeof g->y); memcpy(g->z, c->P.one, sizeof g->z);
 }
 /* scalar in [1, n-1]? */
-static int scalar_ok(const curve* c, const u32* k) { return !bn_is_zero(k, c->nl) && bn_cmp(k, c->n, c->nl) < 0; }
+static int scalar_ok(const curve* c, const u32* k) {
+    /* range check of a secret scalar: whether it is valid is public (keys are rejected, RFC 6979 retries) */
+    u32 kc[12]; int ok;
+    memcpy(kc, k, sizeof(u32) * (size_t)c->nl);
+    TRC_CT_DECLASSIFY(kc, sizeof(u32) * (size_t)c->nl);
+    ok = !bn_is_zero(kc, c->nl) && bn_cmp(kc, c->n, c->nl) < 0;
+    pk_wipe(kc, sizeof kc);
+    return ok;
+}
 
 /* hash -> integer mod n (FIPS 186-4 bits2int + reduce) */
 static void hash_to_z(const curve* c, u32* z, const u8* h, size_t hl) {
@@ -678,11 +705,13 @@ static int ecdsa_sign_hash(const curve* c, int alg, const u8* priv, const u8* h,
         rfc6979_k(c, alg, d, h, hl, attempt, k);
         pt_mul(c, &R, k, &G);
         if (pt_to_affine(c, &R, xb, NULL) < 0) continue;
+        TRC_CT_DECLASSIFY(xb, sizeof xb);        /* r is part of the signature */
         bn_from_be(r, c->nl, xb, (size_t)c->bytes);
         { u32 sub[12]; u32 borrow = bn_sub(sub, r, c->n, c->nl); bn_cmov(r, sub, c->nl, borrow == 0); }
         if (bn_is_zero(r, c->nl)) continue;
         scal_inv(c, ki, k);
         scal_mul(c, t, r, d); scal_add(c, t, t, z); scal_mul(c, s, ki, t);
+        TRC_CT_DECLASSIFY(s, sizeof s);          /* s is the signature */
         if (bn_is_zero(s, c->nl)) continue;
         bn_to_be(r_be, (size_t)c->bytes, r, c->nl); bn_to_be(s_be, (size_t)c->bytes, s, c->nl);
         pk_wipe(d, sizeof d); pk_wipe(k, sizeof k); pk_wipe(ki, sizeof ki);
@@ -1518,6 +1547,24 @@ int64_t trc_x509_store_load_system(void* h) {
         fclose(f); free(buf);
         if (total > 0) break;
     }
+#if defined(__APPLE__)
+    /* macOS: /etc/ssl/cert.pem is a stale LibreSSL bundle that lacks roots current sites chain to (CI saw
+     * example.com fail with "no path to a trusted root"). The real trust anchors live in the system
+     * keychain; `security` prints them as PEM on every Mac. Always merge them in; failure is harmless. */
+    {
+        FILE* p = popen("/usr/bin/security find-certificate -a -p /System/Library/Keychains/SystemRootCertificates.keychain 2>/dev/null", "r");
+        if (p) {
+            size_t cap = 1 << 20, len = 0, got; char* pb = (char*)malloc(cap);
+            while (pb && (got = fread(pb + len, 1, cap - len, p)) > 0) {
+                len += got;
+                if (len == cap) { char* nb = (char*)realloc(pb, cap * 2); if (!nb) break; pb = nb; cap *= 2; }
+            }
+            pclose(p);
+            if (pb && len > 0) total += trc_x509_store_add_pem(h, pb, (int64_t)len);
+            free(pb);
+        }
+    }
+#endif
     return total;
 #endif
 }

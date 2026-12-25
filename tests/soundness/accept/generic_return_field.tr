@@ -1,0 +1,37 @@
+# Regression (generic ownership): a bare `return self.field` in a generic class body
+# where T = str (or a class) retains exactly like the non-generic body (it used to
+# skip the retain, so callers over-released the field: ASan heap-use-after-free on
+# the second `get()`, found in std Lazy[str].get()); a generic str field store
+# retains a named value; a `Box[Node]` field store no longer names an undefined
+# `_trdrop_T` (late [ICE]). Generic instances still have no drop glue (they leak),
+# so this runs in the ASan (UAF) corpus, not the LSan one.
+from std.async.lazy import Lazy
+class Node:
+    pub k: int
+class Box[T]:
+    pub v: T
+extend Box[T]:
+    pub def init(v: T) -> Box[T]:
+        mut b = Box[T]()
+        b.v = v
+        return b
+    pub def get(self) -> T:
+        return self.v
+def mk() -> str:
+    return "la" + "zy"
+def main():
+    mut b = Box[str].init("he" + "llo")
+    mut a = b.get()
+    print(a)
+    mut c = b.get()
+    print(c)
+    print(b.get() + "!")
+    mut nb = Box[Node].init(Node())
+    mut n1 = nb.get()
+    n1.k = 3
+    mut n2 = nb.get()
+    print(n2.k)
+    print(b.v)
+    mut lz = Lazy[str].new(mk)
+    print(lz.get() + "!")
+    print(lz.get() + "!")

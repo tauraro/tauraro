@@ -1,0 +1,15 @@
+# EXPECT: [E-5]
+# EXPECT-TEXT: argument 2 of 'Box.init()'
+# `Box[int, str].init(5, 42)`: the constructor's arguments are checked against the written type arguments.
+class Box[K, V]:
+    pub k: K
+    pub v: V
+extend Box[K, V]:
+    pub def init(k: K, v: V) -> Box[K, V]:
+        mut b = Box[K, V]()
+        b.k = k
+        b.v = v
+        return b
+
+def main():
+    mut m = Box[int, str].init(5, 42)

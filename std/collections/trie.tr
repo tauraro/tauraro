@@ -48,56 +48,84 @@ extend Trie[V]:
         t.count = 0
         return t
 
-    # ── Internal: node helpers ──────────────────────────────────────────────
+    # ── Internal: node helpers (unsafe core) ────────────────────────────────
+    # Trie invariant: `root` and every non-null slot of a live node's `children` table point
+    # to a live node made by _new_node (a node and its 256-slot table are freed together, and
+    # only after the parent's slot is cleared). The accessors below rely on it, so they are
+    # `unsafe def`: the caller vouches that `n` is such a live node.
 
     pub def _new_node() -> Pointer[TrieNode[V]]:
-        mut node = _tr_checked_alloc(sizeof(TrieNode[V])) as Pointer[TrieNode[V]]
         mut nn = TrieNode[V]()
-        mut tbl = _tr_checked_alloc(256 * sizeof(Pointer[TrieNode[V]])) as Pointer[Pointer[TrieNode[V]]]
-        mut i = 0
-        while i < 256:
-            unsafe: tbl.offset(i).write(0 as Pointer[TrieNode[V]])
-            i = i + 1
-        nn.children    = tbl
         nn.has_val     = false
         nn.child_count = 0
-        unsafe: node.write(nn)
-        # SAFETY: node is a freshly allocated heap node owned by this trie.
-        unsafe: return node
+        unsafe:
+            # SAFETY: both blocks come fresh from _tr_checked_alloc (which aborts rather than
+            # returning null) with the sizes written here; every child slot is nulled before
+            # the node is published, and the trie owns the node from here on.
+            mut tbl = _tr_checked_alloc(256 * sizeof(Pointer[TrieNode[V]])) as Pointer[Pointer[TrieNode[V]]]
+            mut i = 0
+            while i < 256:
+                tbl.offset(i).write(0 as Pointer[TrieNode[V]])
+                i = i + 1
+            nn.children = tbl
+            mut node = _tr_checked_alloc(sizeof(TrieNode[V])) as Pointer[TrieNode[V]]
+            node.write(nn)
+            return node
 
+    # SAFETY contract: `n` is a live node.
+    unsafe def _node(self, n: Pointer[TrieNode[V]]) -> TrieNode[V]:
+        return n.read()
+
+    # SAFETY contract: `n` is a live node and `node` is its (possibly updated) value.
+    unsafe def _store(self, n: Pointer[TrieNode[V]], node: ref TrieNode[V]):
+        n.write(node)
+
+    # SAFETY contract: `node` is the value of a live node and 0 <= b < 256.
+    unsafe def _child(self, node: ref TrieNode[V], b: int) -> Pointer[TrieNode[V]]:
+        return node.children.offset(b).read()
+
+    # SAFETY contract: as _child; `child` is null or a live node.
+    unsafe def _set_child(self, node: ref TrieNode[V], b: int, child: Pointer[TrieNode[V]]):
+        node.children.offset(b).write(child)
+
+    # Byte i of key as 0..255 (bounds-checked; the old raw `char` read was signed, so a
+    # UTF-8 byte >= 128 indexed the child table out of bounds).
     pub def _byte_at(self, key: str, i: int) -> int:
-        mut kp = key as Pointer[char]
-        return kp.offset(i).read() as int
+        return key.char_at(i)
 
+    # Key length up to the first NUL byte (keys are C-string-like byte sequences).
     pub def _key_len(self, key: str) -> int:
-        mut kp = key as Pointer[char]
-        mut n  = 0
-        while kp.offset(n).read() as int != 0: n = n + 1
+        mut n = 0
+        mut lim = key.len()
+        while n < lim and key.char_at(n) != 0: n = n + 1
         return n
 
     # ── insert ───────────────────────────────────────────────────────────────
 
     pub def insert(self, key: str, value: V):
         mut klen = self._key_len(key)
-        mut cur  = self.root
-        mut i    = 0
-        while i < klen:
-            mut b = self._byte_at(key, i)
-            mut node = cur.read()
-            mut child = node.children.offset(b).read()
-            if child as int == 0:
-                child = Trie[V]._new_node()
-                unsafe: node.children.offset(b).write(child)
-                node.child_count = node.child_count + 1
-                unsafe: cur.write(node)
-            cur = child
-            i = i + 1
-        mut leaf = cur.read()
-        if not leaf.has_val:
-            self.count = self.count + 1
-        leaf.has_val = true
-        leaf.val     = value
-        unsafe: cur.write(leaf)
+        unsafe:
+            # SAFETY: `cur` starts at the live root and only moves to a non-null child slot
+            # (or a node just made by _new_node), so it is always a live node; b is a byte.
+            mut cur  = self.root
+            mut i    = 0
+            while i < klen:
+                mut b = self._byte_at(key, i)
+                mut node = self._node(cur)
+                mut child = self._child(node, b)
+                if child as int == 0:
+                    child = Trie[V]._new_node()
+                    self._set_child(node, b, child)
+                    node.child_count = node.child_count + 1
+                    self._store(cur, node)
+                cur = child
+                i = i + 1
+            mut leaf = self._node(cur)
+            if not leaf.has_val:
+                self.count = self.count + 1
+            leaf.has_val = true
+            leaf.val     = value
+            self._store(cur, leaf)
 
     # ── get ──────────────────────────────────────────────────────────────────
 
@@ -105,30 +133,35 @@ extend Trie[V]:
     # path doesn't exist.
     pub def _find_node(self, key: str) -> Pointer[TrieNode[V]]:
         mut klen = self._key_len(key)
-        mut cur  = self.root
-        mut i    = 0
-        while i < klen:
-            mut b = self._byte_at(key, i)
-            mut node = cur.read()
-            mut child = node.children.offset(b).read()
-            if child as int == 0:
-                return 0 as Pointer[TrieNode[V]]
-            cur = child
-            i = i + 1
-        # SAFETY: cur is a heap node reached by walking from the live root.
-        unsafe: return cur
+        unsafe:
+            # SAFETY: `cur` starts at the live root and only follows non-null child slots, so
+            # it is always a live node (returned to the caller as such, or null).
+            mut cur  = self.root
+            mut i    = 0
+            while i < klen:
+                mut b = self._byte_at(key, i)
+                mut child = self._child(self._node(cur), b)
+                if child as int == 0:
+                    return 0 as Pointer[TrieNode[V]]
+                cur = child
+                i = i + 1
+            return cur
 
     pub def get(self, key: str) -> Option[V]:
         mut n = self._find_node(key)
         if n as int == 0: return Option.None()
-        mut node = n.read()
-        if not node.has_val: return Option.None()
-        return Option.Some(node.val)
+        unsafe:
+            # SAFETY: _find_node returns null (handled above) or a live node.
+            mut node = self._node(n)
+            if not node.has_val: return Option.None()
+            return Option.Some(node.val)
 
     pub def has(self, key: str) -> bool:
         mut n = self._find_node(key)
         if n as int == 0: return false
-        return n.read().has_val
+        unsafe:
+            # SAFETY: _find_node returns null (handled above) or a live node.
+            return self._node(n).has_val
 
     # True when at least one stored key begins with prefix (including the
     # empty prefix, and a key equal to prefix itself).
@@ -137,19 +170,22 @@ extend Trie[V]:
 
     # ── starts_with (autocomplete) ──────────────────────────────────────────
 
-    pub def _collect(self, n: Pointer[TrieNode[V]], acc: str, out: Vec[str]):
-        mut node = n.read()
+    # SAFETY contract: `n` is a live node.
+    unsafe def _collect(self, n: Pointer[TrieNode[V]], acc: str, out: mut ref Vec[str]):
+        mut node = self._node(n)
         if node.has_val:
             out.push(acc)
         mut b = 0
         while b < 256:
-            mut child = node.children.offset(b).read()
+            mut child = self._child(node, b)
             if child as int != 0:
+                # A one-byte str for edge byte b (b > 0: byte 0 never labels an edge, since
+                # _key_len stops at NUL).
                 mut nb: Pointer[char] = _tr_checked_alloc(2) as Pointer[char]
-                unsafe:
-                    nb.offset(0).write(b as char)
-                    nb.offset(1).write(0 as char)
+                nb.offset(0).write(b as char)
+                nb.offset(1).write(0 as char)
                 mut nacc = acc + (nb as str)
+                _tr_c_free(nb)
                 self._collect(child, nacc, out)
             b = b + 1
 
@@ -159,7 +195,9 @@ extend Trie[V]:
         mut out = Vec[str].init(8)
         mut n = self._find_node(prefix)
         if n as int == 0: return out
-        self._collect(n, prefix, out)
+        unsafe:
+            # SAFETY: _find_node returns null (handled above) or a live node.
+            self._collect(n, prefix, out)
         return out
 
     # ── remove ───────────────────────────────────────────────────────────────
@@ -169,25 +207,29 @@ extend Trie[V]:
     # children or a value, so sibling keys sharing a prefix are untouched).
     # Returns true when the child at this level should be pruned by its
     # parent (i.e. this node is now empty and valueless).
-    pub def _remove_at(self, n: Pointer[TrieNode[V]], key: str, i: int, klen: int) -> bool:
-        mut node = n.read()
+    # SAFETY contract: `n` is a live node.
+    unsafe def _remove_at(self, n: Pointer[TrieNode[V]], key: str, i: int, klen: int) -> bool:
+        mut node = self._node(n)
         if i == klen:
             if not node.has_val: return false
             node.has_val = false
-            unsafe: n.write(node)
+            self._store(n, node)
             self.count = self.count - 1
             return node.child_count == 0
         mut b = self._byte_at(key, i)
-        mut child = node.children.offset(b).read()
+        mut child = self._child(node, b)
         if child as int == 0: return false
         mut should_prune = self._remove_at(child, key, i + 1, klen)
         if should_prune:
-            mut child_node = child.read()
+            # The child is unlinked from this node in the same step as it is freed, so no
+            # live slot keeps pointing at it.
+            mut child_node = self._node(child)
             _tr_c_free(child_node.children as Pointer[char])
+            _tr_c_free(child_node as Pointer[char])
             _tr_c_free(child as Pointer[char])
-            unsafe: node.children.offset(b).write(0 as Pointer[TrieNode[V]])
+            self._set_child(node, b, 0 as Pointer[TrieNode[V]])
             node.child_count = node.child_count - 1
-            unsafe: n.write(node)
+            self._store(n, node)
         return (not node.has_val) and node.child_count == 0
 
     # Remove key if present. Returns true if a key was actually removed.
@@ -196,8 +238,29 @@ extend Trie[V]:
     pub def remove(self, key: str) -> bool:
         mut before = self.count
         mut klen = self._key_len(key)
-        self._remove_at(self.root, key, 0, klen)
+        unsafe:
+            # SAFETY: the root is always a live node (it is never pruned: only children are).
+            self._remove_at(self.root, key, 0, klen)
         return self.count != before
+
+    # SAFETY contract: `n` is a live node no slot points at any more: frees its subtree.
+    unsafe def _free_node(self, n: Pointer[TrieNode[V]]):
+        mut node = self._node(n)
+        mut b = 0
+        while b < 256:
+            mut child = self._child(node, b)
+            if child as int != 0: self._free_node(child)
+            b = b + 1
+        _tr_c_free(node.children as Pointer[char])
+        _tr_c_free(node as Pointer[char])
+        _tr_c_free(n as Pointer[char])
+
+    # Every node (and its 256-slot table) is freed with the trie.
+    pub def __del__(self):
+        unsafe:
+            # SAFETY: the root is always a live node and nothing outside the trie holds a node.
+            if self.root as int != 0: self._free_node(self.root)
+            self.root = 0 as Pointer[TrieNode[V]]
 
     # ── size ─────────────────────────────────────────────────────────────────
 

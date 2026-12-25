@@ -1,0 +1,30 @@
+# Roadmap 2.1 / 2.4: the stricter inference keeps NLL precision — a borrow obtained
+# through an un-annotated binding or an indexed field that ends before the
+# (transitively) mutating call is accepted, and a read-only method chain through a
+# shared `ref` parameter is fine.
+def head(xs: ref List[str]) -> ref str from xs:
+    return xs[0]
+class Bag:
+    pub items: List[str]
+    pub def add(self, x: str):
+        self.items.append(x)
+    pub def add2(self, x: str):
+        self.add(x)
+    pub def count(self) -> int:
+        return self.items.len()
+    pub def count2(self) -> int:
+        return self.count()
+def peek(b: ref Bag) -> int:
+    return b.count2()
+def main():
+    mut xs: List[str] = ["a" + "b", "c"]
+    r = head(xs)
+    print(r)
+    xs.clear()
+    mut b = Bag()
+    b.items = []
+    b.add2("x" + "y")
+    e: ref str = b.items[0]
+    print(e)
+    b.add2("z")
+    print(peek(b))

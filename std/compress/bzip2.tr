@@ -63,9 +63,13 @@ extend Bzip2Decoder:
     def _take(self) -> str:
         mut n = trc_bz2d_avail(self.handle)
         mut p = _tr_c_malloc(n + 1)
-        trc_bz2d_take(self.handle, p)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_bz2d_take(self.handle, p)
         unsafe: p.offset(n).write('\0')
-        return _tr_str_wrap_len(p, n)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_str_wrap_len(p, n)
 
     def _fail(self, st: int) -> str:
         mut msg = codec_status_message("bzip2", st)
@@ -76,7 +80,10 @@ extend Bzip2Decoder:
     pub def feed(self, chunk: str) throws str -> str:
         if self.handle == 0:
             raise("bzip2: decoder is closed")
-        mut st = trc_bz2d_feed(self.handle, chunk as Pointer[char], chunk.len())
+        mut st: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            st = trc_bz2d_feed(self.handle, chunk as Pointer[char], chunk.len())
         if st < 0:
             mut msg = self._fail(st)
             raise(msg)
@@ -122,15 +129,22 @@ extend Bzip2Encoder:
     def _take(self) -> str:
         mut n = trc_bz2e_avail(self.handle)
         mut p = _tr_c_malloc(n + 1)
-        trc_bz2e_take(self.handle, p)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_bz2e_take(self.handle, p)
         unsafe: p.offset(n).write('\0')
-        return _tr_str_wrap_len(p, n)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_str_wrap_len(p, n)
 
     # Compress a chunk; returns whatever compressed output is ready.
     pub def feed(self, chunk: str) throws str -> str:
         if self.handle == 0:
             raise("bzip2: encoder is closed")
-        mut st = trc_bz2e_feed(self.handle, chunk as Pointer[char], chunk.len())
+        mut st: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            st = trc_bz2e_feed(self.handle, chunk as Pointer[char], chunk.len())
         if st < 0:
             mut msg = codec_status_message("bzip2", st)
             self.close()
@@ -162,7 +176,10 @@ extend Bzip2:
     # Compress `data` into one bzip2 stream. `level` 1..9 (clamped).
     pub def compress(data: str, level: int) throws str -> str:
         mut e = Bzip2Encoder.init(level)?
-        mut st = trc_bz2e_feed(e.handle, data as Pointer[char], data.len())
+        mut st: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            st = trc_bz2e_feed(e.handle, data as Pointer[char], data.len())
         if st >= 0: st = trc_bz2e_finish(e.handle)
         if st < 0:
             mut msg = codec_status_message("bzip2", st)
@@ -179,7 +196,10 @@ extend Bzip2:
     # Decompress with an explicit output limit (`max_out` <= 0: unlimited).
     pub def decompress_max(data: str, max_out: int) throws str -> str:
         mut d = Bzip2Decoder.init(max_out)?
-        mut st = trc_bz2d_feed(d.handle, data as Pointer[char], data.len())
+        mut st: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            st = trc_bz2d_feed(d.handle, data as Pointer[char], data.len())
         if st >= 0: st = trc_bz2d_finish(d.handle)
         if st < 0:
             mut msg = codec_status_message("bzip2", st)

@@ -1,0 +1,23 @@
+# EXPECT: pass
+# Atomic[Pointer[T]]: load / store / swap / cas, with and without an ordering argument.
+from std.async.thread import Acquire, Release, AcqRel, SeqCst
+def main():
+    unsafe:
+        mut buf = alloc[int](2)
+        buf.write(7)
+        buf.offset(1).write(9)
+        mut a: Atomic[Pointer[int]] = Atomic.new(buf)
+        mut p = a.load()
+        print(p.read())
+        mut q = buf.offset(1)
+        mut old = a.swap(q, AcqRel)
+        print(old.read(), a.load(Acquire).read())
+        mut ok = a.cas(q, buf, AcqRel)
+        print(ok, a.load().read())
+        mut bad = a.cas(q, buf)
+        print(bad)
+        a.store(q, Release)
+        print(a.load(SeqCst).read())
+        a.store(buf)
+        print(a.swap(q).read())
+        dealloc(buf)

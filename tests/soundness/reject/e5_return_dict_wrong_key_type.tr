@@ -1,0 +1,8 @@
+# EXPECT: [E-5]
+# Nightly-fuzz-found: returning a Dict with str keys from a function declared to return Dict with int keys (was a late C-1 error).
+def cp(d: Dict[str, int]) -> Dict[int, int]:
+    mut out: Dict[str, int] = {}
+    return out
+def main():
+    mut d: Dict[str, int] = {}
+    print(len(cp(d)))

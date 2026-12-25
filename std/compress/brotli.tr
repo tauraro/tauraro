@@ -59,15 +59,22 @@ extend BrotliDecoder:
     def _take(self) -> str:
         mut n = trc_brd_avail(self.handle)
         mut p = _tr_c_malloc(n + 1)
-        trc_brd_take(self.handle, p)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_brd_take(self.handle, p)
         unsafe: p.offset(n).write('\0')
-        return _tr_str_wrap_len(p, n)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_str_wrap_len(p, n)
 
     # Decode a chunk of compressed input; returns the output it completed.
     pub def feed(self, chunk: str) throws str -> str:
         if self.handle == 0:
             raise("brotli: decoder is closed")
-        mut st = trc_brd_feed(self.handle, chunk as Pointer[char], chunk.len())
+        mut st: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            st = trc_brd_feed(self.handle, chunk as Pointer[char], chunk.len())
         if st < 0:
             mut msg = _brotli_message(self.handle, st)
             self.close()
@@ -106,7 +113,10 @@ extend Brotli:
     # Decompress with an explicit output limit (`max_out` <= 0: unlimited).
     pub def decompress_max(data: str, max_out: int) throws str -> str:
         mut d = BrotliDecoder.init(max_out)?
-        mut st = trc_brd_feed(d.handle, data as Pointer[char], data.len())
+        mut st: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            st = trc_brd_feed(d.handle, data as Pointer[char], data.len())
         if st >= 0: st = trc_brd_finish(d.handle)
         if st < 0:
             mut msg = _brotli_message(d.handle, st)

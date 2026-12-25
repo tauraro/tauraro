@@ -31,7 +31,7 @@ extend Hmac:
     pub def sha256_str(key: str, msg: str) -> str:
         mut i   = 0
         mut kp  = key as Pointer[char]
-        while kp.offset(i).read() as int != 0: i = i + 1
+        while i < key.len() and key.char_at(i) != 0: i = i + 1
         return _tr_hmac_sha256(key, i, msg)
 
     # ── binary-safe API ──────────────────────────────────────────────────
@@ -42,7 +42,9 @@ extend Hmac:
         mut p = _cn_alloc(sz)
         mut kp = key as Pointer[char]
         mut mp = msg as Pointer[char]
-        trc_hmac(alg, kp, key.len(), mp, msg.len(), p)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_hmac(alg, kp, key.len(), mp, msg.len(), p)
         return _cn_take(p, sz)
 
     pub def sha1_raw(key: str, msg: str) -> str:
@@ -76,4 +78,6 @@ extend Hmac:
         if n < 10 or n > want.len(): return false
         mut wp = want as Pointer[char]
         mut tp = tag as Pointer[char]
-        return trc_ct_eq(wp, n, tp, n) == 1
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return trc_ct_eq(wp, n, tp, n) == 1

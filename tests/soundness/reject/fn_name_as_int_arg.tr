@@ -1,0 +1,10 @@
+# EXPECT: [E-5]
+# A function name passed where an `int` parameter is declared (the call parentheses were lost).
+def rebind() -> int:
+    return 8
+
+def want(x: int):
+    print(x)
+
+def main():
+    want((rebind))

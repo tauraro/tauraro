@@ -1,0 +1,18 @@
+# EXPECT: [T-7]
+# Roadmap 3.4/3.5: a detached thread given a plain class the spawning frame keeps using: the frame
+# releases it when `start` returns, while the thread may still be running (this was a heap
+# use-after-free in default mode). Hand it over (last use) or share it as `Shared[Job]`.
+from std.async.thread import Thread
+class Job:
+    pub id: Atomic[int]
+def worker(j: Job) -> void:
+    print(j.id.load())
+def start() -> Thread:
+    mut j = Job()
+    j.id = Atomic[int].init(1)
+    mut t = Thread.spawn(worker, j)
+    print(j.id.load())
+    return t
+def main():
+    mut t = start()
+    t.join()

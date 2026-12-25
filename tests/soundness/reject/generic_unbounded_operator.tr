@@ -1,0 +1,12 @@
+# EXPECT: [G-1]
+# An unbounded generic body applies '+' to T; P defines no __add__, so the call is rejected
+# with a Tauraro diagnostic (was a late [C-1]).
+def add[T](a: T, b: T) -> T:
+    return a + b
+class P:
+    pub x: int
+def main():
+    print(add(1, 2))
+    mut p = P()
+    mut q = P()
+    print(add(p, q).x)

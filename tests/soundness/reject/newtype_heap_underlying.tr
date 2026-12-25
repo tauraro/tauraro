@@ -1,0 +1,7 @@
+# EXPECT: [E-5]
+# A newtype is a zero-cost stack value; a str inside it would never be released.
+newtype Email = str
+
+def main():
+    e = Email("a@b.c")
+    print(e.value)

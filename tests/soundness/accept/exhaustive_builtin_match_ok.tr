@@ -1,0 +1,30 @@
+# EXPECT: pass
+# Exhaustive Option/Result/bool/int matches, statement and expression forms.
+def pick(o: Option[int]) -> int:
+    return match o:
+        case Option.Some(v): v
+        case Option.None: 0
+def res(r: Result[int, str]) -> int:
+    match r:
+        case Result.Ok(v): return v
+        case Result.Err(_): return -1
+    return -2
+def main():
+    print(pick(Option.Some(4)), pick(Option.None))
+    r1: Result[int, str] = Ok(5)
+    r2: Result[int, str] = Err("e")
+    print(res(r1), res(r2))
+    b = true
+    n = match b:
+        case true: 1
+        case false: 0
+    x = 7
+    s = match x:
+        case 1: "one"
+        case _: "many"
+    print(n, s)
+    match x:
+        case 1: print("statement match may fall through")
+    match Option.Some(1):
+        case Option.Some(v): print(v)
+        case _: pass

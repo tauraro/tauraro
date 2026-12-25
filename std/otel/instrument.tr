@@ -107,7 +107,7 @@ extend ServerInstrumentation:
         return self.begin_route(req, req.path)
 
     # `route` is the low-cardinality route pattern (e.g. "/users/:id").
-    pub def begin_route(self, req: HttpRequest, route: str) -> SpanScope:
+    pub def begin_route(self, req: ref HttpRequest, route: str) -> SpanScope:
         mut parent = Propagator.extract_values(req.header("traceparent"), req.header("tracestate"), req.header("baggage"))
         mut attrs = Attributes.new()
         attrs.str("http.request.method", req.method)

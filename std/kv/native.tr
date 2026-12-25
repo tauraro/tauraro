@@ -28,49 +28,72 @@ extern "C":
 pub def kv_pread_str(fd: int, off: int, n: int) -> str:
     if n <= 0: return ""
     mut p = _tr_c_malloc(n + 1)
-    mut got = trc_kv_pread(fd, off, p, n)
+    mut got: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        got = trc_kv_pread(fd, off, p, n)
     if got < 0: got = 0
     unsafe:
         p.offset(got).write('\0')
-    return _tr_str_wrap_len(p, got)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(p, got)
 
 pub def kv_pwrite_str(fd: int, off: int, data: str) -> int:
     mut n = data.len()
     if n == 0: return 0
     mut p = data as Pointer[char]
-    return trc_kv_pwrite(fd, off, p, n)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return trc_kv_pwrite(fd, off, p, n)
 
 pub def kv_crc32(data: str) -> int:
     mut p = data as Pointer[char]
-    return trc_kv_crc32(0, p, data.len())
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return trc_kv_crc32(0, p, data.len())
 
 pub def kv_crc32_from(crc: int, data: str) -> int:
     mut p = data as Pointer[char]
-    return trc_kv_crc32(crc, p, data.len())
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return trc_kv_crc32(crc, p, data.len())
 
 pub def kv_path_exists(path: str) -> bool:
     mut p = path as Pointer[char]
-    return trc_kv_exists(p) == 1
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return trc_kv_exists(p) == 1
 
 pub def kv_unlink(path: str) -> bool:
     mut p = path as Pointer[char]
-    return trc_kv_unlink(p) == 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return trc_kv_unlink(p) == 0
 
 pub def kv_replace(src: str, dst: str) -> bool:
     mut a = src as Pointer[char]
     mut b = dst as Pointer[char]
-    return trc_kv_replace(a, b) == 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return trc_kv_replace(a, b) == 0
 
 pub def kv_open_fd(path: str, create: bool) -> int:
     mut p = path as Pointer[char]
     mut c = 0
     if create: c = 1
-    return trc_kv_open(p, c)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return trc_kv_open(p, c)
 
 pub def kv_lock(path: str) -> int:
     mut p = path as Pointer[char]
-    return trc_kv_lock(p)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return trc_kv_lock(p)
 
 pub def kv_sync_dir(path: str):
     mut p = path as Pointer[char]
-    trc_kv_sync_dir(p)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_kv_sync_dir(p)

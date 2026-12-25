@@ -6,7 +6,7 @@ from std.collections.dict    import MultiDict
 from std.collections.stack   import Stack
 from std.collections.queue   import Queue
 from std.collections.deque   import Deque
-from std.collections.set     import Set
+from std.collections.set     import StrSet
 from std.collections.counter import Counter
 from std.collections.tuple   import Pair, StrPair, Triple
 from std.collections.heap    import MinHeap, MaxHeap
@@ -177,16 +177,17 @@ print(str(dq.pop_back()))   # 2
 
 ---
 
-## Set
+## StrSet
 
 **When**: You need fast membership testing and automatic deduplication — tag lists, visited nodes, unique IDs.
+(Named `StrSet` because `Set` is the built-in set type; a user class may not reuse that name, `[N-1]`.)
 **Why**: Hash-table internals give O(1) average insert/lookup; built-in set algebra (union, intersection, difference).
 
 ### Methods
 
 | Method | Signature | Returns | Description |
 |---|---|---|---|
-| `init` | `(cap: int) -> Set` | `Set` | Create a set with initial hash-table capacity. |
+| `init` | `(cap: int) -> StrSet` | `StrSet` | Create a set with initial hash-table capacity. |
 | `add` | `(key: str)` | `void` | Insert a key. Duplicates are silently ignored. |
 | `remove` | `(key: str)` | `void` | Remove a key. No-op if absent. |
 | `contains` | `(key: str) -> bool` | `bool` | `true` if `key` is present. |
@@ -194,27 +195,27 @@ print(str(dq.pop_back()))   # 2
 | `len` | `() -> int` | `int` | Number of unique keys. |
 | `clear` | `()` | `void` | Remove all elements and reset the hash table. |
 | `to_vec` | `() -> Vec[str]` | `Vec[str]` | All live keys as a vector (insertion order). |
-| `union` | `(other: Set) -> Set` | `Set` | Keys present in either set (no duplicates). |
-| `intersection` | `(other: Set) -> Set` | `Set` | Keys present in both sets. |
-| `difference` | `(other: Set) -> Set` | `Set` | Keys in `self` but not in `other`. |
-| `symmetric_difference` | `(other: Set) -> Set` | `Set` | Keys in exactly one of the two sets. |
-| `is_subset` | `(other: Set) -> bool` | `bool` | `true` if every key of `self` is in `other`. |
-| `is_superset` | `(other: Set) -> bool` | `bool` | `true` if every key of `other` is in `self`. |
-| `equals` | `(other: Set) -> bool` | `bool` | `true` if both sets contain exactly the same keys. |
+| `union` | `(other: StrSet) -> StrSet` | `StrSet` | Keys present in either set (no duplicates). |
+| `intersection` | `(other: StrSet) -> StrSet` | `StrSet` | Keys present in both sets. |
+| `difference` | `(other: StrSet) -> StrSet` | `StrSet` | Keys in `self` but not in `other`. |
+| `symmetric_difference` | `(other: StrSet) -> StrSet` | `StrSet` | Keys in exactly one of the two sets. |
+| `is_subset` | `(other: StrSet) -> bool` | `bool` | `true` if every key of `self` is in `other`. |
+| `is_superset` | `(other: StrSet) -> bool` | `bool` | `true` if every key of `other` is in `self`. |
+| `equals` | `(other: StrSet) -> bool` | `bool` | `true` if both sets contain exactly the same keys. |
 
 ### Example
 
 ```tauraro
-from std.collections.set import Set
+from std.collections.set import StrSet
 
-mut s = Set.init(16)
+mut s = StrSet.init(16)
 s.add("apple")
 s.add("banana")
 s.add("apple")               # duplicate — no effect
 print(str(s.len()))          # 2
 print(str(s.contains("banana")))  # true
 
-mut s2 = Set.init(8)
+mut s2 = StrSet.init(8)
 s2.add("banana")
 s2.add("cherry")
 mut inter  = s.intersection(s2)

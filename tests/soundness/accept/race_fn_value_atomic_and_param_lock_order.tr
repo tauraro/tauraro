@@ -1,0 +1,32 @@
+# EXPECT: pass
+# Function values in spawned code are fine when what they reach is synchronised (an Atomic global),
+# and Mutex parameters locked in one consistent order by every spawn site are not an inversion.
+mut counter: Atomic[int] = Atomic.new(0)
+def bump() -> void:
+    counter.add(1)
+def worker() -> void:
+    mut f = bump
+    mut i = 0
+    while i < 100:
+        f()
+        i = i + 1
+def ab(a: Mutex[int], b: Mutex[int]) -> void:
+    mut i = 0
+    while i < 100:
+        mut x = a.get()
+        mut y = b.get()
+        b.set(y + 1)
+        a.set(x + 1)
+        i = i + 1
+async def main():
+    mut m1: Mutex[int] = Mutex.init(0)
+    mut m2: Mutex[int] = Mutex.init(0)
+    task_group:
+        spawn worker()
+        spawn worker()
+        spawn ab(m1, m2)
+        spawn ab(m1, m2)
+    assert_eq(counter.load(), 200)
+    assert_eq(m1.get(), 200)
+    m1.unlock()
+    print("ok")

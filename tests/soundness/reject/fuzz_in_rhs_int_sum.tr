@@ -1,0 +1,10 @@
+# EXPECT: [E-5]
+class Node:
+    pub v: int
+
+def main():
+    n = Node()
+    q = 2
+    q2 = 3
+    r = n.v + q in q2 + n.v
+    print(r)

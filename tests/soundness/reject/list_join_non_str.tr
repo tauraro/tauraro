@@ -1,0 +1,5 @@
+# EXPECT: [E-5]
+# nightly fuzz 208090280: join() on a List[int] reached C.
+def main():
+    mut xs = [1, 2]
+    xs.join()

@@ -19,7 +19,7 @@ jobs:
           - os: windows-latest
             platform: windows-x64
             ext: ".exe"
-          - os: macos-latest
+          - os: macos-15   # pinned arm64 image: macos-latest jobs were repeatedly not acquired by a hosted runner
             platform: macos-arm64
             ext: ""
 
@@ -50,7 +50,7 @@ jobs:
           if [ -f "bootstrap/c/main.c" ]; then
             echo "==> Building stage0 from portable C (bootstrap/c/)"
             case "$RUNNER_OS" in
-              Windows) CC=gcc; LIBS="-lm -lws2_32"; CFLAGS="-D_GNU_SOURCE" ;;
+              Windows) CC=gcc; LIBS="-lm -lws2_32 -Wl,--stack,16777216"; CFLAGS="-D_GNU_SOURCE" ;;
               macOS)   CC=cc;  LIBS="-lm"; CFLAGS="" ;;
               *)       CC=gcc; LIBS="-lm -lpthread -lrt"; CFLAGS="-std=gnu11 -D_GNU_SOURCE -D_XOPEN_SOURCE=700" ;;
             esac
@@ -239,6 +239,19 @@ jobs:
           BOOTSTRAP_BIN: ""
         run: bash scripts/run_tests.sh
 
+      # glibc heap-hardening tunables: tcache off (freed chunks go to fastbins, whose fd pointers
+      # are checked on every malloc) + freed/new memory poisoned. A use-after-free / racy refcount
+      # that x86's layout hides then aborts with "unaligned fastbin chunk detected" on EVERY
+      # platform, instead of surfacing only as an intermittent arm64 failure.
+      - name: Regression suite under fastbin-forcing glibc tunables (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          BOOTSTRAP_BIN: ""
+          GLIBC_TUNABLES: "glibc.malloc.tcache_count=0"
+          MALLOC_PERTURB_: "165"
+        run: bash scripts/run_tests.sh tests/regression/*.tr
+
       - name: Run regression test suite (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -282,6 +295,21 @@ jobs:
         shell: pwsh
         run: ./scripts/run_soundness.ps1
 
+      # --strict on real programs: the curated list in tests/strict_subset.list (examples/,
+      # tests/concurrency/, a slice of tests/lang/) must pass `--strict --check`, including the
+      # consuming-call move rules ([M-1]/[M-5]); keeps the strict checkers free of false positives.
+      - name: Strict subset (Linux/macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: TAURAROC=./tauraroc${{ matrix.ext }} bash scripts/run_strict_subset.sh
+
+      # Run-time defined-behaviour corpus (tests/runtime_san): shift masking, float->int
+      # saturation, str index trap, stack-overflow message - built plain and with ASan/UBSan.
+      - name: Runtime sanitizer corpus (Linux/macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: bash scripts/run_runtime_san.sh
+
       # -------------------------------------------------------
       # Example harness: build EVERY example under examples/ (a build failure means
       # an example drifted onto a removed/renamed API), run the deterministic ones,
@@ -307,6 +335,38 @@ jobs:
         env:
           CC: "gcc"
         run: TAURAROC=./tauraroc${{ matrix.ext }} bash scripts/leak_check.sh
+
+      # -------------------------------------------------------
+      # AddressSanitizer + LeakSanitizer sweep over the curated leak-free set
+      # (tests/asan_clean.list). Built through `tauraroc --debug` so std C shims link.
+      # Tests that still leak are listed in tests/asan_leak_allow.list (documented limitation);
+      # a clean test that starts leaking, or any ASan error, fails the job. (Linux x64 only:
+      # LeakSanitizer is unavailable on macOS/Windows and slow under emulation.)
+      # -------------------------------------------------------
+      - name: ASan leak sweep, curated clean set (Linux x64)
+        if: matrix.platform == 'linux-x64'
+        shell: bash
+        run: LEAKS=1 JOBS=2 TAURAROC=./tauraroc bash scripts/asan_check.sh $(cat tests/asan_clean.list)
+
+      # The tests that still leak (tests/asan_leak_allow.list) are swept too, for memory ERRORS only
+      # (use-after-free, double free, overflow): a leak is a documented limitation, corruption never is.
+      # 135_proxy needs outbound network and is skipped.
+      - name: ASan error sweep, leak-allowed set (Linux x64)
+        if: matrix.platform == 'linux-x64'
+        shell: bash
+        run: |
+          files=()
+          for n in $(grep -v '^[[:space:]]*#' tests/asan_leak_allow.list | grep . | grep -vx 135_proxy); do
+            for f in tests/lang/$n.tr tests/regression/$n.tr; do [ -f "$f" ] && { files+=("$f"); break; }; done
+          done
+          JOBS=2 TAURAROC=./tauraroc bash scripts/asan_check.sh "${files[@]}"
+
+      # --debug runtime checks for user destructors (__del__): the exit report of objects kept
+      # alive only by reference cycles, and the runtime [D-2]/exception-in-__del__ aborts.
+      - name: Destructor --debug runtime checks (Linux x64)
+        if: matrix.platform == 'linux-x64'
+        shell: bash
+        run: TAURAROC=./tauraroc bash scripts/debug_runtime_check.sh
 
       # -------------------------------------------------------
       # Concurrency corpus under sanitizers (Linux): each tests/concurrency/*.tr
@@ -384,7 +444,19 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-aarch64-linux-gnu qemu-user-static gcc-arm-none-eabi qemu-system-arm gcc-riscv64-unknown-elf qemu-system-misc
+          sudo apt-get install -y gcc-aarch64-linux-gnu gcc-arm-none-eabi qemu-system-arm gcc-riscv64-unknown-elf qemu-system-misc
+          # Newer Ubuntu images dropped the `qemu-user-static` package (its binaries moved
+          # into `qemu-user`, which is statically linked there). Try the old name first,
+          # fall back to the new one, then make sure both spellings the gates use exist.
+          sudo apt-get install -y qemu-user-static || sudo apt-get install -y qemu-user qemu-user-binfmt || sudo apt-get install -y qemu-user
+          if ! command -v qemu-aarch64-static >/dev/null && command -v qemu-aarch64 >/dev/null; then
+            sudo ln -sf "$(command -v qemu-aarch64)" /usr/local/bin/qemu-aarch64-static
+          fi
+          if ! command -v qemu-aarch64 >/dev/null && command -v qemu-aarch64-static >/dev/null; then
+            sudo ln -sf "$(command -v qemu-aarch64-static)" /usr/local/bin/qemu-aarch64
+          fi
+          qemu-aarch64-static --version | head -1
+          qemu-aarch64 --version | head -1
 
       - name: Cross-compile gate (edge aarch64 run + bare-metal boundary)
         if: runner.os == 'Linux'

@@ -1,0 +1,29 @@
+# EXPECT: pass
+# Roadmap 2.5: `Box[T]` is a unique owner, so a tree whose child links are Box edges is not a
+# strong cycle ([S-2] skips them); Box erases to T (same ARC object, same drop).
+class Tree:
+    pub v: int
+    pub left: Option[Box[Tree]]
+    pub kids: List[Box[Tree]]
+def node(v: int) -> Tree:
+    mut t = Tree()
+    t.v = v
+    t.left = Option.None()
+    t.kids = []
+    return t
+def total(t: ref Tree) -> int:
+    mut s = t.v
+    for k in t.kids:
+        s = s + total(k)
+    match t.left:
+        case Option.Some(l): s = s + total(l)
+        case Option.None(): pass
+    return s
+def main():
+    mut root = node(1)
+    mut a = node(2)
+    a.kids.append(Box(node(4)))
+    root.left = Option.Some(Box(a))
+    mut b = node(3)
+    root.kids.append(Box(b))
+    print(total(root))

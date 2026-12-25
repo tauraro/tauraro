@@ -1,0 +1,19 @@
+# EXPECT: [F-6]
+# Roadmap 4.4: `?` propagating a `str` error out of a function that throws a class used to
+# reinterpret the str payload as the class (reading garbage); without a `from_error` hook
+# on the target type it is a compile error.
+class AppErr:
+    pub code: int
+
+def f(s: str) throws str -> int:
+    if s == "": raise("empty")
+    return 1
+
+def g(s: str) throws AppErr -> int:
+    mut n = f(s)?
+    return n + 1
+
+def main():
+    match g(""):
+        case Result.Ok(v): print(v)
+        case Result.Err(e): print(e.code)

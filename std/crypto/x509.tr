@@ -89,7 +89,10 @@ pub class Certificate:
 extend Certificate:
     pub def from_der(der: str) throws str -> Certificate:
         mut dp = der as Pointer[char]
-        mut h = trc_x509_parse(dp, der.len())
+        mut h: Pointer[char] = 0 as Pointer[char]
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            h = trc_x509_parse(dp, der.len())
         if _x_null(h): raise("X509: malformed certificate")
         mut c = Certificate()
         c._h = h
@@ -116,16 +119,24 @@ extend Certificate:
 
     def _text(self, field: int) -> str:
         mut out = _cn_alloc(8192)
-        mut n = trc_x509_text(self._h, field, out, 8192)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_x509_text(self._h, field, out, 8192)
         if n < 0: n = 0
         return _cn_take(out, n)
 
     def _bytes(self, field: int) -> str:
         mut z = 0 as Pointer[char]
-        mut n = trc_x509_bytes(self._h, field, z, 0)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_x509_bytes(self._h, field, z, 0)
         if n < 0: n = 0
         mut out = _cn_alloc(n)
-        trc_x509_bytes(self._h, field, out, n)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_x509_bytes(self._h, field, out, n)
         return _cn_take(out, n)
 
     # "C=US, O=Example, CN=example.com" (RDNs in certificate order).
@@ -145,18 +156,42 @@ extend Certificate:
     # "RSA", "EC P-256", "EC P-384", "Ed25519" or "unsupported".
     pub def key_algorithm(self) -> str: return self._text(9)
 
-    pub def version(self) -> int: return trc_x509_int(self._h, 1)
+    pub def version(self) -> int:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_x509_int(self._h, 1)
     # Validity bounds as Unix timestamps (seconds).
-    pub def not_before(self) -> int: return trc_x509_int(self._h, 2)
-    pub def not_after(self) -> int: return trc_x509_int(self._h, 3)
-    pub def is_ca(self) -> bool: return trc_x509_int(self._h, 4) == 1
+    pub def not_before(self) -> int:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_x509_int(self._h, 2)
+    pub def not_after(self) -> int:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_x509_int(self._h, 3)
+    pub def is_ca(self) -> bool:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_x509_int(self._h, 4) == 1
     # pathLenConstraint, or -1 if unlimited/absent.
-    pub def path_len(self) -> int: return trc_x509_int(self._h, 5)
+    pub def path_len(self) -> int:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_x509_int(self._h, 5)
     # KU_* bits, or -1 if the extension is absent.
-    pub def key_usage(self) -> int: return trc_x509_int(self._h, 6)
+    pub def key_usage(self) -> int:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_x509_int(self._h, 6)
     # EKU_* bits, or -1 if the extension is absent.
-    pub def ext_key_usage(self) -> int: return trc_x509_int(self._h, 7)
-    pub def key_bits(self) -> int: return trc_x509_int(self._h, 8)
+    pub def ext_key_usage(self) -> int:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_x509_int(self._h, 7)
+    pub def key_bits(self) -> int:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_x509_int(self._h, 8)
 
     pub def is_valid_at(self, unix_time: int) -> bool:
         return unix_time >= self.not_before() and unix_time <= self.not_after()
@@ -164,14 +199,20 @@ extend Certificate:
     # RFC 6125 host-name / IP check against the subjectAltName entries.
     pub def matches_host(self, host: str) -> bool:
         mut hp = host as Pointer[char]
-        return trc_x509_matches_host(self._h, hp, host.len()) == 1
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return trc_x509_matches_host(self._h, hp, host.len()) == 1
 
     # True if `issuer`'s key produced this certificate's signature.
     pub def is_signed_by(self, issuer: Certificate) -> bool:
-        return trc_x509_signed_by(self._h, issuer._h) == 1
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return trc_x509_signed_by(self._h, issuer._h) == 1
 
     pub def is_self_signed(self) -> bool:
-        return self.subject() == self.issuer() and trc_x509_signed_by(self._h, self._h) == 1
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return self.subject() == self.issuer() and trc_x509_signed_by(self._h, self._h) == 1
 
     pub def der(self) -> str: return self._bytes(1)
     pub def tbs_der(self) -> str: return self._bytes(2)
@@ -196,7 +237,9 @@ extend Certificate:
 
     pub def dispose(self):
         if self._live:
-            trc_x509_free(self._h)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_x509_free(self._h)
             self._live = false
 
 pub class TrustStore:
@@ -222,29 +265,40 @@ extend TrustStore:
     # A private copy of the system roots that you can extend.
     pub def system_copy() -> TrustStore:
         mut s = TrustStore.empty()
-        trc_x509_store_load_system(s._h)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_x509_store_load_system(s._h)
         return s
 
     # Add every certificate in a PEM bundle; returns how many were added.
     pub def add_pem(self, text: str) -> int:
         mut tp = text as Pointer[char]
-        return trc_x509_store_add_pem(self._h, tp, text.len())
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return trc_x509_store_add_pem(self._h, tp, text.len())
 
     pub def add_der(self, der: str) throws str:
         mut dp = der as Pointer[char]
-        if trc_x509_store_add_der(self._h, dp, der.len()) != 0: raise("TrustStore: malformed certificate")
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_x509_store_add_der(self._h, dp, der.len()) != 0: raise("TrustStore: malformed certificate")
 
     pub def add(self, cert: Certificate) throws str:
         mut d = cert.der()
         self.add_der(d)?
 
-    pub def count(self) -> int: return trc_x509_store_count(self._h)
+    pub def count(self) -> int:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_x509_store_count(self._h)
 
     pub def _handle(self) -> Pointer[char]: return self._h
 
     pub def dispose(self):
         if not self._shared and not _x_null(self._h):
-            trc_x509_store_free(self._h)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_x509_store_free(self._h)
             self._h = 0 as Pointer[char]
 
 pub class X509:
@@ -270,7 +324,9 @@ extend X509:
         mut ap = all as Pointer[char]
         mut lp = lens as Pointer[int]
         mut hp = host as Pointer[char]
-        return trc_x509_verify_chain(store._handle(), ap, lp, len(chain), hp, host.len(), now, purpose)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return trc_x509_verify_chain(store._handle(), ap, lp, len(chain), hp, host.len(), now, purpose)
 
     pub def verify(store: TrustStore, chain: List[Certificate], host: str, now: int, purpose: int) -> int:
         mut ders: List[str] = []
@@ -282,5 +338,8 @@ extend X509:
 
     pub def error_text(code: int) -> str:
         mut out = _cn_alloc(128)
-        mut n = trc_x509_error_text(code, out, 128)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_x509_error_text(code, out, 128)
         return _cn_take(out, n)

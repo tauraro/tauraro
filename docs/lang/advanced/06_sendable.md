@@ -8,6 +8,15 @@
 
 Tauraro enforces thread safety at compile time using the `Sendable` interface. A type is `Sendable` if it is safe to pass across thread boundaries. The compiler rejects any attempt to send a non-`Sendable` type to `spawn`, through a `Chan[T]`, or to a `task_group` worker.
 
+Sendable is **structural** for your own classes (like Rust's auto traits): a class whose fields are all Sendable is Sendable without writing anything. `implements Sendable` is only needed when you want the compiler to *check a promise* (it then reports the field that breaks it, `[T-2]`), and `UnsafeSendable` remains the single audited escape hatch.
+
+Two questions decide whether a value may cross ([Rust's `Send` and `Sync`](https://doc.rust-lang.org/nomicon/send-and-sync.html)):
+
+- **Can it be handed over?** (*Send*) — one thread gives the value to another and stops using it. Everything Sendable can, and so can an unsynchronised collection (`List`, `Dict`, `Set`) of Send elements, or a class holding one. A raw `Pointer`, a function value and a borrow cannot.
+- **Can it be shared?** (*Sync*, what `Sendable` means for a shared value) — several threads use it at once. Primitives, `str`, `Atomic`, `Mutex[T]`/`RwLock[T]` (for a Send `T`), `Chan[T]` and classes whose fields are all Sync can; a `List`/`Dict`/`Set` cannot (two threads appending race).
+
+`Shared[T]` hands every holder unsynchronised *mutable* access, so it needs a shareable `T`. `Mutex[T]`/`RwLock[T]` hand the payload from thread to thread behind the lock, so `T` must be Send. A value is **handed over** (not shared) when the spawn is its last use — see [Transfers](#transfers-and-scoped-threads).
+
 This catches entire classes of concurrency bugs — data races, use-after-free from threads, sharing of non-thread-safe resources — at compile time, before the program runs.
 
 ---
@@ -29,12 +38,21 @@ The compiler checks automatically. You don't query it — it tells you via [T-1]
 
 ### Declaring a class as Sendable
 
+You usually don't. A class whose fields are all Sendable already is:
+
 ```python
-class MyClass implements Sendable:
-    pub data: int     # all fields must be Sendable or primitives
+class Config:           # Sendable: every field is
+    pub port: int
+    pub name: str
+    pub hits: Atomic[int]
 ```
 
-By declaring `implements Sendable`, you take responsibility for ensuring the class is genuinely thread-safe. The compiler checks that all fields are also `Sendable`.
+Writing `implements Sendable` turns that into a checked promise: the compiler reports the field that breaks it (`[T-2]`), and under `--strict` a plain field that code writes after construction is an error (`[T-3]`).
+
+```python
+class MyClass implements Sendable:
+    pub data: int     # all fields must be Sendable
+```
 
 ### Passing across a thread boundary
 
@@ -54,16 +72,18 @@ mut ch: Chan[MyClass] = Chan[MyClass].init(16)
 | Type | Sendable | Notes |
 |------|----------|-------|
 | `int`, `float`, `bool`, `char` | Yes | Primitive — copied on send |
-| `str` | Yes | Owned + read-only on the worker; the caller keeps ownership. Safe when the caller outlives the thread (the structured APIs `join`); a *detached* thread must not outlive it. |
-| `Shared[T]` / `Weak[T]` | If `T` is | Reference-counted with an **atomic** refcount (the `Arc` equivalent). Sendable **only if `T` is Sendable** — checked transitively, so non-thread-safe data can't be reached through the handle. |
+| `str` | Yes | Immutable. A *detached* thread must own it: the spawn must be its last use (it is then moved into the thread) or it must be a literal (`[T-12]`). |
+| `Shared[T]` / `Weak[T]` | If `T` is shareable | Reference-counted with an **atomic** refcount (the `Arc` equivalent). Gives every holder unsynchronised access, so `T` must be shareable (Sync): `Shared[List[int]]` is rejected (`[T-1]`). |
 | `Chan[T]` | If `T` is | Thread-safe channel; sends a `T` to another thread, so `T` must be Sendable. |
-| `Mutex[T]` | Yes | Lock-protected mutation (serializes access to `T`). |
-| `RwLock[T]` | Yes | Read-write lock. |
+| `Mutex[T]` | If `T` is Send | Lock-protected mutation. Like Rust's `Mutex<T>: Send + Sync` (which needs `T: Send`): `Mutex[List[int]]` is fine, `Mutex[Node]` where `Node` holds a raw `Pointer` is not (`[T-1]`), and a plain class still reachable outside the lock is rejected (`[T-7]`). |
+| `RwLock[T]` | If `T` is Send | Read-write lock (same rule as `Mutex[T]`). |
 | `Atomic[T]` | Yes | Lock-free atomic operations. |
 | `Pointer[T]` | Only with `UnsafeSendable` | Raw pointer — the compiler can't prove it thread-safe; assert `implements Sendable, UnsafeSendable` to take responsibility (Tauraro's `unsafe impl Send`). |
-| `List[T]`, `Dict`, `Set` | **No** | Not thread-safe (unsynchronized mutation) — wrap in `Shared[T]` / `Mutex[T]`. |
-| a **plain class** instance | **No** (`[T-7]`) | Every heap class is reference-counted; a *plain* class uses a **non-atomic** refcount, so it is `!Send` exactly like Rust's `Rc` — two threads retaining/releasing it would race the count. Use `Shared[T]` (atomic `Arc`). |
-| a **borrow** `ref T` / `mut ref T` | **No** | A borrow can dangle or race across threads (`[T-6]`); send an owned value or a handle. |
+| `List[T]`, `Dict`, `Set` | **Handed over only** | Not shareable (unsynchronised mutation). A fresh collection whose last use is a `task_group` spawn is handed to that thread; to share one, use `Mutex[List[T]]`. |
+| a **user class** | If its fields are | Structural: Sendable when every field is (no `implements` needed). A class with a `List` field is Send but not shareable. |
+| a **plain class** handed to a *detached* thread | Only if moved | `Thread.spawn`/`ThreadPool.spawn`/`AsyncPool.spawn` may outlive the spawning frame, so a class argument must be moved in (its last use) or shared through `Shared[T]` (`[T-7]`). Under `--strict` the same holds for `task_group` spawns (Rust's `Rc: !Send`). |
+| a **borrow** `ref T` / `mut ref T` | Inside `task_group:` only (`ref`) | A detached thread may outlive the borrow (`[T-6]`). `task_group:` threads are scoped — joined before the block exits — so they may take a shared `ref`, never a `mut ref`. |
+| a **function value** | If thread-safe | A named function (or a local/parameter/field holding one) may be handed to a thread (`Thread.spawn(f)`, `pool.spawn(f, x)`, a `def` spawn argument) when its effect touches no unsynchronised module-level `mut` (`[T-8]`) — directly, or through any function that spawns or calls its function-typed parameter on another thread. A closure is `[T-6]`: it captures the spawning frame. |
 
 ---
 
@@ -86,19 +106,19 @@ mut items = [1, 2, 3]
 task_group:
     spawn process(items)    # T-1
 
-# RIGHT: wrap in Shared
-mut shared_items = Shared[List[int]].init(items)
+# RIGHT: share it behind a lock (a List is Send, so Mutex[List[int]] is Sendable)
+mut m = Mutex[List[int]].init(items)
 task_group:
-    spawn process(shared_items)    # OK: Shared[T] is Sendable
+    spawn process(m)
+    spawn process(m)
+
+# ALSO RIGHT: hand a fresh list to ONE scoped thread (its last use)
+mut mine: List[int] = [1, 2, 3]
+task_group:
+    spawn process_owned(mine)
 ```
 
-If you only need to read the list from multiple threads:
-
-```python
-# Pass by value (copy) if the list is small:
-task_group:
-    spawn process(clone(items))    # each thread gets its own copy
-```
+`Shared[List[int]]` is *not* a fix: `Shared[T]` makes only the reference count atomic, so two threads appending still race — it is rejected with `[T-1]`.
 
 ---
 
@@ -142,8 +162,12 @@ warning [T-3]: Sendable class 'Counter' has primitive field 'count: int' that ma
 **Cause:** A `Sendable` class has a plain numeric/bool field. Unlike
 non-Sendable fields (which are a hard `[T-2]` error), primitive fields are
 *allowed* — but mutating them from multiple threads without `Atomic[T]` is a
-data race. This is a warning, not an error, because read-only or
-single-writer usage is safe.
+data race. In default mode this is a warning (`[T-8]` reports the concrete
+racing writes it can see). **Under `--strict` it is an error** when code writes
+the field after construction (outside `__init__`/`init` and the "build it, then
+share it" phase on a fresh local), for a declared Sendable class and for a
+structurally Sendable class that crosses threads. A field set only while
+building the object is immutable once shared, so it is fine.
 
 **How it works:**
 
@@ -171,9 +195,24 @@ error [T-6]: a borrow (ref/mut ref) cannot cross a thread boundary
 ```
 
 **Cause:** You passed a `ref`/`mut ref` borrow to `Thread.spawn`/`ThreadPool.spawn`/
-`spawn`. Spawn is not scoped, so the borrowed value could be mutated or freed by
-another thread, or outlive its source — the same reason Rust's `thread::spawn`
-requires `'static`. (`[T-1]` doesn't catch it because `ref T` erases to a Sendable `T`.)
+`AsyncPool.spawn`. A detached thread is not scoped, so the borrowed value could be
+mutated or freed by another thread, or outlive its source — the same reason Rust's
+`thread::spawn` requires `'static`. (`[T-1]` doesn't catch it because `ref T` erases
+to a Sendable `T`.)
+
+`task_group:` is Tauraro's [`std::thread::scope`](https://doc.rust-lang.org/std/thread/fn.scope.html):
+it joins every thread before the block exits, so a `spawn` inside it **may** take a
+shared `ref`. A `mut ref` is still `[T-6]` there — two threads (or the code around
+them) could write through it at once.
+
+```python
+def total(xs: ref List[int]) -> void: ...
+
+mut r: ref List[int] = items
+task_group:
+    spawn total(r)      # OK: scoped, shared borrow
+    spawn total(r)
+```
 
 ```python
 def run(x: mut ref int):
@@ -185,34 +224,82 @@ def run(x: mut ref int):
 
 ---
 
-### [T-7] Plain Reference-Counted Class Crosses a Thread
+### [T-7] Plain Reference-Counted Class Shared With a Thread
 
 ```
-error [T-7]: 'Node' is a plain reference-counted class — its refcount is
-thread-local (non-atomic), so it is not 'Send' (exactly why Rust's 'Rc' is '!Send')
+error [T-7]: 'Job' is a plain reference-counted class that the spawning frame keeps
+(and releases) while the thread started by Thread.spawn may still use it
 ```
 
-**Cause:** You passed a plain class instance across a thread boundary. Its refcount
-is non-atomic (fast, but single-thread-only); two threads adjusting it would race.
-Checked **transitively** — a plain class reached through a `Mutex[T]`, `Vec[T]`,
-`Dict`, or another class's field is rejected too.
+**Cause:** a plain class instance crosses a thread boundary while the spawning code
+keeps its own reference. Checked in **default mode** (roadmap 3.5) for:
+
+- a **detached** thread (`Thread.spawn`, `ThreadPool.spawn`, `AsyncPool.spawn`): the
+  thread may outlive the frame, which releases its reference when it returns — this
+  shape used to be a heap use-after-free;
+- a value sent on a `Chan[T]`, and a plain class reached **transitively** through a
+  `Mutex[T]`, `RwLock[T]`, `List`, `Dict` or another class's field (`Mutex[Node]` whose
+  `Node` is still reachable outside the lock is a race the lock cannot prevent).
+
+A `task_group` spawn is joined before its frame can release the value, and retains/
+releases are atomic once threads exist, so in default mode it needs only a Sendable
+class (`[T-1]`); **under `--strict`** it is `[T-7]` too, as Rust's `Rc` is `!Send`.
 
 ```python
-class Node:
-    pub v: int
+class Job:
+    pub id: Atomic[int]
 
-def worker(n: Node): ...
+def worker(j: Job): ...
 
-# WRONG:
-mut n = Node(...)
-Thread.spawn(worker, n)          # T-7: Node's rc is non-atomic → !Send
+# WRONG: the frame keeps using j and releases it on return
+mut j = Job()
+mut t = Thread.spawn(worker, j)
+print(j.id.load())               # T-7
 
-# RIGHT: Shared[T] has an atomic refcount (Arc)
-shared n = Node(...)
-Thread.spawn(worker, n.clone())  # OK
+# RIGHT: hand it over (the spawn is its last use) ...
+mut j2 = Job()
+mut t2 = Thread.spawn(worker, j2)
+
+# ... or share it (Shared[T] has an atomic refcount, like Arc)
+shared j3 = Job()
+mut t3 = Thread.spawn(worker3, j3.clone())
 ```
 
-**Fix:** use `Shared[T]` for anything shared across threads.
+**Fix:** make the spawn the last use of the value (a *transfer*), or use `Shared[T]`.
+
+---
+
+### [T-12] Detached Thread May Outlive Its `str` Argument
+
+```
+error [T-12]: 'name' is a `str` the spawning function still owns, but `Thread.spawn`
+starts a DETACHED thread that may outlive this frame
+```
+
+**Cause:** the `'static` analogue for detached threads (roadmap 3.4). A detached
+thread must own its arguments. A `str` argument that the spawning function keeps
+using is released when the function returns, under the running thread. A string
+literal, a `Shared[T]` handle, or a `str` whose last use is the spawn (it is then
+moved into the thread) is fine; so is any argument of a `task_group` spawn.
+
+---
+
+### Transfers and scoped threads
+
+A spawn argument is **handed over** (a *transfer*, Rust's `move`, Swift's "send if
+disconnected") when it is a local bound to a fresh value (a constructor, a call
+result or a literal), the spawn is its last use (and is not inside a loop the
+binding is outside of), and the spawn names it once. If nothing else could have
+taken a reference before the spawn (it was only used through `x.f`, `x[i]` or list
+methods), it is *disconnected* and may even be an unsynchronised collection.
+
+| | `task_group:` spawn (scoped) | `Thread.spawn` / pool spawn (detached) |
+|---|---|---|
+| shareable (Sync) value | yes | yes (classes: shared via `Shared[T]` or moved) |
+| Send-only value (`List`, a class with a `List` field) | if disconnected and moved | no |
+| `ref` borrow | yes | no (`[T-6]`) |
+| `mut ref` borrow | no (`[T-6]`) | no (`[T-6]`) |
+| owned `str` | yes | if moved or a literal (`[T-12]`) |
 
 ---
 
@@ -307,7 +394,7 @@ def record_miss(lock: Shared[Mutex[Stats]]) -> void:
     guard.get().misses = guard.get().misses + 1
 ```
 
-The `Mutex[T]` guard is released automatically when `guard` goes out of scope (end of function or block).
+The `Mutex[T]` guard is released automatically when `guard` goes out of scope (end of function or block). `Stats` holds only plain fields, so it is Send and `Mutex[Stats]` may cross threads.
 
 ---
 
@@ -363,15 +450,15 @@ extend ThreadSafeQueue:
         return Option.some(val)
 ```
 
-By declaring `implements Sendable`, you assert this class is thread-safe. The compiler verifies that all fields (`_lock`, `_items`) are themselves `Sendable`.
+This class is **rejected** (`[T-2]`): `_items` is a `List[str]`, which is not shareable, and the compiler cannot see that `_lock` guards it. Put the protected data *inside* the lock instead — `pub _items: Mutex[List[str]]` — and the class is Sendable (structurally, even without `implements Sendable`).
 
 ---
 
 ## Common Mistakes
 
-**Wrapping a `List[T]` in `Shared[T]` without a lock.** `Shared[T]` provides safe *shared ownership* (the reference count is atomic) but does not protect the inner value from concurrent mutation. Two threads mutating a `Shared[List[int]]` simultaneously is still a data race. Use `Shared[Mutex[List[int]]]` if you need mutation.
+**Wrapping a `List[T]` in `Shared[T]` without a lock.** `Shared[T]` provides safe *shared ownership* (the reference count is atomic) but does not protect the inner value from concurrent mutation, so `Shared[List[int]]` is rejected (`[T-1]`). Use `Mutex[List[int]]`.
 
-**Sending raw class instances to threads.** Plain classes are not `Sendable`. Wrapping them in `Shared[T]` makes the reference safe to copy across threads; the class itself still needs synchronization if mutated.
+**Sharing a class instance with a detached thread.** Hand it over (make the spawn its last use) or wrap it in `Shared[T]`; the class itself still needs `Atomic`/`Mutex` fields if several threads mutate it.
 
 **Holding locks across `async` suspension points.** An `async def` that holds a `Mutex` guard and then `await`s suspends the task while holding the lock. Another task may try to acquire the same lock and deadlock. Release the lock before awaiting.
 

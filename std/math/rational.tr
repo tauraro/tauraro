@@ -16,7 +16,7 @@
 from std.math.bigint import BigInt
 from std.math.decimal import Decimal, ROUND_HALF_EVEN, ROUND_FLOOR, ROUND_CEILING, ROUND_DOWN, _dc_round_div, _dc_pow10
 
-def _rt_gcd(a: BigInt, b: BigInt) -> BigInt:
+def _rt_gcd(a: ref BigInt, b: ref BigInt) -> BigInt:
     mut x = a.abs()
     mut y = b.abs()
     while not y.is_zero():

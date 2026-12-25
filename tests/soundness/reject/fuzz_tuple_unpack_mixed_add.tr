@@ -1,0 +1,5 @@
+# EXPECT: [E-5]
+# Names unpacked from a tuple of certain types keep those types: int + str is rejected (fuzz-found).
+def main():
+    mut (a, b) = (1, "s")
+    print(a + b)

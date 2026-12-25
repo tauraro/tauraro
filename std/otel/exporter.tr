@@ -57,7 +57,7 @@ def _noop_payload(p: str) -> bool:
 # ---------------------------------------------------------------- envelopes
 
 # Build the OTLP/JSON export request for one batch of "<scope>\n<item>" items.
-pub def build_payload(signal: int, resource_json: str, items: Vec[str]) -> str:
+pub def build_payload(signal: int, resource_json: str, items: ref Vec[str]) -> str:
     mut outer = "resourceSpans"
     mut mid = "scopeSpans"
     mut inner = "spans"
@@ -297,7 +297,9 @@ extend Exporter:
     # Release a memory exporter's store (after every pipeline using it shut down).
     pub def close(self):
         if self.has_store:
-            trc_otel_q_free(self.store)
+            unsafe:
+                # SAFETY: `store` is live while has_store is set and is freed exactly once here.
+                trc_otel_q_free(self.store)
             self.has_store = false
 
 # ---------------------------------------------------------------- batching
@@ -360,7 +362,16 @@ pub class BatchState implements Sendable, UnsafeSendable:
     pub exported:     Atomic[int]     # items exported successfully
     pub failed_items: Atomic[int]     # items in failed exports
 
+# Queue invariant: a batch pipeline's `state.q` is live from Pipeline.batch until shutdown()
+# frees it, which happens only after `running` is cleared, the queue is closed and this worker
+# has been joined; the worker stops touching `q` at trc_otel_q_worker_exit.
 pub def _batch_worker(st: Shared[BatchState]):
+    unsafe:
+        # SAFETY: queue invariant above - `q` stays live for the whole worker loop.
+        _batch_worker_loop(st)
+
+# SAFETY contract: `st.q` is live until this returns (see the queue invariant).
+unsafe def _batch_worker_loop(st: Shared[BatchState]):
     mut q = st.q
     mut ex = st.exporter
     while true:
@@ -422,12 +433,13 @@ extend Pipeline:
         p.resource_json = resource_json
         p.exporter = exporter
         cfg.normalize()
-        p.config = cfg
         p.items_simple = 0
         p.failed_simple = 0
         p._dropped_final = 0
         shared st = BatchState()
-        st.q = trc_otel_q_new(cfg.max_queue_size)
+        unsafe:
+            # SAFETY: trc_otel_q_new takes only a size; the queue it returns is owned by `st`.
+            st.q = trc_otel_q_new(cfg.max_queue_size)
         st.signal = signal
         st.resource_json = resource_json + ""
         st.max_batch = cfg.max_export_batch_size
@@ -439,6 +451,7 @@ extend Pipeline:
         st.batches = Atomic.new(0)
         st.exported = Atomic.new(0)
         st.failed_items = Atomic.new(0)
+        p.config = cfg
         p.state = st.clone()
         # Spawn into a local first: `field = Thread.spawn(...)` is not seen by
         # the compiler's spawn-wrapper prescan (undeclared _tr_spawn_wrap_*).
@@ -491,27 +504,34 @@ extend Pipeline:
     # worker confirmed the flush.
     pub def force_flush(self, timeout_ms: int) -> bool:
         if self.kind == PIPE_SIMPLE or not self.running: return true
-        mut t = trc_otel_q_request_flush(self.state.q)
-        return trc_otel_q_wait_flushed(self.state.q, t, timeout_ms) != 0
+        unsafe:
+            # SAFETY: the pipeline is running (checked above), so state.q is live (queue invariant).
+            mut t = trc_otel_q_request_flush(self.state.q)
+            return trc_otel_q_wait_flushed(self.state.q, t, timeout_ms) != 0
 
     # Flush, stop the worker and release the queue. Idempotent.
     pub def shutdown(self, timeout_ms: int) -> bool:
         if not self.running: return true
         self.running = false
         if self.kind == PIPE_SIMPLE: return true
-        mut t = trc_otel_q_request_flush(self.state.q)
-        mut ok = trc_otel_q_wait_flushed(self.state.q, t, timeout_ms) != 0
-        trc_otel_q_close(self.state.q)
-        self._thread.join()
-        self._dropped_final = trc_otel_q_dropped(self.state.q)
-        trc_otel_q_free(self.state.q)
-        return ok
+        unsafe:
+            # SAFETY: `running` was set until just above, so state.q is live; the worker is joined
+            # before the queue is freed, and `running` is now false, so no method touches it again.
+            mut t = trc_otel_q_request_flush(self.state.q)
+            mut ok = trc_otel_q_wait_flushed(self.state.q, t, timeout_ms) != 0
+            trc_otel_q_close(self.state.q)
+            self._thread.join()
+            self._dropped_final = trc_otel_q_dropped(self.state.q)
+            trc_otel_q_free(self.state.q)
+            return ok
 
     # Items dropped because the queue was full.
     pub def dropped(self) -> int:
         if self.kind == PIPE_SIMPLE: return 0
         if not self.running: return self._dropped_final
-        return trc_otel_q_dropped(self.state.q)
+        unsafe:
+            # SAFETY: running, so state.q is live (queue invariant).
+            return trc_otel_q_dropped(self.state.q)
 
     # Items handed to the exporter successfully.
     pub def exported_items(self) -> int:

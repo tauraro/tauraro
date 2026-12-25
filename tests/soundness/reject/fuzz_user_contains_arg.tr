@@ -1,0 +1,9 @@
+# EXPECT: [E-5]
+# `.contains("str")` on a user class whose `contains` takes an int: the call was treated as a builtin
+# collection `contains` (no argument check) and reached C ([C-1]).
+from std.collections.list import LinkedList
+
+def main():
+    mut l = LinkedList.init()
+    l.append(1)
+    print(l.contains("str"))

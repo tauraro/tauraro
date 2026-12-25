@@ -1,0 +1,89 @@
+# tests/lang/175_user_free_drops.tr - drops of user-`free()` class locals.
+#  * D1-5: `return a.get_n()` (a primitive result that READS the local) used to skip the
+#    local's free() + release entirely (leak); it is now released after the value is
+#    computed, exactly like `mut v = a.get_n(); return v`.
+#  * N1-3: a local bound to a method that hands back a BORROW of a container element
+#    (`return self.items.get(i)`) does not own it: it is never freed through the alias
+#    (was a heap-use-after-free on the next access).
+# Run under ASan by scripts/asan_check.sh (listed in tests/asan_clean.list).
+
+from std.test import TestRunner
+from std.core.vec import Vec
+
+mut frees = 0
+
+class Counter:
+    n: int
+    buf: List[int]
+
+extend Counter:
+    pub def init(n: int) -> Counter:
+        mut c = Counter()
+        c.n = n
+        c.buf = [1, 2, 3]
+        return c
+
+    pub def get_n(self) -> int:
+        return self.n
+
+    pub def free(self):
+        frees = frees + 1
+        self.buf.free()
+
+def early_read(k: int) -> int:
+    mut a = Counter.init(k)
+    return a.get_n()
+
+def early_read_branch(k: int) -> int:
+    mut a = Counter.init(k)
+    if k > 2:
+        return a.get_n() * 2
+    return a.get_n()
+
+class Item:
+    n: int
+
+extend Item:
+    pub def free(self):
+        frees = frees + 100
+
+class Holder:
+    items: Vec[Item]
+
+extend Holder:
+    pub def a_get(self, i: int) -> Item:
+        return self.items.get(i)
+
+def use_it(h: Holder) -> int:
+    mut a = h.a_get(0)
+    return a.n + 0
+
+def use_it2(h: Holder) -> int:
+    mut a = h.a_get(0)
+    mut v = a.n
+    return v
+
+def main():
+    mut t = TestRunner.init("175_user_free_drops")
+    mut i = 0
+    mut s = 0
+    while i < 5:
+        s = s + early_read(i)
+        i = i + 1
+    t.assert_eq_int(s, 10, "return a.get_n() values")
+    t.assert_eq_int(frees, 5, "each early-returned local ran free() once")
+    t.assert_eq_int(early_read_branch(3) + early_read_branch(1), 7, "branch returns")
+    t.assert_eq_int(frees, 7, "both branch returns released their local")
+
+    frees = 0
+    mut h = Holder()
+    h.items = Vec[Item].init(2)
+    mut it = Item()
+    it.n = 5
+    h.items.push(it)
+    t.assert_eq_int(use_it(h), 5, "borrowed element read")
+    t.assert_eq_int(use_it(h), 5, "the element is still alive after the first borrow")
+    t.assert_eq_int(use_it2(h), 5, "scope-exit path never frees the borrow either")
+    t.assert_eq_int(h.items.get(0).n, 5, "the container's element survives")
+    t.assert_eq_int(frees, 0, "free() never ran on the borrowed element")
+    t.summary()

@@ -1,0 +1,15 @@
+# EXPECT: [T-8]
+# The spawned function calls a function value held in a module-level variable: its target is unknown
+# inside the worker, so it is assumed to be any function whose value is taken in the program -- here
+# `bump`, which writes a global.
+mut hits = 0
+def bump() -> void:
+    hits = hits + 1
+mut handler = bump
+def worker() -> void:
+    handler()
+async def main():
+    task_group:
+        spawn worker()
+        spawn worker()
+    print(hits)

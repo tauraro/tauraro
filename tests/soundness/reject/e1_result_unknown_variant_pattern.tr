@@ -1,0 +1,11 @@
+# EXPECT: [E-1]
+# Nightly-fuzz-found: an unknown Result variant in a match pattern (was a late C-1 error).
+def f(x: int) -> Result[int, str]:
+    if x < 0: return Result.Err("neg")
+    return Result.Ok(x)
+
+def main():
+    match f(1):
+        case Result.Ok(v): print(v)
+        case Result.Err_zz(m): print(m)
+        case _: print(0)

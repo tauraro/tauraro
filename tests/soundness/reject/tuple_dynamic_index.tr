@@ -1,0 +1,5 @@
+# EXPECT: [E-4]
+def main():
+    mut t = (1, "two", 3)
+    mut i = 1
+    print(t[i])

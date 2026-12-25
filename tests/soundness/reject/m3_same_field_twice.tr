@@ -1,0 +1,11 @@
+# EXPECT: [M-3]
+# [M-3]: a field passed next to the whole object is still an aliased exclusive borrow.
+class Cert:
+    pub dns: List[str]
+def fill(c: mut ref Cert, d: ref List[str]):
+    c.dns.append("x")
+    print(len(d))
+def main():
+    mut c = Cert()
+    c.dns = []
+    fill(c, c.dns)

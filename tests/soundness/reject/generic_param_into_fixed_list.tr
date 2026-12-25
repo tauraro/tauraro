@@ -1,0 +1,13 @@
+# EXPECT: [E-5]
+# EXPECT-TEXT: a value of the generic type 'T'
+# A `T` value appended to a `List[str]` field of a generic class is only valid for T = str.
+class Crate[T]:
+    pub items: List[str]
+extend Crate[T]:
+    pub def add(self, x: T):
+        self.items.append(x)
+
+def main():
+    mut c = Crate[int]()
+    c.items = []
+    c.add(4)

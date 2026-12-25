@@ -1,0 +1,21 @@
+# Roadmap 3.2: `Job.cb` only ever holds `quiet`, so the spawned call through the field is thread-safe
+# even though another function value (`bump`, used on the main thread) writes a global.
+mut counter = 0
+def bump() -> void:
+    counter = counter + 1
+def quiet() -> void:
+    print("quiet")
+class Job implements Sendable, UnsafeSendable:
+    pub cb: def() -> void
+def worker(j: Job) -> void:
+    j.cb()
+def other() -> void:
+    mut f = bump
+    f()
+async def main():
+    other()
+    mut a = Job()
+    a.cb = quiet
+    task_group:
+        spawn worker(a)
+    print(counter)

@@ -1,0 +1,18 @@
+# EXPECT: [T-9]
+# G-12: locks reached through a module-level COLLECTION of mutexes, taken in opposite orders.
+mut locks: List[Mutex[int]] = [Mutex.init(0), Mutex.init(0)]
+def w1() -> void:
+    mut x = locks[0].get()
+    mut y = locks[1].get()
+    locks[1].set(y + 1)
+    locks[0].set(x + 1)
+def w2() -> void:
+    mut y = locks[1].get()
+    mut x = locks[0].get()
+    locks[0].set(x + 1)
+    locks[1].set(y + 1)
+async def main():
+    task_group:
+        spawn w1()
+        spawn w2()
+    print("done")

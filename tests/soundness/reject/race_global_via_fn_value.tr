@@ -1,0 +1,17 @@
+# EXPECT: [T-8]
+# A spawned function writes a module-level `mut` through a function VALUE (`f = bump; f()`): the
+# race checker used to follow named calls only, so this raced under TSan with no diagnostic.
+mut counter = 0
+def bump() -> void:
+    counter = counter + 1
+def worker() -> void:
+    mut f = bump
+    mut i = 0
+    while i < 1000:
+        f()
+        i = i + 1
+async def main():
+    task_group:
+        spawn worker()
+        spawn worker()
+    print(counter)

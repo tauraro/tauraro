@@ -1,0 +1,11 @@
+# EXPECT: [E-1]
+# Pattern-matrix exhaustiveness: Option.Some(Option.None) is matched by no arm.
+def h(o: Option[Option[int]]) -> int:
+    match o:
+        case Option.Some(Option.Some(v)):
+            return v
+        case Option.None:
+            return 0
+    return 9
+def main():
+    print(h(Option.Some(Option.Some(1))))

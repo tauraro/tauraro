@@ -1,0 +1,368 @@
+# src/audit.tr -- `tauraroc audit`: an unsafe-surface report (like cargo-geiger).
+#
+# For every module a program loads (the root file, its own modules, packages and
+# the standard library) -- or for every `.tr` file under a directory -- count the
+# places where the compiler's guarantees are suspended or delegated:
+#
+#   unsafe:          `unsafe:` blocks (raw-pointer / allocator code the author vouches for)
+#   unsafe def       functions whose whole body is unsafe (callers need `unsafe:` under --strict)
+#   UnsafeSendable   classes that opt out of the thread-safety checks
+#   @trusted         a module-level `# @trusted` pragma that the build honours
+#   extern           `extern "C":` blocks and the C functions they declare (FFI)
+#   pointer          mentions of the raw `Pointer[T]` type and `alloc`/`dealloc` calls
+#   asm              inline `asm(...)` statements
+#   C shims          `# tauraro-cpp-shim:` native C files linked into the module
+#
+# Counting is lexical (on the token stream), so comments and strings never count.
+# Output is a table, or JSON with `--json` (schema documented in docs/lang/25_audit.md).
+
+from std.core.io import read_file, file_exists
+from core.vec import Vec
+from core.string import StringBuilder
+
+extern "C":
+    def _tr_dir_exists(path: str) -> bool
+    def _tr_opendir(path: str) -> Pointer[void]
+    def _tr_readdir(handle: Pointer[void]) -> str
+    def _tr_closedir(handle: Pointer[void])
+
+from lexer import Lexer
+from token import Token
+
+pub class AuditRow:
+    pub module: str
+    pub path: str
+    pub kind: str          # root, user, package, compiler, std
+    pub trusted: bool      # the module is trusted (std by path, or an honoured `# @trusted` pragma)
+    pub pragma: bool       # the module carries a `# @trusted` pragma
+    pub unsafe_blocks: int
+    pub unsafe_defs: int
+    pub unsafe_sendable: int
+    pub extern_blocks: int
+    pub extern_fns: int
+    pub pointer_sites: int
+    pub asm_sites: int
+    pub c_shims: int
+    pub lines: int
+    pub sites: Vec[str]    # "path:line: kind" for --sites
+
+pub def audit_new_row(module: str, path: str, kind: str, trusted: bool) -> AuditRow:
+    mut r = AuditRow()
+    r.module = module
+    r.path = path
+    r.kind = kind
+    r.trusted = trusted
+    r.pragma = false
+    r.unsafe_blocks = 0
+    r.unsafe_defs = 0
+    r.unsafe_sendable = 0
+    r.extern_blocks = 0
+    r.extern_fns = 0
+    r.pointer_sites = 0
+    r.asm_sites = 0
+    r.c_shims = 0
+    r.lines = 0
+    r.sites = Vec[str].init(0)
+    return r
+
+# Total of the counters that mark a suspended guarantee (C shims and the trust flag are listed apart).
+pub def audit_row_unsafe(r: AuditRow) -> int:
+    return r.unsafe_blocks + r.unsafe_defs + r.unsafe_sendable + r.extern_fns + r.pointer_sites + r.asm_sites
+
+def _count_lines(src: str) -> int:
+    mut n = 0
+    mut i = 0
+    mut len = src.len()
+    while i < len:
+        if src.char_at(i) == 10: n = n + 1
+        i = i + 1
+    if len > 0 and src.char_at(len - 1) != 10: n = n + 1
+    return n
+
+def _has_trusted_pragma(src: str) -> bool:
+    mut lim = 400
+    if src.len() < lim: lim = src.len()
+    if lim <= 0: return false
+    return src.slice(0, lim).index_of("@trusted") >= 0
+
+# `# tauraro-cpp-shim: a.c b.c` lines (one per linked native file).
+def _count_shims(src: str) -> int:
+    mut n = 0
+    mut at = 0
+    mut needle = "# tauraro-cpp-shim:"
+    while true:
+        mut rest = src.slice(at, src.len())
+        mut k = rest.index_of(needle)
+        if k < 0: break
+        n = n + 1
+        at = at + k + needle.len()
+    return n
+
+def _site(r: AuditRow, line: int, what: str):
+    r.sites.push(r.path + ":" + line.to_str() + ": " + what)
+
+# Scan one source file's tokens into `r`.
+pub def audit_scan_source(r: AuditRow, src: str):
+    r.lines = _count_lines(src)
+    r.pragma = _has_trusted_pragma(src)
+    r.c_shims = _count_shims(src)
+    mut lx = Lexer.init(src)
+    mut toks = lx.tokenize()
+    mut n = toks.len
+    mut in_extern = false
+    mut ext_depth = 0
+    mut depth = 0
+    mut i = 0
+    while i < n:
+        mut t = toks.get(i)
+        mut line = 0
+        if i < lx.token_lines.len: line = lx.token_lines.get(i)
+        mut nxt = Token.Eof
+        if i + 1 < n: nxt = toks.get(i + 1)
+        match t:
+            case Token.Indent:
+                depth = depth + 1
+            case Token.Dedent:
+                depth = depth - 1
+                if in_extern and depth <= ext_depth: in_extern = false
+            case Token.KwUnsafe:
+                if nxt == Token.Colon:
+                    r.unsafe_blocks = r.unsafe_blocks + 1
+                    _site(r, line, "unsafe block")
+                elif nxt == Token.KwDef:
+                    r.unsafe_defs = r.unsafe_defs + 1
+                    _site(r, line, "unsafe def")
+            case Token.KwExtern:
+                r.extern_blocks = r.extern_blocks + 1
+                _site(r, line, "extern block")
+                in_extern = true
+                ext_depth = depth
+            case Token.KwDef:
+                if in_extern and depth == ext_depth + 1:
+                    r.extern_fns = r.extern_fns + 1
+            case Token.KwAsm:
+                r.asm_sites = r.asm_sites + 1
+                _site(r, line, "asm")
+            case Token.Ident(name):
+                if name == "UnsafeSendable":
+                    r.unsafe_sendable = r.unsafe_sendable + 1
+                    _site(r, line, "UnsafeSendable")
+                elif name == "Pointer":
+                    r.pointer_sites = r.pointer_sites + 1
+                elif name == "alloc" and nxt == Token.LBracket:
+                    r.pointer_sites = r.pointer_sites + 1
+                elif name == "dealloc" and nxt == Token.LParen:
+                    r.pointer_sites = r.pointer_sites + 1
+            case _: pass
+        i = i + 1
+
+def _json_str(s: str) -> str:
+    mut sb = StringBuilder.init(s.len() + 2)
+    sb.append("\"")
+    mut i = 0
+    while i < s.len():
+        mut c = s.char_at(i)
+        if c == 34: sb.append("\\\"")
+        elif c == 92: sb.append("\\\\")
+        elif c == 10: sb.append("\\n")
+        elif c == 9: sb.append("\\t")
+        elif c < 32: sb.append(" ")
+        else: sb.append_char(c)
+        i = i + 1
+    sb.append("\"")
+    mut out = sb.to_owned()
+    sb.free()
+    return out
+
+def _b(v: bool) -> str:
+    if v: return "true"
+    return "false"
+
+def _counts_json(blocks: int, defs: int, usend: int, eblocks: int, efns: int, ptr: int, asm_n: int, shims: int, trusted: int, modules: int, lines: int) -> str:
+    return "{\"modules\": " + modules.to_str() + ", \"lines\": " + lines.to_str() + ", \"trusted_modules\": " + trusted.to_str() + ", \"unsafe_blocks\": " + blocks.to_str() + ", \"unsafe_defs\": " + defs.to_str() + ", \"unsafe_sendable\": " + usend.to_str() + ", \"extern_blocks\": " + eblocks.to_str() + ", \"extern_fns\": " + efns.to_str() + ", \"pointer_sites\": " + ptr.to_str() + ", \"asm\": " + asm_n.to_str() + ", \"c_shims\": " + shims.to_str() + "}"
+
+def _kind_total_json(rows: Vec[AuditRow], kind: str) -> str:
+    mut a = 0
+    mut b = 0
+    mut c = 0
+    mut d = 0
+    mut e = 0
+    mut f = 0
+    mut g = 0
+    mut h = 0
+    mut tr = 0
+    mut m = 0
+    mut ln = 0
+    mut i = 0
+    while i < rows.len:
+        mut r = rows.get(i)
+        if kind == "" or r.kind == kind:
+            a = a + r.unsafe_blocks
+            b = b + r.unsafe_defs
+            c = c + r.unsafe_sendable
+            d = d + r.extern_blocks
+            e = e + r.extern_fns
+            f = f + r.pointer_sites
+            g = g + r.asm_sites
+            h = h + r.c_shims
+            if r.trusted: tr = tr + 1
+            m = m + 1
+            ln = ln + r.lines
+        i = i + 1
+    return _counts_json(a, b, c, d, e, f, g, h, tr, m, ln)
+
+pub def audit_json(root: str, rows: Vec[AuditRow], with_sites: bool) -> str:
+    mut sb = StringBuilder.init(4096)
+    sb.append("{\n  \"tool\": \"tauraroc audit\",\n  \"schema\": 1,\n  \"root\": ")
+    sb.append(_json_str(root))
+    sb.append(",\n  \"modules\": [\n")
+    mut i = 0
+    while i < rows.len:
+        mut r = rows.get(i)
+        sb.append("    {\"module\": " + _json_str(r.module) + ", \"path\": " + _json_str(r.path) + ", \"kind\": " + _json_str(r.kind))
+        sb.append(", \"trusted\": " + _b(r.trusted) + ", \"trusted_pragma\": " + _b(r.pragma) + ", \"lines\": " + r.lines.to_str())
+        sb.append(", \"unsafe_blocks\": " + r.unsafe_blocks.to_str() + ", \"unsafe_defs\": " + r.unsafe_defs.to_str())
+        sb.append(", \"unsafe_sendable\": " + r.unsafe_sendable.to_str() + ", \"extern_blocks\": " + r.extern_blocks.to_str())
+        sb.append(", \"extern_fns\": " + r.extern_fns.to_str() + ", \"pointer_sites\": " + r.pointer_sites.to_str())
+        sb.append(", \"asm\": " + r.asm_sites.to_str() + ", \"c_shims\": " + r.c_shims.to_str())
+        if with_sites:
+            sb.append(", \"sites\": [")
+            mut k = 0
+            while k < r.sites.len:
+                if k > 0: sb.append(", ")
+                sb.append(_json_str(r.sites.get(k)))
+                k = k + 1
+            sb.append("]")
+        sb.append("}")
+        if i + 1 < rows.len: sb.append(",")
+        sb.append("\n")
+        i = i + 1
+    sb.append("  ],\n  \"by_kind\": {\n")
+    sb.append("    \"root\": " + _kind_total_json(rows, "root") + ",\n")
+    sb.append("    \"user\": " + _kind_total_json(rows, "user") + ",\n")
+    sb.append("    \"package\": " + _kind_total_json(rows, "package") + ",\n")
+    sb.append("    \"compiler\": " + _kind_total_json(rows, "compiler") + ",\n")
+    sb.append("    \"std\": " + _kind_total_json(rows, "std") + "\n  },\n")
+    sb.append("  \"totals\": " + _kind_total_json(rows, "") + "\n}\n")
+    mut out = sb.to_owned()
+    sb.free()
+    return out
+
+def _pad(s: str, w: int) -> str:
+    mut out = s
+    while out.len() < w: out = " " + out
+    return out
+
+def _padr(s: str, w: int) -> str:
+    mut out = s
+    while out.len() < w: out = out + " "
+    return out
+
+def _row_line(blocks: int, defs: int, usend: int, efns: int, ptr: int, asm_n: int, shims: int, trust: str, kind: str, name: str) -> str:
+    return _pad(blocks.to_str(), 7) + _pad(defs.to_str(), 7) + _pad(usend.to_str(), 7) + _pad(efns.to_str(), 7) + _pad(ptr.to_str(), 8) + _pad(asm_n.to_str(), 5) + _pad(shims.to_str(), 6) + "  " + _padr(trust, 8) + _padr(kind, 9) + name
+
+pub def audit_table(root: str, rows: Vec[AuditRow], show_std: bool) -> str:
+    mut sb = StringBuilder.init(4096)
+    sb.append("tauraroc audit: " + root + "\n\n")
+    sb.append(" unsafe unsafe Unsafe extern   raw-          C\n")
+    sb.append(" blocks   defs  Send.    fns   ptrs  asm shims  trusted kind     module\n")
+    mut kinds = Vec[str].init(5)
+    kinds.push("root")
+    kinds.push("user")
+    kinds.push("package")
+    kinds.push("compiler")
+    kinds.push("std")
+    mut kk = 0
+    mut hidden = 0
+    while kk < kinds.len:
+        mut kind = kinds.get(kk)
+        mut i = 0
+        while i < rows.len:
+            mut r = rows.get(i)
+            if r.kind == kind:
+                if kind == "std" and not show_std:
+                    hidden = hidden + 1
+                else:
+                    mut trust = "-"
+                    if r.trusted and r.pragma: trust = "pragma"
+                    elif r.trusted: trust = "by-path"
+                    elif r.pragma: trust = "ignored"
+                    mut mark = "  "
+                    if audit_row_unsafe(r) > 0 or r.trusted: mark = "! "
+                    mut name = r.module
+                    if name == "": name = r.path
+                    sb.append(_row_line(r.unsafe_blocks, r.unsafe_defs, r.unsafe_sendable, r.extern_fns, r.pointer_sites, r.asm_sites, r.c_shims, trust, kind, mark + name) + "\n")
+            i = i + 1
+        kk = kk + 1
+    sb.append("\nTotals by kind (modules, trusted):\n")
+    kk = 0
+    while kk < kinds.len:
+        mut kind = kinds.get(kk)
+        mut a = 0
+        mut b = 0
+        mut c = 0
+        mut e = 0
+        mut f = 0
+        mut g = 0
+        mut h = 0
+        mut m = 0
+        mut tr = 0
+        mut i = 0
+        while i < rows.len:
+            mut r = rows.get(i)
+            if r.kind == kind:
+                a = a + r.unsafe_blocks
+                b = b + r.unsafe_defs
+                c = c + r.unsafe_sendable
+                e = e + r.extern_fns
+                f = f + r.pointer_sites
+                g = g + r.asm_sites
+                h = h + r.c_shims
+                m = m + 1
+                if r.trusted: tr = tr + 1
+            i = i + 1
+        if m > 0:
+            sb.append(_row_line(a, b, c, e, f, g, h, tr.to_str() + "/" + m.to_str(), kind, "(" + m.to_str() + " modules)") + "\n")
+        kk = kk + 1
+    if hidden > 0:
+        sb.append("\n(" + hidden.to_str() + " std modules hidden; pass --std to list them)\n")
+    sb.append("\n'!' marks a module that uses unsafe code or is trusted. Counts are lexical: see docs/lang/25_audit.md.\n")
+    mut out = sb.to_owned()
+    sb.free()
+    return out
+
+def _str_lt(a: str, b: str) -> bool:
+    mut i = 0
+    while i < a.len() and i < b.len():
+        if a.char_at(i) != b.char_at(i): return a.char_at(i) < b.char_at(i)
+        i = i + 1
+    return a.len() < b.len()
+
+# Every `.tr` file under `dir` (recursively), in directory order.
+pub def audit_collect_dir(dir: str, out: Vec[str]):
+    mut h = _tr_opendir(dir)
+    if h as usize == 0 as usize: return
+    mut names = Vec[str].init(16)
+    mut nm = _tr_readdir(h)
+    while nm != "":
+        if nm != "." and nm != "..": names.push(nm)
+        nm = _tr_readdir(h)
+    _tr_closedir(h)
+    # Sort for a stable report (directory order differs between file systems).
+    mut i = 1
+    while i < names.len:
+        mut j = i
+        while j > 0 and _str_lt(names.get(j), names.get(j - 1)):
+            mut tmp = names.get(j - 1)
+            names.set(j - 1, names.get(j))
+            names.set(j, tmp)
+            j = j - 1
+        i = i + 1
+    mut k = 0
+    while k < names.len:
+        mut p = dir + "/" + names.get(k)
+        if _tr_dir_exists(p):
+            audit_collect_dir(p, out)
+        elif p.ends_with(".tr"):
+            out.push(p)
+        k = k + 1

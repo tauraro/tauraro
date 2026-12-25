@@ -1,0 +1,17 @@
+interface Shown:
+    def show(self) -> str
+class Box[T: Shown]:
+    pub v: T
+extend Box[T]:
+    pub def init(v: T) -> Box[T]:
+        mut b = Box[T]()
+        b.v = v
+        return b
+    pub def go(self) -> str:
+        return self.v.show()
+class Item:
+    pub def show(self) -> str:
+        return "i"
+def main():
+    mut b = Box[Item].init(Item())
+    print(b.go())

@@ -44,7 +44,9 @@ def _sb(s: str, i: int) -> int:
 def _s_eq(a: str, b: str) -> bool:
     mut ap = a as Pointer[char]
     mut bp = b as Pointer[char]
-    return trc_ct_eq(ap, a.len(), bp, b.len()) == 1
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return trc_ct_eq(ap, a.len(), bp, b.len()) == 1
 
 def _s_hash(alg: int, data: str) -> str:
     mut n = 32
@@ -52,23 +54,27 @@ def _s_hash(alg: int, data: str) -> str:
     if alg == ALG_SHA512: n = 64
     mut out = _cn_alloc(n)
     mut dp = data as Pointer[char]
-    trc_digest(alg, dp, data.len(), out)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_digest(alg, dp, data.len(), out)
     return _cn_take(out, n)
 
 def _s_md5(data: str) -> str:
     mut out = _cn_alloc(16)
     mut dp = data as Pointer[char]
-    trc_ssh_md5(dp, data.len(), out)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_ssh_md5(dp, data.len(), out)
     return _cn_take(out, 16)
 
 # ─── wire format ─────────────────────────────────────────────────────────────
-def _w_u32(sb: StringBuilder, v: int):
+def _w_u32(sb: mut ref StringBuilder, v: int):
     sb.append_char((v >> 24) & 255)
     sb.append_char((v >> 16) & 255)
     sb.append_char((v >> 8) & 255)
     sb.append_char(v & 255)
 
-def _w_str(sb: StringBuilder, s: str):
+def _w_str(sb: mut ref StringBuilder, s: str):
     _w_u32(sb, s.len())
     sb.append(s)
 
@@ -87,7 +93,7 @@ def _s_mpint_body(b: str) -> str:
         return z + m
     return m
 
-def _w_mpint(sb: StringBuilder, b: str):
+def _w_mpint(sb: mut ref StringBuilder, b: str):
     mut body = _s_mpint_body(b)
     _w_str(sb, body)
 
@@ -157,7 +163,7 @@ def _s_supported(kind: str) -> bool:
     return kind == "ssh-ed25519" or kind == "ssh-rsa" or kind == "ecdsa-sha2-nistp256" or kind == "ecdsa-sha2-nistp384"
 
 # ─── DER for RSA private keys ────────────────────────────────────────────────
-def _der_len(sb: StringBuilder, n: int):
+def _der_len(sb: mut ref StringBuilder, n: int):
     if n < 128:
         sb.append_char(n)
     elif n < 256:
@@ -168,7 +174,7 @@ def _der_len(sb: StringBuilder, n: int):
         sb.append_char((n >> 8) & 255)
         sb.append_char(n & 255)
 
-def _der_int(sb: StringBuilder, b: str):
+def _der_int(sb: mut ref StringBuilder, b: str):
     mut body = _s_mpint_body(b)
     sb.append_char(2)
     if body.len() == 0:
@@ -182,9 +188,11 @@ def _s_mod_minus1(d: str, p: str) throws str -> str:
     mut out = _cn_alloc(p.len())
     mut dp = d as Pointer[char]
     mut pp = p as Pointer[char]
-    if trc_ssh_mod_minus1(dp, d.len(), pp, p.len(), out) < 0:
-        _cn_free(out)
-        raise("ssh: invalid RSA key")
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        if trc_ssh_mod_minus1(dp, d.len(), pp, p.len(), out) < 0:
+            _cn_free(out)
+            raise("ssh: invalid RSA key")
     return _cn_take(out, p.len())
 
 def _s_rsa_pkcs1(n: str, e: str, d: str, iqmp: str, p: str, q: str) throws str -> str:
@@ -312,7 +320,7 @@ def _s_ec_kind(curve: int) -> str:
 
 # Read one key's private fields (after its type string) and check them
 # against the public blob; returns the SshKey.
-def _s_read_private(r: SshReader, kind: str, outer_blob: str) throws str -> SshKey:
+def _s_read_private(r: ref SshReader, kind: str, outer_blob: str) throws str -> SshKey:
     mut start = r.pos
     mut blob = ""
     if kind == "ssh-ed25519":
@@ -423,7 +431,7 @@ extend SshKey:
         return r.ok
 
     # From a std.crypto.pk key: public keys of every type, plus EC private keys.
-    pub def from_pkey(pk: PKey, comment: str) throws str -> SshKey:
+    pub def from_pkey(pk: ref PKey, comment: str) throws str -> SshKey:
         mut kind = pk.kind()
         if kind == KEY_ED25519:
             return _s_new_key("ssh-ed25519", _s_ed_blob(pk.public_bytes()), comment)
@@ -562,9 +570,11 @@ extend SshKey:
             mut km = _cn_alloc(48)
             mut pp = passphrase as Pointer[char]
             mut sp = salt as Pointer[char]
-            if trc_bcrypt_pbkdf(pp, passphrase.len(), sp, salt.len(), rounds, km, 48) != 0:
-                _cn_free(km)
-                raise("ssh: bcrypt-pbkdf failed")
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                if trc_bcrypt_pbkdf(pp, passphrase.len(), sp, salt.len(), rounds, km, 48) != 0:
+                    _cn_free(km)
+                    raise("ssh: bcrypt-pbkdf failed")
             mut keyiv = _cn_take(km, 48)
             mut ak = keyiv.slice(0, 32)
             mut iv = keyiv.slice(32, 48)
@@ -572,7 +582,9 @@ extend SshKey:
             mut akp = ak as Pointer[char]
             mut ivp = iv as Pointer[char]
             mut secp = section as Pointer[char]
-            trc_aes_ctr(akp, 32, ivp, secp, section.len(), plain)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_aes_ctr(akp, 32, ivp, secp, section.len(), plain)
             section = _cn_take(plain, section.len())
         else:
             raise(f"ssh: unsupported private key cipher {cipher}")
@@ -629,7 +641,9 @@ extend SshKey:
             mut km = _cn_alloc(48)
             mut pp = passphrase as Pointer[char]
             mut sp = salt as Pointer[char]
-            trc_bcrypt_pbkdf(pp, passphrase.len(), sp, salt.len(), rounds, km, 48)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_bcrypt_pbkdf(pp, passphrase.len(), sp, salt.len(), rounds, km, 48)
             mut keyiv = _cn_take(km, 48)
             mut ak = keyiv.slice(0, 32)
             mut iv = keyiv.slice(32, 48)
@@ -637,7 +651,9 @@ extend SshKey:
             mut akp = ak as Pointer[char]
             mut ivp = iv as Pointer[char]
             mut secp = section as Pointer[char]
-            trc_aes_ctr(akp, 32, ivp, secp, section.len(), enc)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_aes_ctr(akp, 32, ivp, secp, section.len(), enc)
             section = _cn_take(enc, section.len())
         mut sb = StringBuilder.init(section.len() + self.blob.len() + 128)
         sb.append("openssh-key-v1")

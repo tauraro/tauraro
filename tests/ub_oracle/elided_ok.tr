@@ -1,0 +1,22 @@
+# Elided borrows whose source outlives them: the UB oracle checks every read and stays silent.
+# EXPECT-OUTPUT: 17
+class Node:
+    pub name: str
+    def init(n: str) -> Node:
+        mut x = Node()
+        x.name = n
+        return x
+
+def total_len(d: ref Dict[str, str]) -> int:
+    mut s = 0
+    for k in d.keys():
+        v: ref str = d.get(k)
+        s = s + v.len()
+    return s
+
+def main():
+    mut m: Dict[str, str] = {}
+    m.insert("one", "alpha")
+    m.insert("two", "bravo" + str(0).slice(0, 0))
+    m.insert("three", "charlie")
+    print(total_len(m))

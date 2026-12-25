@@ -1,0 +1,20 @@
+interface Shown:
+    def show(self) -> str
+class Item:
+    pub v: int
+    pub def show(self) -> str:
+        return "i"
+class Box[T: Shown]:
+    pub v: T
+extend Box[T]:
+    pub def init(v: T) -> Box[T]:
+        mut b = Box[T]()
+        b.v = v
+        return b
+    pub def go(self) -> str:
+        return self.v.show()
+def outer[U: Shown](a: U) -> str:
+    mut b = Box[U].init(a)
+    return b.go()
+def main():
+    print(outer(Item()))

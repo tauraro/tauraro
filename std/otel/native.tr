@@ -64,7 +64,9 @@ pub def _ot_alloc(n: int) -> Pointer[char]:
 
 pub def _ot_take(p: Pointer[char], n: int) -> str:
     unsafe: p.offset(n).write('\0')
-    return _tr_str_wrap_len(p, n)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(p, n)
 
 # ---------------------------------------------------------------- clock
 
@@ -83,7 +85,9 @@ pub def otel_sleep_ms(ms: int):
 
 pub def _ctx_push(enc: str) -> int:
     mut p = enc as Pointer[char]
-    return trc_otel_ctx_push(p, enc.len())
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return trc_otel_ctx_push(p, enc.len())
 
 pub def _ctx_pop(token: int) -> int:
     return trc_otel_ctx_pop(token)
@@ -96,23 +100,35 @@ pub def _ctx_top() -> str:
     mut n = trc_otel_ctx_top_len()
     if n < 0: return ""
     mut p = _ot_alloc(n)
-    trc_otel_ctx_top_copy(p)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_otel_ctx_top_copy(p)
     return _ot_take(p, n)
 
 # ---------------------------------------------------------------- queue
 
 pub def _q_push(h: Pointer[void], s: str, wake: int) -> int:
     mut p = s as Pointer[char]
-    return trc_otel_q_push(h, p, s.len(), wake)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return trc_otel_q_push(h, p, s.len(), wake)
 
 # Pop the head item; "" when the queue is empty (items are never empty).
 pub def _q_pop(h: Pointer[void]) -> str:
-    mut n = trc_otel_q_head_len(h)
+    mut n: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        n = trc_otel_q_head_len(h)
     if n < 0: return ""
     mut p = _ot_alloc(n)
-    mut got = trc_otel_q_pop(h, p)
+    mut got: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        got = trc_otel_q_pop(h, p)
     if got < 0:
-        _tr_c_free(p)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_free(p)
         return ""
     return _ot_take(p, got)
 
@@ -120,16 +136,23 @@ pub def _slot_str(i: int) -> str:
     mut n = trc_otel_slot_len(i)
     if n <= 0: return ""
     mut p = _ot_alloc(n)
-    mut got = trc_otel_slot_copy(i, p, n)
+    mut got: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        got = trc_otel_slot_copy(i, p, n)
     return _ot_take(p, got)
 
 pub def _slot_set(i: int, h: Pointer[void], s: str):
     mut p = s as Pointer[char]
-    trc_otel_slot_set(i, h, p, s.len())
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_otel_slot_set(i, h, p, s.len())
 
 pub def _slot_push(i: int, s: str, wake: int) -> int:
     mut p = s as Pointer[char]
-    return trc_otel_slot_push(i, p, s.len(), wake)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return trc_otel_slot_push(i, p, s.len(), wake)
 
 # ---------------------------------------------------------------- JSON text
 
@@ -140,7 +163,7 @@ def _hex_digit(v: int) -> int:
 # Append `s` as a JSON string literal (with quotes). Escapes '"', '\\' and
 # every control character below 0x20 (\n \r \t \b \f or \u00XX), as RFC 8259
 # requires; bytes >= 0x80 pass through (UTF-8).
-pub def json_str(sb: StringBuilder, s: str):
+pub def json_str(sb: mut ref StringBuilder, s: str):
     sb.append_char(34)
     mut p = s as Pointer[char]
     mut n = s.len()
@@ -173,11 +196,16 @@ pub def json_str(sb: StringBuilder, s: str):
 
 # A double as JSON text. NaN/Infinity have no JSON number form; the proto3
 # JSON mapping writes them as the strings "NaN", "Infinity", "-Infinity".
-pub def json_double(sb: StringBuilder, v: float):
+pub def json_double(sb: mut ref StringBuilder, v: float):
     mut p = _ot_alloc(40)
-    mut n = trc_otel_fmt_double(v, p)
+    mut n: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        n = trc_otel_fmt_double(v, p)
     if n < 0:
-        _tr_c_free(p)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_free(p)
         if v != v:
             sb.append("\"NaN\"")
         elif v > 0.0:
@@ -197,12 +225,12 @@ pub def double_text(v: float) -> str:
 
 # int64 fields (timestamps, counts, intValue) are JSON strings in the proto3
 # JSON mapping: "1700000000000000000".
-pub def json_i64(sb: StringBuilder, v: int):
+pub def json_i64(sb: mut ref StringBuilder, v: int):
     sb.append_char(34)
     sb.append_int(v)
     sb.append_char(34)
 
-pub def json_key(sb: StringBuilder, k: str):
+pub def json_key(sb: mut ref StringBuilder, k: str):
     sb.append_char(34)
     sb.append(k)
     sb.append_char(34)

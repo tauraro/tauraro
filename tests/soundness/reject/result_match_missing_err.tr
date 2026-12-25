@@ -1,0 +1,9 @@
+# EXPECT: [E-1]
+# A match on Result must cover Err (or have `case _:`).
+def h(r: Result[int, str]) -> int:
+    match r:
+        case Result.Ok(v):
+            return v
+    return -2
+def main():
+    print(h(Result.Err("x")))

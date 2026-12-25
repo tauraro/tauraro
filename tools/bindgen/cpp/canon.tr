@@ -4,17 +4,17 @@
 #   tauraroc yourapp.tr --link canon_shim.o -lstdc++ -o app
 
 @value_type
-class Rect:
+pub class Rect:
     pub x: c_int
     pub y: c_int
     pub w: c_int
     pub h: c_int
-class Buffer:
+pub class Buffer:
     pass
 
 type Codec = c_int
-const H264 = 0
-const H265 = 1
+pub const H264 = 0
+pub const H265 = 1
 
 extern "C":
     def media_Buffer_new(cap: c_int) -> Buffer

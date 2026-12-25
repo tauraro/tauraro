@@ -74,7 +74,10 @@ extend Pem:
         mut lab = _cn_alloc(64)
         mut tp = text as Pointer[char]
         mut lp = label as Pointer[char]
-        mut n = trc_pem_decode(tp, text.len(), index, lp, label.len(), out, cap + 4, lab)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_pem_decode(tp, text.len(), index, lp, label.len(), out, cap + 4, lab)
         _cn_free(lab)
         if n < 0:
             _cn_free(out)
@@ -95,7 +98,10 @@ extend Pem:
         mut tp = text as Pointer[char]
         mut empty = ""
         mut ep = empty as Pointer[char]
-        mut n = trc_pem_decode(tp, text.len(), index, ep, 0, out, cap + 4, lab)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_pem_decode(tp, text.len(), index, ep, 0, out, cap + 4, lab)
         _cn_free(out)
         if n < 0:
             _cn_free(lab)
@@ -145,7 +151,10 @@ extend PKey:
         mut err = [0]
         mut dp = der as Pointer[char]
         mut ep = err as Pointer[int]
-        mut h = trc_pk_parse_der(dp, der.len(), ep)
+        mut h: Pointer[char] = 0 as Pointer[char]
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            h = trc_pk_parse_der(dp, der.len(), ep)
         if _pk_null(h):
             if err[0] == -2: raise("PKey: unsupported key algorithm or curve")
             raise("PKey: malformed key")
@@ -175,14 +184,20 @@ extend PKey:
     # EC private key from its raw big-endian scalar (32 or 48 bytes).
     pub def ec_from_private(curve: int, scalar: str) throws str -> PKey:
         mut sp = scalar as Pointer[char]
-        mut h = trc_pk_ec_from_private(curve, sp, scalar.len())
+        mut h: Pointer[char] = 0 as Pointer[char]
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            h = trc_pk_ec_from_private(curve, sp, scalar.len())
         if _pk_null(h): raise("PKey: invalid EC private key")
         return PKey._wrap(h)
 
     # EC public key from a SEC1 point (04||X||Y, or compressed 02/03||X).
     pub def ec_from_public(curve: int, point: str) throws str -> PKey:
         mut pp = point as Pointer[char]
-        mut h = trc_pk_ec_from_public(curve, pp, point.len())
+        mut h: Pointer[char] = 0 as Pointer[char]
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            h = trc_pk_ec_from_public(curve, pp, point.len())
         if _pk_null(h): raise("PKey: invalid EC public key (not on the curve)")
         return PKey._wrap(h)
 
@@ -190,7 +205,10 @@ extend PKey:
     pub def rsa_from_public(modulus: str, exponent: str) throws str -> PKey:
         mut np = modulus as Pointer[char]
         mut ep = exponent as Pointer[char]
-        mut h = trc_pk_rsa_from_public(np, modulus.len(), ep, exponent.len())
+        mut h: Pointer[char] = 0 as Pointer[char]
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            h = trc_pk_rsa_from_public(np, modulus.len(), ep, exponent.len())
         if _pk_null(h): raise("PKey: invalid RSA public key")
         return PKey._wrap(h)
 
@@ -202,7 +220,10 @@ extend PKey:
         mut lens = [n.len(), e.len(), d.len(), p.len(), q.len(), dp.len(), dq.len(), qi.len()]
         mut bp = buf as Pointer[char]
         mut lp = lens as Pointer[int]
-        mut h = trc_pk_rsa_from_parts(bp, lp)
+        mut h: Pointer[char] = 0 as Pointer[char]
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            h = trc_pk_rsa_from_parts(bp, lp)
         if _pk_null(h):
             if d.len() > 0: raise("PKey: invalid or inconsistent RSA private key (n, e, d, p, q, dp, dq and qi are required)")
             raise("PKey: invalid RSA public key")
@@ -212,35 +233,56 @@ extend PKey:
     # 5 dp, 6 dq, 7 qi ("" when absent or not an RSA key).
     pub def rsa_part(self, idx: int) -> str:
         mut out = _cn_alloc(1100)
-        mut n = trc_pk_rsa_part(self._h, idx, out, 1100)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_pk_rsa_part(self._h, idx, out, 1100)
         if n < 0:
             _cn_free(out)
             return ""
         return _cn_take(out, n)
 
     # KEY_RSA, KEY_EC_P256, KEY_EC_P384 or KEY_ED25519.
-    pub def kind(self) -> int: return trc_pk_kind(self._h)
-    pub def bits(self) -> int: return trc_pk_bits(self._h)
-    pub def has_private(self) -> bool: return trc_pk_has_private(self._h) == 1
+    pub def kind(self) -> int:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_pk_kind(self._h)
+    pub def bits(self) -> int:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_pk_bits(self._h)
+    pub def has_private(self) -> bool:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_pk_has_private(self._h) == 1
 
     # RSA: modulus bytes. EC: uncompressed point. Ed25519: 32 bytes.
     pub def public_bytes(self) -> str:
         mut out = _cn_alloc(1100)
-        mut n = trc_pk_public_raw(self._h, out, 1100)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_pk_public_raw(self._h, out, 1100)
         if n < 0: n = 0
         return _cn_take(out, n)
 
     # RSA public exponent bytes (big-endian, minimal); "" for non-RSA keys.
     pub def rsa_exponent(self) -> str:
         mut out = _cn_alloc(530)
-        mut n = trc_pk_rsa_exponent(self._h, out, 530)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_pk_rsa_exponent(self._h, out, 530)
         if n < 0: n = 0
         return _cn_take(out, n)
 
     # EC private scalar (raises for RSA or public-only keys).
     pub def ec_private_bytes(self) throws str -> str:
         mut out = _cn_alloc(48)
-        mut n = trc_pk_ec_private_raw(self._h, out)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_pk_ec_private_raw(self._h, out)
         if n < 0:
             _cn_free(out)
             raise("PKey: not an EC private key")
@@ -250,7 +292,10 @@ extend PKey:
         if not self.has_private(): raise("PKey: signing needs a private key")
         mut out = _cn_alloc(1100)
         mut mp = msg as Pointer[char]
-        mut n = trc_pk_sign(self._h, scheme, alg, mp, msg.len(), out, 1100, raw)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_pk_sign(self._h, scheme, alg, mp, msg.len(), out, 1100, raw)
         if n < 0:
             _cn_free(out)
             raise("PKey: signing failed (unsupported hash, or key too small for PSS)")
@@ -268,18 +313,25 @@ extend PKey:
     pub def verify(self, msg: str, sig: str, alg: int, scheme: int) -> bool:
         mut mp = msg as Pointer[char]
         mut sp = sig as Pointer[char]
-        return trc_pk_verify(self._h, scheme, alg, mp, msg.len(), sp, sig.len(), 0) == 1
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return trc_pk_verify(self._h, scheme, alg, mp, msg.len(), sp, sig.len(), 0) == 1
 
     pub def verify_raw(self, msg: str, sig: str, alg: int) -> bool:
         mut mp = msg as Pointer[char]
         mut sp = sig as Pointer[char]
-        return trc_pk_verify(self._h, 0, alg, mp, msg.len(), sp, sig.len(), 1) == 1
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return trc_pk_verify(self._h, 0, alg, mp, msg.len(), sp, sig.len(), 1) == 1
 
     # ECDH: the x-coordinate shared secret with a peer's SEC1 public point.
     pub def shared_secret(self, peer_point: str) throws str -> str:
         mut out = _cn_alloc(48)
         mut pp = peer_point as Pointer[char]
-        mut n = trc_pk_ecdh(self._h, pp, peer_point.len(), out)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_pk_ecdh(self._h, pp, peer_point.len(), out)
         if n < 0:
             _cn_free(out)
             raise("PKey: ECDH failed (need an EC private key and a valid peer point)")
@@ -287,5 +339,7 @@ extend PKey:
 
     pub def dispose(self):
         if self._live:
-            trc_pk_free(self._h)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_pk_free(self._h)
             self._live = false

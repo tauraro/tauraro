@@ -1,0 +1,32 @@
+# Concurrency corpus — a C library thread calling back into Tauraro (roadmap 3.5). The C shim
+# (ffi_foreign_thread.shim.c) starts its OWN pthread that invokes the callback while main keeps
+# working on the same values. The runtime never started a thread, so before the fix refcounts
+# stayed in their plain (non-atomic) mode and the two threads raced on the shared class's
+# refcount (TSan: data race in _tr_obj_retain/_tr_obj_release). Handing C a callback now
+# switches refcounting to atomic.
+extern "C":
+    def foreign_start(cb: Pointer[void], ud: Pointer[void], n: c_int)
+    def foreign_join()
+
+class Node:
+    pub v: int
+
+def main():
+    mut node = Node()
+    node.v = 1
+    mut seen = 0
+    mut cb = def(i: c_int):
+        mut keep: List[Node] = []
+        keep.append(node)
+        seen = seen + 1
+    unsafe:
+        foreign_start(c_callback(cb), cb as Pointer[void], 2000)
+    mut i = 0
+    mut mine: List[Node] = []
+    while i < 2000:
+        mine.append(node)
+        i = i + 1
+    unsafe:
+        foreign_join()
+    if seen == 2000 and mine.len() == 2000: print("OK ffi_foreign_thread " + seen.to_str())
+    else: print("FAIL ffi_foreign_thread " + seen.to_str())

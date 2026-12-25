@@ -1,0 +1,5 @@
+# EXPECT: [E-1]
+# A builtin function name used as a value (`x = all`) has no function-value form and reached C ([C-1]).
+def main():
+    x = all
+    print(x)

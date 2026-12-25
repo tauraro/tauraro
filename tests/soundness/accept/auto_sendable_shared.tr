@@ -1,0 +1,19 @@
+# Roadmap 3.1: `Config` has only Sendable fields, so it is Sendable without `implements Sendable`
+# (structural, like Rust's auto traits) and can be shared across threads as `Shared[Config]`.
+# Its fields are only set while building it, so --strict [T-3] is satisfied too.
+from std.async.thread import Atomic
+class Config:
+    pub port: int
+    pub name: str
+def show(c: Shared[Config], out: Atomic[int]) -> void:
+    out.add(c.port)
+async def main():
+    mut c0 = Config()
+    c0.port = 80
+    c0.name = "x"
+    shared c = c0
+    mut seen = Atomic[int].init(0)
+    task_group:
+        spawn show(c.clone(), seen)
+        spawn show(c.clone(), seen)
+    print(seen.load())

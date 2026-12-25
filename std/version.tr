@@ -312,7 +312,7 @@ extend Version:
         return v
 
     # SemVer precedence: -1 (self < other), 0, 1. Build metadata ignored.
-    pub def compare(self, other: Version) -> int:
+    pub def compare(self, other: ref Version) -> int:
         mut c = _sv_cmp_int(self.major, other.major)
         if c != 0: return c
         c = _sv_cmp_int(self.minor, other.minor)
@@ -340,8 +340,8 @@ extend Version:
 
     pub def eq(self, other: Version) -> bool:  return self.compare(other) == 0
     pub def ne(self, other: Version) -> bool:  return self.compare(other) != 0
-    pub def lt(self, other: Version) -> bool:  return self.compare(other) < 0
-    pub def gt(self, other: Version) -> bool:  return self.compare(other) > 0
+    pub def lt(self, other: ref Version) -> bool:  return self.compare(other) < 0
+    pub def gt(self, other: ref Version) -> bool:  return self.compare(other) > 0
     pub def lte(self, other: Version) -> bool: return self.compare(other) <= 0
     pub def gte(self, other: Version) -> bool: return self.compare(other) >= 0
 
@@ -912,7 +912,7 @@ extend VersionReq:
             k = k + 1
         return n == 1 and any
 
-    def _test_set(self, g: int, v: Version) -> bool:
+    def _test_set(self, g: int, v: ref Version) -> bool:
         mut k = 0
         while k < len(self.comps):
             mut c = self.comps[k]
@@ -929,7 +929,7 @@ extend VersionReq:
             return false
         return true
 
-    pub def matches(self, v: Version) -> bool:
+    pub def matches(self, v: ref Version) -> bool:
         mut g = 0
         while g < self.nsets:
             if self._test_set(g, v): return true

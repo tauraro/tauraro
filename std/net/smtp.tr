@@ -135,11 +135,11 @@ extend SmtpClient:
         c.port      = port
         c.use_tls   = true
         c._plain    = false
-        c.tls_opts  = opts
         c.connected = false
         c.last_code = 0
         c.last_text = ""
         mut r: Result[TlsStream, str] = TlsStream.connect_with(host, port, opts)
+        c.tls_opts  = opts
         if r.is_ok:
             c._tls = r.ok
             c.connected = true
@@ -326,7 +326,6 @@ extend SmtpClient:
         if r.is_error(): return r
         mut wire = SmtpClient._build_dot_stuffed(body)
         self._raw_send(wire)
-        unsafe: _tr_c_free(wire as Pointer[char])
         mut final_r = self._read_response()
         self.last_code = final_r.code
         self.last_text = final_r.text
@@ -390,7 +389,7 @@ extend SmtpClient:
     # send_message with an explicit envelope (e.g. VERP or a forwarding hop).
     # MAIL FROM gets SMTPUTF8 when an envelope address is not ASCII and
     # BODY=8BITMIME when the data has 8-bit bytes (if the server offers them).
-    pub def send_message_to(self, msg: EmailMessage, envelope_from: str, rcpts: List[str]) -> SmtpResponse:
+    pub def send_message_to(self, msg: mut ref EmailMessage, envelope_from: str, rcpts: List[str]) -> SmtpResponse:
         if len(rcpts) == 0: return SmtpResponse.init(0, "send_message: no recipients")
         mut wire = msg.to_string()
         mut cmd = "MAIL FROM:<" + envelope_from + ">"
@@ -542,5 +541,4 @@ extend SmtpClient:
             i = i + 1
         mut msg = SmtpClient._build_message(from_addr, to, subject, body)
         mut final_r = self.data(msg)
-        unsafe: _tr_c_free(msg as Pointer[char])
         return final_r

@@ -34,7 +34,7 @@ pub class MdnsService:
 
 def _lower(s: str) -> str: return s.lower()
 
-def _contains_str(xs: List[str], v: str) -> bool:
+def _contains_str(xs: ref List[str], v: str) -> bool:
     mut i = 0
     while i < len(xs):
         if xs[i] == v: return true
@@ -166,6 +166,6 @@ extend Mdns:
             i = i + 1
         return out
 
-def _md_send(u: UdpEndpoint, q: str, host: str, port: int) throws str -> bool:
+def _md_send(u: ref UdpEndpoint, q: str, host: str, port: int) throws str -> bool:
     u.send_to(q, host, port)?
     return true

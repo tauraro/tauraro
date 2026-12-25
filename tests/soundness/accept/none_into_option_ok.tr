@@ -1,0 +1,20 @@
+# EXPECT: pass
+# None flows freely into Option[Class]; a class field set in the factory is fine.
+class A:
+    pub x: int
+def find(k: int) -> Option[A]:
+    if k > 0:
+        mut a = A()
+        a.x = k
+        return Option.Some(a)
+    return Option.None
+def main():
+    match find(3):
+        case Option.Some(a): print(a.x)
+        case Option.None: print("none")
+    match find(0):
+        case Option.Some(a): print(a.x)
+        case Option.None: print("none")
+    o = None
+    print(o)
+    print(f"{o}")

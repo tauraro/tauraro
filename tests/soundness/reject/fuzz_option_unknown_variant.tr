@@ -1,0 +1,7 @@
+# EXPECT: [E-1]
+# An unknown variant of Option (fuzz-found: a late [C-1]).
+def f() -> Option[int]:
+    return Option.None_zz
+
+def main():
+    print(1)

@@ -1,0 +1,11 @@
+# EXPECT: [B-1]
+# Roadmap 2.3, NLL problem case #3 (reject half): the returned borrow was taken before the mutation.
+def first_or_default(xs: mut ref List[str]) -> ref str from xs:
+    mut r: ref str = xs[0]
+    if xs.len() > 1:
+        return r
+    xs.clear()
+    return r
+def main():
+    mut xs: List[str] = ["a"]
+    print(first_or_default(xs))

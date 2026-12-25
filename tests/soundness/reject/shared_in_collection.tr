@@ -1,0 +1,6 @@
+# EXPECT: [T-11]
+# Shared[T] values in a Dict/Set are not supported by the code generator (List[Shared[T]] is); reported up front.
+class C implements Sendable:
+    pub n: Atomic[int]
+def main():
+    mut hs: Dict[str, Shared[C]] = {}

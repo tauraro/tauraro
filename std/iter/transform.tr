@@ -114,7 +114,7 @@ extend Transform:
 
     # ── Reductions ────────────────────────────────────────────────────────────
 
-    pub def sum(v: Vec[int]) -> int:
+    pub def sum(v: ref Vec[int]) -> int:
         mut total = 0
         mut i     = 0
         while i < v.len:

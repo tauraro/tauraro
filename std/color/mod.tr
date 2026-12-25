@@ -540,7 +540,7 @@ extend Color:
     # Interpolate towards `other` (t = 0 gives self, 1 gives other) in `space`.
     # Polar spaces take the shorter hue arc; alpha is interpolated and the other
     # channels are premultiplied, as in CSS Color 4.
-    pub def mix(self, other: Color, t: float, space: int) -> Color:
+    pub def mix(self, other: ref Color, t: float, space: int) -> Color:
         mut a1, a2, a3 = self.to_space(space)
         mut b1, b2, b3 = other.to_space(space)
         mut hue_at = -1
@@ -927,7 +927,7 @@ def _hue_of(tok: str) throws str -> float:
     mut pv = _parse_value(tok)?
     return pv.v
 
-def _alpha_of(toks: List[str]) throws str -> float:
+def _alpha_of(toks: ref List[str]) throws str -> float:
     if toks.len() < 4: return 1.0
     return _clamp01(_chan(toks[3], 1.0)?)
 

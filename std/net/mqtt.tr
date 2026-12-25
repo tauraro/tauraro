@@ -220,23 +220,23 @@ def _mq_b(s: str, i: int) -> int:
     unsafe:
         return (p.offset(i).read() as int) & 255
 
-def _mq_put16(sb: StringBuilder, v: int):
+def _mq_put16(sb: ref StringBuilder, v: int):
     sb.append_char((v >> 8) & 255)
     sb.append_char(v & 255)
 
-def _mq_put32(sb: StringBuilder, v: int):
+def _mq_put32(sb: ref StringBuilder, v: int):
     sb.append_char((v >> 24) & 255)
     sb.append_char((v >> 16) & 255)
     sb.append_char((v >> 8) & 255)
     sb.append_char(v & 255)
 
 # Length-prefixed string / binary data.
-def _mq_put_str(sb: StringBuilder, s: str):
+def _mq_put_str(sb: mut ref StringBuilder, s: str):
     _mq_put16(sb, s.len())
     sb.append(s)
 
 # Variable Byte Integer (1-4 bytes, 7 bits each, low group first).
-pub def _mq_put_varint(sb: StringBuilder, v: int):
+pub def _mq_put_varint(sb: ref StringBuilder, v: int):
     mut x = v
     while true:
         mut b = x & 127
@@ -526,7 +526,7 @@ extend MqttProps:
         return res
 
     # Decode a property block (length prefix + properties) at the cursor.
-    pub def decode(r: _MqRd) throws str -> MqttProps:
+    pub def decode(r: mut ref _MqRd) throws str -> MqttProps:
         mut p = MqttProps.new()
         mut plen = r.varint()?
         if plen > r.left(): raise("MQTT: malformed properties (length)")
@@ -899,13 +899,18 @@ extend _MqConn:
         mut expected = ws_accept_value(key)
         mut req = "GET " + path + " HTTP/1.1\r\nHost: " + host + f":{port}" + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: " + key + "\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: mqtt\r\n\r\n"
         mut rp = req as Pointer[char]
-        if trc_net_send(s.fd, rp, req.len()) < 0:
-            s.close()
-            raise("MQTT: WebSocket handshake send failed")
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_net_send(s.fd, rp, req.len()) < 0:
+                s.close()
+                raise("MQTT: WebSocket handshake send failed")
         mut resp = ""
         while resp.find("\r\n\r\n") < 0:
             mut buf = _cn_alloc(4096)
-            mut n = trc_net_recv(s.fd, buf, 4096, 10000)
+            mut n: int = 0
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                n = trc_net_recv(s.fd, buf, 4096, 10000)
             if n <= 0:
                 _cn_free(buf)
                 s.close()
@@ -933,14 +938,14 @@ extend _MqConn:
     # An accepted server-side connection.
     pub def accepted_tcp(s: TcpStream) -> _MqConn:
         mut c = _MqConn._blank(MQTT_TCP)
-        c.tcp = s
         c.open = s.connected
+        c.tcp = s
         return c
 
     pub def accepted_ws(w: WsConn) -> _MqConn:
         mut c = _MqConn._blank(MQTT_WS)
-        c.ws = w
         c.open = w.ok
+        c.ws = w
         return c
 
     pub def fd(self) -> int:
@@ -963,9 +968,11 @@ extend _MqConn:
                 raise("MQTT: WebSocket write failed")
             return
         mut p = data as Pointer[char]
-        if trc_net_send(self.tcp.fd, p, data.len()) < 0:
-            self.open = false
-            raise("MQTT: connection write failed")
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_net_send(self.tcp.fd, p, data.len()) < 0:
+                self.open = false
+                raise("MQTT: connection write failed")
 
     # Read more bytes into .buf, waiting up to timeout_ms (-1 = forever).
     # Returns false on timeout; raises when the connection is closed or fails.
@@ -1006,7 +1013,10 @@ extend _MqConn:
             m.free()
             return true
         mut buf = _cn_alloc(16384)
-        mut n = trc_net_recv(self.tcp.fd, buf, 16384, timeout_ms)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_net_recv(self.tcp.fd, buf, 16384, timeout_ms)
         if n == -2:
             _cn_free(buf)
             return false
@@ -1291,13 +1301,13 @@ extend MqttClient:
         mut c = MqttClient()
         c.opts = opts
         c.connected = false
-        c.client_id = opts.client_id
+        c.client_id = c.opts.client_id
         c.session_present = false
         c.connack_props = MqttProps.new()
         c.reconnects = 0
         c.disconnect_reason = -1
         c.last_ack_reason = -1
-        c._version = opts.version
+        c._version = c.opts.version
         c._next_pid = 1
         c._inflight = []
         c._waiting = []
@@ -1314,7 +1324,7 @@ extend MqttClient:
         c._has_cb = false
         c._closing = false
         c._delivered = 0
-        if c.client_id.len() == 0 and opts.version != MQTT_V5:
+        if c.client_id.len() == 0 and c.opts.version != MQTT_V5:
             mut rng = _WsRng.new(_tr_next_seed_counter() + trc_mqtt_now_ms())
             mut id = "tauraro-"
             mut i = 0
@@ -1500,7 +1510,7 @@ extend MqttClient:
             tries = tries + 1
         raise("MQTT: no free packet identifier")
 
-    def _deliver(self, p: MqttPacket):
+    def _deliver(self, p: ref MqttPacket):
         mut m = MqttMessage.from_packet(p)
         self._delivered = self._delivered + 1
         if self._has_cb:
@@ -1670,7 +1680,7 @@ extend MqttClient:
         # Outgoing topic alias (v5), only for this transmission.
         mut use_alias = false
         mut alias = 0
-        if self._version == MQTT_V5 and self.opts.topic_aliases and self.server_topic_alias_max > 0 and props.topic_alias < 0:
+        if self._version == MQTT_V5 and self.opts.topic_aliases and self.server_topic_alias_max > 0 and p.props.topic_alias < 0:
             if self._alias_out.contains(topic):
                 alias = self._alias_out[topic]
                 use_alias = true
@@ -1682,6 +1692,7 @@ extend MqttClient:
                 use_alias = true
         if use_alias: p.props.topic_alias = alias
         mut wire = p.encode(self._version)
+        mut pid = p.packet_id
         if use_alias:
             p.props.topic_alias = -1
             p.topic = topic
@@ -1696,9 +1707,9 @@ extend MqttClient:
             self._inflight.append(f)
         if not self.connected:
             self._recover("MQTT: not connected")?
-            return p.packet_id
+            return pid
         self._send_or_recover(wire)?
-        return p.packet_id
+        return pid
 
     # Wait until the QoS 1/2 message `pid` is fully acknowledged.
     pub def wait_published(self, pid: int, timeout_ms: int) throws str -> bool:
@@ -2055,7 +2066,10 @@ extend MqttBroker:
             i = i + 1
         mut fp = fds as Pointer[int]
         mut rp = ready as Pointer[int]
-        mut got = trc_mqtt_poll(fp, n + 1, timeout_ms, rp)
+        mut got: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            got = trc_mqtt_poll(fp, n + 1, timeout_ms, rp)
         if got > 0:
             if ready[0] != 0: self._accept()
             i = 0
@@ -2126,14 +2140,14 @@ extend MqttBroker:
         c.alias_in = {}
         self._peers.append(c)
 
-    def _out(self, c: _MqPeer, p: MqttPacket):
+    def _out(self, c: ref _MqPeer, p: ref MqttPacket):
         if c.dead: return
         mut w = p.encode(c.version)
         mut r: Result[bool, str] = _mq_conn_write(c.conn, w)
         if r.is_err: self._drop(c, true)
 
     # abnormal: publish the will.
-    def _drop(self, c: _MqPeer, abnormal: bool):
+    def _drop(self, c: mut ref _MqPeer, abnormal: bool):
         if c.dead: return
         c.dead = true
         c.conn.close(false)
@@ -2143,7 +2157,7 @@ extend MqttBroker:
             c.has_will = false
             self._route(c, c.will)
 
-    def _save_session(self, c: _MqPeer):
+    def _save_session(self, c: ref _MqPeer):
         self._forget_session(c.id)
         mut s = _MqSession()
         s.id = c.id
@@ -2180,13 +2194,13 @@ extend MqttBroker:
             self._on_packet(c, pr.ok)
 
     # Protocol violation: v5 DISCONNECT with a reason, then drop (will published).
-    def _kill(self, c: _MqPeer, reason: int):
+    def _kill(self, c: ref _MqPeer, reason: int):
         if c.ready and c.version == MQTT_V5:
             mut d = MqttPacket.ack(MQTT_DISCONNECT, 0, reason)
             self._out(c, d)
         self._drop(c, true)
 
-    def _connack(self, c: _MqPeer, code: int, present: bool, props: MqttProps):
+    def _connack(self, c: ref _MqPeer, code: int, present: bool, props: MqttProps):
         mut a = MqttPacket.new(MQTT_CONNACK)
         a.reason_code = code
         a.session_present = present
@@ -2263,7 +2277,7 @@ extend MqttBroker:
         c.ready = true
         self._connack(c, 0, present, props)
 
-    def _on_packet(self, c: _MqPeer, p: MqttPacket):
+    def _on_packet(self, c: mut ref _MqPeer, p: MqttPacket):
         mut t = p.ptype
         if not c.ready:
             if t != MQTT_CONNECT:
@@ -2398,13 +2412,13 @@ extend MqttBroker:
                         k = k + 1
             i = i + 1
 
-    def _pid(self, c: _MqPeer) -> int:
+    def _pid(self, c: mut ref _MqPeer) -> int:
         mut pid = c.next_pid
         c.next_pid = c.next_pid + 1
         if c.next_pid > 65535: c.next_pid = 1
         return pid
 
-    def _route(self, src: _MqPeer, p: MqttPacket):
+    def _route(self, src: ref _MqPeer, p: ref MqttPacket):
         if p.retain:
             mut idx = self._ret_topics.index_of(p.topic)
             if p.payload.len() == 0:

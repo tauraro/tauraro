@@ -355,7 +355,7 @@ extend OAuthClient:
             raise(f"oauth: discovery issuer mismatch ('{got}' instead of '{issuer}')")
         self.meta = m
         self.jwks_fetched_at = 0
-        return m
+        return self.meta
 
     # ── authorization code + PKCE ────────────────────────────────────────
 
@@ -548,7 +548,7 @@ extend OAuthClient:
         mut set = JwkSet.parse(r.body)?
         self.jwks = set
         self.jwks_fetched_at = now
-        return set
+        return self.jwks
 
     def _id_algs(self) -> List[str]:
         if self.id_token_algs.len() > 0: return self.id_token_algs

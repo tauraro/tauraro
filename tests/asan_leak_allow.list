@@ -1,0 +1,71 @@
+# Tests whose LEAKS=1 AddressSanitizer run (scripts/asan_check.sh) still reports leaks.
+# Classification (2026-11, after the tuple-ownership work; collection fields / alias locals are refcounted since 2026-12): the leaks are whole-program ARC
+# gaps in the std library code these programs exercise, not in the tests themselves -- List/Dict/Set
+# values that escape their local (collections are raw, non-refcounted pointers freed only when sema
+# proves a local never escapes), str/StringBuilder temporaries inside std parsers, class instances
+# held by structures that are never torn down (std error objects, parsers), `str` boxes in
+# Dict/Option/Result payloads, and tuples stored in collections or holding collections.
+# 175_user_free_drops: a user-free() class element moved into a Vec is user-managed (nothing frees it).
+# 330/333/334 KAT: `return r.ok` of a Result local skips that local's drop (the boxed str leaks), plus std crypto buffers.
+# 2026-12-20, leak-gate fix: the --debug object registry held raw pointers, so LSan saw every leaked class
+# instance as reachable. With masked entries 7 tests (until then on the clean list) showed real class-instance
+# leaks. All 7 are fixed (2026-12-20) and back on the clean list: move_last_use (a class local of a `-> Result`
+# function using `?`), generic_nested_infer (the `for` loop's `__iter__` handle), cycle_doubly_linked_list (a field
+# store `cur.next = Some(nxt)` was judged to consume `nxt`), collections_linked_list (std list nodes held class
+# instances their free never released), 50_math_linalg (`Option[Class]` call results), 80_vec_set_arc (retained-return
+# wrapper temporaries) and 35_ini (discarded owned results; class locals read by a returned call).
+# A test must NOT be added here to hide a regression in a clean test: the clean set is
+# tests/asan_clean.list and is gated in CI.  Remove a line when its test becomes leak-free.
+02_collections
+105_crypto_modern
+106_x509_tls
+107_http2
+110_argparse_shlex
+112_decimal_rational
+113_tensor
+114_image2
+116_mail_dns
+117_pdf
+120_subprocess
+121_tz
+123_mime
+124_email
+125_fft
+128_http_compress
+129_tls_server
+130_html
+132_config
+133_jwk
+134_oauth
+135_proxy
+136_webp_tiff
+137_qr_color
+139_xlsx
+140_font
+141_http2_server
+142_grpc
+143_mqtt
+146_geo
+147_kv
+148_otel
+151_compiler_fixes3
+30_regex
+33_csv
+34_xml
+37_btree
+46_gzip_tar
+47_text
+52_54_str_collections
+54_async_sched
+57_net_https
+58_cache
+59_events
+71_http_client
+73_protobuf_cron
+84_free_class_move
+chan_str_tuple_fstring
+mutex_inferred_str_payload
+126_compress2
+175_user_free_drops
+334_kat_nist_rfc_ciphers
+option_some_local_alias

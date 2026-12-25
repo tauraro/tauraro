@@ -1,0 +1,12 @@
+# EXPECT: [I-2]
+# A match statement over an int with no `case _:` may run no arm, so 'a' (a class handle that
+# would be null) is not initialised on every path.
+class A:
+    pub x: int
+def main():
+    x = 3
+    mut a: A
+    match x:
+        case 1: a = A()
+        case 2: a = A()
+    print(a.x)

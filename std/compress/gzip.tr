@@ -82,13 +82,21 @@ extend Gzip:
         if ilen > 0:
             mut out_len_buf = _tr_c_malloc(8) as Pointer[c_int]
             unsafe: out_len_buf.write(0 as c_int)
-            mut compressed = _tr_deflate_raw(input, ilen, out_len_buf)
+            mut compressed: Pointer[char] = 0 as Pointer[char]
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                compressed = _tr_deflate_raw(input, ilen, out_len_buf)
             mut clen = 0
             unsafe: clen = out_len_buf.read() as int
-            _tr_c_free(out_len_buf as Pointer[char])
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                _tr_c_free(out_len_buf as Pointer[char])
 
             if clen > 0:
-                mut cstr = _tr_str_wrap_len(compressed, clen)
+                mut cstr: str = ""
+                unsafe:
+                    # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                    cstr = _tr_str_wrap_len(compressed, clen)
                 buf.push_bytes(cstr, clen)
             else:
                 # Runtime built without zlib: use the built-in encoder
@@ -161,16 +169,25 @@ extend Gzip:
             # length-exact inflate: the payload may contain 0x00 bytes
             mut pl_len_buf = _tr_c_malloc(8) as Pointer[c_int]
             unsafe: pl_len_buf.write(0 as c_int)
-            mut pl_raw = _tr_inflate_n(body, body_len, max_out, pl_len_buf)
+            mut pl_raw: Pointer[char] = 0 as Pointer[char]
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                pl_raw = _tr_inflate_n(body, body_len, max_out, pl_len_buf)
             mut pl_n = 0
             unsafe: pl_n = pl_len_buf.read() as int
-            _tr_c_free(pl_len_buf as Pointer[char])
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                _tr_c_free(pl_len_buf as Pointer[char])
             if pl_raw as int != 0 and pl_n > 0:
-                plain = _tr_str_wrap_len(pl_raw, pl_n)
+                unsafe:
+                    # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                    plain = _tr_str_wrap_len(pl_raw, pl_n)
             else:
                 # runtime built without zlib (its stub returns an empty buffer):
                 # the built-in decoder
-                if pl_raw as int != 0: _tr_c_free(pl_raw)
+                unsafe:
+                    # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                    if pl_raw as int != 0: _tr_c_free(pl_raw)
                 mut fr: Result[str, str] = Flate.inflate_max(body, max_out)
                 if fr.is_ok: plain = fr.ok
         # else: empty compressed body -> empty output ("" already)
@@ -210,7 +227,7 @@ extend Gzip:
 # Gzip.compress()'s OUTPUT always a valid, real-gunzip-decodable gzip
 # stream, and keeps Gzip.decompress() (which always goes through the real
 # _tr_inflate) able to round-trip it on any build where inflate works.
-def _deflate_stored_blocks(buf: ByteBuf, data: str, len_: int):
+def _deflate_stored_blocks(buf: mut ref ByteBuf, data: str, len_: int):
     # DEFLATE stored blocks are limited to 65535 bytes each; split as needed.
     mut max_block = 65535
     mut remaining = len_
@@ -231,7 +248,9 @@ def _deflate_stored_blocks(buf: ByteBuf, data: str, len_: int):
         buf.push_u8(is_final & 0x01)     # BFINAL bit0, BTYPE=00 in bits 1-2 (already 0)
         buf.push_u16le(chunk)
         buf.push_u16le((~chunk) & 0xFFFF)
-        buf.push_raw((data as Pointer[char]).offset(off), chunk)
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            buf.push_raw((data as Pointer[char]).offset(off), chunk)
 
         off = off + chunk
         remaining = remaining - chunk
@@ -283,8 +302,9 @@ def _gz_slice(data: str, off: int, n: int) -> str:
                 out.offset(i).write(src.offset(i).read())
                 i = i + 1
     unsafe: out.offset(n).write('\0')
-    return _tr_str_wrap_len(out, n)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(out, n)
 
 extern "C":
     def _tr_str_wrap(s: Pointer[char]) -> str
-    def _tr_str_wrap_len(s: Pointer[char], blen: int) -> str

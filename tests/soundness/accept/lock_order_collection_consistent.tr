@@ -1,0 +1,15 @@
+# G-12: two threads take locks[0] then locks[1] -- the same order through a module-level collection of
+# mutexes: no inversion (and `.set()` on an element changes the lock's payload, not the list).
+mut locks: List[Mutex[int]] = [Mutex.init(0), Mutex.init(0)]
+def w() -> void:
+    mut x = locks[0].get()
+    mut y = locks[1].get()
+    locks[1].set(y + 1)
+    locks[0].set(x + 1)
+async def main():
+    task_group:
+        spawn w()
+        spawn w()
+    mut a = locks[0].get()
+    locks[0].unlock()
+    print(a)

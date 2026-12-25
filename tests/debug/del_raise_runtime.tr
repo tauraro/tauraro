@@ -1,0 +1,19 @@
+# An exception raised by a call inside __del__ (invisible to [D-3]) is fatal at runtime,
+# even with a try around the release site. Checked by scripts/debug_runtime_check.sh.
+class Conn:
+    pub id: int
+def fail(n: int):
+    if n == 0:
+        raise("flush failed")
+extend Conn:
+    pub def __del__(self):
+        fail(self.id)
+def drop_one():
+    c = Conn()
+    print(c.id)
+def main():
+    try:
+        drop_one()
+    except e:
+        print("caught " + e)
+    print("unreachable")

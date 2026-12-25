@@ -1,0 +1,25 @@
+# std.collections.list: LinkedList over its small unsafe-def node core.
+from std.test import TestRunner
+from std.collections.list import LinkedList
+
+def main():
+    mut t = TestRunner.init("collections_linked_list")
+    mut l = LinkedList.init()
+    l.append(2)
+    l.append(3)
+    l.prepend(1)
+    l.insert_at(3, 4)
+    t.assert_eq_int(l.len, 4, "len")
+    t.assert_eq_int(l.get(0), 1, "get 0")
+    t.assert_eq_int(l.get(3), 4, "get 3")
+    t.assert_true(l.contains(3), "contains")
+    l.remove(3)
+    t.assert_true(not l.contains(3), "removed")
+    l.reverse()
+    t.assert_eq_int(l.get(0), 4, "reversed head")
+    t.assert_eq_int(l.pop_front(), 4, "pop")
+    mut v = l.to_vec()
+    t.assert_eq_int(v.len, 2, "to_vec len")
+    l.clear()
+    t.assert_true(l.is_empty(), "cleared")
+    t.summary()

@@ -1,0 +1,70 @@
+# tests/regression/generic_class_drop.tr
+# Generic class instances are released: every monomorphised heap class gets its own drop glue
+# (`_trdrop_Crate_i64`), and a local bound to a fresh instance that is only used as a receiver
+# (field reads/writes, method calls) is released at scope exit, so its `__del__` runs and its
+# str / collection fields are freed (the `del` lines; LSan checks nothing is left). An instance that is passed on, stored or returned is
+# left alone (generic instances are not refcounted on store). std Trie / BloomFilter free
+# their raw node tables in `__del__`. Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+from std.collections.trie import Trie
+from std.collections.bloom import BloomFilter
+
+pub class Crate[T]:
+    pub v: T
+    pub n: int
+    pub tag: str
+    pub items: List[T]
+
+extend Crate[T]:
+    pub def init(v: T) -> Crate[T]:
+        mut c = Crate[T]()
+        c.v = v
+        c.n = 0
+        c.tag = "crate" + str(1)
+        c.items = []
+        return c
+    pub def bump(self):
+        self.n = self._inc(self.n)
+    pub def _inc(self, k: int) -> int:
+        return k + 1
+    pub def add(self, x: T):
+        self.items.append(x)
+    pub def __del__(self):
+        print("del " + self.tag)
+
+def use_int() -> int:
+    mut c = Crate[int].init(3)
+    c.bump()
+    c.add(4)
+    c.add(5)
+    return c.n + len(c.items) + c.v
+
+def use_str(early: bool) -> int:
+    mut c = Crate[str].init("s" + str(2))
+    c.add("x" + str(3))
+    if early:
+        return 1
+    return len(c.items) + c.v.len()
+
+def use_trie() -> int:
+    mut tr = Trie[int].init()
+    tr.insert("alpha", 1)
+    tr.insert("alps", 2)
+    tr.insert("beta", 3)
+    mut n = tr.starts_with("al").len
+    tr.remove("alps")
+    return n + tr.len()
+
+def use_bloom() -> bool:
+    mut bf = BloomFilter.init(100, 0.01)
+    bf.add("k")
+    return bf.might_contain("k")
+
+def main():
+    mut t = TestRunner.init("generic_class_drop")
+    t.assert_eq_int(use_int(), 6, "Crate[int] body")
+    t.assert_eq_int(use_str(false), 3, "Crate[str] body")
+    t.assert_eq_int(use_str(true), 1, "Crate[str] early return")
+    t.assert_eq_int(use_trie(), 4, "Trie[int] body")
+    t.assert_true(use_bloom(), "BloomFilter body")
+    t.summary()

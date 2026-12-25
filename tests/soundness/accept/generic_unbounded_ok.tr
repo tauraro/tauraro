@@ -1,0 +1,18 @@
+# EXPECT: pass
+# Unbounded generics whose every instantiation supports what the body does.
+class Gadget:
+    pub n: int
+    pub def frob(self) -> int:
+        return self.n
+def add[T](a: T, b: T) -> T:
+    return a + b
+def biggest[T](a: T, b: T) -> T:
+    if a > b: return a
+    return b
+def pr[T](v: T) -> int:
+    return v.frob()
+def main():
+    print(add(1, 2), add(1.5, 2.0), biggest(3, 9))
+    mut g = Gadget()
+    g.n = 4
+    print(pr(g))

@@ -44,12 +44,17 @@ extend Console:
         mut neg = false
         mut val = 0
         mut i   = 0
-        mut c   = p.offset(i).read() as int
+        mut c: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            c = p.offset(i).read() as int
         if c == 45:
             neg = true
             i   = i + 1
         while True:
-            c = p.offset(i).read() as int
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = p.offset(i).read() as int
             if c == 0: break
             if c >= 48 and c <= 57:
                 val = val * 10 + (c - 48)
@@ -67,12 +72,17 @@ extend Console:
         mut fracdiv  = 1
         mut dot      = false
         mut i = 0
-        mut c = p.offset(i).read() as int
+        mut c: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            c = p.offset(i).read() as int
         if c == 45:
             neg = true
             i   = i + 1
         while True:
-            c = p.offset(i).read() as int
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = p.offset(i).read() as int
             if c == 0: break
             if c == 46:
                 dot = true

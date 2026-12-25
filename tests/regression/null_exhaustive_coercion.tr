@@ -1,0 +1,70 @@
+# tests/regression/null_exhaustive_coercion.tr
+# Agent-N batch: wrapping/saturating integer methods, ternary int/float widening, None printing,
+# `v = idt(3)` monomorph, generic interfaces end to end, dict reads that avoid KeyError.
+
+from std.test import TestRunner
+
+def idt[T](x: T) -> T:
+    return x
+
+interface Iter[T]:
+    def next(self) -> Option[T]
+class Cnt implements Iter[int]:
+    pub n: int
+extend Cnt:
+    pub def next(self) -> Option[int]:
+        self.n = self.n + 1
+        if self.n > 3:
+            return Option.None
+        return Option.Some(self.n)
+def drain[I: Iter[int]](it: I) -> int:
+    mut s = 0
+    mut go = true
+    while go:
+        match it.next():
+            case Option.Some(v):
+                s = s + v
+            case Option.None:
+                go = false
+    return s
+
+def main():
+    mut t = TestRunner.init("null_exhaustive_coercion")
+
+    t.section("wrapping / saturating")
+    a: u8 = 250
+    t.assert_eq_int(a.wrapping_add(10) as int, 4, "u8 wrapping_add wraps")
+    t.assert_eq_int(a.saturating_add(10) as int, 255, "u8 saturating_add clamps high")
+    b: u8 = 3
+    t.assert_eq_int(b.saturating_sub(10) as int, 0, "u8 saturating_sub clamps at 0")
+    big = 9223372036854775807
+    t.assert_eq_int(big.wrapping_add(1), 0 - 9223372036854775807 - 1, "int wrapping_add wraps to min")
+    t.assert_eq_int(big.saturating_add(5), 9223372036854775807, "int saturating_add clamps")
+    neg = 0 - 9223372036854775807
+    t.assert_eq_int(neg.saturating_sub(10), 0 - 9223372036854775807 - 1, "int saturating_sub clamps low")
+    t.assert_eq_int(big.saturating_mul(2), 9223372036854775807, "int saturating_mul clamps")
+    t.assert_eq_int(neg.saturating_mul(2), 0 - 9223372036854775807 - 1, "negative saturating_mul clamps low")
+    t.assert_eq_int((7).wrapping_mul(6), 42, "wrapping_mul without overflow")
+
+    t.section("int/float widening")
+    c = 0 - 1
+    f = 1 if c > 0 else 2.5
+    t.assert_true(f == 2.5, "1 if c else 2.5 keeps the fraction")
+
+    t.section("None printing")
+    o = None
+    t.assert_eq_str(f"{o}", "None", "f-string of None")
+
+    t.section("generics")
+    v = idt(3)
+    w = idt("s")
+    t.assert_eq_int(v, 3, "v = idt(3) monomorph")
+    t.assert_eq_str(w, "s", "w = idt(\"s\") monomorph")
+    t.assert_eq_int(drain(Cnt()), 6, "generic interface consumer")
+
+    t.section("dict reads")
+    d = {"a": 1}
+    t.assert_eq_int(d["a"], 1, "present key")
+    t.assert_eq_int(d.get_or("zz", 0 - 1), 0 - 1, "get_or default")
+    t.assert_true(not ("zz" in d), "in on missing key")
+    t.summary()

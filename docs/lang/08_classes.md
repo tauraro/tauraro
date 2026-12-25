@@ -285,13 +285,22 @@ mut origin = Point.zero()
 mut q = Point.from_float(1.5, 2.7)
 ```
 
+**`ClassName(args)` is `ClassName.init(args)`.** With arguments, the call goes to the class's
+static `init`, so `Point(3, 4)` and `Point.init(3, 4)` are the same call. A class without an
+`init` cannot take constructor arguments: `Point(3, 4)` is then the error `[E-4]` (it used to
+build a zeroed value and silently drop the arguments). `ClassName()` with no arguments always
+builds the zero-initialized instance.
+
 ### Common Mistakes
 
 **Writing `mut p = ClassName` instead of `mut p = ClassName()`** — `ClassName` is a type name,
 not an expression. You must use `ClassName()` (with parentheses) to allocate.
 
 **Forgetting to assign fields after `ClassName()`** — instances start zero-initialized. A `str`
-field will be an empty string, numeric fields will be `0`. Always set every field in `init`.
+field will be an empty string, numeric fields will be `0`. A collection field or a field holding
+another class or interface has no value yet (it is null), so reading it before assigning it - or
+calling a method that reads it first - is the compile error `[I-2]`, and storing `None` into such
+a field is `[M-7]` (type it `Option[T]` if it may be absent). Always set every field in `init`.
 
 ### Best Practices
 
@@ -579,6 +588,7 @@ def main():
 | `__iter__`, `__next__` | `for x in obj:` |
 | `__enter__`, `__exit__` | `with obj:` |
 | `__call__` | `obj(args...)` |
+| `__del__` | the last reference to `obj` goes away (destructor; see [13 — Memory and Ownership § Destructors](13_memory_and_ownership.md#destructors-__del__)) |
 
 See [21 — Operator Overloading](21_operator_overloading.md) for the complete reference.
 
@@ -717,6 +727,51 @@ This is the lever that lets such types match Rust's performance on hot paths. Th
 rules and trade-offs (POD fields only, value semantics, generic and mutating value
 types, value types in collections) are covered in
 [Advanced: Decorators → `@value_type`](../advanced/05_decorators.md).
+
+---
+
+## Newtypes (`newtype Name = T`)
+
+A `type` alias is just another name: `type Meters = float` and `type Seconds = float` are both
+`float`, so swapping two arguments compiles. A **newtype** is a *distinct* type with the same
+representation, the [newtype idiom](https://doc.rust-lang.org/rust-by-example/generics/new_types.html)
+from Rust (Python spells the idea `typing.NewType`):
+
+```python
+newtype UserId = int
+newtype Meters = float
+pub newtype Celsius = f64
+
+def speed(d: Meters, t: Seconds) -> float:
+    return d.value / t.value
+
+mut id = UserId(42)          # wrap
+print(id.value)              # unwrap: the one field is `value`
+print(id == UserId(42))      # true
+```
+
+- **Zero cost.** A newtype is a one-field `@value_type`: a C struct holding exactly the wrapped
+  value, passed and returned by value, stored inline in `List`/`Dict`/`Set`. No heap, no
+  refcount, nothing to drop.
+- **Distinct.** A `UserId` is not an `int` and not any other newtype over `int`; passing the
+  wrong one is a compile error (`[E-5]`). Convert explicitly: `UserId(n)` / `id.value`.
+- **What you get for free.** `Name(x)` (a static `init`). Over a number or `char`: `==`, `!=`,
+  `<`, `<=`, `>`, `>=` (comparing the wrapped values); over `bool`: `==` and `!=`. Nothing
+  else - arithmetic is not inherited, because `UserId + UserId` is usually a bug. Add what makes
+  sense with `extend`:
+
+```python
+extend Meters:
+    pub def __add__(self, o: Meters) -> Meters:
+        return Meters(self.value + o.value)
+```
+
+- **What it can wrap.** A number, `bool`, `char`, `Pointer[T]`, or another `@value_type` /
+  newtype (no operators are derived over a user value type). Wrapping a `str`, a collection or
+  a reference class is `[E-5]`: a stack value has no destructor, so the heap value inside would
+  never be released. For those, use a one-field class with an `init`.
+
+`tauraroc fmt` keeps the one-line `newtype` form.
 
 ---
 

@@ -24,8 +24,8 @@ pub class FontSubset:
 extend FontSubset:
     pub def init(font: Font) -> FontSubset:
         mut s = FontSubset()
-        s.font = font
         s.handle = trc_font_subset_new(font.handle)
+        s.font = font
         return s
 
     # Add a glyph (original id); returns its id in the subset.
@@ -43,9 +43,13 @@ extend FontSubset:
         mut n = trc_font_subset_build(self.handle)
         if n <= 0: raise("font: subsetting failed")
         mut buf = _tr_c_malloc(n + 1)
-        trc_font_subset_take(buf)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_font_subset_take(buf)
         unsafe: buf.offset(n).write('\0')
-        return _tr_str_wrap_len(buf, n)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_str_wrap_len(buf, n)
 
     pub def free(self):
         if self.handle != 0:

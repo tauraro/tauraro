@@ -57,8 +57,13 @@ pub const SANDBOX_EACCES = 13
 
 def _sb_err() -> str:
     mut buf = _tr_c_malloc(257)
-    mut n = trc_sb_error_into(buf, 257)
-    return _tr_str_wrap_len(buf, n)
+    mut n: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        n = trc_sb_error_into(buf, 257)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(buf, n)
 
 # Bit for one promise name, -1 when unknown.
 def _promise_bit(name: str) -> int:
@@ -126,7 +131,9 @@ extend Sandbox:
                     if native.len() > 0: native = native + " "
                     native = native + words[i]
                 i = i + 1
-            if trc_sb_pledge(native as Pointer[char]) != 0: raise("sandbox: " + _sb_err())
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                if trc_sb_pledge(native as Pointer[char]) != 0: raise("sandbox: " + _sb_err())
             return
         if be != 1: raise("sandbox: not supported on this platform")
         mut deny = 0
@@ -153,10 +160,15 @@ extend Sandbox:
             i = i + 1
         mut al = 0
         if allowlist: al = 1
-        if trc_sb_seccomp_list(joined as Pointer[char], al, err_code) < 0: raise("sandbox: " + _sb_err())
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_sb_seccomp_list(joined as Pointer[char], al, err_code) < 0: raise("sandbox: " + _sb_err())
 
     # Syscall number on this architecture (Linux), or -1.
-    pub def syscall_number(name: str) -> int: return trc_sb_syscall_nr(name as Pointer[char])
+    pub def syscall_number(name: str) -> int:
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return trc_sb_syscall_nr(name as Pointer[char])
 
     # Fork; the child applies `promises` (skipped when "") and runs `body`,
     # exiting with its result (0..255). Returns the child's exit code, or
@@ -203,16 +215,22 @@ extend Unveil:
     pub def allow(self, path: str, perms: str) throws str:
         if self._done: raise("sandbox: unveil is already locked")
         if trc_sb_backend() == 2:
-            if trc_sb_unveil(path as Pointer[char], perms as Pointer[char]) != 0: raise("sandbox: " + path + ": " + _sb_err())
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                if trc_sb_unveil(path as Pointer[char], perms as Pointer[char]) != 0: raise("sandbox: " + path + ": " + _sb_err())
             return
-        if trc_sb_landlock_add(self._fd, path as Pointer[char], perms as Pointer[char]) != 0:
-            raise("sandbox: " + path + ": " + _sb_err())
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_sb_landlock_add(self._fd, path as Pointer[char], perms as Pointer[char]) != 0:
+                raise("sandbox: " + path + ": " + _sb_err())
 
     # Apply the rules (no further allow() calls).
     pub def lock(self) throws str:
         if self._done: return
         self._done = true
         if trc_sb_backend() == 2:
-            if trc_sb_unveil("" as Pointer[char], "" as Pointer[char]) != 0: raise("sandbox: " + _sb_err())
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                if trc_sb_unveil("" as Pointer[char], "" as Pointer[char]) != 0: raise("sandbox: " + _sb_err())
             return
         if trc_sb_landlock_restrict(self._fd) != 0: raise("sandbox: " + _sb_err())

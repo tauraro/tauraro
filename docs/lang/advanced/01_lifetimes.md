@@ -11,10 +11,15 @@
 
 Tauraro has two layers, and understanding their relationship is the whole game:
 
-1. **The ARC floor (always on).** Every heap value is reference-counted. The
-   compiler inserts every retain/release/free. Nothing you do — or forget to do
-   — can cause a use-after-free or a leak in safe code. This is the *default*,
-   and it is complete by itself.
+1. **The ARC floor (always on).** Owned heap values are reference-counted or
+   freed by the compiler at scope exit (collections are freed when the compiler
+   can prove they do not escape). The compiler inserts every retain/release/free.
+   In safe code nothing you do — or forget to do — is meant to cause a
+   use-after-free or double free; the remaining known exceptions are listed in
+   [Known Soundness Gaps](10_known_soundness_gaps.md). Leaks are possible: strong
+   reference cycles (rejected by `[S-2]` under `--strict`) and collections whose
+   ownership the compiler cannot track are not reclaimed. This is the *default*,
+   and it needs no annotations.
 
 2. **The borrow layer (opt-in, `--strict`).** When you annotate borrows with
    `ref` / `mut ref`, regions with `from`, and bounds with `where … outlives …`,
@@ -26,10 +31,18 @@ Tauraro has two layers, and understanding their relationship is the whole game:
 > **The guarantee:** a borrow is either *proven safe and zero-cost*, or a
 > *compile error under `--strict`*. It is never silently unsound. Without
 > `--strict` you simply fall back to ARC — correct, just with refcount traffic.
+> Two current exceptions are tracked in
+> [Known Soundness Gaps](10_known_soundness_gaps.md): a `ref` *class field* skips
+> its retain even in default mode (G-01), and `--strict` skips the borrow check for
+> functions containing a few statement kinds such as `pass` or `defer` (G-20).
 
 Everything that is erased for codegen: `ref`, `mut ref`, `from r`, `where a
 outlives b`. They are a **checking concept layered over the ARC floor**, not a
 representation change. A `ref str` is, in the generated C, just a `str`.
+This includes class fields: a `ref T` field **owns** its value at runtime like a
+plain field (the store retains, the holder's drop releases), so storing a local
+into it and returning the holder is safe in every mode. A borrow's refcount
+traffic is elided only where the outlives engine proves it.
 
 ---
 
@@ -142,9 +155,13 @@ def f(a: ref str, b: ref str, c: ref str) -> ref str from c
 Each region in a bound must be a parameter, else **`[L-2]`**. A satisfied bound
 relaxes the return-region check (**`[L-4]`**).
 
-> Note: the bound is *trusted* inside the function (consistent with the ARC
-> floor — ARC keeps every real borrow safe regardless). Full call-site
-> verification of the bound is a future addition.
+Under `--strict` the bound is also checked at every call site: because the body may
+return `a`'s data where `b`'s region is declared, the result of `pick_first(x, y)`
+borrows **both** `x` and `y`, so mutating or dropping either while the result is live
+is a borrow error (`[B-1]`/`[L-6]`). The same holds for a multi-region `from a, b`
+return. A function returning a region-parameterised class (`class Parser from src`)
+binds the instance's region to the arguments it is built from: `p = Parser.init(doc)`
+borrows `doc`.
 
 ---
 
@@ -189,11 +206,19 @@ NLL-precise (liveness-driven, path-aware), cross-block and cross-function:
 | **`[B-2]`** | A borrowed place can't be reassigned/moved/**mutated** while a borrow is live (includes mutating-method calls and reads of an exclusively-borrowed place). Works across blocks and across function calls. |
 | **`[B-3]`** | A shared `ref T` parameter is read-only — mutating it requires `mut ref T`. |
 | **`[L-2]`** | A region named in `from` / `where` / a payload must be a real parameter or region parameter. |
+| **`[L-6]`** | An outer `ref` local that was assigned a local of an inner block / loop iteration is read after that local went out of scope. |
 | **`[L-4]`** | A returned borrow's region must be the declared one (or proven longer-lived via `where … outlives …`). |
 
-Method-mutability is **inferred**: a method counts as mutating only if it stores
-into `self.<field>`. So getters like `counter.value()` are allowed on a shared
-borrow; `counter.bump()` (which writes a field) is not. Zero false positives.
+Method-mutability is **inferred**, transitively: a method counts as mutating if it
+stores into `self.<field>`, calls a builtin mutator on a collection field
+(`self.items.append(x)`), or calls a mutating method of `self` or of a class-typed
+field (`self.add(x)`, `self.inner.bump()`) — computed to a fixpoint over the whole
+program. So getters like `counter.value()` are allowed on a shared borrow;
+`counter.bump()` (which writes a field, perhaps through a helper) is not.
+
+Borrow-ness is carried by the callee's signature, not the binding: `r = head(xs)`
+where `head` returns `ref str from xs` borrows `xs` exactly like `r: ref str =
+head(xs)`, with no annotation at the call site.
 
 ```python
 # Under --strict:

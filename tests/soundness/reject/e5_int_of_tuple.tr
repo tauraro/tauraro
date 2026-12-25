@@ -1,0 +1,5 @@
+# EXPECT: [E-5]
+# Nightly-fuzz-found: int() of a tuple (was a late C-1 error).
+def main():
+    mut big = (1, 2)
+    print(int(big))

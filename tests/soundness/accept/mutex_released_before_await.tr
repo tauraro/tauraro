@@ -1,0 +1,17 @@
+# EXPECT: pass
+# Releasing the lock before suspending is the correct pattern: no [T-9] await warning.
+async def slow() -> int:
+    return 1
+async def task(m: Mutex[int]) -> int:
+    mut g = m.get()
+    m.set(g + 1)
+    mut r = await slow()
+    mut g2 = m.get()
+    m.set(g2 + r)
+    return r
+async def main():
+    mut m: Mutex[int] = Mutex.init(0)
+    mut r = await task(m)
+    assert_eq(m.get(), 2)
+    m.unlock()
+    print("ok")

@@ -442,7 +442,7 @@ extend HtmlTokenizer:
     # Read a quoted DOCTYPE identifier at i (the quote); returns the index
     # after it. A '>' or end of input inside it sets force_quirks and
     # returns the index of the '>' (or n).
-    def _doctype_id(self, t: HtmlToken, i: int, sys_id: bool) -> int:
+    def _doctype_id(self, t: mut ref HtmlToken, i: int, sys_id: bool) -> int:
         mut q = _tb(self.src, i)
         mut j = i + 1
         while j < self.n:

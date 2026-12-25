@@ -180,6 +180,8 @@ pub class HirFunction:
     pub is_static: bool
     pub is_variadic: bool
     pub is_decorator: bool
+    pub is_lib: bool                 # from the trusted std/core library (never checked by the --strict move checker)
+    pub is_unsafe: bool              # `unsafe def`: the body is an `unsafe:` context
     pub borrow_borrowers: Vec[str]   # outlives engine: ref-borrow edge borrowers ...
     pub borrow_sources:   Vec[str]   # ... and their immediate sources (parallel arrays),
                                      # collected by sema (cross-fn), consumed by the MIR.
@@ -193,6 +195,19 @@ pub class HirFunction:
                                      # caller must NOT drop it (leak-safe). Only meaningful when
                                      # ret_ty is a heap class; computed by a whole-program
                                      # fixpoint in sema, consumed by codegen `_obj_expr_owns_ref`.
+    pub returns_plus1:    bool       # heap-class return NOT proven owned (returns_owned false) whose every return still hands back a
+                                     # reference of its own (codegen's return-time retain of a field / element / method-call
+                                     # result): a caller's fresh receiver / argument temporary of this call is released.
+    pub returns_fresh_coll: bool     # collection-ownership inference: every return path yields a FRESH List/Dict/Set
+                                     # (one reference the caller owns): codegen moves the result into an owning slot.
+    pub returns_opt_owned: bool      # Option[Class] ownership inference: every return is None or Some(<an instance the Option owns
+                                     # a reference of>) (fresh producer / local bound once to one): a local bound to the call
+                                     # owns its payload, and a fresh receiver temporary may be released after the statement.
+    pub returns_fresh_tuple: bool    # tuple-ownership inference: every return path builds a FRESH tuple
+    pub returns_fresh_clo: bool      # closure-ownership inference: every return path yields a FRESH heap closure env
+                                     # (a tuple literal or a call to such a function), so the result owns
+                                     # one reference per str/class slot and a caller unpacking it may
+                                     # take those references over instead of retaining.
 
 pub class HirField:
     pub name: str
@@ -240,6 +255,9 @@ pub class HirProgram:
     pub decorator_defs:  Vec[HirFunction]   # decorator def ... functions
     pub type_alias_names:  Vec[str]              # type Name = Target
     pub type_alias_types:  Vec[Pointer[AstType]] # parallel array - must be Pointer since AstType is a class
+    pub freed_arg_locals: Vec[str]              # "Cls.fn|local": a local handed to a parameter the callee frees raw (no drop anywhere)
+    pub ret_owned_locals: Vec[str]              # "Cls.fn|local|Class": an owned refcounted-class local the function hands out by `return local` (no scope drop); codegen's live tracker releases it on the earlier `?` / raise exits
+    pub borrow_params:   Vec[str]               # "fn#i": free function `fn` provably only BORROWS its parameter i (sema collection-mode consumes() fixpoint) -- an argument lambda's heap env can be freed after the call
 
 extend HirProgram:
     pub def init() -> HirProgram:
@@ -253,6 +271,9 @@ extend HirProgram:
         p.decorator_defs    = Vec[HirFunction].init(4)
         p.type_alias_names  = Vec[str].init(4)
         p.type_alias_types  = Vec[Pointer[AstType]].init(4)
+        p.borrow_params     = Vec[str].init(16)
+        p.ret_owned_locals  = Vec[str].init(8)
+        p.freed_arg_locals  = Vec[str].init(8)
         return p
 
 # --- Helpers ------------------------------------------------------------------

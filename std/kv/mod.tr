@@ -149,13 +149,13 @@ extend KvBatch:
 
 # ─── little-endian helpers ───────────────────────────────────────────────────
 
-def _w32(sb: StringBuilder, v: int):
+def _w32(sb: ref StringBuilder, v: int):
     sb.append_char(v & 255)
     sb.append_char((v >> 8) & 255)
     sb.append_char((v >> 16) & 255)
     sb.append_char((v >> 24) & 255)
 
-def _w64(sb: StringBuilder, v: int):
+def _w64(sb: ref StringBuilder, v: int):
     _w32(sb, v & 4294967295)
     _w32(sb, (v >> 32) & 4294967295)
 
@@ -271,16 +271,16 @@ extend KvStore:
         st.n_compactions = 0
         st.hint_loaded = false
         if path.len() == 0: raise("kv: empty path")
-        if opts.lock:
+        if st.opts.lock:
             mut h = kv_lock(path + ".lock")
             if h == -2: raise(f"kv: '{path}' is locked by another process or store handle")
             if h < 0: raise(f"kv: cannot create lock file '{path}.lock'")
             st.lock_h = h
         mut existed = kv_path_exists(path)
-        if not existed and not opts.create:
+        if not existed and not st.opts.create:
             st._release_lock()
             raise(f"kv: '{path}' does not exist")
-        st.fd = kv_open_fd(path, opts.create)
+        st.fd = kv_open_fd(path, st.opts.create)
         if st.fd < 0:
             st._release_lock()
             raise(f"kv: cannot open '{path}'")

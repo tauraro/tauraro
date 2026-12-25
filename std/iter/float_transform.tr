@@ -106,7 +106,7 @@ extend FloatTransform:
             i = i + 1
         return total
 
-    pub def max(v: Vec[float]) -> float:
+    pub def max(v: ref Vec[float]) -> float:
         if v.len == 0: return 0.0
         mut best = v.get(0)
         mut i    = 1
@@ -115,7 +115,7 @@ extend FloatTransform:
             i = i + 1
         return best
 
-    pub def min(v: Vec[float]) -> float:
+    pub def min(v: ref Vec[float]) -> float:
         if v.len == 0: return 0.0
         mut best = v.get(0)
         mut i    = 1
@@ -132,7 +132,7 @@ extend FloatTransform:
             i = i + 1
         return p
 
-    pub def mean(v: Vec[float]) -> float:
+    pub def mean(v: ref Vec[float]) -> float:
         if v.len == 0: return 0.0
         return FloatTransform.sum(v) / v.len as float
 

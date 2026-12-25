@@ -1,0 +1,12 @@
+# EXPECT: [G-1]
+class Box[T]:
+    pub v: T
+extend Box[T]:
+    pub def init(v: T) -> Box[T]:
+        mut b = Box[T]()
+        b.v = v
+        return b
+    pub def go(self) -> int:
+        return self.v.frobnicate_nowhere()
+def main():
+    print(1)

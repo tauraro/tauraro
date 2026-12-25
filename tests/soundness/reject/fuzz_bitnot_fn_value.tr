@@ -1,0 +1,8 @@
+# EXPECT: [E-9]
+# Unary '~' on a function name used to reach the C compiler ("wrong type argument to bit-complement").
+def checked_inc(x: int) -> int:
+    return x + 1
+
+def main():
+    c1 = ~ checked_inc
+    print(c1)

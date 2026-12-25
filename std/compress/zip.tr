@@ -234,25 +234,36 @@ def _write_binary_file(path: str, data: str, len_: int) -> bool:
     if len_ > 0:
         unsafe:
             _tr_c_fwrite(data as Pointer[char], 1, len_, fp)
-    _tr_c_fclose(fp)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        _tr_c_fclose(fp)
     return true
 
 # Read the whole file at `path` into a fresh, explicitly-length-tracked str.
 # Writes the true byte length into out_len[0], or -1 if the file could not
 # be opened (out_len must be a 1-element List[int] out-param, mirroring
 # std.serialize.pickle's own List[int]-out-param convention).
-def _read_binary_file(path: str, out_len: List[int]) -> str:
+def _read_binary_file(path: str, out_len: mut ref List[int]) -> str:
     mut fp = _tr_c_fopen(path, "rb")
     if fp as int == 0:
         out_len[0] = -1
         return ""
 
-    _tr_c_fseek(fp, 0, 2)
-    mut size = _tr_c_ftell(fp)
-    _tr_c_fseek(fp, 0, 0)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        _tr_c_fseek(fp, 0, 2)
+    mut size: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        size = _tr_c_ftell(fp)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        _tr_c_fseek(fp, 0, 0)
 
     if size <= 0:
-        _tr_c_fclose(fp)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fclose(fp)
         out_len[0] = 0
         return ""
 
@@ -260,7 +271,11 @@ def _read_binary_file(path: str, out_len: List[int]) -> str:
     unsafe:
         _tr_c_fread(buf, 1, size, fp)
         buf.offset(size).write('\0')
-    _tr_c_fclose(fp)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        _tr_c_fclose(fp)
 
     out_len[0] = size
-    return _tr_str_wrap_len(buf, size)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(buf, size)

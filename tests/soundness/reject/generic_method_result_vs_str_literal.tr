@@ -1,0 +1,19 @@
+# EXPECT: [E-5]
+# EXPECT-TEXT: cannot apply '=='
+# A method of a generic class instance (and a call through a `def` list element) that returns an int
+# compared with a str literal is a Tauraro diagnostic, not a late C compile error.
+class Box[T]:
+    v: T
+extend Box[T]:
+    pub def count(self, n: int) -> int:
+        return n
+
+def mk(i: int) -> def (int) -> int:
+    return lambda x: x + i
+
+def main():
+    mut b = Box[int]()
+    assert b.count(1) == "str"
+    mut fns: List[def (int) -> int] = []
+    fns.append(mk(1))
+    assert fns.get(0)(100) == "str"

@@ -27,7 +27,9 @@ pub class GlyphBitmap:
 # drawn (false for empty glyphs or when entirely clipped).
 pub def draw_glyph(img: Image, font: Font, gid: int, size: float, x: float, y: float, r: int, g: int, b: int, a: int) -> bool:
     mut px: Pointer[char] = img.pixels.data
-    return trc_font_draw_glyph(font.handle, gid, size, x, y, px, img.width, img.height, r, g, b, a) != 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return trc_font_draw_glyph(font.handle, gid, size, x, y, px, img.width, img.height, r, g, b, a) != 0
 
 # Draw a line of text with its baseline starting at (x, y). Returns the pen
 # x position after the text. Newlines are not interpreted (see wrap_text).
@@ -37,7 +39,9 @@ pub def draw_text(img: Image, font: Font, text: str, size: float, x: float, y: f
     mut px: Pointer[char] = img.pixels.data
     mut i = 0
     while i < len(glyphs):
-        trc_font_draw_glyph(font.handle, glyphs[i].gid, size, x + glyphs[i].x * sc, y, px, img.width, img.height, r, g, b, a)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_font_draw_glyph(font.handle, glyphs[i].gid, size, x + glyphs[i].x * sc, y, px, img.width, img.height, r, g, b, a)
         i = i + 1
     mut total = 0.0
     if len(glyphs) > 0:
@@ -59,7 +63,9 @@ pub def render_glyph(font: Font, gid: int, size: float) -> GlyphBitmap:
     mut h = trc_font_raster_box(3)
     out.image = _im_alloc(w, h)
     mut px: Pointer[char] = out.image.pixels.data
-    trc_font_raster_copy(px)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_font_raster_copy(px)
     return out
 
 # A new transparent image just large enough for one line of text (advance

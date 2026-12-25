@@ -1,0 +1,835 @@
+# @trusted: compiler systems module — walks the AST through raw Pointer[Expr]/Pointer[Stmt] nodes
+# src/lint.tr -- `tauraroc lint`: named, individually configurable lints.
+#
+# Lints run only under `tauraroc lint` (after the normal checks pass), so they never
+# change what a default build prints or accepts. Each lint has a name and a level:
+#
+#   allow  -- not reported
+#   warn   -- reported as `warning: [lint:<name>] ...`
+#   deny   -- reported as `error: [lint:<name>] ...` and `tauraroc lint` exits 1
+#
+# Levels come from the built-in defaults, then the command line (`-A/-W/-D <name>`,
+# `--allow=/--warn=/--deny=<name>`, `all` names every lint), then the file itself:
+#
+#   # lint: allow(shadowing, mutable_global)     (a comment on its own line: whole file)
+#   x = f()   # lint: allow(unused_result)        (a trailing comment: that line only)
+#
+# The analysis is syntactic (on the root file's AST, re-parsed here) -- it never
+# feeds back into type checking or code generation. See docs/lang/26_lints.md.
+
+from std.core.io import read_file
+from core.vec import Vec
+from core.map import Map
+from core.string import StringBuilder
+from lexer import Lexer
+from token import Token
+from parser import Parser
+from ast import Decl, Stmt, Expr, Block, FunctionDef, Param, ClassDef, MatchArm, Comprehension, CatchClause, ElifClause, FStringPart, ChanSelectArm, AstType, ImportItem, Program, Pattern
+
+pub const LINT_ALLOW: int = 0
+pub const LINT_WARN: int = 1
+pub const LINT_DENY: int = 2
+
+pub def lint_names() -> Vec[str]:
+    mut v = Vec[str].init(8)
+    v.push("unused_variable")
+    v.push("unused_import")
+    v.push("shadowing")
+    v.push("unreachable_code")
+    v.push("needless_clone")
+    v.push("mutable_global")
+    v.push("unused_result")
+    return v
+
+pub def lint_describe(name: str) -> str:
+    if name == "unused_variable": return "a local variable or loop variable that is assigned but never read (prefix it with '_' to keep it)"
+    if name == "unused_import": return "a name imported with `from m import x` (or a module imported with `import m`) that the file never uses"
+    if name == "shadowing": return "a closure parameter, comprehension variable or loop variable that reuses the name of a parameter or local of the enclosing function"
+    if name == "unreachable_code": return "a statement after `return`, `raise`, `break` or `continue` in the same block"
+    if name == "needless_clone": return "`x.clone()` where it is the last use of the local `x` outside any loop: the value could be moved instead"
+    if name == "mutable_global": return "a module-level `mut` variable (shared mutable state; prefer a const, a parameter, or Atomic/Mutex)"
+    if name == "unused_result": return "a method call whose method is declared to return `Result[...]` used as a statement, dropping the error (plain function calls are already [T-4])"
+    return ""
+
+pub def lint_default_level(name: str) -> int:
+    return LINT_WARN
+
+pub class LintConfig:
+    pub levels: Map[str, int]
+
+pub def lint_config_new() -> LintConfig:
+    mut c = LintConfig()
+    c.levels = Map[str, int].init(16)
+    mut names = lint_names()
+    mut i = 0
+    while i < names.len:
+        c.levels.insert(names.get(i), lint_default_level(names.get(i)))
+        i = i + 1
+    return c
+
+pub def lint_is_known(name: str) -> bool:
+    mut names = lint_names()
+    mut i = 0
+    while i < names.len:
+        if names.get(i) == name: return true
+        i = i + 1
+    return name == "all"
+
+# Set `name` (or every lint, for "all") to `level`. Returns false for an unknown name.
+pub def lint_set(c: LintConfig, name: str, level: int) -> bool:
+    if not lint_is_known(name): return false
+    mut names = lint_names()
+    mut i = 0
+    while i < names.len:
+        if name == "all" or names.get(i) == name: c.levels.insert(names.get(i), level)
+        i = i + 1
+    return true
+
+pub def lint_list_text() -> str:
+    mut sb = StringBuilder.init(1024)
+    sb.append("Lints (default level, name, what it reports):\n")
+    mut names = lint_names()
+    mut i = 0
+    while i < names.len:
+        mut n = names.get(i)
+        mut lvl = "warn "
+        if lint_default_level(n) == LINT_ALLOW: lvl = "allow"
+        elif lint_default_level(n) == LINT_DENY: lvl = "deny "
+        sb.append("  " + lvl + "  " + n)
+        mut pad = n.len()
+        while pad < 18:
+            sb.append(" ")
+            pad = pad + 1
+        sb.append(lint_describe(n) + "\n")
+        i = i + 1
+    sb.append("\nConfigure with -A/-W/-D <name> (or --allow=/--warn=/--deny=<name>; `all` names every lint),\n")
+    sb.append("or in the file: `# lint: allow(name, ...)` on its own line (whole file) or after code (that line).\n")
+    mut out = sb.to_owned()
+    sb.free()
+    return out
+
+# --- per-run state -------------------------------------------------------------
+
+pub class Linter:
+    pub path: str
+    pub cfg: LintConfig
+    pub line_allow: Map[str, bool]      # "name@line" suppressed by a trailing pragma
+    pub out: Vec[str]                   # "warning|msg" / "error|msg"
+    pub warn_count: int
+    pub deny_count: int
+    pub globals: Map[str, bool]         # module-level names (assignments to them are not new locals)
+    pub result_fns: Map[str, bool]      # free functions declared `-> Result[...]`
+    pub result_methods: Map[str, bool]  # method names declared `-> Result[...]` ...
+    pub other_methods: Map[str, bool]   # ... and method names declared with any other return type
+    # per function
+    pub params: Map[str, int]
+    pub bound: Map[str, int]            # name -> line of first binding
+    pub bkind: Map[str, str]            # name -> "local" / "loop variable"
+    pub reads: Map[str, int]
+    pub last_read: Map[str, int]        # name -> line of the last read
+    pub last_read_n: Map[str, int]      # reads on that line
+    pub captured: Map[str, bool]        # read inside a closure
+    pub clone_names: Vec[str]
+    pub clone_lines: Vec[int]
+    pub cur_line: int
+    pub loop_depth: int
+    pub closure_depth: int
+    pub has_asm: bool
+
+pub def linter_new(path: str, cfg: LintConfig) -> Linter:
+    mut l = Linter()
+    l.path = path
+    l.cfg = cfg
+    l.line_allow = Map[str, bool].init(16)
+    l.out = Vec[str].init(16)
+    l.warn_count = 0
+    l.deny_count = 0
+    l.globals = Map[str, bool].init(64)
+    l.result_fns = Map[str, bool].init(32)
+    l.result_methods = Map[str, bool].init(32)
+    l.other_methods = Map[str, bool].init(256)
+    l.params = Map[str, int].init(8)
+    l.bound = Map[str, int].init(16)
+    l.bkind = Map[str, str].init(16)
+    l.reads = Map[str, int].init(16)
+    l.last_read = Map[str, int].init(16)
+    l.last_read_n = Map[str, int].init(16)
+    l.captured = Map[str, bool].init(8)
+    l.clone_names = Vec[str].init(4)
+    l.clone_lines = Vec[int].init(4)
+    l.cur_line = 0
+    l.loop_depth = 0
+    l.closure_depth = 0
+    l.has_asm = false
+    return l
+
+extend Linter:
+    pub def report(self, name: str, line: int, msg: str, help: str):
+        mut lvl = LINT_WARN
+        if self.cfg.levels.contains(name): lvl = self.cfg.levels.get(name)
+        if lvl == LINT_ALLOW: return
+        if self.line_allow.contains(name + "@" + line.to_str()): return
+        mut text = self.path + ":" + line.to_str() + ": [lint:" + name + "] " + msg
+        if help != "": text = text + "\n      FIX: " + help
+        if lvl == LINT_DENY:
+            self.out.push("error|" + text)
+            self.deny_count = self.deny_count + 1
+        else:
+            self.out.push("warning|" + text)
+            self.warn_count = self.warn_count + 1
+
+    # Parse `# lint: allow(a, b)` / `warn(...)` / `deny(...)` comments.
+    pub def read_pragmas(self, src: str):
+        mut ln = 1
+        mut start = 0
+        mut n = src.len()
+        mut i = 0
+        while i <= n:
+            if i == n or src.char_at(i) == 10:
+                mut line = src.slice(start, i)
+                mut at = line.index_of("# lint:")
+                if at >= 0:
+                    mut standalone = line.slice(0, at).trim() == ""
+                    self.apply_pragma(line.slice(at + 7, line.len()), standalone, ln)
+                ln = ln + 1
+                start = i + 1
+            i = i + 1
+
+    pub def apply_pragma(self, spec: str, standalone: bool, line: int):
+        mut rest = spec.trim()
+        while rest != "":
+            mut lvl = -1
+            mut word = ""
+            if rest.starts_with("allow("):
+                lvl = LINT_ALLOW
+                word = "allow("
+            elif rest.starts_with("warn("):
+                lvl = LINT_WARN
+                word = "warn("
+            elif rest.starts_with("deny("):
+                lvl = LINT_DENY
+                word = "deny("
+            else:
+                return
+            mut close = rest.index_of(")")
+            if close < 0: return
+            mut inner = rest.slice(word.len(), close)
+            mut parts = inner.split(",")
+            mut k = 0
+            while k < parts.len:
+                mut nm = parts.get(k).trim()
+                if nm != "":
+                    if not lint_is_known(nm):
+                        self.report_unknown(nm, line)
+                    elif standalone:
+                        lint_set(self.cfg, nm, lvl)
+                    elif lvl == LINT_ALLOW:
+                        if nm == "all":
+                            mut names = lint_names()
+                            mut q = 0
+                            while q < names.len:
+                                self.line_allow.insert(names.get(q) + "@" + line.to_str(), true)
+                                q = q + 1
+                        else:
+                            self.line_allow.insert(nm + "@" + line.to_str(), true)
+                k = k + 1
+            rest = rest.slice(close + 1, rest.len()).trim()
+            if rest.starts_with(","): rest = rest.slice(1, rest.len()).trim()
+
+    pub def report_unknown(self, nm: str, line: int):
+        self.out.push("warning|" + self.path + ":" + line.to_str() + ": [lint] unknown lint '" + nm + "' in a `# lint:` pragma.\n      FIX: `tauraroc lint --lints` lists the lint names.")
+        self.warn_count = self.warn_count + 1
+
+    # --- function context ---
+    pub def reset_fn(self):
+        self.params = Map[str, int].init(8)
+        self.bound = Map[str, int].init(16)
+        self.bkind = Map[str, str].init(16)
+        self.reads = Map[str, int].init(16)
+        self.last_read = Map[str, int].init(16)
+        self.last_read_n = Map[str, int].init(16)
+        self.captured = Map[str, bool].init(8)
+        self.clone_names = Vec[str].init(4)
+        self.clone_lines = Vec[int].init(4)
+        self.loop_depth = 0
+        self.closure_depth = 0
+        self.has_asm = false
+
+    pub def note_read(self, name: str):
+        mut c = 0
+        if self.reads.contains(name): c = self.reads.get(name)
+        self.reads.insert(name, c + 1)
+        if self.closure_depth > 0: self.captured.insert(name, true)
+        mut lr = -1
+        if self.last_read.contains(name): lr = self.last_read.get(name)
+        if self.cur_line > lr:
+            self.last_read.insert(name, self.cur_line)
+            self.last_read_n.insert(name, 1)
+        elif self.cur_line == lr:
+            self.last_read_n.insert(name, self.last_read_n.get(name) + 1)
+        else:
+            # a read on an earlier line (inside a loop body walked again): keep the latest line
+            pass
+
+    pub def bind(self, name: str, kind: str):
+        if name == "" or name == "_" or name.starts_with("_"): return
+        if self.bound.contains(name) or self.params.contains(name): return
+        self.bound.insert(name, self.cur_line)
+        self.bkind.insert(name, kind)
+
+    pub def check_shadow(self, name: str, what: str):
+        if name == "" or name == "_" or name.starts_with("_"): return
+        if self.params.contains(name):
+            self.report("shadowing", self.cur_line, "the " + what + " '" + name + "' shadows the parameter '" + name + "' of the enclosing function.", "rename one of them.")
+        elif self.bound.contains(name):
+            if what == "loop variable" and self.bkind.get(name) == "loop variable": return
+            self.report("shadowing", self.cur_line, "the " + what + " '" + name + "' shadows the local '" + name + "' (line " + self.bound.get(name).to_str() + ").", "rename one of them.")
+
+    # --- walkers ---
+    pub def walk_block(self, b: Block):
+        mut dead = false
+        mut reported = false
+        mut i = 0
+        while i < b.stmts.len:
+            mut sp = b.stmts.get(i)
+            mut is_line = false
+            mut is_term = false
+            match sp.read():
+                case Stmt.SLine(n):
+                    is_line = true
+                    self.cur_line = n
+                case Stmt.SPass: is_line = true
+                case Stmt.SReturn(_): is_term = true
+                case Stmt.SRaise(_): is_term = true
+                case Stmt.SBreak(_): is_term = true
+                case Stmt.SContinue: is_term = true
+                case _: pass
+            if not is_line:
+                if dead and not reported:
+                    self.report("unreachable_code", self.cur_line, "this statement can never run: the block already left at an earlier `return`/`raise`/`break`/`continue`.", "delete it, or move it before the statement that leaves the block.")
+                    reported = true
+                self.walk_stmt(sp)
+                if is_term: dead = true
+            i = i + 1
+
+    pub def walk_stmt(self, sp: Pointer[Stmt]):
+        if sp as usize == 0 as usize: return
+        match sp.read():
+            case Stmt.SExpr(e):
+                self.check_unused_result(e)
+                self.walk_expr(e)
+            case Stmt.SLet(name, _, _, _, _, _, val):
+                self.walk_expr(val)
+                self.bind(name, "local")
+            case Stmt.SMultiLet(names, _, val):
+                self.walk_expr(val)
+                mut k = 0
+                while k < names.len:
+                    self.bind(names.get(k), "local")
+                    k = k + 1
+            case Stmt.SAssign(target, val):
+                self.walk_expr(val)
+                mut tname = ""
+                match target.read():
+                    case Expr.EIdent(tn): tname = tn
+                    case Expr.ETuple(items):
+                        mut k = 0
+                        while k < items.len:
+                            match items.get(k).read():
+                                case Expr.EIdent(tn2):
+                                    if not self.globals.contains(tn2): self.bind(tn2, "local")
+                                case _: self.walk_expr(items.get(k))
+                            k = k + 1
+                        tname = "_"
+                    case _: self.walk_expr(target)
+                if tname != "" and tname != "_" and not self.globals.contains(tname):
+                    self.bind(tname, "local")
+            case Stmt.SReturn(v): self.walk_expr(v)
+            case Stmt.SBreak(v): self.walk_expr(v)
+            case Stmt.SRaise(v): self.walk_expr(v)
+            case Stmt.SUnsafe(body): self.walk_block(body)
+            case Stmt.SIf(cond, then_b, elifs, else_b):
+                self.walk_expr(cond)
+                self.walk_block(then_b)
+                mut k = 0
+                while k < elifs.len:
+                    mut ec = elifs.get(k)
+                    self.walk_expr(ec.cond)
+                    self.walk_block(ec.body.read())
+                    k = k + 1
+                self.walk_block(else_b)
+            case Stmt.SWhile(cond, body, _):
+                self.walk_expr(cond)
+                self.loop_depth = self.loop_depth + 1
+                self.walk_block(body)
+                self.walk_expr(cond)
+                self.loop_depth = self.loop_depth - 1
+            case Stmt.SFor(var, iter, body, _, _):
+                self.walk_expr(iter)
+                self.check_shadow(var, "loop variable")
+                self.bind(var, "loop variable")
+                self.loop_depth = self.loop_depth + 1
+                self.walk_block(body)
+                self.loop_depth = self.loop_depth - 1
+            case Stmt.SForUnpack(vars, iter, body):
+                self.walk_expr(iter)
+                mut k = 0
+                while k < vars.len:
+                    self.check_shadow(vars.get(k), "loop variable")
+                    self.bind(vars.get(k), "loop variable")
+                    k = k + 1
+                self.loop_depth = self.loop_depth + 1
+                self.walk_block(body)
+                self.loop_depth = self.loop_depth - 1
+            case Stmt.SMatch(subj, arms):
+                self.walk_expr(subj)
+                self.walk_arms(arms)
+            case Stmt.STry(try_body, catches, finally_b):
+                self.walk_block(try_body)
+                mut k = 0
+                while k < catches.len:
+                    mut cc = catches.get(k).read()
+                    self.walk_block(cc.body.read())
+                    k = k + 1
+                self.walk_block(finally_b)
+            case Stmt.SAssert(cond, msg):
+                self.walk_expr(cond)
+                self.walk_expr(msg)
+            case Stmt.SWith(items, _, body):
+                mut k = 0
+                while k < items.len:
+                    self.walk_expr(items.get(k))
+                    k = k + 1
+                self.walk_block(body)
+            case Stmt.SAsm(_, _, _, _): self.has_asm = true
+            case Stmt.SSpawn(e): self.walk_expr(e)
+            case Stmt.STaskGroup(body): self.walk_block(body)
+            case Stmt.SGpuBlock(body): self.walk_block(body)
+            case Stmt.SChanSelect(cases):
+                mut k = 0
+                while k < cases.len:
+                    mut a = cases.get(k).read()
+                    self.walk_expr(a.chan_expr)
+                    self.walk_expr(a.val_expr)
+                    self.walk_expr(a.timeout_ms)
+                    self.walk_block(a.body)
+                    k = k + 1
+            case Stmt.SDefer(inner): self.walk_stmt(inner)
+            case Stmt.SLine(n): self.cur_line = n
+            case _: pass
+
+    pub def walk_arms(self, arms: Vec[MatchArm]):
+        mut k = 0
+        while k < arms.len:
+            mut a = arms.get(k)
+            self.walk_expr(a.guard)
+            self.walk_block(a.body.read())
+            k = k + 1
+
+    pub def walk_exprs(self, v: Vec[Pointer[Expr]]):
+        mut k = 0
+        while k < v.len:
+            self.walk_expr(v.get(k))
+            k = k + 1
+
+    pub def walk_expr(self, ep: Pointer[Expr]):
+        if ep as usize == 0 as usize: return
+        match ep.read():
+            case Expr.EIdent(name): self.note_read(name)
+            case Expr.EBinOp(_, l, r):
+                self.walk_expr(l)
+                self.walk_expr(r)
+            case Expr.EUnaryOp(_, e): self.walk_expr(e)
+            case Expr.ECall(callee, args):
+                self.walk_expr(callee)
+                self.walk_exprs(args)
+            case Expr.EMethodCall(obj, method, args):
+                if method == "clone" and args.len == 0:
+                    match obj.read():
+                        case Expr.EIdent(cn):
+                            if self.loop_depth == 0 and self.closure_depth == 0:
+                                self.clone_names.push(cn)
+                                self.clone_lines.push(self.cur_line)
+                        case _: pass
+                self.walk_expr(obj)
+                self.walk_exprs(args)
+            case Expr.EPropAccess(obj, _): self.walk_expr(obj)
+            case Expr.EIndex(obj, idx):
+                self.walk_expr(obj)
+                self.walk_expr(idx)
+            case Expr.ECast(e, _): self.walk_expr(e)
+            case Expr.EFString(parts):
+                mut k = 0
+                while k < parts.len:
+                    mut p = parts.get(k)
+                    if p.is_expr:
+                        self.walk_expr(p.expr)
+                        self.walk_exprs(p.spec_args)
+                    k = k + 1
+            case Expr.ETryExpr(e): self.walk_expr(e)
+            case Expr.EClosure(params, _, body, _):
+                mut k = 0
+                while k < params.len:
+                    self.check_shadow(params.get(k).name, "closure parameter")
+                    k = k + 1
+                self.closure_depth = self.closure_depth + 1
+                self.walk_block(body)
+                self.closure_depth = self.closure_depth - 1
+            case Expr.ESuperMethodCall(_, _, args): self.walk_exprs(args)
+            case Expr.EList(items): self.walk_exprs(items)
+            case Expr.ESet(items): self.walk_exprs(items)
+            case Expr.EDict(keys, vals):
+                self.walk_exprs(keys)
+                self.walk_exprs(vals)
+            case Expr.ETuple(items): self.walk_exprs(items)
+            case Expr.EListComp(elem, gens): self.walk_comp(elem, gens)
+            case Expr.EGeneratorExpr(elem, gens): self.walk_comp(elem, gens)
+            case Expr.ESlice(a, b, c):
+                self.walk_expr(a)
+                self.walk_expr(b)
+                self.walk_expr(c)
+            case Expr.EAwait(e): self.walk_expr(e)
+            case Expr.EYield(e): self.walk_expr(e)
+            case Expr.ETry(try_body, catches, finally_b):
+                self.walk_block(try_body)
+                mut k = 0
+                while k < catches.len:
+                    self.walk_block(catches.get(k).read().body.read())
+                    k = k + 1
+                self.walk_block(finally_b)
+            case Expr.ERange(a, b, _):
+                self.walk_expr(a)
+                self.walk_expr(b)
+            case Expr.EIfElse(c, t, e):
+                self.walk_expr(c)
+                self.walk_expr(t)
+                self.walk_expr(e)
+            case Expr.EDo(body): self.walk_block(body)
+            case Expr.EMatch(subj, arms):
+                self.walk_expr(subj)
+                self.walk_arms(arms)
+            case Expr.EMacroCall(_, args): self.walk_exprs(args)
+            case Expr.ELoop(body):
+                self.loop_depth = self.loop_depth + 1
+                self.walk_block(body)
+                self.loop_depth = self.loop_depth - 1
+            case Expr.EWhileExpr(c, body, else_body):
+                self.walk_expr(c)
+                self.loop_depth = self.loop_depth + 1
+                self.walk_block(body)
+                self.loop_depth = self.loop_depth - 1
+                self.walk_block(else_body)
+            case _: pass
+
+    pub def walk_comp(self, elem: Pointer[Expr], gens: Vec[Pointer[Comprehension]]):
+        mut k = 0
+        while k < gens.len:
+            mut g = gens.get(k).read()
+            self.walk_expr(g.iter)
+            self.check_shadow(g.target, "comprehension variable")
+            self.walk_exprs(g.ifs)
+            k = k + 1
+        self.loop_depth = self.loop_depth + 1
+        self.walk_expr(elem)
+        self.loop_depth = self.loop_depth - 1
+
+    pub def check_unused_result(self, ep: Pointer[Expr]):
+        if ep as usize == 0 as usize: return
+        match ep.read():
+            case Expr.ECall(callee, _):
+                match callee.read():
+                    case Expr.EIdent(fname):
+                        if self.result_fns.contains(fname) and not self.bound.contains(fname) and not self.params.contains(fname):
+                            self.report("unused_result", self.cur_line, "the Result returned by '" + fname + "()' is dropped, so an error it reports is silently ignored.", "handle it (`match`, `?`), or discard it explicitly with `_ = " + fname + "(...)`.")
+                    case _: pass
+            case Expr.EMethodCall(_, mname, _):
+                if self.result_methods.contains(mname) and not self.other_methods.contains(mname):
+                    self.report("unused_result", self.cur_line, "the Result returned by the method '" + mname + "()' is dropped, so an error it reports is silently ignored.", "handle it (`match`, `?`), or discard it explicitly with `_ = ...`.")
+            case _: pass
+
+    pub def note_method(self, f: FunctionDef):
+        if _type_is_result(f.ret_ty) and f.throws_ty as usize == 0 as usize: self.result_methods.insert(f.name, true)
+        else: self.other_methods.insert(f.name, true)
+
+    pub def lint_function(self, f: FunctionDef):
+        if f.is_extern or f.is_macro: return
+        self.reset_fn()
+        self.cur_line = f.line
+        mut k = 0
+        while k < f.params.len:
+            mut pn = f.params.get(k).name
+            if pn != "self": self.params.insert(pn, f.line)
+            k = k + 1
+        self.walk_block(f.body)
+        # unused_variable
+        if not self.has_asm:
+            mut keys = self.bound.keys()
+            # report in source order (map order is hash order)
+            mut si = 1
+            while si < keys.len:
+                mut sj = si
+                while sj > 0 and self.bound.get(keys.get(sj)) < self.bound.get(keys.get(sj - 1)):
+                    mut tmp = keys.get(sj - 1)
+                    keys.set(sj - 1, keys.get(sj))
+                    keys.set(sj, tmp)
+                    sj = sj - 1
+                si = si + 1
+            mut q = 0
+            while q < keys.len:
+                mut nm = keys.get(q)
+                if not self.reads.contains(nm):
+                    mut what = "local variable"
+                    if self.bkind.get(nm) == "loop variable": what = "loop variable"
+                    self.report("unused_variable", self.bound.get(nm), "the " + what + " '" + nm + "' is assigned but never read.", "remove it, or name it '_" + nm + "' (or '_') if that is intended.")
+                q = q + 1
+        # needless_clone: the clone is the last read of a local, outside loops and closures
+        mut ci = 0
+        while ci < self.clone_names.len:
+            mut cn = self.clone_names.get(ci)
+            mut cl = self.clone_lines.get(ci)
+            if self.bound.contains(cn) and self.bkind.get(cn) == "local" and not self.captured.contains(cn):
+                if self.last_read.contains(cn) and self.last_read.get(cn) == cl and self.last_read_n.get(cn) == 1:
+                    self.report("needless_clone", cl, "'" + cn + ".clone()' is the last use of '" + cn + "', so the copy is not needed.", "use '" + cn + "' directly; the value moves instead of being copied.")
+            ci = ci + 1
+
+    pub def collect_globals(self, prog: Program):
+        mut i = 0
+        while i < prog.len():
+            match prog.get(i).read():
+                case Decl.DTopLevelStmt(sp):
+                    match sp.read():
+                        case Stmt.SLet(name, _, _, _, _, _, _): self.globals.insert(name, true)
+                        case Stmt.SAssign(target, _):
+                            match target.read():
+                                case Expr.EIdent(tn): self.globals.insert(tn, true)
+                                case _: pass
+                        case _: pass
+                case Decl.DFunction(f): self.globals.insert(f.name, true)
+                case _: pass
+            i = i + 1
+
+# 1-based line of the first line whose text (trimmed) starts with `prefix` and continues with a
+# non-identifier character, or 0.
+def _line_starting(src: str, prefix: str) -> int:
+    mut ln = 1
+    mut start = 0
+    mut n = src.len()
+    mut i = 0
+    while i <= n:
+        if i == n or src.char_at(i) == 10:
+            mut t = src.slice(start, i).trim()
+            if t.starts_with(prefix):
+                if t.len() == prefix.len(): return ln
+                mut c = t.char_at(prefix.len())
+                if not ((c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 95): return ln
+            ln = ln + 1
+            start = i + 1
+        i = i + 1
+    return 0
+
+def _is_ident_char(c: int) -> bool:
+    return (c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 95
+
+# Does `name` occur as a whole word in `s`?
+def _has_word(s: str, name: str) -> bool:
+    mut from_i = 0
+    while from_i < s.len():
+        mut rest = s.slice(from_i, s.len())
+        mut k = rest.index_of(name)
+        if k < 0: return false
+        mut at = from_i + k
+        mut ok_l = at == 0 or not _is_ident_char(s.char_at(at - 1))
+        mut end = at + name.len()
+        mut ok_r = end >= s.len() or not _is_ident_char(s.char_at(end))
+        if ok_l and ok_r: return true
+        from_i = at + 1
+    return false
+
+def _type_is_result(t: Pointer[AstType]) -> bool:
+    if t as usize == 0 as usize: return false
+    return t.read().name == "Result"
+
+# Run the lints over `path`. `all_prog` is the whole (merged) program, used to find which
+# functions return Result. Returns the diagnostics as "warning|msg" / "error|msg" lines.
+pub def run_lints(path: str, cfg: LintConfig, all_prog: Program) -> Linter:
+    mut l = linter_new(path, cfg)
+    mut src = read_file(path)
+    l.read_pragmas(src)
+    mut lx = Lexer.init(src)
+    mut toks = lx.tokenize()
+    mut ps = Parser.init(toks, lx.token_lines)
+    ps.current_file = path
+    ps.cols = lx.token_cols
+    ps.src_text = src
+    mut prog = ps.parse_program()
+    if ps.error_count > 0: return l
+    # free functions declared `-> Result[...]` (not `throws`: [T-4] already covers those)
+    mut ai = 0
+    while ai < all_prog.len():
+        match all_prog.get(ai).read():
+            case Decl.DFunction(f):
+                if _type_is_result(f.ret_ty) and f.throws_ty as usize == 0 as usize: l.result_fns.insert(f.name, true)
+            case Decl.DClass(c):
+                mut mk = 0
+                while mk < c.methods.len:
+                    l.note_method(c.methods.get(mk))
+                    mk = mk + 1
+            case Decl.DExtend(_, methods):
+                mut mk2 = 0
+                while mk2 < methods.len:
+                    l.note_method(methods.get(mk2))
+                    mk2 = mk2 + 1
+            case Decl.DInterface(ifc):
+                mut mk3 = 0
+                while mk3 < ifc.methods.len:
+                    l.note_method(ifc.methods.get(mk3))
+                    mk3 = mk3 + 1
+            case _: pass
+        ai = ai + 1
+    l.collect_globals(prog)
+
+    # unused_import: count identifier tokens outside import statements (and f-string text).
+    mut uses = Map[str, int].init(64)
+    mut fstr = StringBuilder.init(256)
+    mut in_import = false
+    mut at_start = true
+    mut ti = 0
+    while ti < toks.len:
+        mut t = toks.get(ti)
+        mut is_nl = false
+        match t:
+            case Token.Newline: is_nl = true
+            case Token.Indent: is_nl = true
+            case Token.Dedent: is_nl = true
+            case Token.KwFrom:
+                if at_start: in_import = true
+            case Token.KwImport:
+                if at_start: in_import = true
+            case Token.Ident(nm):
+                if not in_import:
+                    mut c = 0
+                    if uses.contains(nm): c = uses.get(nm)
+                    uses.insert(nm, c + 1)
+            case Token.FStrLit(v, _):
+                fstr.append(v)
+                fstr.append(" ")
+            case Token.StrLit(v, _):
+                # macro templates and `asm` operands name variables inside strings
+                fstr.append(v)
+                fstr.append(" ")
+            case _: pass
+        if is_nl:
+            at_start = true
+            # `from m import (a,\n b)` spans lines inside parentheses; the lexer emits no Newline there
+            in_import = false
+        else:
+            at_start = false
+        ti = ti + 1
+    mut fstr_text = fstr.to_owned()
+    fstr.free()
+    mut di = 0
+    while di < prog.len():
+        match prog.get(di).read():
+            case Decl.DFromImport(mpath, items):
+                mut k = 0
+                while k < items.len:
+                    mut it = items.get(k)
+                    mut nm = it.name
+                    if it.alias != "": nm = it.alias
+                    if nm != "*" and not uses.contains(nm) and not _has_word(fstr_text, nm):
+                        mut ln = _import_line_of(src, mpath, nm)
+                        l.report("unused_import", ln, "'" + nm + "' is imported from '" + mpath + "' but never used.", "remove it from the import list.")
+                    k = k + 1
+            case Decl.DImport(mpath, alias):
+                mut nm = alias
+                if nm == "":
+                    mut dot = mpath.index_of(".")
+                    nm = mpath
+                    if dot > 0: nm = mpath.slice(0, dot)
+                if not uses.contains(nm) and not _has_word(fstr_text, nm):
+                    mut ln = _line_starting(src, "import " + mpath)
+                    l.report("unused_import", ln, "the module '" + mpath + "' is imported but never used.", "remove the import.")
+            case _: pass
+        di = di + 1
+
+    # mutable_global
+    mut gi = 0
+    while gi < prog.len():
+        match prog.get(gi).read():
+            case Decl.DTopLevelStmt(sp):
+                match sp.read():
+                    case Stmt.SLet(name, _, is_mut, _, _, ty, val):
+                        if is_mut and not _sync_type(ty, val):
+                            mut ln = _line_starting(src, "mut " + name)
+                            if ln == 0: ln = _line_starting(src, "pub mut " + name)
+                            l.report("mutable_global", ln, "'" + name + "' is a module-level `mut` variable: every function (and every thread) shares it.", "make it a `const`, pass the state as a parameter, or use Atomic[T]/Mutex[T] for shared state.")
+                    case _: pass
+            case _: pass
+        gi = gi + 1
+
+    # per-function lints
+    mut fi = 0
+    while fi < prog.len():
+        match prog.get(fi).read():
+            case Decl.DFunction(f): l.lint_function(f)
+            case Decl.DClass(c):
+                mut k = 0
+                while k < c.methods.len:
+                    l.lint_function(c.methods.get(k))
+                    k = k + 1
+            case Decl.DActor(c):
+                mut k = 0
+                while k < c.methods.len:
+                    l.lint_function(c.methods.get(k))
+                    k = k + 1
+            case Decl.DExtend(_, methods):
+                mut k = 0
+                while k < methods.len:
+                    l.lint_function(methods.get(k))
+                    k = k + 1
+            case _: pass
+        fi = fi + 1
+    return l
+
+def _sync_type(ty: Pointer[AstType], val: Pointer[Expr]) -> bool:
+    if ty as usize != 0 as usize:
+        mut tn = ty.read().name
+        if tn == "Atomic" or tn == "Mutex" or tn == "RwLock" or tn == "Chan" or tn == "Shared" or tn == "Once": return true
+    if val as usize != 0 as usize:
+        match val.read():
+            case Expr.ECall(callee, _):
+                match callee.read():
+                    case Expr.EIdent(n):
+                        if n == "Atomic" or n == "Mutex" or n == "RwLock" or n == "Chan": return true
+                    case Expr.EPropAccess(obj, _):
+                        match obj.read():
+                            case Expr.EIdent(n2):
+                                if n2 == "Atomic" or n2 == "Mutex" or n2 == "RwLock" or n2 == "Chan": return true
+                            case _: pass
+                    case _: pass
+            case Expr.EMethodCall(obj, _, _):
+                match obj.read():
+                    case Expr.EIdent(n3):
+                        if n3 == "Atomic" or n3 == "Mutex" or n3 == "RwLock" or n3 == "Chan": return true
+                    case _: pass
+            case _: pass
+    return false
+
+# Line of `from <mpath> import ... <name>` (falls back to the `from` line).
+def _import_line_of(src: str, mpath: str, name: str) -> int:
+    mut ln = 1
+    mut start = 0
+    mut n = src.len()
+    mut first = 0
+    mut i = 0
+    while i <= n:
+        if i == n or src.char_at(i) == 10:
+            mut t = src.slice(start, i).trim()
+            if t.starts_with("from " + mpath + " import"):
+                if first == 0: first = ln
+                if _has_word(t.slice(5 + mpath.len() + 7, t.len()), name): return ln
+            ln = ln + 1
+            start = i + 1
+        i = i + 1
+    if first == 0: first = 1
+    return first

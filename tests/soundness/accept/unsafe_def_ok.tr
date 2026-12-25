@@ -1,0 +1,42 @@
+# EXPECT: pass
+# Roadmap 2.6: unsafe defs called from unsafe: blocks and from other unsafe defs; a safe
+# method wraps an unsafe one after checking its precondition.
+unsafe def peek(p: Pointer[int], i: int) -> int:
+    return p.offset(i).read()
+
+unsafe def twice(p: Pointer[int]) -> int:
+    return peek(p, 0) + peek(p, 0)
+
+class Buf:
+    pub ptr: Pointer[int]
+    pub n: int
+
+extend Buf:
+    pub def init(n: int) -> Buf:
+        mut b = Buf()
+        b.n = n
+        unsafe:
+            b.ptr = alloc[int](n)
+        return b
+    # SAFETY contract: 0 <= i < self.n.
+    pub unsafe def get_unchecked(self, i: int) -> int:
+        return self.ptr.offset(i).read()
+    pub def get(self, i: int) -> int:
+        if i < 0 or i >= self.n: return -1
+        unsafe:
+            # SAFETY: i was checked against n above.
+            return self.get_unchecked(i)
+    pub def release(self):
+        unsafe:
+            dealloc(self.ptr)
+
+def main():
+    mut b = Buf.init(4)
+    print(b.get(1))
+    print(b.get(9))
+    unsafe:
+        # SAFETY: b.ptr holds 4 zeroed ints.
+        print(peek(b.ptr, 0))
+        print(twice(b.ptr))
+        print(b.get_unchecked(2))
+    b.release()

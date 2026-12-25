@@ -1,0 +1,14 @@
+warning: [lint:unused_import] 'Deque' is imported from 'std.collections.deque' but never used.
+  --> findings.tr:2
+warning: [lint:mutable_global] 'counter' is a module-level `mut` variable: every function (and every thread) shares it.
+  --> findings.tr:4
+warning: [lint:shadowing] the closure parameter 'n' shadows the parameter 'n' of the enclosing function.
+  --> findings.tr:20
+warning: [lint:unused_result] the Result returned by the method 'parse()' is dropped, so an error it reports is silently ignored.
+  --> findings.tr:23
+warning: [lint:unreachable_code] this statement can never run: the block already left at an earlier `return`/`raise`/`break`/`continue`.
+  --> findings.tr:28
+warning: [lint:unused_variable] the local variable 'unused' is assigned but never read.
+  --> findings.tr:15
+warning: [lint:needless_clone] 'items.clone()' is the last use of 'items', so the copy is not needed.
+  --> findings.tr:24

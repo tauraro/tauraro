@@ -1,0 +1,120 @@
+# tests/lang/335_kat_wycheproof_pk.tr
+# Project Wycheproof vectors (https://github.com/C2SP/wycheproof, Apache-2.0) for RSA signature verification
+# (PKCS#1 v1.5 and RSA-PSS, 2048-bit keys, SHA-256), ECDSA P-384/SHA-384 verification (DER signatures) and
+# ECDH P-384 (uncompressed points), through std.crypto.pk, read from tests/vectors/wp_*.kat (regenerate with
+# scripts/gen_crypto_kat.py). 'valid' must verify / derive, 'invalid' must be rejected (BER-encoded or
+# otherwise malleable signatures, wrong padding, off-curve points), 'acceptable' may go either way.
+# Run from the repository root.
+
+from std.test import TestRunner
+from std.crypto.native import ALG_SHA256, ALG_SHA384, _cn_hex, _cn_unhex, _cn_alloc, _cn_take
+from std.crypto.pk import PKey, CURVE_P384, SIG_PKCS1, SIG_PSS
+from std.io.file import read_file
+from std.string.str import Str
+
+# ── shared helpers (a test file is one compilation unit, so each KAT test carries its own copy) ──
+def unhex(h: str) -> str:
+    if h == "-":
+        return ""
+    mut r: Result[str, str] = _cn_unhex(h)
+    return r.ok
+
+def hx(s: str) -> str:
+    return _cn_hex(s)
+
+# Data lines of a tests/vectors/*.kat file: '#' comments and blank lines dropped.
+def load(path: str) -> List[str]:
+    mut out: List[str] = []
+    mut text = read_file(path)
+    mut ls = Str.split_keep_empty(text, "\n")
+    mut i = 0
+    while i < ls.len:
+        mut ln = Str.trim(ls.get(i))
+        if ln.len() > 0 and ln.slice(0, 1) != "#":
+            out.push(ln)
+        i = i + 1
+    return out
+
+def fields(line: str) -> Vec[str]:
+    return Str.split_keep_empty(line, "|")
+
+# n bytes: byte i = i % 251 when pat, else the constant b (binary-safe str built through a raw buffer).
+def make_bytes(n: int, pat: bool, b: int) -> str:
+    mut buf = _cn_alloc(n + 1)
+    mut i = 0
+    while i < n:
+        mut v = b
+        if pat:
+            v = i % 251
+        unsafe: buf.offset(i).write(v as char)
+        i = i + 1
+    return _cn_take(buf, n)
+
+# tcId|result|spki_der|msg|sig. scheme/alg select RSA PKCS#1 / PSS or ECDSA (scheme ignored for EC).
+def test_verify(t: TestRunner, label: str, path: str, alg: int, scheme: int, min_count: int):
+    t.section(label)
+    mut lines = load(path)
+    t.assert_gt_int(lines.len, min_count, "vector file loaded")
+    mut i = 0
+    while i < lines.len:
+        mut f = fields(lines[i])
+        mut name = f"{label} tc{f.get(0)}"
+        mut kr: Result[PKey, str] = PKey.from_der(unhex(f.get(2)))
+        t.assert_true(kr.is_ok, name + " public key parses")
+        if kr.is_ok:
+            mut k = kr.ok
+            mut ok = k.verify(unhex(f.get(3)), unhex(f.get(4)), alg, scheme)
+            mut res = f.get(1)
+            if res == "valid":
+                t.assert_true(ok, name + " accepted")
+            elif res == "invalid":
+                t.assert_false(ok, name + " rejected")
+            k.dispose()
+        i = i + 1
+
+def scalar_n(h: str, n: int) -> str:
+    mut s = unhex(h)
+    while s.len() > n and s.slice(0, 1) == unhex("00"):
+        s = s.slice(1, s.len())
+    while s.len() < n:
+        s = unhex("00") + s
+    return s
+
+# tcId|result|public_point|private|shared
+def test_ecdh384(t: TestRunner):
+    t.section("ECDH P-384 (Wycheproof)")
+    mut lines = load("tests/vectors/wp_ecdh_p384.kat")
+    t.assert_gt_int(lines.len, 200, "vector file loaded")
+    mut i = 0
+    while i < lines.len:
+        mut f = fields(lines[i])
+        mut name = f"ecdh384 tc{f.get(0)}"
+        mut res = f.get(1)
+        mut want = f.get(4)
+        if want == "-":
+            want = ""
+        mut kr: Result[PKey, str] = PKey.ec_from_private(CURVE_P384, scalar_n(f.get(3), 48))
+        if kr.is_ok:
+            mut k = kr.ok
+            mut r: Result[str, str] = k.shared_secret(unhex(f.get(2)))
+            if res == "valid":
+                t.assert_true(r.is_ok, name + " derives")
+                if r.is_ok:
+                    t.assert_eq_str(_cn_hex(r.ok), want, name + " shared secret")
+            elif res == "invalid":
+                t.assert_true(r.is_err, name + " rejected")
+            else:
+                if r.is_ok:
+                    t.assert_eq_str(_cn_hex(r.ok), want, name + " acceptable: value")
+            k.dispose()
+        else:
+            t.assert_true(res != "valid", name + " private key rejected only for non-valid vectors")
+        i = i + 1
+
+def main():
+    mut t = TestRunner.init("335_kat_wycheproof_pk")
+    test_verify(t, "RSA PKCS#1 v1.5 SHA-256", "tests/vectors/wp_rsa_pkcs1_sha256.kat", ALG_SHA256, SIG_PKCS1, 200)
+    test_verify(t, "RSA-PSS SHA-256", "tests/vectors/wp_rsa_pss_sha256.kat", ALG_SHA256, SIG_PSS, 100)
+    test_verify(t, "ECDSA P-384 SHA-384", "tests/vectors/wp_ecdsa_p384_sha384.kat", ALG_SHA384, 0, 400)
+    test_ecdh384(t)
+    t.summary()

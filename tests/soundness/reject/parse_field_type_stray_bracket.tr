@@ -1,0 +1,6 @@
+# EXPECT: parse-error
+# Nightly-fuzz-found (tokfuzz 208420716): a closing bracket inside a field type used to be accepted.
+class H:
+    pub items: Vec)int]
+def main():
+    print(1)

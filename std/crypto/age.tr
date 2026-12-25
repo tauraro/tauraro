@@ -77,13 +77,17 @@ def _age_zero12() -> str:
 def _age_bytes_eq(a: str, b: str) -> bool:
     mut ap = a as Pointer[char]
     mut bp = b as Pointer[char]
-    return trc_ct_eq(ap, a.len(), bp, b.len()) == 1
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return trc_ct_eq(ap, a.len(), bp, b.len()) == 1
 
 def _age_hmac(key: str, msg: str) -> str:
     mut out = _cn_alloc(32)
     mut kp = key as Pointer[char]
     mut mp = msg as Pointer[char]
-    trc_hmac(ALG_SHA256, kp, key.len(), mp, msg.len(), out)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_hmac(ALG_SHA256, kp, key.len(), mp, msg.len(), out)
     return _cn_take(out, 32)
 
 def _age_is_b64(c: int) -> bool:
@@ -253,7 +257,7 @@ pub class AgeHeader:
     pub mac_input: str       # the header bytes covered by the MAC
     pub length: int          # bytes up to and including the MAC line's newline
 
-def _age_body_lines(sb: StringBuilder, body: str):
+def _age_body_lines(sb: mut ref StringBuilder, body: str):
     mut b64 = _cn_b64(0, false, body)
     mut i = 0
     while i + 64 <= b64.len():
@@ -265,7 +269,7 @@ def _age_body_lines(sb: StringBuilder, body: str):
     sb.append(tail)
     sb.append("\n")
 
-def _age_write_stanza(sb: StringBuilder, kind: str, args: List[str], body: str):
+def _age_write_stanza(sb: mut ref StringBuilder, kind: str, args: List[str], body: str):
     sb.append("-> ")
     sb.append(kind)
     mut i = 0
@@ -380,7 +384,7 @@ def _age_scrypt_salt(salt: str) -> str:
     return s + salt
 
 # Try one identity against the stanzas: the 16-byte file key, or "".
-def _age_try_identity(id: AgeIdentity, h: AgeHeader) throws str -> str:
+def _age_try_identity(id: AgeIdentity, h: ref AgeHeader) throws str -> str:
     mut i = 0
     while i < len(h.stanzas):
         mut st = h.stanzas[i]
@@ -528,11 +532,15 @@ extend AgeEncryptor:
         mut out = _cn_alloc(head.len() + full * (AGE_CHUNK_SIZE + 16))
         mut hp = head as Pointer[char]
         mut o = head.len()
-        if o > 0: _tr_c_memcpy(out, hp, o)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if o > 0: _tr_c_memcpy(out, hp, o)
         mut ap = all as Pointer[char]
         mut k = 0
         while k < full:
-            trc_stream_chunk(1, self._key as Pointer[char], self._counter, 0, ap.offset(k * AGE_CHUNK_SIZE), AGE_CHUNK_SIZE, out.offset(o))
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_stream_chunk(1, self._key as Pointer[char], self._counter, 0, ap.offset(k * AGE_CHUNK_SIZE), AGE_CHUNK_SIZE, out.offset(o))
             o = o + AGE_CHUNK_SIZE + 16
             self._counter = self._counter + 1
             k = k + 1
@@ -547,7 +555,9 @@ extend AgeEncryptor:
         mut n = self._buf.len()
         mut out = _cn_alloc(n + 16)
         mut bp = self._buf as Pointer[char]
-        trc_stream_chunk(1, self._key as Pointer[char], self._counter, 1, bp, n, out)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_stream_chunk(1, self._key as Pointer[char], self._counter, 1, bp, n, out)
         mut tail = _cn_take(out, n + 16)
         self._buf = ""
         return head + tail
@@ -625,7 +635,10 @@ extend AgeDecryptor:
             if self._seen_last:
                 err = "age: payload: trailing data after the final chunk"
             else:
-                mut r = trc_stream_open_chunk(self._key as Pointer[char], self._counter, bp.offset(k * enc), enc, out.offset(o), lp)
+                mut r: int = 0
+                unsafe:
+                    # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                    r = trc_stream_open_chunk(self._key as Pointer[char], self._counter, bp.offset(k * enc), enc, out.offset(o), lp)
                 if r < 0: err = "age: payload: chunk authentication failed"
                 else:
                     o = o + r
@@ -670,7 +683,10 @@ extend AgeDecryptor:
         mut bp = self._buf as Pointer[char]
         mut last = [0]
         mut lp = last as Pointer[int]
-        mut r = trc_stream_open_chunk(self._key as Pointer[char], self._counter, bp, n, out, lp)
+        mut r: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            r = trc_stream_open_chunk(self._key as Pointer[char], self._counter, bp, n, out, lp)
         self._buf = ""
         if r < 0:
             _cn_free(out)
@@ -693,7 +709,9 @@ extend Age:
         mut out = _cn_alloc(clen)
         mut kp = key as Pointer[char]
         mut dp = data as Pointer[char]
-        trc_stream_seal(kp, dp, n, out)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_stream_seal(kp, dp, n, out)
         mut payload = _cn_take(out, clen)
         return hdr + nonce + payload
 
@@ -736,7 +754,10 @@ extend Age:
         mut kp = key as Pointer[char]
         mut dp = data as Pointer[char]
         mut rp = rel as Pointer[int]
-        mut r = trc_stream_open(kp, dp.offset(hend + 16), n, out, rp)
+        mut r: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            r = trc_stream_open(kp, dp.offset(hend + 16), n, out, rp)
         if r < 0:
             _cn_free(out)
             raise("age: payload: damaged, truncated or extended")
@@ -822,12 +843,17 @@ extend Age:
         if (fin as usize) == (0 as usize): raise(f"age: cannot open {in_path}")
         mut fout = _tr_c_fopen(out_path, "wb")
         if (fout as usize) == (0 as usize):
-            _tr_c_fclose(fin)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                _tr_c_fclose(fin)
             raise(f"age: cannot create {out_path}")
         mut buf = _cn_alloc(1048576)
         mut failed = ""
         while true:
-            mut got = _tr_c_fread(buf, 1, 1048576, fin)
+            mut got: int = 0
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                got = _tr_c_fread(buf, 1, 1048576, fin)
             if got <= 0: break
             mut chunk = _cn_take(_cn_dup(buf, got), got)
             mut r: Result[str, str] = enc.update(chunk)
@@ -840,8 +866,12 @@ extend Age:
             if t.is_err: failed = t.err
             else: _age_fwrite(fout, t.ok)
         _cn_free(buf)
-        _tr_c_fclose(fin)
-        _tr_c_fclose(fout)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fclose(fin)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fclose(fout)
         if failed.len() > 0: raise(failed)
 
     # Stream-decrypt a binary age file. On failure the output file may hold
@@ -852,12 +882,17 @@ extend Age:
         if (fin as usize) == (0 as usize): raise(f"age: cannot open {in_path}")
         mut fout = _tr_c_fopen(out_path, "wb")
         if (fout as usize) == (0 as usize):
-            _tr_c_fclose(fin)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                _tr_c_fclose(fin)
             raise(f"age: cannot create {out_path}")
         mut buf = _cn_alloc(1048576)
         mut failed = ""
         while true:
-            mut got = _tr_c_fread(buf, 1, 1048576, fin)
+            mut got: int = 0
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                got = _tr_c_fread(buf, 1, 1048576, fin)
             if got <= 0: break
             mut chunk = _cn_take(_cn_dup(buf, got), got)
             mut r: Result[str, str] = dec.update(chunk)
@@ -870,16 +905,24 @@ extend Age:
             if t.is_err: failed = t.err
             else: _age_fwrite(fout, t.ok)
         _cn_free(buf)
-        _tr_c_fclose(fin)
-        _tr_c_fclose(fout)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fclose(fin)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fclose(fout)
         if failed.len() > 0: raise(failed)
 
 def _cn_dup(p: Pointer[char], n: int) -> Pointer[char]:
     mut q = _cn_alloc(n)
-    _tr_c_memcpy(q, p, n)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        _tr_c_memcpy(q, p, n)
     return q
 
 def _age_fwrite(fp: Pointer[char], s: str):
     if s.len() == 0: return
     mut p = s as Pointer[char]
-    _tr_c_fwrite(p, 1, s.len(), fp)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        _tr_c_fwrite(p, 1, s.len(), fp)

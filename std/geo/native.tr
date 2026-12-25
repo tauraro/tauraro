@@ -54,8 +54,13 @@ pub def geo_zeros(n: int) -> List[float]:
 # without a trailing ".0" for integral values: 3.0 -> "3", 0.1 -> "0.1").
 pub def geo_fmt(x: float) -> str:
     mut p = _tr_c_malloc(40)
-    mut n = trc_geo_fmt(x, p)
-    return _tr_str_wrap_len(p, n)
+    mut n: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        n = trc_geo_fmt(x, p)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(p, n)
 
 # Longitude into [-180, 180).
 pub def geo_wrap_lon(lon: float) -> float:

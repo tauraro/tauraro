@@ -1,0 +1,6 @@
+# EXPECT: [E-6]
+# Fuzz-found (ci_fuzz seed 910126): a list-only method called on a Dict reached the C
+# compiler as a late [C-1].
+def main():
+    mut d = {}
+    d.join()

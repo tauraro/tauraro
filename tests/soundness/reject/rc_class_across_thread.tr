@@ -4,6 +4,8 @@
 # on that count, so under --strict it is `!Send` — a hard error. Shared cross-thread
 # ownership must use `Shared[T]` (atomic refcount, like `Arc`), matching the choice
 # to keep plain-class ARC non-atomic and enforce thread-locality.
+# (Handing the value over -- the spawn being its last use -- is a transfer and is accepted:
+# accept/thread_transfer_moved_class.tr. Here `j` is still used afterwards, so it is shared.)
 class Job implements Sendable:
     pub id: int
 def run(j: Job) -> void:
@@ -13,4 +15,4 @@ async def main():
     j.id = 1
     task_group:
         spawn run(j)          # [T-7]: plain Rc class cannot cross a thread
-    print("done")
+    print(j.id)

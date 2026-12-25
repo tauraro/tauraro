@@ -1,0 +1,37 @@
+# tests/regression/intrinsic_str_arg_release.tr
+# A `str` operand of a runtime intrinsic (`Env.set_var`, `Env.get_var`, `Hash.sha256` ...) that is read out of
+# a dict / built by a call is released after the statement (it used to leak the retained copy).
+# Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+from std.sys.env import Env
+
+def key_for(i: int) -> str:
+    return "TAURARO_INTR_" + i.to_str()
+
+def hv(h: str) -> int:
+    mut i = 0
+    mut v = 0
+    while i < h.len():
+        v = v + ord(h.slice(i, i + 1))
+        i = i + 1
+    return v
+
+def main():
+    mut t = TestRunner.init("intrinsic_str_arg_release")
+    mut parsed: Dict[str, str] = {}
+    mut s = "abc" + "def"
+    parsed["TAURARO_INTR_K1"] = s
+    parsed["TAURARO_INTR_K2"] = "x" + "yz"
+    mut env = Env.init()
+    mut keys = parsed.keys()
+    mut i = 0
+    while i < keys.len():
+        mut k = keys.get(i)
+        env.set_var(k, parsed[k])
+        i = i + 1
+    t.assert_eq_str(env.get_var(key_for(1).replace("1", "K1")), "abcdef", "value set from a dict element")
+    t.assert_eq_str(env.get_var("TAURARO_INTR_K" + "2"), "xyz", "second value")
+    t.assert_eq_int(hv("abc"), 294, "ord of a fresh slice")
+    env.unset_var("TAURARO_INTR_K1")
+    env.unset_var("TAURARO_INTR_K2")
+    t.summary()

@@ -1,0 +1,6 @@
+# EXPECT: [V-1]
+# The unity build merges every module into one namespace, but a private function stays private even
+# when it is reached by its bare name without an import.
+from privmods.bank import open_fn
+def main():
+    print(open_fn() + secret())

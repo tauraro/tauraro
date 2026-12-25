@@ -1,0 +1,11 @@
+# EXPECT: [E-7]
+# Nightly-fuzz-found (tokfuzz seed 208410843): `case Result.Err(lambda m)` bound two names for a
+# one-value variant and reached the C compiler as a late C-1 error.
+def f(x: int) -> Result[int, str]:
+    if x < 0: return Result.Err("neg")
+    return Result.Ok(x)
+
+def main():
+    match f(-1):
+        case Result.Err(a b): print(b)
+        case _: print(0)

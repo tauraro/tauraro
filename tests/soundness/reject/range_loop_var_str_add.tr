@@ -1,0 +1,10 @@
+# EXPECT: [E-5]
+# `for i in range(n)`: the counter is certainly an int, so `i + "s"` is an [E-5] diagnostic
+# (fuzz-found: it was only caught late as a [C-1] when the enclosing function inferred its return type).
+def build(n: int):
+    for i in range(n):
+        x = i + "s"
+    return n
+
+def main():
+    print(build(2))

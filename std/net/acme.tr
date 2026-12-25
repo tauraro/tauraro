@@ -165,7 +165,7 @@ extend AcmeJws:
     pub def unb64url(s: str) throws str -> str: return _cn_unb64(1, s)?
 
     # "ES256", "ES384" or "RS256".
-    pub def alg(key: KeyPair) -> str:
+    pub def alg(key: ref KeyPair) -> str:
         if key.kind == KEY_RSA: return "RS256"
         if key.kind == KEY_EC_P384: return "ES384"
         return "ES256"
@@ -193,7 +193,7 @@ extend AcmeJws:
 
     # The protected header: `kid` when non-empty, else the account `jwk`.
     # `nonce` "" leaves the nonce out (inner key-change JWS).
-    pub def protected_header(key: KeyPair, nonce: str, url: str, kid: str) -> str:
+    pub def protected_header(key: ref KeyPair, nonce: str, url: str, kid: str) -> str:
         mut sb = StringBuilder.init(256)
         sb.append("{\"alg\":\"")
         sb.append(AcmeJws.alg(key))
@@ -215,7 +215,7 @@ extend AcmeJws:
         return out
 
     # Flattened JSON serialization of a JWS over `payload` ("" = POST-as-GET).
-    pub def sign(key: KeyPair, protected_json: str, payload: str) throws str -> str:
+    pub def sign(key: ref KeyPair, protected_json: str, payload: str) throws str -> str:
         mut p64 = AcmeJws.b64url(protected_json)
         mut y64 = AcmeJws.b64url(payload)
         mut sig = key.sign_jose(p64 + "." + y64)?
@@ -565,7 +565,7 @@ def _tls_responder_main(st: Shared[_Responder]):
     if r.is_err and st.state.load() == 0: st.state.store(-1)
     st.state.store(2)
 
-def _tls_responder_run(st: Shared[_Responder]) throws str -> bool:
+def _tls_responder_run(st: ref Shared[_Responder]) throws str -> bool:
     mut entries = st.table.split_exact("\x02")
     mut cfgs: List[TlsServerConfig] = []
     mut i = 0
@@ -583,7 +583,9 @@ def _tls_responder_run(st: Shared[_Responder]) throws str -> bool:
     while j < len(entries):
         mut parts2 = entries[j].split_exact("\x01")
         if len(parts2) == 3:
-            base.add_route(parts2[0], "", cfgs[k])?
+            # cfgs[0] is the base config and already answers its own name; a config may not
+            # route to itself (TlsServerConfig routes are unique owners).
+            if k > 0: base.add_route(parts2[0], "", cfgs[k])?
             k = k + 1
         j = j + 1
     mut l = TlsListener.listen(st.host, st.port.load(), base)?
@@ -749,9 +751,9 @@ extend AcmeClient:
             raise("acme: the directory lacks newNonce / newAccount / newOrder")
         self.dir = d
         self.dir_loaded = true
-        return d
+        return self.dir
 
-    def _keep_nonce(self, r: HttpReply):
+    def _keep_nonce(self, r: ref HttpReply):
         mut n = r.header("Replay-Nonce")
         if n.len() > 0: self.nonce = n
 
@@ -878,7 +880,7 @@ extend AcmeClient:
     # ── orders ──
 
     # A new order for DNS names (e.g. "*.example.com") and IP literals.
-    pub def new_order(self, names: List[str]) throws str -> AcmeOrder:
+    pub def new_order(self, names: ref List[str]) throws str -> AcmeOrder:
         if len(names) == 0: raise("acme: no identifiers")
         if self.kid.len() == 0: self.register()?
         mut d = self.directory()?
@@ -1020,7 +1022,7 @@ extend AcmeClient:
         return out
 
     # obtain() with your own certificate key.
-    pub def obtain_with_key(self, names: List[str], challenge_type: str, cert_key: KeyPair) throws str -> AcmeCertificate:
+    pub def obtain_with_key(self, names: List[str], challenge_type: str, cert_key: ref KeyPair) throws str -> AcmeCertificate:
         if challenge_type != CHALLENGE_HTTP01 and challenge_type != CHALLENGE_DNS01 and challenge_type != CHALLENGE_TLS_ALPN01:
             raise("acme: unknown challenge type " + challenge_type)
         if challenge_type == CHALLENGE_DNS01 and not self._has_dns_hook: raise("acme: dns-01 needs set_dns01_hook")
@@ -1060,7 +1062,7 @@ extend AcmeClient:
         return res
 
     # Solve every pending authorization of `order`.
-    def _authorize(self, order: AcmeOrder, challenge_type: str) throws str:
+    def _authorize(self, order: ref AcmeOrder, challenge_type: str) throws str:
         mut auths: List[AcmeAuthorization] = []
         mut chals: List[AcmeChallenge] = []
         mut kas: List[str] = []
@@ -1072,8 +1074,8 @@ extend AcmeClient:
                     raise("acme: *." + a.id_value + " can only be validated with dns-01")
                 mut ch = a.challenge(challenge_type)?
                 auths.append(a)
-                chals.append(ch)
                 kas.append(self.key_authorization(ch.token)?)
+                chals.append(ch)
             elif a.status != "valid":
                 raise("acme: authorization for " + a.id_value + " is " + a.status)
             i = i + 1
@@ -1089,13 +1091,13 @@ extend AcmeClient:
         rs.served = Atomic.new(0)
         mut r: Result[bool, str] = self._present(auths, chals, kas, challenge_type, true, rs)
         if r.is_err:
-            self._present(auths, chals, kas, challenge_type, false, rs)
+            _ = self._present(auths, chals, kas, challenge_type, false, rs)
             raise(r.err)
         mut r2: Result[bool, str] = self._validate(auths, chals)
-        self._present(auths, chals, kas, challenge_type, false, rs)
+        _ = self._present(auths, chals, kas, challenge_type, false, rs)
         if r2.is_err: raise(r2.err)
 
-    def _validate(self, auths: List[AcmeAuthorization], chals: List[AcmeChallenge]) throws str -> bool:
+    def _validate(self, auths: ref List[AcmeAuthorization], chals: ref List[AcmeChallenge]) throws str -> bool:
         mut i = 0
         while i < len(chals):
             if chals[i].status == "pending": self.respond(chals[i])?
@@ -1107,7 +1109,7 @@ extend AcmeClient:
         return true
 
     # Start (present) or stop the challenge responses.
-    def _present(self, auths: List[AcmeAuthorization], chals: List[AcmeChallenge], kas: List[str], kind: str, present: bool, rs: Shared[_Responder]) throws str -> bool:
+    def _present(self, auths: ref List[AcmeAuthorization], chals: ref List[AcmeChallenge], kas: ref List[str], kind: str, present: bool, rs: Shared[_Responder]) throws str -> bool:
         if kind == CHALLENGE_DNS01:
             mut i = 0
             while i < len(auths):
@@ -1174,7 +1176,7 @@ extend AcmeClient:
         sb.free()
         st.stop.store(0)
         st.state.store(0)
-        mut th = Thread.spawn(_http_responder_main, st)
+        mut th = Thread.spawn(_http_responder_main, st.clone())
         th.detach()
         _await_start(st)
         if st.state.load() != 1:
@@ -1196,13 +1198,13 @@ extend AcmeClient:
         sb.free()
         st.stop.store(0)
         st.state.store(0)
-        mut th = Thread.spawn(_tls_responder_main, st)
+        mut th = Thread.spawn(_tls_responder_main, st.clone())
         th.detach()
         _await_start(st)
         if st.state.load() != 1:
             raise(f"acme: cannot listen on port {self.tls_port} for tls-alpn-01 (use set_tls_alpn01_hook or tls_port)")
 
-def _await_start(st: Shared[_Responder]):
+def _await_start(st: ref Shared[_Responder]):
     mut waited = 0
     while st.state.load() == 0 and waited < 10000:
         Clock.sleep_ms(10)

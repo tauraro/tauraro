@@ -1,0 +1,8 @@
+# EXPECT: parse-error
+# EXPECT-TEXT: unclosed
+# An unterminated generic list on an interface used to loop forever in the parser.
+interface Iter[T:
+    def next(self) -> T
+
+def main():
+    print(1)

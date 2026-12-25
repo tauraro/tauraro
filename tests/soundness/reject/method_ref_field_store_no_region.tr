@@ -1,0 +1,16 @@
+# EXPECT: [L-4]
+# Roadmap 2.2: a method that stores a parameter's borrow into a `ref` field of self needs a
+# class region, otherwise nothing ties the argument to the (longer-lived) object.
+class Cursor:
+    pub text: ref str
+    pub pos: int
+extend Cursor:
+    pub def attach(self, t: ref str):
+        self.text = t
+        self.pos = 0
+def main():
+    mut c = Cursor()
+    c.pos = 0
+    mut s = "ab" + "c"
+    c.attach(s)
+    print(c.text)

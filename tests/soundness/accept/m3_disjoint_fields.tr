@@ -1,0 +1,15 @@
+# EXPECT: pass
+# [M-3]: two distinct fields of one object are disjoint places, so passing both to `mut ref`
+# parameters is not an aliased exclusive borrow.
+class Cert:
+    pub dns: List[str]
+    pub ips: List[str]
+def fill(d: mut ref List[str], i: mut ref List[str]):
+    d.append("a.example")
+    i.append("10.0.0.1")
+def main():
+    mut c = Cert()
+    c.dns = []
+    c.ips = []
+    fill(c.dns, c.ips)
+    print(len(c.dns) + len(c.ips))

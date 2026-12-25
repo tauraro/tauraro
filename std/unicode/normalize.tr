@@ -26,7 +26,9 @@ extern "C":
 
 def _norm(op: int, s: str) -> str:
     mut sp = s as Pointer[char]
-    if trc_uni_quick_check(op, sp, s.len()) == 0: return s
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        if trc_uni_quick_check(op, sp, s.len()) == 0: return s
     return uni_transform(op, s)
 
 # Canonical composition (NFC): the usual form for storage and interchange.
@@ -61,30 +63,43 @@ pub def normalize(form: str, s: str) throws str -> str:
 pub def is_normalized(form: str, s: str) throws str -> bool:
     mut op = _form_op(form)?
     mut sp = s as Pointer[char]
-    mut qc = trc_uni_quick_check(op, sp, s.len())
+    mut qc: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        qc = trc_uni_quick_check(op, sp, s.len())
     if qc == 0: return true
     if qc == 1: return false
     return uni_transform(op, s) == s
 
 pub def is_nfc(s: str) -> bool:
     mut sp = s as Pointer[char]
-    mut qc = trc_uni_quick_check(UNI_OP_NFC, sp, s.len())
+    mut qc: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        qc = trc_uni_quick_check(UNI_OP_NFC, sp, s.len())
     if qc == 2: return uni_transform(UNI_OP_NFC, s) == s
     return qc == 0
 
 pub def is_nfd(s: str) -> bool:
     mut sp = s as Pointer[char]
-    return trc_uni_quick_check(UNI_OP_NFD, sp, s.len()) == 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return trc_uni_quick_check(UNI_OP_NFD, sp, s.len()) == 0
 
 pub def is_nfkc(s: str) -> bool:
     mut sp = s as Pointer[char]
-    mut qc = trc_uni_quick_check(UNI_OP_NFKC, sp, s.len())
+    mut qc: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        qc = trc_uni_quick_check(UNI_OP_NFKC, sp, s.len())
     if qc == 2: return uni_transform(UNI_OP_NFKC, s) == s
     return qc == 0
 
 pub def is_nfkd(s: str) -> bool:
     mut sp = s as Pointer[char]
-    return trc_uni_quick_check(UNI_OP_NFKD, sp, s.len()) == 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return trc_uni_quick_check(UNI_OP_NFKD, sp, s.len()) == 0
 
 # True when a and b are canonically equivalent (same NFD).
 pub def canonical_eq(a: str, b: str) -> bool:
@@ -97,5 +112,10 @@ pub def combining_class(cp: int) -> int: return trc_uni_ccc(cp)
 # Version of the Unicode Character Database the tables were built from.
 pub def unicode_version() -> str:
     mut buf = _tr_c_malloc(32)
-    mut n = trc_uni_version(buf)
-    return _tr_str_wrap_len(buf, n)
+    mut n: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        n = trc_uni_version(buf)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(buf, n)

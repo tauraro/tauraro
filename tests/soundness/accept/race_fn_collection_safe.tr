@@ -1,0 +1,23 @@
+# Roadmap 3.2: the list of handlers only ever holds a1/a2, so calling its elements on another thread is
+# thread-safe; `bump` is only called on the main thread.
+mut counter = 0
+def bump() -> void:
+    counter = counter + 1
+def a1() -> void:
+    print("a1")
+def a2() -> void:
+    print("a2")
+def worker() -> void:
+    mut hs = [a1, a2]
+    mut i = 0
+    while i < len(hs):
+        hs[i]()
+        i = i + 1
+def main_only() -> void:
+    mut g = bump
+    g()
+async def main():
+    main_only()
+    task_group:
+        spawn worker()
+    print(counter)

@@ -370,7 +370,9 @@ extend NetBuf:
         if n <= 0: return
         if self.len + n > self.cap:
             mut nc = self.cap * 2 + n
-            self.data = _tr_c_realloc(self.data, nc + 1)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                self.data = _tr_c_realloc(self.data, nc + 1)
             self.cap  = nc
         unsafe:
             _tr_c_memcpy(self.data.offset(self.len), p, n)
@@ -411,13 +413,17 @@ extend NetBuf:
         if n > 0:
             unsafe: _tr_c_memcpy(out, self.data, n)
         unsafe: out.offset(n).write('\0')
-        return _tr_str_wrap_len(out, n)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_str_wrap_len(out, n)
 
     pub def to_str(self) -> str:
         return self.head_str(self.len)
 
     pub def release(self):
-        _tr_c_free(self.data)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_free(self.data)
         self.data = 0 as Pointer[char]
         self.len  = 0
         self.cap  = 0
@@ -472,7 +478,10 @@ extend BodySink:
         unsafe:
             _tr_c_memcpy(copy, p, n)
             copy.offset(n).write('\0')
-        mut chunk = _tr_str_wrap_len(copy, n)
+        mut chunk: str = ""
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            chunk = _tr_str_wrap_len(copy, n)
         mut keep_going = self.cb(chunk)
         if not keep_going:
             self.aborted = true
@@ -524,7 +533,7 @@ extend ChunkDecoder:
 
     # Feed raw body bytes; decoded payload goes to `sink`. Returns false on a
     # malformed stream or when the sink asked to stop.
-    pub def feed(self, p: Pointer[char], n: int, sink: BodySink) -> bool:
+    pub def feed(self, p: Pointer[char], n: int, sink: mut ref BodySink) -> bool:
         mut i = 0
         while i < n:
             if self.state == 7: return true
@@ -622,19 +631,23 @@ extend ClientConn:
             mut ap = empty as Pointer[char]
             mut v = 0
             if verify: v = 1
-            c.tls = trc_tls_connect(hp, host.len(), port, store._handle(), v, ap, timeout_ms)
-            if (c.tls as usize) != 0 and trc_tls_ok(c.tls) == 1:
-                c.open = true
-            else:
-                if (c.tls as usize) != 0:
-                    mut eb = _tr_c_malloc(301)
-                    mut en = trc_tls_error(c.tls, eb, 300)
-                    unsafe: eb.offset(en).write('\0')
-                    c.error = _tr_str_wrap_len(eb, en)
-                    trc_tls_close(c.tls)
-                    c.tls = 0 as Pointer[char]
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                c.tls = trc_tls_connect(hp, host.len(), port, store._handle(), v, ap, timeout_ms)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                if (c.tls as usize) != 0 and trc_tls_ok(c.tls) == 1:
+                    c.open = true
                 else:
-                    c.error = "TLS: out of memory"
+                    if (c.tls as usize) != 0:
+                        mut eb = _tr_c_malloc(301)
+                        mut en = trc_tls_error(c.tls, eb, 300)
+                        unsafe: eb.offset(en).write('\0')
+                        c.error = _tr_str_wrap_len(eb, en)
+                        trc_tls_close(c.tls)
+                        c.tls = 0 as Pointer[char]
+                    else:
+                        c.error = "TLS: out of memory"
             if own: store.dispose()
             return c
         c.tcp  = TcpStream.connect(host, port)
@@ -653,7 +666,7 @@ extend ClientConn:
         c.tls    = 0 as Pointer[char]
         c.tcp    = tcp
         if not use_tls:
-            c.open = tcp.is_connected()
+            c.open = c.tcp.is_connected()
             return c
         mut store = TrustStore.system()
         mut own = false
@@ -666,20 +679,24 @@ extend ClientConn:
         mut ap = empty as Pointer[char]
         mut v = 0
         if verify: v = 1
-        c.tls = trc_tls_client_fd(tcp.fd, hp, host.len(), store._handle(), v, ap, timeout_ms, 1)
-        if (c.tls as usize) != 0 and trc_tls_ok(c.tls) == 1:
-            c.open = true
-        else:
-            if (c.tls as usize) != 0:
-                mut eb = _tr_c_malloc(301)
-                mut en = trc_tls_error(c.tls, eb, 300)
-                unsafe: eb.offset(en).write('\0')
-                c.error = _tr_str_wrap_len(eb, en)
-                trc_tls_close(c.tls)
-                c.tls = 0 as Pointer[char]
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            c.tls = trc_tls_client_fd(c.tcp.fd, hp, host.len(), store._handle(), v, ap, timeout_ms, 1)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if (c.tls as usize) != 0 and trc_tls_ok(c.tls) == 1:
+                c.open = true
             else:
-                c.error = "TLS: out of memory"
-                tcp.close()
+                if (c.tls as usize) != 0:
+                    mut eb = _tr_c_malloc(301)
+                    mut en = trc_tls_error(c.tls, eb, 300)
+                    unsafe: eb.offset(en).write('\0')
+                    c.error = _tr_str_wrap_len(eb, en)
+                    trc_tls_close(c.tls)
+                    c.tls = 0 as Pointer[char]
+                else:
+                    c.error = "TLS: out of memory"
+                    c.tcp.close()
         if own: store.dispose()
         return c
 
@@ -689,7 +706,9 @@ extend ClientConn:
         if total == 0: return true
         if self.is_tls:
             mut dp = data as Pointer[char]
-            return trc_tls_write(self.tls, dp, total) >= 0
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                return trc_tls_write(self.tls, dp, total) >= 0
         mut sent = self.tcp.send(data)
         while sent >= 0 and sent < total:
             mut rest = Str.slice(data, sent, total)
@@ -707,8 +726,13 @@ extend ClientConn:
             if deadline > 0:
                 wait = deadline - Clock.now_ms()
                 if wait < 1: return -3
-            trc_tls_set_timeout(self.tls, wait)
-            mut n = trc_tls_read(self.tls, buf, cap)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_tls_set_timeout(self.tls, wait)
+            mut n: int = 0
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                n = trc_tls_read(self.tls, buf, cap)
             if n == -2: return -3
             if n < 0: return -1
             return n
@@ -716,7 +740,10 @@ extend ClientConn:
             self.tcp.set_nonblocking()
             self.nb = true
         while true:
-            mut n2 = _tr_tcp_recv_nb(self.tcp.fd, buf, cap)
+            mut n2: int = 0
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                n2 = _tr_tcp_recv_nb(self.tcp.fd, buf, cap)
             if n2 == -2:
                 if deadline > 0 and Clock.now_ms() >= deadline: return -3
                 Clock.sleep_ms(1)
@@ -729,7 +756,9 @@ extend ClientConn:
     pub def close(self):
         if self.is_tls:
             if (self.tls as usize) != 0:
-                trc_tls_close(self.tls)
+                unsafe:
+                    # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                    trc_tls_close(self.tls)
                 self.tls = 0 as Pointer[char]
         else:
             self.tcp.close()
@@ -1046,7 +1075,7 @@ extend HttpSession:
 
     # Parse "HTTP/1.1 200 OK" + header lines into reply. Returns false if the
     # status line is malformed.
-    def _parse_head(self, head: str, reply: HttpReply) -> bool:
+    def _parse_head(self, head: str, reply: mut ref HttpReply) -> bool:
         mut lines = Str.split_to_vec(head, "\n")
         if lines.len == 0: return false
         mut first_raw = lines.get(0)
@@ -1088,7 +1117,7 @@ extend HttpSession:
     # One request/response over a fresh connection. `mode`: 0 memory, 1 file,
     # 2 callback. `will_follow` says whether a redirect response should be
     # consumed silently (its body is discarded, not streamed).
-    def _exchange(self, method: str, url: Url, req_headers: HeaderList, body: str, ctype: str, strip_auth: bool, mode: int, final_path: str, cb: def(str) -> bool, will_follow: bool, idle_ms: int, total_deadline: int) -> HttpReply:
+    def _exchange(self, method: str, url: ref Url, req_headers: ref HeaderList, body: str, ctype: str, strip_auth: bool, mode: int, final_path: str, cb: def(str) -> bool, will_follow: bool, idle_ms: int, total_deadline: int) -> HttpReply:
         mut reply = HttpReply.init()
         reply.url = url.to_string()
         mut use_tls = url.is_https()
@@ -1265,7 +1294,9 @@ extend HttpSession:
 
         # -- Finish file output --
         if sink.kind == 1:
-            _tr_c_fclose(sink.fp)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                _tr_c_fclose(sink.fp)
             if failed == "":
                 Fs.delete(final_path)
                 if Fs.rename(part_path, final_path):
@@ -1287,7 +1318,9 @@ extend HttpSession:
                     failed = "cannot decode Content-Encoding " + denc + ": " + dr.err
         sink.release()
         hb.release()
-        _tr_c_free(rbuf)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_free(rbuf)
         reply.error = failed
         return reply
 
@@ -1331,7 +1364,7 @@ extend HttpSession:
             if self.use_cookies and rep.error == "":
                 mut cookie_vals = rep.set_cookies()
                 if cookie_vals.len > 0: self.jar.store_response(cur, cookie_vals)
-            rep.history   = hist
+            rep.history   = hist.copy()
             rep.redirects = hops
             final_reply   = rep
             if rep.error != "" or not follow or not self._is_redirect_status(rep.status) or not rep.headers.has("Location"):
@@ -1363,6 +1396,7 @@ extend HttpSession:
                         cur_str = next_str
                         hops = hops + 1
                         hist.push(cur_str)
+        final_reply.history = hist
         final_reply.url = cur_str
         final_reply.redirects = hops
         return final_reply

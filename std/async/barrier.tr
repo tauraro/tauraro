@@ -30,7 +30,11 @@ extend Barrier:
     # Block until all n threads have called wait().
     # The last thread to arrive releases all blocked threads simultaneously.
     pub def wait(self):
-        _tr_barrier_wait_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_barrier_wait_h(self.handle)
 
     pub def free(self):
-        _tr_barrier_free_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_barrier_free_h(self.handle)

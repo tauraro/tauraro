@@ -1,0 +1,22 @@
+# Roadmap 0.1/2.2: under --strict a `ref` field may be filled from a borrowed (`ref`)
+# parameter ([L-5] only rejects owned sources). The function that returns the holder
+# declares the borrow on its return type (`from s, n`, roadmap 2.2), so callers see it.
+# (Returning such a holder past the caller's own local is [L-3]: reject/ref_field_local_via_call.tr.)
+class Node:
+    pub k: int
+class Holder:
+    pub r: ref str
+    pub n: ref Node
+def mk(s: ref str, n: ref Node) -> Holder from s, n:
+    mut h = Holder()
+    h.r = s
+    h.n = n
+    return h
+def main():
+    mut t = "a" + "b"
+    mut nd = Node()
+    nd.k = 42
+    mut h = mk(t, nd)
+    mut big: List[str] = ["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" + "y"]
+    print(h.r + "!")
+    print(h.n.k + big.len())

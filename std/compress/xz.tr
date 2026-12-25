@@ -67,15 +67,22 @@ extend XzDecoder:
     def _take(self) -> str:
         mut n = trc_xzd_avail(self.handle)
         mut p = _tr_c_malloc(n + 1)
-        trc_xzd_take(self.handle, p)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_xzd_take(self.handle, p)
         unsafe: p.offset(n).write('\0')
-        return _tr_str_wrap_len(p, n)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_str_wrap_len(p, n)
 
     # Decode a chunk of compressed input; returns the output it completed.
     pub def feed(self, chunk: str) throws str -> str:
         if self.handle == 0:
             raise("xz: decoder is closed")
-        mut st = trc_xzd_feed(self.handle, chunk as Pointer[char], chunk.len())
+        mut st: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            st = trc_xzd_feed(self.handle, chunk as Pointer[char], chunk.len())
         if st < 0:
             mut msg = codec_status_message("xz", st)
             self.close()
@@ -113,7 +120,10 @@ extend Xz:
     # Decompress with an explicit output limit (`max_out` <= 0: unlimited).
     pub def decompress_max(data: str, max_out: int) throws str -> str:
         mut d = XzDecoder.init(max_out)?
-        mut st = trc_xzd_feed(d.handle, data as Pointer[char], data.len())
+        mut st: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            st = trc_xzd_feed(d.handle, data as Pointer[char], data.len())
         if st >= 0: st = trc_xzd_finish(d.handle)
         if st < 0:
             mut msg = codec_status_message("xz", st)
@@ -145,14 +155,21 @@ extend LzmaDecoder:
     def _take(self) -> str:
         mut n = trc_lzd_avail(self.handle)
         mut p = _tr_c_malloc(n + 1)
-        trc_lzd_take(self.handle, p)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_lzd_take(self.handle, p)
         unsafe: p.offset(n).write('\0')
-        return _tr_str_wrap_len(p, n)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_str_wrap_len(p, n)
 
     pub def feed(self, chunk: str) throws str -> str:
         if self.handle == 0:
             raise("lzma: decoder is closed")
-        mut st = trc_lzd_feed(self.handle, chunk as Pointer[char], chunk.len())
+        mut st: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            st = trc_lzd_feed(self.handle, chunk as Pointer[char], chunk.len())
         if st < 0:
             mut msg = codec_status_message("lzma", st)
             self.close()
@@ -187,7 +204,10 @@ extend Lzma:
 
     pub def decompress_max(data: str, max_out: int) throws str -> str:
         mut d = LzmaDecoder.init(max_out)?
-        mut st = trc_lzd_feed(d.handle, data as Pointer[char], data.len())
+        mut st: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            st = trc_lzd_feed(d.handle, data as Pointer[char], data.len())
         if st >= 0: st = trc_lzd_finish(d.handle)
         if st < 0:
             mut msg = codec_status_message("lzma", st)

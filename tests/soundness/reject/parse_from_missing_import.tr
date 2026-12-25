@@ -1,0 +1,7 @@
+# EXPECT: parse-error
+# `from std.test TestRunner` with no `import` keyword used to be accepted silently
+# (found in a nightly tokfuzz crash case).
+from std.test  TestRunner
+
+def main():
+    print(1)

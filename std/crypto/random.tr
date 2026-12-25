@@ -23,9 +23,11 @@ extend SecureRandom:
     pub def bytes(n: int) throws str -> str:
         if n < 0: raise("SecureRandom.bytes: negative length")
         mut p = _cn_alloc(n)
-        if trc_random(p, n) != 0:
-            _cn_free(p)
-            raise("SecureRandom: the OS random generator is unavailable")
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_random(p, n) != 0:
+                _cn_free(p)
+                raise("SecureRandom: the OS random generator is unavailable")
         return _cn_take(p, n)
 
     # n random bytes as 2n lower-case hex characters.

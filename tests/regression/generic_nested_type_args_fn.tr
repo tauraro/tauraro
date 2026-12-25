@@ -1,0 +1,24 @@
+# Generic FUNCTIONS with nested type arguments (explicit f[List[int]](..) and inferred).
+def first[T](xs: List[T]) -> T:
+    return xs[0]
+
+def ident[T](x: T) -> T:
+    return x
+
+def pairlen[A, B](a: A, b: B) -> int:
+    return len(a) + len(b)
+
+def main():
+    mut a = [9, 8]
+    mut d = {"a": 1}
+    mut r1 = ident[List[int]](a)
+    assert r1[0] == 9
+    assert ident(a)[1] == 8
+    mut ll = [[1, 2], [3]]
+    assert first(ll)[1] == 2
+    mut r2 = first[List[int]](ll)
+    assert r2[0] == 1
+    mut r3 = pairlen[List[int], Dict[str, int]](a, d)
+    assert r3 == 3
+    assert pairlen(a, d) == 3
+    print("ok")

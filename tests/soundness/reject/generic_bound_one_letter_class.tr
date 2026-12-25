@@ -1,0 +1,11 @@
+# EXPECT: [G-1]
+# A declared one-letter class is a concrete type: it must satisfy the bound like any other.
+interface Show:
+    def show(self) -> str
+class A:
+    pub x: int
+def pr[T: Show](v: T):
+    print(v.show())
+def main():
+    a = A()
+    pr(a)

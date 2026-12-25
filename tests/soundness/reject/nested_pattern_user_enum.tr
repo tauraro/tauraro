@@ -1,0 +1,16 @@
+# EXPECT: [E-1]
+# Nested user-enum payloads: a guarded arm does not cover, so Option.Some(Shape.Circle(_)) is missing.
+enum Shape:
+    Circle(r: int)
+    Square(s: int)
+def s(x: Option[Shape]) -> str:
+    match x:
+        case Option.Some(Shape.Circle(r)) if r > 0:
+            return "circle"
+        case Option.Some(Shape.Square(_)):
+            return "square"
+        case Option.None:
+            return "none"
+    return "?"
+def main():
+    print(s(Option.None))

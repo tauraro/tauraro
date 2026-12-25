@@ -38,7 +38,9 @@ extend X25519:
         mut p = _cn_alloc(32)
         mut kp = private_key as Pointer[char]
         mut bp = base as Pointer[char]
-        trc_x25519(p, kp, bp)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_x25519(p, kp, bp)
         return _cn_take(p, 32)
 
     # The raw 32-byte shared secret with a peer's public key.
@@ -48,9 +50,11 @@ extend X25519:
         mut p = _cn_alloc(32)
         mut kp = private_key as Pointer[char]
         mut pp = peer_public as Pointer[char]
-        if trc_x25519(p, kp, pp) != 0:
-            _cn_free(p)
-            raise("X25519: peer public key is a low-order point (all-zero shared secret)")
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_x25519(p, kp, pp) != 0:
+                _cn_free(p)
+                raise("X25519: peer public key is a low-order point (all-zero shared secret)")
         return _cn_take(p, 32)
 
     # The raw scalar multiplication (no zero check), for test vectors.
@@ -59,7 +63,9 @@ extend X25519:
         mut p = _cn_alloc(32)
         mut sp = scalar as Pointer[char]
         mut pp = point as Pointer[char]
-        trc_x25519(p, sp, pp)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_x25519(p, sp, pp)
         return _cn_take(p, 32)
 
     pub def to_hex(key: str) -> str: return _cn_hex(key)

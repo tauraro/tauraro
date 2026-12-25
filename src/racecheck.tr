@@ -1,0 +1,2759 @@
+# @trusted: compiler systems module — audited raw-pointer core (like Rust std internals)
+# src/racecheck.tr - data-race / lock-misuse pre-pass over the AST.
+#
+# The type-level thread rules ([T-1] Sendable, [T-6] borrows, [T-7] non-atomic rc) live in
+# sema. This pass adds the rules that need to see FUNCTION BODIES and module-level state:
+#
+#   [T-8]  a function that runs on another thread (spawn / Thread.spawn / pool.spawn) touches a
+#          module-level `mut` that is not an Atomic/Mutex/RwLock/Chan/ThreadLocal handle, or it
+#          mutates a plain (non-atomic, non-Mutex) field of an object that several threads share
+#          (a `shared` handle, or one value handed to more than one spawn).
+#   [T-6]  a closure VALUE is spawned: it captures its environment by reference into the
+#          spawning frame, which the new thread would race on and outlive.
+#          A function VALUE called in spawned code (`f = bump; f()`, a callback parameter, a
+#          `def(...)` field) hides its target, so the call is assumed to reach every function whose
+#          value is taken anywhere in the program, and a function named as a value inside spawned
+#          code is assumed to be called by it (conservative until thread-safety effects on function
+#          types land).
+#   [T-9]  straight-line lock misuse that deadlocks or is undefined: Mutex.get() twice with no
+#          set()/unlock() between, RwLock.write() while this thread holds the read lock,
+#          Thread.join() twice.
+
+from core.vec import Vec
+from ast import Program, Decl, Stmt, Block, FunctionDef, AstType, ClassDef, Expr, Param, ElifClause, MatchArm, FieldDef, Comprehension
+
+# True when some function spawns `name` (a thread entry point).
+def _rc_ident_of(v: Pointer[Expr]) -> str:
+    if _rc_nul(v): return ""
+    match v.read():
+        case Expr.EIdent(n): return n
+        case _: return ""
+
+def _rc_spawned(ck: RcCk, name: str) -> bool:
+    mut i = 0
+    while i < ck.fns.len:
+        mut f = ck.fns.get(i)
+        mut j = 0
+        while j < f.sites.len:
+            mut st = f.sites.get(j)
+            if st.target == name: return true
+            # `spawn obj.m()` runs the method `<class of obj>.m`
+            if st.recv != "" and ck.lclass(f, st.recv) + "." + st.meth == name: return true
+            j = j + 1
+        i = i + 1
+    return false
+
+class RcSite:
+    pub target:   str
+    pub args:     Vec[Pointer[Expr]]
+    pub line:     int
+    pub in_loop:  bool
+    pub depth:    int
+    pub recv:     str            # `spawn r.m()`: receiver ident
+    pub meth:     str
+
+class RcFn:
+    pub name:     str
+    pub file:     str
+    pub line:     int
+    pub is_lib:   bool
+    pub params:   Vec[str]
+    pub ptypes:   Vec[str]
+    pub pinner:   Vec[str]       # first generic argument of the parameter type (Shared[T] -> T)
+    pub locals:   Vec[str]
+    pub ltn:      Vec[str]       # local name ...
+    pub ltt:      Vec[str]       # ... and its type / constructor name
+    pub ltarg:    Vec[str]       # first generic argument of that type
+    pub ldepth:   Vec[int]       # loop depth at the declaration
+    pub wafter:   Vec[bool]      # write happened after a spawn of this function
+    pub ca_fn:    Vec[str]       # `f(.., ident, ..)`: callee, argument index, ident
+    pub ca_idx:   Vec[int]
+    pub ca_name:  Vec[str]
+    pub ca_line:  Vec[int]       # ... line of that call
+    pub acq:      Vec[str]       # lock keys this function acquires itself (global name / "@<param>")
+    pub pend_held: Vec[str]      # a call made while holding a lock: the held key ...
+    pub pend_fn:  Vec[str]       # ... the callee ...
+    pub pend_args: Vec[str]      # ... and its arguments ("," separated identifiers, "" for a non-identifier)
+    pub mca_recv: Vec[str]       # `r.m(.., ident, ..)`: receiver ident ...
+    pub mca_m:    Vec[str]       # ... method
+    pub mca_idx:  Vec[int]       # ... argument index
+    pub mca_name: Vec[str]       # ... the identifier passed ("<lambda>" for a closure literal)
+    pub fvb_name: Vec[str]       # local bindings `x = <ident>` / `mut x = <ident>`: local ...
+    pub fvb_val:  Vec[str]       # ... and the identifier bound ("" = something else: a call, a field, ...)
+    pub idents:   Vec[str]       # every identifier mentioned (locals included)
+    pub thr_made: Vec[str]       # locals bound to Thread.spawn(...)
+    pub thr_line: Vec[int]
+    pub pairs_a:  Vec[str]       # lock order: held ...
+    pub pairs_b:  Vec[str]       # ... then acquired (module-level mutexes)
+    pub touched:  Vec[str]       # identifier mentioned (candidate global)
+    pub touched_w: Vec[bool]     # ... in a write / mutating position
+    pub touched_after: Vec[bool] # ... after a spawn statement of this same function
+    pub touched_line: Vec[int]
+    pub calls:    Vec[str]       # plain `f(...)` callees
+    pub vcalls:   Vec[str]       # calls through a function VALUE (a local/param/global holding a function, or a computed callee)
+    pub sites:    Vec[RcSite]    # spawn sites
+    pub closures: Vec[str]       # locals bound to a lambda
+    pub shvars:   Vec[str]       # locals bound with `shared`
+    pub wroot:    Vec[str]       # write path root ident
+    pub wprop:    Vec[str]       # write path first property ("" = the ident itself)
+    pub mcrecv:   Vec[str]       # `r.m(...)` receiver ident
+    pub mcname:   Vec[str]       # ... method name
+    pub msgs:     Vec[str]       # findings already formatted
+    pub awaits:   int            # `await` expressions seen
+
+def _rc_new_fn(name: str, file: str, line: int, is_lib: bool) -> RcFn:
+    mut f = RcFn()
+    f.name = name
+    f.file = file
+    f.line = line
+    f.is_lib = is_lib
+    f.params = Vec[str].init(2)
+    f.ptypes = Vec[str].init(2)
+    f.pinner = Vec[str].init(2)
+    f.locals = Vec[str].init(4)
+    f.ltn = Vec[str].init(4)
+    f.ltt = Vec[str].init(4)
+    f.ltarg = Vec[str].init(4)
+    f.ldepth = Vec[int].init(4)
+    f.wafter = Vec[bool].init(2)
+    f.idents = Vec[str].init(8)
+    f.ca_fn = Vec[str].init(1)
+    f.ca_idx = Vec[int].init(1)
+    f.ca_name = Vec[str].init(1)
+    f.ca_line = Vec[int].init(1)
+    f.fvb_name = Vec[str].init(1)
+    f.mca_recv = Vec[str].init(1)
+    f.acq = Vec[str].init(1)
+    f.pend_held = Vec[str].init(1)
+    f.pend_fn = Vec[str].init(1)
+    f.pend_args = Vec[str].init(1)
+    f.mca_m = Vec[str].init(1)
+    f.mca_idx = Vec[int].init(1)
+    f.mca_name = Vec[str].init(1)
+    f.fvb_val = Vec[str].init(1)
+    f.thr_made = Vec[str].init(1)
+    f.thr_line = Vec[int].init(1)
+    f.pairs_a = Vec[str].init(1)
+    f.pairs_b = Vec[str].init(1)
+    f.touched = Vec[str].init(4)
+    f.touched_w = Vec[bool].init(4)
+    f.touched_after = Vec[bool].init(4)
+    f.touched_line = Vec[int].init(4)
+    f.calls = Vec[str].init(4)
+    f.vcalls = Vec[str].init(1)
+    f.sites = Vec[RcSite].init(2)
+    f.closures = Vec[str].init(1)
+    f.shvars = Vec[str].init(1)
+    f.wroot = Vec[str].init(2)
+    f.wprop = Vec[str].init(2)
+    f.mcrecv = Vec[str].init(2)
+    f.mcname = Vec[str].init(2)
+    f.msgs = Vec[str].init(1)
+    f.awaits = 0
+    return f
+
+pub class RcCk:
+    pub held_for: Map[str, Vec[str]]   # block identity -> Mutexes held when control enters it (lock-order through nesting)
+    pub fns:      Vec[RcFn]
+    pub classes:  Vec[ClassDef]
+    pub class_lib: Vec[bool]
+    pub gnames:   Vec[str]       # user module-level mutable globals
+    pub gfiles:   Vec[str]
+    pub gsync:    Vec[bool]
+    pub gtn:      Vec[str]
+    pub gtarg:    Vec[str]       # first type argument of a module-level variable's declared type
+    pub cur:      RcFn
+    pub cur_line: int
+    pub loop_depth: int
+    pub seen_spawn: bool
+    pub strict:   bool
+    pub msgs:     Vec[str]
+    pub rnote:    Vec[str]       # parallel to the last reach(): how each function was reached ("" = by a direct call)
+    pub vtaken:   Vec[int]       # functions whose value is taken somewhere (possible targets of a function-value call)
+    pub vtaken_ok: bool
+    pub fnmap:    Map[str, int]
+    pub top_idents: Vec[str]     # identifiers named by module-level initialisers (`mut handler = bump`)
+    pub tparam:   Map[str, bool] # "fn#i": parameter i of fn holds a function value that runs on another thread
+    pub fa_seen:  Map[str, bool] # function-value arguments already checked (call + spawn-site views of one call)
+    pub fvs_key:  Vec[str]       # function values stored: "g:<global>", "f:<field>", "c:" (a collection) ...
+    pub fvs_val:  Vec[str]       # ... the value: a name, "@P:<fn>#<i>" (that function's parameter i), or "?"
+    pub fv_unknown: bool         # the last fv_targets() met a value it cannot resolve
+    pub lk_kind:  str            # set by lock_ref: the lock's type (Mutex / RwLock) or ""
+
+def _rc_sync_ty(n: str) -> bool:
+    return n == "Atomic" or n == "Mutex" or n == "RwLock" or n == "Chan" or n == "ThreadLocal" or n == "Thread" or n == "ThreadPool" or n == "AsyncPool" or n == "Shared" or n == "Weak" or n == "WaitGroup" or n == "Semaphore" or n == "Once" or n == "Barrier" or n == "Condvar" or n == "Channel"
+
+def _rc_mut_method(m: str) -> bool:
+    return m == "push" or m == "pop" or m == "insert" or m == "remove" or m == "clear" or m == "append" or m == "extend" or m == "set" or m == "add" or m == "put" or m == "sort" or m == "reverse" or m == "update" or m == "delete" or m == "push_back" or m == "pop_back" or m == "truncate" or m == "swap"
+
+def _rc_idx_has(v: Vec[int], x: int) -> bool:
+    mut i = 0
+    while i < v.len:
+        if v.get(i) == x: return true
+        i = i + 1
+    return false
+
+def _rc_has(v: Vec[str], s: str) -> bool:
+    mut i = 0
+    while i < v.len:
+        if v.get(i) == s: return true
+        i = i + 1
+    return false
+
+def _rc_nul(p: Pointer[Expr]) -> bool:
+    return p as usize == 0 as usize
+
+# Root identifier of an access path (`a.b[i].c` -> a); "" when it does not start at an identifier.
+def _rc_root(e: Pointer[Expr]) -> str:
+    if _rc_nul(e): return ""
+    match e.read():
+        case Expr.EIdent(n): return n
+        case Expr.EPropAccess(o, _): return _rc_root(o)
+        case Expr.EIndex(o, _): return _rc_root(o)
+        case _: return ""
+    return ""
+
+# First property name after the root (`a.b.c` -> b); "" when the path is the bare identifier or is indexed first.
+def _rc_first_prop(e: Pointer[Expr]) -> str:
+    if _rc_nul(e): return ""
+    match e.read():
+        case Expr.EPropAccess(o, p):
+            if not _rc_nul(o):
+                match o.read():
+                    case Expr.EIdent(_): return p
+                    case _: pass
+            return _rc_first_prop(o)
+        case Expr.EIndex(o, _): return _rc_first_prop(o)
+        case _: return ""
+    return ""
+
+# Constructor / type name of an initialiser: `Mutex.init(0)`, `Mutex[int].init(0)`, `Foo()`, `Thread.spawn(..)`.
+def _rc_ctor_name(v: Pointer[Expr]) -> str:
+    if _rc_nul(v): return ""
+    match v.read():
+        case Expr.EMethodCall(o, _, _): return _rc_root(o)
+        case Expr.ECall(c, _): return _rc_root(c)
+        case _: return ""
+    return ""
+
+# Generic argument of an initialiser: `Mutex[A].init(..)` -> A.
+def _rc_ctor_arg(v: Pointer[Expr]) -> str:
+    if _rc_nul(v): return ""
+    match v.read():
+        case Expr.EMethodCall(o, _, margs):
+            if not _rc_nul(o):
+                match o.read():
+                    case Expr.EIndex(_, ix):
+                        if not _rc_nul(ix):
+                            match ix.read():
+                                case Expr.EIdent(an): return an
+                                case _: return ""
+                    case Expr.EIdent(on):
+                        # `Mutex.init(A())` / `Mutex.init([..])`: the payload comes from the first argument
+                        if on == "Mutex" or on == "RwLock":
+                            if margs.len > 0 and not _rc_nul(margs.get(0)):
+                                match margs.get(0).read():
+                                    case Expr.ECall(pc, _):
+                                        if not _rc_nul(pc):
+                                            match pc.read():
+                                                case Expr.EIdent(pcn): return pcn
+                                                case _: return ""
+                                    case Expr.EList(_): return "List"
+                                    case Expr.EDict(_, _): return "Dict"
+                                    case _: return ""
+                    case _: return ""
+        case _: return ""
+    return ""
+
+def _rc_dot(n: str) -> int:
+    mut i = 0
+    while i < n.len():
+        if n.slice(i, i + 1) == ".": return i
+        i = i + 1
+    return 0 - 1
+
+def _rc_is_thread_spawn(v: Pointer[Expr]) -> bool:
+    if _rc_nul(v): return false
+    match v.read():
+        case Expr.EMethodCall(o, m, _):
+            if m == "spawn" and _rc_root(o) == "Thread": return true
+        case _: pass
+    return false
+
+def _rc_is_lambda(v: Pointer[Expr]) -> bool:
+    if _rc_nul(v): return false
+    match v.read():
+        case Expr.EClosure(_, _, _, _): return true
+        case _: return false
+    return false
+
+extend RcCk:
+    # [T-11] `Shared[T]`/`Weak[T]` as the element type of a collection is not supported by the code
+    # generator (it surfaced as a late C error); say so up front.
+    pub def ty_check(self, t: Pointer[AstType], file: str, line: int):
+        if t as usize == 0 as usize: return
+        mut ty = t.read()
+        mut coll = ty.name == "List" or ty.name == "Vec" or ty.name == "Set" or ty.name == "Dict" or ty.name == "Map"
+        mut i = 0
+        while i < ty.args.len:
+            mut a = ty.args.get(i)
+            if coll and ty.name != "List" and ty.name != "Vec" and a as usize != 0 as usize and (a.read().name == "Shared" or a.read().name == "Weak"):
+                self.msgs.push(file + ":" + line.to_str() + ": [T-11] '" + ty.name + "' cannot hold '" + a.read().name + "[..]' elements: reference-counted shared handles are supported as `List`/`Vec` elements only.\n      FIX: use a `List[" + a.read().name + "[..]]`, or wrap the handle in a small class (`class Handle: pub inner: Shared[T]`) and store that.")
+                return
+            self.ty_check(a, file, line)
+            i = i + 1
+
+    pub def where(self, line: int) -> str:
+        mut l = line
+        if l <= 0: l = self.cur.line
+        return self.cur.file + ":" + l.to_str() + ": "
+
+    pub def ltype(self, f: RcFn, name: str) -> str:
+        mut i = f.params.len - 1
+        while i >= 0:
+            if f.params.get(i) == name: return f.ptypes.get(i)
+            i = i - 1
+        i = f.ltn.len - 1
+        while i >= 0:
+            if f.ltn.get(i) == name: return f.ltt.get(i)
+            i = i - 1
+        return ""
+
+    pub def ltarg_of(self, f: RcFn, name: str) -> str:
+        mut i = f.params.len - 1
+        while i >= 0:
+            if f.params.get(i) == name: return f.pinner.get(i)
+            i = i - 1
+        i = f.ltn.len - 1
+        while i >= 0:
+            if f.ltn.get(i) == name: return f.ltarg.get(i)
+            i = i - 1
+        return ""
+
+    # Class of a local/param, looking through Shared[T].
+    pub def lclass(self, f: RcFn, name: str) -> str:
+        mut t = self.ltype(f, name)
+        if t == "Shared": return self.ltarg_of(f, name)
+        return t
+
+    pub def ldepth_of(self, f: RcFn, name: str) -> int:
+        if _rc_has(f.params, name): return 0
+        mut i = f.ltn.len - 1
+        while i >= 0:
+            if f.ltn.get(i) == name: return f.ldepth.get(i)
+            i = i - 1
+        return 0 - 1
+
+    # Does statement `sp` mention identifier `name`?
+    pub def mentions(self, sp: Pointer[Stmt], name: str) -> bool:
+        mut tmp = _rc_new_fn("", self.cur.file, self.cur.line, true)
+        mut saved = self.cur
+        mut sl = self.cur_line
+        mut ss = self.seen_spawn
+        self.cur = tmp
+        self.stmt(sp)
+        self.cur = saved
+        self.cur_line = sl
+        self.seen_spawn = ss
+        return _rc_has(tmp.idents, name)
+
+    # Does statement `sp` contain an `await`?
+    pub def stmt_awaits(self, sp: Pointer[Stmt]) -> bool:
+        mut tmp = _rc_new_fn("", self.cur.file, self.cur.line, true)
+        mut saved = self.cur
+        mut sl = self.cur_line
+        mut ss = self.seen_spawn
+        self.cur = tmp
+        self.stmt(sp)
+        self.cur = saved
+        self.cur_line = sl
+        self.seen_spawn = ss
+        return tmp.awaits > 0
+
+    pub def note(self, name: str, w: bool):
+        if _rc_has(self.cur.locals, name) or _rc_has(self.cur.params, name): return
+        self.cur.touched.push(name)
+        self.cur.touched_w.push(w)
+        self.cur.touched_after.push(self.seen_spawn)
+        self.cur.touched_line.push(self.cur_line)
+
+    pub def wpath(self, target: Pointer[Expr]):
+        mut r = _rc_root(target)
+        if r == "": return
+        self.cur.wroot.push(r)
+        self.cur.wprop.push(_rc_first_prop(target))
+        self.cur.wafter.push(self.seen_spawn)
+        self.note(r, true)
+
+    pub def block(self, b: Block):
+        mut i = 0
+        while i < b.stmts.len:
+            self.stmt(b.stmts.get(i))
+            i = i + 1
+        self.lock_scan(b)
+
+    pub def pblock(self, pb: Pointer[Block]):
+        if pb as usize == 0 as usize: return
+        self.block(pb.read())
+
+    pub def declare(self, name: str):
+        self.cur.locals.push(name)
+
+    # ---- straight-line lock-misuse scan over one block's own statements ----
+    # Re-scan the blocks nested in the compound statement `sp` with `held` Mutexes already locked, keeping
+    # only the lock-ORDER pairs that results (its other findings were already reported by the normal scan).
+    pub def inherit_held(self, sp: Pointer[Stmt], held: Vec[str]):
+        match sp.read():
+            case Stmt.SIf(_, tb, elifs, eb):
+                self.rescan_held(tb, held)
+                self.rescan_held(eb, held)
+                mut ei = 0
+                while ei < elifs.len:
+                    if elifs.get(ei).body as usize != 0 as usize: self.rescan_held(elifs.get(ei).body.read(), held)
+                    ei = ei + 1
+            case Stmt.SWhile(_, wb, _): self.rescan_held(wb, held)
+            case Stmt.SFor(_, _, fb, _, _): self.rescan_held(fb, held)
+            case Stmt.SForUnpack(_, _, fub): self.rescan_held(fub, held)
+            case Stmt.SUnsafe(ub): self.rescan_held(ub, held)
+            case Stmt.SWith(_, _, wb2): self.rescan_held(wb2, held)
+            case Stmt.STry(tb2, _, _): self.rescan_held(tb2, held)
+            case _: pass
+
+    pub def rescan_held(self, nb: Block, held: Vec[str]):
+        mut key = (nb as usize).to_str()
+        self.held_for.insert(key, held)
+        mut n0 = self.cur.msgs.len
+        self.lock_scan(nb)
+        while self.cur.msgs.len > n0: self.cur.msgs.pop()
+        self.held_for.remove(key)
+
+    # Lock-order key of a mutex name in the current function: the global's own name, "@<i>" for its i-th
+    # parameter, "" for a local (only ever locked by this thread's frame).
+    pub def lock_key(self, n: str) -> str:
+        mut pi = self.cur.params.len - 1
+        while pi >= 0:
+            if self.cur.params.get(pi) == n: return "@" + pi.to_str()
+            pi = pi - 1
+        if _rc_has(self.cur.locals, n): return ""
+        return n
+
+    pub def add_pair(self, lk_a: str, lk_b: str):
+        if lk_a == "" or lk_b == "" or lk_a == lk_b: return
+        mut pdk = 0
+        while pdk < self.cur.pairs_a.len:
+            if self.cur.pairs_a.get(pdk) == lk_a and self.cur.pairs_b.get(pdk) == lk_b: return
+            pdk = pdk + 1
+        self.cur.pairs_a.push(lk_a)
+        self.cur.pairs_b.push(lk_b)
+
+    # Lock-order key of a lock reached through a FIELD or a COLLECTION element: "<Class>.<field>" for
+    # `self.f` / `obj.f` (any object of that class: two such fields taken in opposite orders by two
+    # threads can deadlock), "<global>[<index>]" for an element of a module-level collection of locks
+    # with a literal or named index. "" when it is not a Mutex/RwLock or cannot be named.
+    pub def lock_ref(self, o: Pointer[Expr]) -> str:
+        self.lk_kind = ""
+        if _rc_nul(o): return ""
+        match o.read():
+            case Expr.EPropAccess(b, fld):
+                mut bn = _rc_ident_of(b)
+                if bn == "": return ""
+                mut cls = ""
+                if bn == "self":
+                    mut d = _rc_dot(self.cur.name)
+                    if d > 0: cls = self.cur.name.slice(0, d)
+                else:
+                    cls = self.lclass(self.cur, bn)
+                    if cls == "" and not _rc_has(self.cur.locals, bn) and not _rc_has(self.cur.params, bn):
+                        mut gq = 0
+                        while gq < self.gnames.len:
+                            if self.gnames.get(gq) == bn: cls = self.gtn.get(gq)
+                            gq = gq + 1
+                mut ci = self.find_class(cls)
+                if ci < 0: return ""
+                mut c = self.classes.get(ci)
+                mut fi = 0
+                while fi < c.fields.len:
+                    mut fd = c.fields.get(fi)
+                    if fd.name == fld and fd.ty as usize != 0 as usize:
+                        mut tn = fd.ty.read().name
+                        if (tn == "Shared" or tn == "Weak") and fd.ty.read().args.len > 0: tn = fd.ty.read().args.get(0).read().name
+                        if tn == "Mutex" or tn == "RwLock":
+                            self.lk_kind = tn
+                            return cls + "." + fld
+                    fi = fi + 1
+            case Expr.EIndex(b2, ix):
+                mut bn2 = _rc_ident_of(b2)
+                if bn2 == "" or _rc_has(self.cur.locals, bn2) or _rc_has(self.cur.params, bn2): return ""
+                mut gi = 0 - 1
+                mut gq2 = 0
+                while gq2 < self.gnames.len:
+                    if self.gnames.get(gq2) == bn2: gi = gq2
+                    gq2 = gq2 + 1
+                if gi < 0: return ""
+                mut ixs = ""
+                if not _rc_nul(ix):
+                    match ix.read():
+                        case Expr.ELitInt(v): ixs = v.to_str()
+                        case Expr.EIdent(ixn): ixs = ixn
+                        case _: pass
+                if ixs == "": return ""
+                mut et = self.gtarg.get(gi)
+                if et != "Mutex" and et != "RwLock": return ""
+                self.lk_kind = et
+                return bn2 + "[" + ixs + "]"
+            case _: pass
+        return ""
+
+    # `locks[i]` of a module-level collection of Mutex/RwLock/Atomic: `.set()` on it changes the lock's
+    # payload under the lock, not the collection
+    pub def elem_is_lock(self, o: Pointer[Expr]) -> bool:
+        if _rc_nul(o): return false
+        match o.read():
+            case Expr.EIndex(b, _):
+                mut bn = _rc_ident_of(b)
+                mut gq = 0
+                while gq < self.gnames.len:
+                    if self.gnames.get(gq) == bn and gq < self.gtarg.len: return _rc_sync_ty(self.gtarg.get(gq))
+                    gq = gq + 1
+            case _: pass
+        return false
+
+    pub def add_acq(self, k: str):
+        if k != "" and not _rc_has(self.cur.acq, k): self.cur.acq.push(k)
+
+    # Lock key of identifier `x` in function f (see lock_key): "@<i>" for a parameter, "" for a local.
+    pub def key_in(self, f: RcFn, x: str) -> str:
+        if x == "": return ""
+        mut pi = f.params.len - 1
+        while pi >= 0:
+            if f.params.get(pi) == x: return "@" + pi.to_str()
+            pi = pi - 1
+        if _rc_has(f.locals, x): return ""
+        return x
+
+    # G-12: lock order through calls. acq* = what a function acquires itself or through the functions it
+    # calls (a callee's "@j" maps onto the caller's j-th argument); a call made while holding A then orders
+    # every lock in acq*(callee) after A, so `lock A; helper(B)` + `lock B; helper(A)` is an inversion.
+    pub def lock_summaries(self):
+        mut changed = true
+        mut rounds = 0
+        while changed and rounds < 16:
+            changed = false
+            rounds = rounds + 1
+            mut fi = 0
+            while fi < self.fns.len:
+                mut f = self.fns.get(fi)
+                if not f.is_lib:
+                    mut ci = 0
+                    while ci < f.calls.len:
+                        mut gi = self.find_fn(f.calls.get(ci))
+                        if gi >= 0 and gi != fi:
+                            mut g = self.fns.get(gi)
+                            mut ak = 0
+                            while ak < g.acq.len:
+                                mut k = g.acq.get(ak)
+                                mut mk = k
+                                if k.starts_with("@"):
+                                    mk = ""
+                                    mut j = k.slice(1, k.len()).to_int()
+                                    mut cj = 0
+                                    while cj < f.ca_fn.len:
+                                        if f.ca_fn.get(cj) == g.name and f.ca_idx.get(cj) == j: mk = self.key_in(f, f.ca_name.get(cj))
+                                        cj = cj + 1
+                                if mk != "" and not _rc_has(f.acq, mk):
+                                    f.acq.push(mk)
+                                    changed = true
+                                ak = ak + 1
+                        ci = ci + 1
+                fi = fi + 1
+        mut fi2 = 0
+        while fi2 < self.fns.len:
+            mut f2 = self.fns.get(fi2)
+            if not f2.is_lib:
+                mut saved = self.cur
+                self.cur = f2
+                mut pi = 0
+                while pi < f2.pend_fn.len:
+                    mut gi2 = self.find_fn(f2.pend_fn.get(pi))
+                    if gi2 >= 0:
+                        mut g2 = self.fns.get(gi2)
+                        mut pargs = f2.pend_args.get(pi).split(",")
+                        mut ak2 = 0
+                        while ak2 < g2.acq.len:
+                            mut k2 = g2.acq.get(ak2)
+                            mut mk2 = k2
+                            if k2.starts_with("@"):
+                                mk2 = ""
+                                mut j2 = k2.slice(1, k2.len()).to_int()
+                                if j2 >= 0 and j2 < pargs.len: mk2 = self.key_in(f2, pargs.get(j2))
+                            self.add_pair(f2.pend_held.get(pi), mk2)
+                            ak2 = ak2 + 1
+                    pi = pi + 1
+                self.cur = saved
+            fi2 = fi2 + 1
+
+    pub def lock_scan(self, b: Block):
+        mut names = Vec[str].init(2)
+        mut state = Vec[int].init(2)     # Mutex: 1 locked; RwLock: 1 read-held, 2 write-held; Thread: 1 joined
+        mut kinds = Vec[str].init(2)
+        mut bkey = (b as usize).to_str()
+        if self.held_for.contains(bkey):
+            mut hv = self.held_for.get(bkey)
+            mut hk = 0
+            while hk < hv.len:
+                names.push(hv.get(hk))
+                state.push(1)
+                kinds.push("Mutex")
+                hk = hk + 1
+        mut guards = Vec[str].init(1)    # names bound from Mutex.get() on a heap payload
+        mut gmx = Vec[str].init(1)
+        mut grel = Vec[bool].init(1)
+        mut aw_warned = Vec[str].init(1)
+        mut line = self.cur.line
+        mut i = 0
+        while i < b.stmts.len:
+            mut sp = b.stmts.get(i)
+            i = i + 1
+            mut call = Pointer[Expr](0)
+            mut simple = true
+            mut is_line = false
+            mut letname = ""
+            match sp.read():
+                case Stmt.SLine(n):
+                    line = n
+                    is_line = true
+                case Stmt.SExpr(e): call = e
+                case Stmt.SLet(lnm, _, _, _, _, _, v):
+                    call = v
+                    letname = lnm
+                case Stmt.SAssign(tg2, v2):
+                    call = v2
+                    # `g = m.get()` (a bare first binding) names a guard just like `mut g = m.get()`
+                    if not _rc_nul(tg2):
+                        match tg2.read():
+                            case Expr.EIdent(tgn):
+                                if not _rc_has(self.cur.params, tgn): letname = tgn
+                            case _: pass
+                case _: simple = false
+            if is_line: continue
+            # [T-9] a Mutex still locked by this coroutine when it suspends at `await` (warning; error
+            # under --strict): every other task of this thread that locks it deadlocks meanwhile.
+            mut aw_k = 0
+            mut aw_any = false
+            while aw_k < names.len:
+                if kinds.get(aw_k) == "Mutex" and state.get(aw_k) == 1: aw_any = true
+                aw_k = aw_k + 1
+            if aw_any and self.stmt_awaits(sp):
+                aw_k = 0
+                while aw_k < names.len:
+                    if kinds.get(aw_k) == "Mutex" and state.get(aw_k) == 1 and not _rc_has(aw_warned, names.get(aw_k)):
+                        aw_warned.push(names.get(aw_k))
+                        mut aw_pre = "W|"
+                        if self.strict: aw_pre = ""
+                        self.cur.msgs.push(aw_pre + self.where(line) + "[T-9] '" + names.get(aw_k) + "' is still locked (by `" + names.get(aw_k) + ".get()`) across this `await`: the coroutine suspends holding the lock, so any other task that locks '" + names.get(aw_k) + "' meanwhile blocks the whole thread (a deadlock on a single-threaded scheduler).\n      FIX: release it with `" + names.get(aw_k) + ".set(..)` / `" + names.get(aw_k) + ".unlock()` before the `await`, or copy the data out and lock again afterwards.")
+                    aw_k = aw_k + 1
+            mut gk = 0
+            while gk < guards.len:
+                if grel.get(gk) and guards.get(gk) != "" and self.mentions(sp, guards.get(gk)):
+                    self.cur.msgs.push(self.where(line) + "[T-9] '" + guards.get(gk) + "' was obtained from `" + gmx.get(gk) + ".get()` and is used after the lock was released: the guarded object is then reachable by other threads while this one still reads/writes it (a data race).\n      FIX: keep every use of '" + guards.get(gk) + "' before `" + gmx.get(gk) + ".unlock()` / `" + gmx.get(gk) + ".set(..)`, or copy the data out while the lock is held.")
+                    guards.set(gk, "")
+                gk = gk + 1
+            if not simple:
+                # `with m.lock() as g:` holds `m` for the whole block: an `await` inside suspends with it
+                # held, and locks taken inside are ordered after it.
+                match sp.read():
+                    case Stmt.SWith(wl_items, _, wl_body):
+                        if wl_items.len == 1 and not _rc_nul(wl_items.get(0)):
+                            match wl_items.get(0).read():
+                                case Expr.EMethodCall(wl_o, wl_m, _):
+                                    mut wl_r = _rc_root(wl_o)
+                                    if not _rc_nul(wl_o):
+                                        match wl_o.read():
+                                            case Expr.EIdent(_): pass
+                                            case _:
+                                                mut wl_fr = self.lock_ref(wl_o)
+                                                if wl_fr != "": wl_r = wl_fr
+                                    if wl_m == "lock" and wl_r != "":
+                                        if self.stmt_awaits(sp):
+                                            mut wl_pre = "W|"
+                                            if self.strict: wl_pre = ""
+                                            self.cur.msgs.push(wl_pre + self.where(line) + "[T-9] '" + wl_r + "' is locked by `with " + wl_r + ".lock()` across an `await` in the block: the coroutine suspends holding the lock, so any other task that locks '" + wl_r + "' meanwhile blocks the whole thread (a deadlock on a single-threaded scheduler).\n      FIX: move the `await` out of the `with` block (copy what you need out of the guard first).")
+                                        mut wl_held = Vec[str].init(2)
+                                        mut wl_j = 0
+                                        while wl_j < names.len:
+                                            if kinds.get(wl_j) == "Mutex" and state.get(wl_j) == 1:
+                                                wl_held.push(names.get(wl_j))
+                                                if names.get(wl_j) != wl_r: self.add_pair(self.lock_key(names.get(wl_j)), self.lock_key(wl_r))
+                                            wl_j = wl_j + 1
+                                        self.add_acq(self.lock_key(wl_r))
+                                        wl_held.push(wl_r)
+                                        self.rescan_held(wl_body, wl_held)
+                                case _: pass
+                    case _: pass
+                # Mutexes this block holds at a compound statement stay held inside its nested blocks:
+                # hand them to the nested scans so lock ORDER is followed through if / loops / try ...
+                mut heldv = Vec[str].init(1)
+                mut hj = 0
+                while hj < names.len:
+                    if kinds.get(hj) == "Mutex" and state.get(hj) == 1: heldv.push(names.get(hj))
+                    hj = hj + 1
+                if heldv.len > 0: self.inherit_held(sp, heldv)
+                names = Vec[str].init(2)
+                state = Vec[int].init(2)
+                kinds = Vec[str].init(2)
+                continue
+            if _rc_nul(call): continue
+            # `h = g` copies a live guard: the alias names the same lock-protected object, so it is
+            # tracked exactly like `g` (a use of `h` after the unlock is the same race)
+            if letname != "":
+                match call.read():
+                    case Expr.EIdent(gsrc):
+                        mut ga = 0
+                        mut gn0 = guards.len
+                        while ga < gn0:
+                            if guards.get(ga) == gsrc and not grel.get(ga) and gsrc != letname:
+                                guards.push(letname)
+                                gmx.push(gmx.get(ga))
+                                grel.push(false)
+                                break
+                            ga = ga + 1
+                    case _: pass
+            match call.read():
+                case Expr.ECall(pc, pargs):
+                    # a call made while this thread holds a lock: the callee's acquisitions are ordered after it
+                    mut pcn = ""
+                    if not _rc_nul(pc):
+                        match pc.read():
+                            case Expr.EIdent(pcn0): pcn = pcn0
+                            case _: pass
+                    if pcn != "":
+                        mut pa_s = ""
+                        mut pai = 0
+                        while pai < pargs.len:
+                            if pai > 0: pa_s = pa_s + ","
+                            pa_s = pa_s + _rc_ident_of(pargs.get(pai))
+                            pai = pai + 1
+                        mut phj = 0
+                        while phj < names.len:
+                            if kinds.get(phj) == "Mutex" and state.get(phj) == 1:
+                                mut phk = self.lock_key(names.get(phj))
+                                if phk != "":
+                                    self.cur.pend_held.push(phk)
+                                    self.cur.pend_fn.push(pcn)
+                                    self.cur.pend_args.push(pa_s)
+                            phj = phj + 1
+                    continue
+                case Expr.EMethodCall(o, m, margs):
+                    mut r = ""
+                    mut fk = ""
+                    if not _rc_nul(o):
+                        match o.read():
+                            case Expr.EIdent(rn): r = rn
+                            case _:
+                                # a lock reached through a field (`self.a_lock`) or a collection (`locks[0]`)
+                                r = self.lock_ref(o)
+                                fk = self.lk_kind
+                    if r == "": continue
+                    mut k = self.ltype(self.cur, r)
+                    if fk != "": k = fk
+                    # a `Shared[Mutex[T]]` handle locks the shared mutex
+                    if (k == "Shared" or k == "Weak") and (self.ltarg_of(self.cur, r) == "Mutex" or self.ltarg_of(self.cur, r) == "RwLock"): k = self.ltarg_of(self.cur, r)
+                    if k == "" and not _rc_has(self.cur.locals, r) and not _rc_has(self.cur.params, r):
+                        mut gq = 0
+                        while gq < self.gnames.len:
+                            if self.gnames.get(gq) == r: k = self.gtn.get(gq)
+                            gq = gq + 1
+                    if not (k == "Mutex" or k == "RwLock" or k == "Thread"): continue
+                    if margs.len != 0 and m != "set" and m != "write_set": continue
+                    mut idx = 0 - 1
+                    mut j = 0
+                    while j < names.len:
+                        if names.get(j) == r: idx = j
+                        j = j + 1
+                    if idx < 0:
+                        names.push(r)
+                        state.push(0)
+                        kinds.push(k)
+                        idx = names.len - 1
+                    mut st = state.get(idx)
+                    if k == "Mutex" and m == "get": self.add_acq(self.lock_key(r))
+                    if k == "Mutex":
+                        if m == "get":
+                            mut gj2 = 0
+                            while gj2 < names.len:
+                                if kinds.get(gj2) == "Mutex" and state.get(gj2) == 1 and names.get(gj2) != r:
+                                    # a module-level mutex is named by itself; a Mutex PARAMETER by its position
+                                    # ("@0"), so each spawn site can map the order onto its own arguments
+                                    self.add_pair(self.lock_key(names.get(gj2)), self.lock_key(r))
+                                gj2 = gj2 + 1
+                            mut pa = self.ltarg_of(self.cur, r)
+                            mut ci0 = self.find_class(pa)
+                            if letname != "" and (pa == "List" or pa == "Dict" or pa == "Set" or pa == "Vec" or pa == "Map" or (ci0 >= 0 and not self.class_lib.get(ci0))):
+                                guards.push(letname)
+                                gmx.push(r)
+                                grel.push(false)
+                            if st == 1: self.cur.msgs.push(self.where(line) + "[T-9] '" + r + ".get()' acquires the lock again while this thread already holds it (no `set()`/`unlock()` since the previous `get()`): the second call blocks forever.\n      FIX: finish with `" + r + ".set(v)` or `" + r + ".unlock()` before locking again, or reuse the first value.")
+                            state.set(idx, 1)
+                        elif m == "unlock" or m == "set":
+                            state.set(idx, 0)
+                            mut gr = 0
+                            while gr < guards.len:
+                                if gmx.get(gr) == r: grel.set(gr, true)
+                                gr = gr + 1
+                    elif k == "RwLock":
+                        if m == "read": state.set(idx, 1)
+                        elif m == "read_unlock" or m == "write_set": state.set(idx, 0)
+                        elif m == "write":
+                            if st == 1: self.cur.msgs.push(self.where(line) + "[T-9] '" + r + ".write()' takes the write lock while this thread still holds the read lock from `" + r + ".read()`: the write waits for readers (itself included) to leave, which never happens (deadlock).\n      FIX: call `" + r + ".read_unlock()` before `" + r + ".write()`.")
+                            state.set(idx, 2)
+                    elif k == "Thread":
+                        if m == "join":
+                            if st == 1: self.cur.msgs.push(self.where(line) + "[T-9] thread '" + r + "' is joined twice: joining an already-joined thread handle is undefined behaviour.\n      FIX: join each thread exactly once.")
+                            state.set(idx, 1)
+                case _: pass
+
+    pub def stmt(self, sp: Pointer[Stmt]):
+        if sp as usize == 0 as usize: return
+        match sp.read():
+            case Stmt.SLine(n): self.cur_line = n
+            case Stmt.SExpr(e): self.expr(e)
+            case Stmt.SLet(name, _, _, _, is_sh, ty, v):
+                self.ty_check(ty, self.cur.file, self.cur_line)
+                self.expr(v)
+                self.declare(name)
+                self.cur.fvb_name.push(name)
+                self.cur.fvb_val.push(_rc_ident_of(v))
+                mut tn = ""
+                if ty as usize != 0 as usize: tn = ty.read().name
+                if tn == "": tn = _rc_ctor_name(v)
+                mut targ = _rc_ctor_arg(v)
+                if ty as usize != 0 as usize and ty.read().args.len > 0: targ = ty.read().args.get(0).read().name
+                if is_sh and not _rc_nul(v):
+                    match v.read():
+                        case Expr.EIdent(src):
+                            tn = self.ltype(self.cur, src)
+                            targ = self.ltarg_of(self.cur, src)
+                        case _: pass
+                self.cur.ltn.push(name)
+                self.cur.ltt.push(tn)
+                self.cur.ltarg.push(targ)
+                self.cur.ldepth.push(self.loop_depth)
+                if _rc_is_thread_spawn(v):
+                    self.cur.thr_made.push(name)
+                    self.cur.thr_line.push(self.cur_line)
+                if is_sh: self.cur.shvars.push(name)
+                if _rc_is_lambda(v): self.cur.closures.push(name)
+            case Stmt.SMultiLet(names, _, v):
+                self.expr(v)
+                mut mi = 0
+                while mi < names.len:
+                    self.declare(names.get(mi))
+                    mi = mi + 1
+            case Stmt.SAssign(t, v):
+                self.expr(v)
+                self.expr(t)
+                self.wpath(t)
+                if not _rc_nul(t):
+                    match t.read():
+                        case Expr.EIdent(fbn):
+                            self.cur.fvb_name.push(fbn)
+                            self.cur.fvb_val.push(_rc_ident_of(v))
+                            if _rc_has(self.gnames, fbn) and not _rc_has(self.cur.locals, fbn) and not _rc_has(self.cur.params, fbn): self.fv_note("g:" + fbn, v)
+                        case Expr.EPropAccess(_, fprop): self.fv_note("f:" + fprop, v)
+                        case Expr.EIndex(_, _): self.fv_note_ident("c:", v)
+                        case _: pass
+                # a bare `m = Mutex.init(..)` first binding records the local's type / payload
+                if not _rc_nul(t):
+                    match t.read():
+                        case Expr.EIdent(bn):
+                            if self.ltype(self.cur, bn) == "" and not _rc_has(self.cur.params, bn):
+                                self.cur.ltn.push(bn)
+                                self.cur.ltt.push(_rc_ctor_name(v))
+                                self.cur.ltarg.push(_rc_ctor_arg(v))
+                                self.cur.ldepth.push(self.loop_depth)
+                        case _: pass
+            case Stmt.SReturn(v): self.expr(v)
+            case Stmt.SBreak(v): self.expr(v)
+            case Stmt.SRaise(v): self.expr(v)
+            case Stmt.SUnsafe(b): self.block(b)
+            case Stmt.SIf(c, tb, elifs, eb):
+                self.expr(c)
+                self.block(tb)
+                mut ei = 0
+                while ei < elifs.len:
+                    self.expr(elifs.get(ei).cond)
+                    self.pblock(elifs.get(ei).body)
+                    ei = ei + 1
+                self.block(eb)
+            case Stmt.SWhile(c, b, _):
+                self.expr(c)
+                self.loop_depth = self.loop_depth + 1
+                self.block(b)
+                self.loop_depth = self.loop_depth - 1
+            case Stmt.SFor(v, it, b, _, _):
+                self.expr(it)
+                self.declare(v)
+                self.loop_depth = self.loop_depth + 1
+                self.block(b)
+                self.loop_depth = self.loop_depth - 1
+            case Stmt.SForUnpack(vs, it, b):
+                self.expr(it)
+                mut fi = 0
+                while fi < vs.len:
+                    self.declare(vs.get(fi))
+                    fi = fi + 1
+                self.loop_depth = self.loop_depth + 1
+                self.block(b)
+                self.loop_depth = self.loop_depth - 1
+            case Stmt.SMatch(e, arms):
+                self.expr(e)
+                mut ai = 0
+                while ai < arms.len:
+                    self.expr(arms.get(ai).guard)
+                    self.pblock(arms.get(ai).body)
+                    ai = ai + 1
+            case Stmt.STry(tb, catches, fb):
+                self.block(tb)
+                mut ci = 0
+                while ci < catches.len:
+                    self.declare(catches.get(ci).read().err_name)
+                    self.pblock(catches.get(ci).read().body)
+                    ci = ci + 1
+                self.block(fb)
+            case Stmt.SAssert(c, m):
+                self.expr(c)
+                self.expr(m)
+            case Stmt.SWith(items, aliases, b):
+                mut wi = 0
+                while wi < items.len:
+                    self.expr(items.get(wi))
+                    wi = wi + 1
+                wi = 0
+                while wi < aliases.len:
+                    self.declare(aliases.get(wi))
+                    wi = wi + 1
+                self.block(b)
+            case Stmt.SSpawn(e):
+                self.spawn_expr(e)
+            case Stmt.STaskGroup(b):
+                self.block(b)
+                self.seen_spawn = false
+            case Stmt.SGpuBlock(b): self.block(b)
+            case Stmt.SDefer(s): self.stmt(s)
+            case Stmt.SLocalDecl(d):
+                match d.read():
+                    case Decl.DFunction(f):
+                        mut nidx = self.fns.len
+                        self.add_fn(f, self.cur.file, self.cur.is_lib)
+                        if nidx < self.fns.len and not self.cur.is_lib:
+                            mut nf = self.fns.get(nidx)
+                            mut nk = 0
+                            while nk < nf.touched.len:
+                                mut nn = nf.touched.get(nk)
+                                if _rc_has(self.cur.locals, nn) or _rc_has(self.cur.params, nn):
+                                    self.cur.msgs.push(self.where(self.cur_line) + "[N-3] the nested function '" + f.name + "' uses '" + nn + "' from the enclosing function '" + self.cur.name + "', but a nested `def` does not capture the enclosing function's locals (it is an ordinary function).\n      FIX: pass '" + nn + "' as a parameter, or use a `lambda` (which does capture), or move the value to module level.")
+                                    break
+                                nk = nk + 1
+                    case _: pass
+            case _: pass
+
+    # `spawn f(args)` statement.
+    pub def spawn_expr(self, e: Pointer[Expr]):
+        if _rc_nul(e): return
+        match e.read():
+            case Expr.ECall(c, args):
+                mut tn = ""
+                if not _rc_nul(c):
+                    match c.read():
+                        case Expr.EIdent(n): tn = n
+                        case _: pass
+                self.record_site(tn, args, 0)
+                self.expr(e)
+            case Expr.EMethodCall(o, m, margs):
+                mut r = ""
+                if not _rc_nul(o):
+                    match o.read():
+                        case Expr.EIdent(rn): r = rn
+                        case _: pass
+                if r != "":
+                    self.record_site("", margs, 0)
+                    self.cur.sites.get(self.cur.sites.len - 1).recv = r
+                    self.cur.sites.get(self.cur.sites.len - 1).meth = m
+                self.expr(e)
+            case _: self.expr(e)
+
+    pub def record_site(self, target: str, args: Vec[Pointer[Expr]], skip: int):
+        mut s = RcSite()
+        s.target = target
+        s.args = Vec[Pointer[Expr]].init(2)
+        mut i = skip
+        while i < args.len:
+            s.args.push(args.get(i))
+            i = i + 1
+        s.line = self.cur_line
+        s.in_loop = self.loop_depth > 0
+        s.depth = self.loop_depth
+        s.recv = ""
+        s.meth = ""
+        self.cur.sites.push(s)
+        self.seen_spawn = true
+
+    pub def exprs(self, v: Vec[Pointer[Expr]]):
+        mut i = 0
+        while i < v.len:
+            self.expr(v.get(i))
+            i = i + 1
+
+    pub def comps(self, element: Pointer[Expr], gens: Vec[Pointer[Comprehension]]):
+        mut i = 0
+        while i < gens.len:
+            self.declare(gens.get(i).read().target)
+            self.expr(gens.get(i).read().iter)
+            self.exprs(gens.get(i).read().ifs)
+            i = i + 1
+        self.expr(element)
+
+    pub def expr(self, e: Pointer[Expr]):
+        if _rc_nul(e): return
+        match e.read():
+            case Expr.EIdent(n):
+                self.cur.idents.push(n)
+                self.note(n, false)
+            case Expr.EBinOp(_, l, r):
+                self.expr(l)
+                self.expr(r)
+            case Expr.EUnaryOp(_, x): self.expr(x)
+            case Expr.ECall(c, args):
+                if not _rc_nul(c):
+                    match c.read():
+                        case Expr.EIdent(fnm):
+                            self.cur.calls.push(fnm)
+                            # calling a local / parameter / module-level variable: a function VALUE
+                            if _rc_has(self.cur.locals, fnm) or _rc_has(self.cur.params, fnm) or _rc_has(self.gnames, fnm): self.cur.vcalls.push(fnm)
+                            mut cai = 0
+                            while cai < args.len:
+                                match args.get(cai).read():
+                                    case Expr.EIdent(can):
+                                        self.cur.ca_fn.push(fnm)
+                                        self.cur.ca_idx.push(cai)
+                                        self.cur.ca_name.push(can)
+                                        self.cur.ca_line.push(self.cur_line)
+                                    case Expr.EClosure(_, _, _, _):
+                                        # a closure literal handed to a function: checked if that parameter is thread-run
+                                        self.cur.ca_fn.push(fnm)
+                                        self.cur.ca_idx.push(cai)
+                                        self.cur.ca_name.push("<lambda>")
+                                        self.cur.ca_line.push(self.cur_line)
+                                    case _: pass
+                                cai = cai + 1
+                            if fnm == "await_all":
+                                mut ai = 0
+                                while ai < args.len:
+                                    match args.get(ai).read():
+                                        case Expr.ECall(c2, a2):
+                                            mut t2 = ""
+                                            if not _rc_nul(c2):
+                                                match c2.read():
+                                                    case Expr.EIdent(n2): t2 = n2
+                                                    case _: pass
+                                            self.record_site(t2, a2, 0)
+                                        case _: pass
+                                    ai = ai + 1
+                        case _:
+                            # `make[int](x)` names a generic function / class directly; any other computed
+                            # callee (`handlers[i](x)`, `get_cb()(x)`) is a function value
+                            mut gen_direct = ""
+                            match c.read():
+                                case Expr.EIndex(gc, _):
+                                    if not _rc_nul(gc):
+                                        match gc.read():
+                                            case Expr.EIdent(gcn):
+                                                if not (_rc_has(self.cur.locals, gcn) or _rc_has(self.cur.params, gcn) or _rc_has(self.gnames, gcn)): gen_direct = gcn
+                                            case _: pass
+                                case _: pass
+                            if gen_direct != "": self.cur.calls.push(gen_direct)
+                            else:
+                                # `handlers[i](x)` reads a collection of functions; anything else (`get_cb()(x)`) is untraced
+                                mut ck_kind = ""
+                                match c.read():
+                                    case Expr.EIndex(_, _): ck_kind = "[]"
+                                    case _: pass
+                                self.cur.vcalls.push(ck_kind)
+                                self.expr(c)
+                self.exprs(args)
+            case Expr.EMethodCall(o, m, args):
+                self.expr(o)
+                self.exprs(args)
+                if not _rc_nul(o):
+                    match o.read():
+                        case Expr.EIdent(mrn):
+                            mut mci2 = 0
+                            while mci2 < args.len:
+                                mut man = ""
+                                match args.get(mci2).read():
+                                    case Expr.EIdent(an2): man = an2
+                                    case Expr.EClosure(_, _, _, _): man = "<lambda>"
+                                    case _: pass
+                                if man != "":
+                                    self.cur.mca_recv.push(mrn)
+                                    self.cur.mca_m.push(m)
+                                    self.cur.mca_idx.push(mci2)
+                                    self.cur.mca_name.push(man)
+                                mci2 = mci2 + 1
+                        case _: pass
+                if m == "append" or m == "push" or m == "insert" or m == "set" or m == "put":
+                    mut mai = 0
+                    while mai < args.len:
+                        self.fv_note_ident("c:", args.get(mai))
+                        mai = mai + 1
+                mut recv = _rc_root(o)
+                mut direct = ""
+                if not _rc_nul(o):
+                    match o.read():
+                        case Expr.EIdent(dn): direct = dn
+                        case _: pass
+                if direct != "":
+                    self.cur.mcrecv.push(direct)
+                    self.cur.mcname.push(m)
+                if m == "join" or m == "wait" or m == "free" or m == "await": self.seen_spawn = false
+                if m == "spawn" and args.len > 0:
+                    mut t = ""
+                    match args.get(0).read():
+                        case Expr.EIdent(tn2): t = tn2
+                        case Expr.EClosure(cps, _, cbody, _):
+                            # a closure literal handed to a thread: it must not capture the spawning frame
+                            mut tmp = _rc_new_fn("", self.cur.file, self.cur.line, true)
+                            mut ci = 0
+                            while ci < cps.len:
+                                tmp.params.push(cps.get(ci).name)
+                                ci = ci + 1
+                            mut saved = self.cur
+                            self.cur = tmp
+                            self.block(cbody)
+                            self.cur = saved
+                            mut ck = 0
+                            while ck < tmp.touched.len:
+                                if _rc_has(self.cur.locals, tmp.touched.get(ck)) or _rc_has(self.cur.params, tmp.touched.get(ck)):
+                                    self.cur.msgs.push(self.where(self.cur_line) + "[T-6] the closure passed to `spawn` captures '" + tmp.touched.get(ck) + "' from the spawning function by reference: the new thread would race on it and outlive it.\n      FIX: spawn a named `def` and pass '" + tmp.touched.get(ck) + "' as an argument (an owned value, a `Shared[T]`, or a `Mutex[T]`/`Atomic[T]` handle).")
+                                    break
+                                ck = ck + 1
+                        case _: pass
+                    if t != "": self.record_site(t, args, 1)
+                if recv != "" and _rc_mut_method(m) and not self.elem_is_lock(o):
+                    self.cur.wroot.push(recv)
+                    self.cur.wprop.push(_rc_first_prop(o))
+                    self.cur.wafter.push(self.seen_spawn)
+                    self.note(recv, true)
+            case Expr.EPropAccess(o, _): self.expr(o)
+            case Expr.EIndex(o, i):
+                self.expr(o)
+                self.expr(i)
+            case Expr.ECast(x, _): self.expr(x)
+            case Expr.EFString(parts):
+                mut pi = 0
+                while pi < parts.len:
+                    if parts.get(pi).is_expr: self.expr(parts.get(pi).expr)
+                    pi = pi + 1
+            case Expr.ETryExpr(x): self.expr(x)
+            case Expr.EClosure(params, _, body, _):
+                mut ci = 0
+                while ci < params.len:
+                    self.declare(params.get(ci).name)
+                    ci = ci + 1
+                self.block(body)
+            case Expr.ESuperMethodCall(_, _, args): self.exprs(args)
+            case Expr.EList(items):
+                self.exprs(items)
+                mut lii = 0
+                while lii < items.len:
+                    self.fv_note_ident("c:", items.get(lii))
+                    lii = lii + 1
+            case Expr.ESet(items): self.exprs(items)
+            case Expr.ETuple(items): self.exprs(items)
+            case Expr.EDict(ks, vs):
+                self.exprs(ks)
+                self.exprs(vs)
+            case Expr.EListComp(el, gens): self.comps(el, gens)
+            case Expr.EGeneratorExpr(el, gens): self.comps(el, gens)
+            case Expr.ESlice(a, b, c):
+                self.expr(a)
+                self.expr(b)
+                self.expr(c)
+            case Expr.EAwait(x):
+                self.cur.awaits = self.cur.awaits + 1
+                self.expr(x)
+            case Expr.EYield(x): self.expr(x)
+            case Expr.ETry(tb, catches, fb):
+                self.block(tb)
+                mut ci2 = 0
+                while ci2 < catches.len:
+                    self.pblock(catches.get(ci2).read().body)
+                    ci2 = ci2 + 1
+                self.block(fb)
+            case Expr.ERange(a, b, _):
+                self.expr(a)
+                self.expr(b)
+            case Expr.EIfElse(c, a, b):
+                self.expr(c)
+                self.expr(a)
+                self.expr(b)
+            case Expr.EDo(b): self.block(b)
+            case Expr.EMatch(s, arms):
+                self.expr(s)
+                mut mi = 0
+                while mi < arms.len:
+                    self.expr(arms.get(mi).guard)
+                    self.pblock(arms.get(mi).body)
+                    mi = mi + 1
+            case Expr.EMacroCall(_, args): self.exprs(args)
+            case Expr.ELoop(b): self.block(b)
+            case Expr.EWhileExpr(c, b, eb):
+                self.expr(c)
+                self.block(b)
+                self.block(eb)
+            case _: pass
+
+    pub def add_method(self, f: FunctionDef, cls: str, file: str, lib: bool):
+        self.add_fn_named(f, cls + "." + f.name, file, lib)
+
+    pub def add_fn(self, f: FunctionDef, file: str, lib: bool):
+        self.add_fn_named(f, f.name, file, lib)
+
+    pub def add_fn_named(self, f: FunctionDef, nm: str, file: str, lib: bool):
+        mut rf = _rc_new_fn(nm, file, f.line, lib or f.is_lib)
+        mut pi = 0
+        while pi < f.params.len:
+            rf.params.push(f.params.get(pi).name)
+            if not rf.is_lib: self.ty_check(f.params.get(pi).ty, file, f.line)
+            mut pt = f.params.get(pi).ty
+            if pt as usize != 0 as usize:
+                rf.ptypes.push(pt.read().name)
+                if pt.read().args.len > 0: rf.pinner.push(pt.read().args.get(0).read().name)
+                else: rf.pinner.push("")
+            else:
+                rf.ptypes.push("")
+                rf.pinner.push("")
+            pi = pi + 1
+        self.fns.push(rf)
+        if rf.is_lib: return
+        mut saved = self.cur
+        mut saved_line = self.cur_line
+        mut saved_ld = self.loop_depth
+        mut saved_sp = self.seen_spawn
+        self.cur = rf
+        self.cur_line = f.line
+        self.loop_depth = 0
+        self.seen_spawn = false
+        self.block(f.body)
+        mut tw = 0
+        while tw < rf.thr_made.len:
+            if not _rc_has(rf.idents, rf.thr_made.get(tw)):
+                rf.msgs.push("W|" + file + ":" + rf.thr_line.get(tw).to_str() + ": [T-9] the Thread handle '" + rf.thr_made.get(tw) + "' is never joined, detached or used: the thread runs unsupervised and the program may exit while it is still working.\n      FIX: call `" + rf.thr_made.get(tw) + ".join()` (wait for it) or `" + rf.thr_made.get(tw) + ".detach()` (run independently).")
+            tw = tw + 1
+        self.cur = saved
+        self.cur_line = saved_line
+        self.loop_depth = saved_ld
+        self.seen_spawn = saved_sp
+
+    pub def add_global(self, name: str, is_mut: bool, is_const: bool, ty: Pointer[AstType], v: Pointer[Expr], df: str):
+        if not _rc_nul(v): self.fv_note("g:" + name, v)
+        self.gnames.push(name)
+        self.gfiles.push(df)
+        mut tn = ""
+        if ty as usize != 0 as usize: tn = ty.read().name
+        if tn == "": tn = _rc_ctor_name(v)
+        mut sync = _rc_sync_ty(tn)
+        if not sync and tn != "":
+            mut ci0 = self.find_class(tn)
+            if ci0 >= 0 and self.class_lib.get(ci0): sync = true
+        if tn == "" and not _rc_nul(v):
+            match v.read():
+                case Expr.ELitInt(_): pass
+                case Expr.ELitFloat(_): pass
+                case Expr.ELitStr(_, _): pass
+                case Expr.ELitBool(_): pass
+                case Expr.EList(_): pass
+                case Expr.EDict(_, _): pass
+                case _: sync = true
+        if not (is_mut and not is_const):
+            # an immutable binding still lets its CONTENTS change (List/Dict/Set, class fields)
+            mut content_mut = tn == "List" or tn == "Dict" or tn == "Set" or tn == "Vec" or tn == "Map" or self.find_class(tn) >= 0
+            if tn == "" and not _rc_nul(v):
+                match v.read():
+                    case Expr.EList(_): content_mut = true
+                    case Expr.EDict(_, _): content_mut = true
+                    case Expr.ESet(_): content_mut = true
+                    case _: pass
+            if not content_mut: sync = true
+        self.gsync.push(sync)
+        self.gtn.push(tn)
+        mut targ = ""
+        if ty as usize != 0 as usize and ty.read().args.len > 0: targ = ty.read().args.get(0).read().name
+        self.gtarg.push(targ)
+
+    pub def find_fn(self, name: str) -> int:
+        mut i = 0
+        while i < self.fns.len:
+            if self.fns.get(i).name == name and not self.fns.get(i).is_lib: return i
+            i = i + 1
+        return 0 - 1
+
+    pub def find_class(self, name: str) -> int:
+        mut i = 0
+        while i < self.classes.len:
+            if self.classes.get(i).name == name: return i
+            i = i + 1
+        return 0 - 1
+
+    # Is field `prop` of class `cn` plain (non-atomic, not lock-guarded) data?
+    pub def field_plain(self, cn: str, prop: str) -> bool:
+        mut ci = self.find_class(cn)
+        if ci < 0: return false
+        mut cls = self.classes.get(ci)
+        mut i = 0
+        while i < cls.fields.len:
+            if cls.fields.get(i).name == prop:
+                mut ft = cls.fields.get(i).ty
+                if ft as usize == 0 as usize: return false
+                mut tn = ft.read().name
+                if _rc_sync_ty(tn): return false
+                mut ni = self.find_class(tn)
+                if ni >= 0 and self.class_lib.get(ni): return false
+                return true
+            i = i + 1
+        return false
+
+    # Index of the user function `name` through a name -> index map (built once, after every function is added).
+    pub def fn_index(self, name: str) -> int:
+        if not self.vtaken_ok: self.value_taken()
+        if self.fnmap.contains(name): return self.fnmap.get(name)
+        return 0 - 1
+
+    # Functions whose VALUE is taken somewhere in user code (named outside a call position): the possible
+    # targets of a call through a function value.
+    pub def value_taken(self) -> Vec[int]:
+        if self.vtaken_ok: return self.vtaken
+        self.vtaken_ok = true
+        self.fnmap = Map[str, int].init(64)
+        mut fi = self.fns.len - 1
+        while fi >= 0:
+            if not self.fns.get(fi).is_lib: self.fnmap.insert(self.fns.get(fi).name, fi)
+            fi = fi - 1
+        self.vtaken = Vec[int].init(4)
+        mut i = 0
+        while i < self.fns.len:
+            mut f = self.fns.get(i)
+            if not f.is_lib:
+                mut j = 0
+                while j < f.idents.len:
+                    mut nm = f.idents.get(j)
+                    if self.fnmap.contains(nm) and not _rc_has(f.locals, nm) and not _rc_has(f.params, nm):
+                        mut ni = self.fnmap.get(nm)
+                        if not _rc_idx_has(self.vtaken, ni): self.vtaken.push(ni)
+                    j = j + 1
+            i = i + 1
+        mut tj = 0
+        while tj < self.top_idents.len:
+            mut tn = self.top_idents.get(tj)
+            if self.fnmap.contains(tn):
+                mut tni = self.fnmap.get(tn)
+                if not _rc_idx_has(self.vtaken, tni): self.vtaken.push(tni)
+            tj = tj + 1
+        return self.vtaken
+
+    # Does class `cn` have a FIELD named `m` (so `obj.m(..)` calls a stored function value)?
+    pub def has_field(self, cn: str, m: str) -> bool:
+        mut ci = self.find_class(cn)
+        if ci < 0: return false
+        mut cls = self.classes.get(ci)
+        mut i = 0
+        while i < cls.fields.len:
+            if cls.fields.get(i).name == m: return true
+            i = i + 1
+        return false
+
+    pub def reach_add(self, seen: Vec[int], ni: int, note: str):
+        if ni < 0 or _rc_idx_has(seen, ni): return
+        seen.push(ni)
+        self.rnote.push(note)
+
+    # Collect every function reachable from fns[ti] through plain `f(...)` calls, methods resolved by
+    # receiver type, functions named as values in reached code, and -- for a call through a function value
+    # -- every function whose value is taken anywhere. self.rnote says how each one was reached.
+    pub def reach(self, ti: int) -> Vec[int]:
+        mut seeds = Vec[int].init(1)
+        seeds.push(ti)
+        return self.reach_from(seeds, "")
+
+    pub def reach_from(self, seeds: Vec[int], note0: str) -> Vec[int]:
+        mut seen = Vec[int].init(8)
+        self.rnote = Vec[str].init(8)
+        mut si = 0
+        while si < seeds.len:
+            self.reach_add(seen, seeds.get(si), note0)
+            si = si + 1
+        mut k = 0
+        while k < seen.len:
+            mut f = self.fns.get(seen.get(k))
+            mut pnote = self.rnote.get(k)
+            mut ci = 0
+            while ci < f.calls.len:
+                self.reach_add(seen, self.fn_index(f.calls.get(ci)), pnote)
+                ci = ci + 1
+            # Calls through function values (roadmap 3.2): a PARAMETER is covered by the thread-run rule at
+            # every call site; a local, a global, a `def` field and a collection element resolve to the
+            # functions ever stored there (fv_targets). Only a value that cannot be traced (a call result,
+            # a method parameter, a closure) still reaches every function whose value is taken.
+            mut vname = ""
+            mut has_v = false
+            mut vci = 0
+            while vci < f.vcalls.len:
+                mut vc = f.vcalls.get(vci)
+                if not _rc_has(f.params, vc):
+                    mut vtg = Vec[int].init(0)
+                    self.fv_unknown = false
+                    mut vshown = "'" + vc + "'"
+                    if vc == "[]":
+                        vtg = self.fv_targets("c:")
+                        vshown = "an element of a collection of functions"
+                    elif vc == "": self.fv_unknown = true
+                    elif _rc_has(f.locals, vc):
+                        vtg = self.fn_value_targets_exact(f, vc)
+                        if vtg.len == 0: self.fv_unknown = true
+                    elif _rc_has(self.gnames, vc): vtg = self.fv_targets("g:" + vc)
+                    else: self.fv_unknown = true
+                    if self.fv_unknown:
+                        if not has_v:
+                            vname = vc
+                            if vc == "[]": vname = ""
+                        has_v = true
+                    else:
+                        mut vti = 0
+                        while vti < vtg.len:
+                            mut n4 = pnote
+                            if n4 == "": n4 = "'" + f.name + "' calls " + vshown + ", which may hold '" + self.fns.get(vtg.get(vti)).name + "'"
+                            self.reach_add(seen, vtg.get(vti), n4)
+                            vti = vti + 1
+                vci = vci + 1
+            mut mci = 0
+            while mci < f.mcrecv.len:
+                mut rcv = f.mcrecv.get(mci)
+                mut rcn = ""
+                if rcv == "self":
+                    mut dot = _rc_dot(f.name)
+                    if dot > 0: rcn = f.name.slice(0, dot)
+                else:
+                    rcn = self.lclass(f, rcv)
+                    if rcn == "":
+                        mut gj = 0
+                        while gj < self.gnames.len:
+                            if self.gnames.get(gj) == rcv: rcn = self.gtn.get(gj)
+                            gj = gj + 1
+                if rcn != "":
+                    mut mni = self.fn_index(rcn + "." + f.mcname.get(mci))
+                    if mni >= 0: self.reach_add(seen, mni, pnote)
+                    elif self.has_field(rcn, f.mcname.get(mci)):
+                        # `obj.cb(..)` where `cb` is a `def(..)`-typed field: the functions ever stored in `cb`
+                        self.fv_unknown = false
+                        mut ftg = self.fv_targets("f:" + f.mcname.get(mci))
+                        if self.fv_unknown or ftg.len == 0:
+                            if not has_v: vname = rcv + "." + f.mcname.get(mci)
+                            has_v = true
+                        else:
+                            mut fti = 0
+                            while fti < ftg.len:
+                                mut n5 = pnote
+                                if n5 == "": n5 = "'" + f.name + "' calls the field '" + rcv + "." + f.mcname.get(mci) + "', which may hold '" + self.fns.get(ftg.get(fti)).name + "'"
+                                self.reach_add(seen, ftg.get(fti), n5)
+                                fti = fti + 1
+                mci = mci + 1
+            # a function named as a VALUE in reached code may be called by it (`f = bump; f()`, a callback argument)
+            mut ii = 0
+            while ii < f.idents.len:
+                mut nm = f.idents.get(ii)
+                mut ni = self.fn_index(nm)
+                if ni >= 0 and not _rc_has(f.locals, nm) and not _rc_has(f.params, nm):
+                    mut n2 = pnote
+                    if n2 == "": n2 = "'" + f.name + "' uses the function '" + nm + "' as a value, so the thread may call it"
+                    self.reach_add(seen, ni, n2)
+                ii = ii + 1
+            if has_v:
+                # a call through a function value whose target is unknown here: assume any function whose value
+                # is taken somewhere in the program
+                mut vt = self.value_taken()
+                mut vi = 0
+                while vi < vt.len:
+                    mut n3 = pnote
+                    if n3 == "":
+                        mut shown = vname
+                        if shown == "": shown = "a computed callee"
+                        else: shown = "'" + shown + "'"
+                        n3 = "'" + f.name + "' calls the function value " + shown + ", which may be '" + self.fns.get(vt.get(vi)).name + "'"
+                    self.reach_add(seen, vt.get(vi), n3)
+                    vi = vi + 1
+            k = k + 1
+        return seen
+
+    pub def analyze_site(self, f: RcFn, s: RcSite):
+        # a closure VALUE as the spawn target
+        if s.target != "" and _rc_has(f.closures, s.target):
+            self.msgs.push(self.where2(f, s.line) + "[T-6] '" + s.target + "' is a closure value: it captures its surrounding locals by reference into this stack frame, so a spawned thread would race on them and outlive them.\n      FIX: spawn a named `def` and pass the data it needs as arguments (an owned value, a `Shared[T]`, or a `Mutex[T]`/`Atomic[T]` handle).")
+            return
+        if s.recv != "":
+            self.analyze_method_site(f, s)
+            return
+        mut ti = self.find_fn(s.target)
+        if ti < 0:
+            # spawning a function VALUE (a local / parameter / global holding a function): it may be any
+            # function whose value is taken in the program
+            # (a PARAMETER is checked at every call site by the effect rule instead, roadmap 3.2)
+            if s.target != "" and (_rc_has(f.locals, s.target) or _rc_has(self.gnames, s.target)) and not _rc_has(f.params, s.target):
+                self.fv_unknown = false
+                mut vt = Vec[int].init(0)
+                if _rc_has(f.locals, s.target):
+                    vt = self.fn_value_targets_exact(f, s.target)
+                    if vt.len == 0: self.fv_unknown = true
+                else: vt = self.fv_targets("g:" + s.target)
+                if self.fv_unknown: vt = self.value_taken()
+                mut vi = 0
+                while vi < vt.len:
+                    mut one = Vec[int].init(1)
+                    one.push(vt.get(vi))
+                    self.check_globals_reach(f, s, self.reach_from(one, "the spawned function value '" + s.target + "' may be '" + self.fns.get(vt.get(vi)).name + "'"), s.target)
+                    vi = vi + 1
+            return
+        self.check_globals(f, s, ti, s.target)
+        # [T-8] plain-field mutation through an object shared by several threads
+        mut tf = self.fns.get(ti)
+        mut ai = 0
+        while ai < s.args.len and ai < tf.params.len:
+            mut an = ""
+            match s.args.get(ai).read():
+                case Expr.EIdent(nn): an = nn
+                case _: pass
+            mut ptn = tf.ptypes.get(ai)
+            if an != "":
+                mut cnt = 0
+                mut si = 0
+                while si < f.sites.len:
+                    mut oa = 0
+                    while oa < f.sites.get(si).args.len:
+                        match f.sites.get(si).args.get(oa).read():
+                            case Expr.EIdent(on):
+                                if on == an: cnt = cnt + 1
+                            case _: pass
+                        oa = oa + 1
+                    si = si + 1
+                mut is_sh = _rc_has(f.shvars, an) or self.ltype(f, an) == "Shared"
+                if is_sh and ptn != "Shared" and ptn != "":
+                    self.msgs.push(self.where2(f, s.line) + "[T-10] '" + an + "' is a `Shared` handle but '" + s.target + "' declares parameter '" + tf.params.get(ai) + ": " + ptn + "': the thread would be handed the shared control block where it expects the object itself (a type confusion).\n      FIX: declare the worker's parameter as `" + tf.params.get(ai) + ": Shared[" + ptn + "]`.")
+                    ai = ai + 1
+                    continue
+                mut dd = self.ldepth_of(f, an)
+                mut multi = cnt >= 2 or is_sh or ptn == "Shared" or (dd >= 0 and s.depth > dd)
+                if multi:
+                    self.check_shared_writes(f, s, tf, ai, an)
+                    if is_sh or ptn == "Shared": self.check_parent_writes(f, s, an)
+            elif ptn == "Shared":
+                # a Shared handle that is not a plain variable (`handles.get(i)`, `s.clone()`, a field)
+                self.check_shared_writes(f, s, tf, ai, "a shared handle")
+            ai = ai + 1
+
+    # `spawn r.m(args)`: the method runs on another thread with `self` = r.
+    pub def analyze_method_site(self, f: RcFn, s: RcSite):
+        mut cn = self.lclass(f, s.recv)
+        if cn == "": return
+        mut mi = self.find_fn(cn + "." + s.meth)
+        if mi < 0: return
+        self.check_globals(f, s, mi, cn + "." + s.meth)
+        mut cnt = 0
+        mut si = 0
+        while si < f.sites.len:
+            if f.sites.get(si).recv == s.recv: cnt = cnt + 1
+            si = si + 1
+        mut is_sh = _rc_has(f.shvars, s.recv) or self.ltype(f, s.recv) == "Shared"
+        mut dd = self.ldepth_of(f, s.recv)
+        if not (cnt >= 2 or is_sh or (dd >= 0 and s.depth > dd)): return
+        mut mf = self.fns.get(mi)
+        mut k = 0
+        while k < mf.wroot.len:
+            if mf.wroot.get(k) == "self" and mf.wprop.get(k) != "" and self.field_plain(cn, mf.wprop.get(k)):
+                self.shared_msg(f, s, mf, cn, mf.wprop.get(k), s.recv)
+                return
+            k = k + 1
+        if is_sh: self.check_parent_writes(f, s, s.recv)
+
+    # the spawning function itself writes a plain field of the handle it just shared
+    pub def check_parent_writes(self, f: RcFn, s: RcSite, an: str):
+        mut cn = self.lclass(f, an)
+        if cn == "": return
+        mut k = 0
+        while k < f.wroot.len:
+            if f.wroot.get(k) == an and f.wafter.get(k) and f.wprop.get(k) != "" and self.field_plain(cn, f.wprop.get(k)):
+                self.msgs.push(self.where2(f, s.line) + "[T-8] '" + f.name + "' writes the plain field '" + cn + "." + f.wprop.get(k) + "' of '" + an + "' while a spawned thread holds the same shared object: the two threads race on that field.\n      FIX: make '" + f.wprop.get(k) + "' an `Atomic[T]` or guard the object with a `Mutex[T]`, or finish the writes before spawning / after the threads are joined.")
+                return
+            k = k + 1
+
+    pub def check_globals(self, f: RcFn, s: RcSite, ti: int, label: str):
+        self.check_globals_reach(f, s, self.reach(ti), label)
+
+    pub def check_globals_reach(self, f: RcFn, s: RcSite, reach: Vec[int], label: str):
+        # [T-8] module-level mutable state reachable from the spawned function
+        mut gi = 0
+        while gi < self.gnames.len:
+            if not self.gsync.get(gi):
+                mut g = self.gnames.get(gi)
+                mut wr = false
+                mut rd = false
+                mut called = false
+                mut mwrites = false
+                mut wdirect = false
+                mut wnote = ""
+                mut wfn = ""
+                mut ri = 0
+                while ri < reach.len:
+                    mut rf = self.fns.get(reach.get(ri))
+                    mut ti2 = 0
+                    while ti2 < rf.touched.len:
+                        if rf.touched.get(ti2) == g:
+                            if rf.touched_w.get(ti2):
+                                wr = true
+                                if ri < self.rnote.len and self.rnote.get(ri) != "":
+                                    if wnote == "":
+                                        wnote = self.rnote.get(ri)
+                                        wfn = rf.name
+                                else: wdirect = true
+                            else: rd = true
+                        ti2 = ti2 + 1
+                    if self.find_class(self.gtn.get(gi)) >= 0:
+                        # a method call on a user-class global that (transitively) writes self state
+                        mut mq = 0
+                        while mq < rf.mcrecv.len:
+                            if rf.mcrecv.get(mq) == g and not _rc_has(rf.locals, g) and not _rc_has(rf.params, g): called = true
+                            mq = mq + 1
+                        mut pre = self.gtn.get(gi) + "."
+                        if rf.name.len() > pre.len() and rf.name.slice(0, pre.len()) == pre:
+                            mut mk = 0
+                            while mk < rf.wroot.len:
+                                if rf.wroot.get(mk) == "self" and rf.wprop.get(mk) != "" and self.field_plain(self.gtn.get(gi), rf.wprop.get(mk)): mwrites = true
+                                mk = mk + 1
+                    ri = ri + 1
+                if called and mwrites: wr = true
+                if rd and not wr:
+                    mut fi = 0
+                    while fi < self.fns.len:
+                        mut of = self.fns.get(fi)
+                        if not of.is_lib:
+                            mut oi = 0
+                            while oi < of.touched.len:
+                                if of.touched.get(oi) == g and of.touched_w.get(oi) and of.touched_after.get(oi): wr = true
+                                oi = oi + 1
+                        fi = fi + 1
+                if wr and not wdirect and wnote != "":
+                    self.msgs.push(self.where2(f, s.line) + "[T-8] the spawned function '" + label + "' may write the module-level mutable '" + g + "' through a function value: " + wnote + ", and '" + wfn + "' writes '" + g + "', which is plain data shared by every thread (a data race).\n      FIX: make '" + g + "' an `Atomic[T]` or a `Mutex[T]`/`RwLock[T]`, or call '" + wfn + "' directly instead of through a function value so the race checker can follow it.")
+                elif wr:
+                    self.msgs.push(self.where2(f, s.line) + "[T-8] the spawned function '" + label + "' uses the module-level mutable '" + g + "', which is plain data shared by every thread: concurrent access is a data race.\n      FIX: make '" + g + "' an `Atomic[T]` (counters/flags), a `Mutex[T]`/`RwLock[T]` (compound state), or pass the state to the thread explicitly.")
+                elif rd:
+                    pass
+            gi = gi + 1
+
+    # First plain field of class `cn` that function `fi` writes through its parameter `pname`
+    # (directly, via a method of `cn`, or by handing the parameter on to another function).
+    pub def param_write_prop(self, fi: int, pname: str, cn: str, depth: int) -> str:
+        mut tf = self.fns.get(fi)
+        mut wi = 0
+        while wi < tf.wroot.len:
+            if tf.wroot.get(wi) == pname and tf.wprop.get(wi) != "" and self.field_plain(cn, tf.wprop.get(wi)): return tf.wprop.get(wi)
+            wi = wi + 1
+        mut mi = 0
+        while mi < tf.mcrecv.len:
+            if tf.mcrecv.get(mi) == pname:
+                mut mf = self.find_fn(cn + "." + tf.mcname.get(mi))
+                if mf >= 0:
+                    mut mfn = self.fns.get(mf)
+                    mut k = 0
+                    while k < mfn.wroot.len:
+                        if mfn.wroot.get(k) == "self" and mfn.wprop.get(k) != "" and self.field_plain(cn, mfn.wprop.get(k)): return mfn.wprop.get(k)
+                        k = k + 1
+            mi = mi + 1
+        if depth < 4:
+            mut ci = 0
+            while ci < tf.ca_fn.len:
+                if tf.ca_name.get(ci) == pname:
+                    mut ni = self.find_fn(tf.ca_fn.get(ci))
+                    if ni >= 0 and tf.ca_idx.get(ci) < self.fns.get(ni).params.len:
+                        mut r = self.param_write_prop(ni, self.fns.get(ni).params.get(tf.ca_idx.get(ci)), cn, depth + 1)
+                        if r != "": return r
+                ci = ci + 1
+        return ""
+
+    pub def check_shared_writes(self, f: RcFn, s: RcSite, tf: RcFn, ai: int, an: str):
+        mut pn = tf.params.get(ai)
+        mut cn = tf.ptypes.get(ai)
+        if cn == "Shared": cn = tf.pinner.get(ai)
+        if cn == "":
+            return
+        mut ti = self.find_fn(s.target)
+        if ti < 0: return
+        mut pr = self.param_write_prop(ti, pn, cn, 0)
+        if pr != "": self.shared_msg(f, s, tf, cn, pr, an)
+
+    pub def shared_msg(self, f: RcFn, s: RcSite, tf: RcFn, cn: str, prop: str, an: str):
+        self.msgs.push(self.where2(f, s.line) + "[T-8] '" + s.target + "' mutates the plain field '" + cn + "." + prop + "' of '" + an + "', which is shared by several threads: `Shared[T]` only makes the reference COUNT atomic, not the fields, so the concurrent writes race.\n      FIX: make '" + prop + "' an `Atomic[T]` (or guard the whole object with `Mutex[" + cn + "]`), or give each thread its own value.")
+
+    # ---- roadmap 3.2: where function values are STORED (globals, fields, collections) -------------
+    # A call through such storage resolves to the functions ever stored there; a value that cannot be
+    # traced (a call result, a method parameter, a closure) falls back to "any function whose value is
+    # taken" for that call only.
+    pub def fv_note(self, key: str, v: Pointer[Expr]):
+        mut val = "?"
+        if not _rc_nul(v):
+            match v.read():
+                case Expr.EIdent(n):
+                    val = n
+                    mut pi = 0
+                    while pi < self.cur.params.len:
+                        if self.cur.params.get(pi) == n: val = "@P:" + self.cur.name + "#" + pi.to_str()
+                        pi = pi + 1
+                    if val == n and _rc_has(self.cur.locals, n): val = "@L:" + self.cur.name + ":" + n
+                case Expr.ELitNone: val = ""
+                case _: pass
+        if val == "": return
+        self.fvs_key.push(key)
+        self.fvs_val.push(val)
+
+    # a collection element: only identifiers and closures matter (other elements are data)
+    pub def fv_note_ident(self, key: str, v: Pointer[Expr]):
+        if _rc_nul(v): return
+        match v.read():
+            case Expr.EIdent(_): self.fv_note(key, v)
+            case Expr.EClosure(_, _, _, _):
+                self.fvs_key.push(key)
+                self.fvs_val.push("?")
+            case _: pass
+
+    pub def fv_resolve(self, val: str, out: Vec[int], depth: int):
+        if depth > 6 or val == "?":
+            self.fv_unknown = true
+            return
+        if val.starts_with("@L:"):
+            # a local: precise when the local is bound directly to named functions
+            mut rest0 = val.slice(3, val.len())
+            mut cpos = 0 - 1
+            mut ci0 = 0
+            while ci0 < rest0.len():
+                if rest0.slice(ci0, ci0 + 1) == ":": cpos = ci0
+                ci0 = ci0 + 1
+            mut lfi = 0 - 1
+            if cpos > 0: lfi = self.find_fn(rest0.slice(0, cpos))
+            if lfi < 0:
+                self.fv_unknown = true
+                return
+            mut lt0 = self.fn_value_targets_exact(self.fns.get(lfi), rest0.slice(cpos + 1, rest0.len()))
+            if lt0.len == 0: self.fv_unknown = true
+            mut l0 = 0
+            while l0 < lt0.len:
+                if not _rc_idx_has(out, lt0.get(l0)): out.push(lt0.get(l0))
+                l0 = l0 + 1
+            return
+        if val.starts_with("@P:"):
+            # a parameter stored into a field / global: whatever the callers pass there
+            mut rest = val.slice(3, val.len())
+            mut hpos = 0 - 1
+            mut hi = 0
+            while hi < rest.len():
+                if rest.slice(hi, hi + 1) == "#": hpos = hi
+                hi = hi + 1
+            if hpos < 0:
+                self.fv_unknown = true
+                return
+            mut fname = rest.slice(0, hpos)
+            mut pidx = rest.slice(hpos + 1, rest.len()).to_int()
+            mut found = false
+            mut mdot = _rc_dot(fname)
+            if mdot > 0:
+                # a method parameter: the arguments of `Cls.m(..)` / `obj.m(..)` calls on that class
+                mut mcls = fname.slice(0, mdot)
+                mut mmeth = fname.slice(mdot + 1, fname.len())
+                mut moff = 0
+                mut mfi = self.find_fn(fname)
+                if mfi >= 0 and self.fns.get(mfi).params.len > 0 and self.fns.get(mfi).params.get(0) == "self": moff = 1
+                mut mg = 0
+                while mg < self.fns.len:
+                    mut g2 = self.fns.get(mg)
+                    mut mk = 0
+                    while mk < g2.mca_m.len:
+                        if g2.mca_m.get(mk) == mmeth and g2.mca_idx.get(mk) + moff == pidx:
+                            mut mr = g2.mca_recv.get(mk)
+                            mut mrc = mr
+                            if mr == "self":
+                                mut sd = _rc_dot(g2.name)
+                                if sd > 0: mrc = g2.name.slice(0, sd)
+                            elif self.find_class(mr) < 0: mrc = self.lclass(g2, mr)
+                            if mrc == mcls:
+                                found = true
+                                self.fv_resolve_arg(g2, g2.mca_name.get(mk), out, depth)
+                        mk = mk + 1
+                    mg = mg + 1
+                if not found: self.fv_unknown = true
+                return
+            mut gi = 0
+            while gi < self.fns.len:
+                mut g = self.fns.get(gi)
+                mut ci = 0
+                while ci < g.ca_fn.len:
+                    if g.ca_fn.get(ci) == fname and g.ca_idx.get(ci) == pidx:
+                        found = true
+                        self.fv_resolve_arg(g, g.ca_name.get(ci), out, depth)
+                    ci = ci + 1
+                gi = gi + 1
+            if not found: self.fv_unknown = true
+            return
+        mut fi = self.fn_index(val)
+        if fi >= 0:
+            if not _rc_idx_has(out, fi): out.push(fi)
+            return
+        if _rc_has(self.gnames, val):
+            # another global holding a function value
+            mut gk = "g:" + val
+            mut i2 = 0
+            while i2 < self.fvs_key.len:
+                if self.fvs_key.get(i2) == gk: self.fv_resolve(self.fvs_val.get(i2), out, depth + 1)
+                i2 = i2 + 1
+        # otherwise plain data (not a function): no target
+
+    # one argument `an` passed by function `g` where a stored parameter is traced
+    pub def fv_resolve_arg(self, g: RcFn, an: str, out: Vec[int], depth: int):
+        if an == "<lambda>":
+            self.fv_unknown = true
+        elif _rc_has(g.params, an):
+            mut gpi = 0
+            while gpi < g.params.len:
+                if g.params.get(gpi) == an: self.fv_resolve("@P:" + g.name + "#" + gpi.to_str(), out, depth + 1)
+                gpi = gpi + 1
+        elif _rc_has(g.locals, an):
+            mut lt = self.fn_value_targets_exact(g, an)
+            if lt.len == 0: self.fv_unknown = true
+            mut li = 0
+            while li < lt.len:
+                if not _rc_idx_has(out, lt.get(li)): out.push(lt.get(li))
+                li = li + 1
+        else:
+            mut ni = self.fn_index(an)
+            if ni >= 0 and not _rc_idx_has(out, ni): out.push(ni)
+
+    pub def fv_targets(self, key: str) -> Vec[int]:
+        mut out = Vec[int].init(2)
+        mut i = 0
+        while i < self.fvs_key.len:
+            if self.fvs_key.get(i) == key: self.fv_resolve(self.fvs_val.get(i), out, 0)
+            i = i + 1
+        return out
+
+    # fn_value_targets for a local, but only when every binding names a function directly
+    pub def fn_value_targets_exact(self, f: RcFn, n: str) -> Vec[int]:
+        mut out = Vec[int].init(2)
+        mut bi = 0
+        while bi < f.fvb_name.len:
+            if f.fvb_name.get(bi) == n:
+                mut bvi = self.fn_index(f.fvb_val.get(bi))
+                if bvi < 0: return Vec[int].init(0)
+                if not _rc_idx_has(out, bvi): out.push(bvi)
+            bi = bi + 1
+        return out
+
+    # ---- roadmap 3.2: thread-safety effects on function values ----------------------------------
+    # A parameter holding a function value is THREAD-RUN when the function spawns it (`spawn p()`,
+    # `Thread.spawn(p, ..)`), calls it from code that runs on another thread, or hands it on to a
+    # thread-run parameter of another function. Spawn-like APIs -- the built-in ones and any user
+    # wrapper around them -- thereby carry `F: Send` on their function-typed parameters, and every call
+    # site must pass a thread-safe function: one whose (transitive) effect touches no unsynchronised
+    # module-level `mut`.
+    pub def tp_key(self, fi: int, idx: int) -> str:
+        return fi.to_str() + "#" + idx.to_str()
+
+    pub def tp_mark(self, fi: int, pname: str) -> bool:
+        mut f = self.fns.get(fi)
+        mut pi = 0
+        while pi < f.params.len:
+            if f.params.get(pi) == pname:
+                mut k = self.tp_key(fi, pi)
+                if self.tparam.contains(k): return false
+                self.tparam.insert(k, true)
+                return true
+            pi = pi + 1
+        return false
+
+    pub def thread_params(self):
+        self.tparam = Map[str, bool].init(8)
+        # functions that run on another thread
+        mut thr = Vec[int].init(8)
+        mut i = 0
+        while i < self.fns.len:
+            mut f = self.fns.get(i)
+            if not f.is_lib:
+                mut sj = 0
+                while sj < f.sites.len:
+                    mut s = f.sites.get(sj)
+                    mut ti = 0 - 1
+                    if s.recv == "": ti = self.find_fn(s.target)
+                    else:
+                        mut cn = self.lclass(f, s.recv)
+                        if cn != "": ti = self.find_fn(cn + "." + s.meth)
+                    if ti >= 0:
+                        mut rs = self.reach(ti)
+                        mut ri = 0
+                        while ri < rs.len:
+                            if not _rc_idx_has(thr, rs.get(ri)): thr.push(rs.get(ri))
+                            ri = ri + 1
+                    elif s.recv == "" and _rc_has(f.params, s.target): self.tp_mark(i, s.target)
+                    sj = sj + 1
+            i = i + 1
+        mut ti2 = 0
+        while ti2 < thr.len:
+            mut tf = self.fns.get(thr.get(ti2))
+            mut vi = 0
+            while vi < tf.vcalls.len:
+                if _rc_has(tf.params, tf.vcalls.get(vi)): self.tp_mark(thr.get(ti2), tf.vcalls.get(vi))
+                vi = vi + 1
+            ti2 = ti2 + 1
+        # hand-offs: `g(.., p, ..)` / `spawn g(.., p, ..)` into a thread-run parameter of g
+        mut changed = true
+        mut rounds = 0
+        while changed and rounds < 32:
+            changed = false
+            rounds = rounds + 1
+            mut fi = 0
+            while fi < self.fns.len:
+                mut f2 = self.fns.get(fi)
+                if not f2.is_lib:
+                    mut ci = 0
+                    while ci < f2.ca_fn.len:
+                        mut cn2 = f2.ca_name.get(ci)
+                        if _rc_has(f2.params, cn2):
+                            mut gi = self.find_fn(f2.ca_fn.get(ci))
+                            if gi >= 0 and self.tparam.contains(self.tp_key(gi, f2.ca_idx.get(ci))):
+                                if self.tp_mark(fi, cn2): changed = true
+                        ci = ci + 1
+                    mut sk = 0
+                    while sk < f2.sites.len:
+                        mut st = f2.sites.get(sk)
+                        mut sgi = 0 - 1
+                        if st.recv == "": sgi = self.find_fn(st.target)
+                        if sgi >= 0:
+                            mut ak = 0
+                            while ak < st.args.len:
+                                match st.args.get(ak).read():
+                                    case Expr.EIdent(an):
+                                        if _rc_has(f2.params, an) and self.tparam.contains(self.tp_key(sgi, ak)):
+                                            if self.tp_mark(fi, an): changed = true
+                                    case _: pass
+                                ak = ak + 1
+                        sk = sk + 1
+                fi = fi + 1
+
+    # The functions a function-value argument `n` of `f` may be: a named function, or -- for a local
+    # bound to a function value -- every function `f` names as a value.
+    pub def fn_value_targets(self, f: RcFn, n: str) -> Vec[int]:
+        mut out = Vec[int].init(2)
+        if _rc_has(f.params, n): return out
+        if _rc_has(f.locals, n):
+            # precise when every binding of the local names a function directly (`cb = quiet`)
+            mut exact = true
+            mut seen_b = false
+            mut bi = 0
+            while bi < f.fvb_name.len:
+                if f.fvb_name.get(bi) == n:
+                    seen_b = true
+                    mut bv = f.fvb_val.get(bi)
+                    mut bvi = self.fn_index(bv)
+                    if bv == "" or bvi < 0 or _rc_has(f.locals, bv) or _rc_has(f.params, bv): exact = false
+                    elif not _rc_idx_has(out, bvi): out.push(bvi)
+                bi = bi + 1
+            if seen_b and exact: return out
+            out = Vec[int].init(2)
+            mut ii = 0
+            while ii < f.idents.len:
+                mut nm = f.idents.get(ii)
+                mut ni = self.fn_index(nm)
+                if ni >= 0 and not _rc_has(f.locals, nm) and not _rc_has(f.params, nm) and not _rc_idx_has(out, ni): out.push(ni)
+                ii = ii + 1
+            return out
+        mut di = self.fn_index(n)
+        if di >= 0: out.push(di)
+        return out
+
+    pub def check_fn_arg(self, f: RcFn, n: str, callee: str, line: int):
+        mut seen_k = f.file + ":" + line.to_str() + ":" + callee + ":" + n
+        if self.fa_seen.contains(seen_k): return
+        self.fa_seen.insert(seen_k, true)
+        if n == "<lambda>" or _rc_has(f.closures, n):
+            mut shown = "a closure"
+            if n != "<lambda>": shown = "the closure '" + n + "'"
+            self.msgs.push(self.where2(f, line) + "[T-6] " + shown + " is handed to '" + callee + "', which runs it on another thread: a closure captures its surrounding locals by reference into this stack frame, so the thread would race on them and could outlive them.\n      FIX: pass a named `def` and give it the data it needs as arguments (an owned value, a `Shared[T]`, or a `Mutex[T]`/`Atomic[T]` handle).")
+            return
+        mut ts = self.fn_value_targets(f, n)
+        mut k = 0
+        while k < ts.len:
+            mut one = Vec[int].init(1)
+            one.push(ts.get(k))
+            mut s = RcSite()
+            s.target = callee
+            s.args = Vec[Pointer[Expr]].init(0)
+            s.line = line
+            s.in_loop = false
+            s.depth = 0
+            s.recv = ""
+            s.meth = ""
+            mut before = self.msgs.len
+            self.check_globals_reach(f, s, self.reach_from(one, ""), self.fns.get(ts.get(k)).name)
+            if self.msgs.len > before: return
+            k = k + 1
+
+    pub def check_thread_fn_args(self):
+        mut fi = 0
+        while fi < self.fns.len:
+            mut f = self.fns.get(fi)
+            if not f.is_lib:
+                mut ci = 0
+                while ci < f.ca_fn.len:
+                    mut gi = self.find_fn(f.ca_fn.get(ci))
+                    if gi >= 0 and self.tparam.contains(self.tp_key(gi, f.ca_idx.get(ci))):
+                        mut ln = 0
+                        if ci < f.ca_line.len: ln = f.ca_line.get(ci)
+                        self.check_fn_arg(f, f.ca_name.get(ci), f.ca_fn.get(ci), ln)
+                    ci = ci + 1
+                mut sk = 0
+                while sk < f.sites.len:
+                    mut st = f.sites.get(sk)
+                    if st.recv == "":
+                        mut sgi = self.find_fn(st.target)
+                        if sgi >= 0:
+                            mut ak = 0
+                            while ak < st.args.len:
+                                match st.args.get(ak).read():
+                                    case Expr.EIdent(an):
+                                        if self.tparam.contains(self.tp_key(sgi, ak)): self.check_fn_arg(f, an, st.target, st.line)
+                                    case _: pass
+                                ak = ak + 1
+                    sk = sk + 1
+            fi = fi + 1
+
+    pub def where2(self, f: RcFn, line: int) -> str:
+        mut l = line
+        if l <= 0: l = f.line
+        return f.file + ":" + l.to_str() + ": "
+
+
+def _rc_path_lib(p: str) -> bool:
+    # a `std` directory segment (the standard library); a user directory merely named "...std/" is not
+    return p.starts_with("std/") or p.starts_with("std\\") or p.contains("/std/") or p.contains("\\std\\") or p.contains("/std\\")
+
+def _rc_ifaces_sendable(c: ClassDef) -> bool:
+    mut i = 0
+    while i < c.iface_names.len:
+        if c.iface_names.get(i) == "Sendable": return true
+        i = i + 1
+    return false
+
+pub def check_data_races(prog: Program, decl_files: Vec[str], input_path: str, strict: bool) -> Vec[str]:
+    mut ck = RcCk()
+    ck.strict = strict
+    ck.held_for = Map[str, Vec[str]].init(8)
+    ck.fns = Vec[RcFn].init(16)
+    ck.classes = Vec[ClassDef].init(8)
+    ck.class_lib = Vec[bool].init(8)
+    ck.gnames = Vec[str].init(4)
+    ck.gfiles = Vec[str].init(4)
+    ck.gsync = Vec[bool].init(4)
+    ck.gtn = Vec[str].init(4)
+    ck.gtarg = Vec[str].init(4)
+    ck.msgs = Vec[str].init(2)
+    ck.rnote = Vec[str].init(1)
+    ck.vtaken = Vec[int].init(1)
+    ck.vtaken_ok = false
+    ck.fnmap = Map[str, int].init(1)
+    ck.top_idents = Vec[str].init(1)
+    ck.tparam = Map[str, bool].init(1)
+    ck.fa_seen = Map[str, bool].init(1)
+    ck.fvs_key = Vec[str].init(4)
+    ck.fvs_val = Vec[str].init(4)
+    ck.fv_unknown = false
+    ck.lk_kind = ""
+    ck.cur = _rc_new_fn("", input_path, 0, true)
+    ck.cur = _rc_new_fn("", input_path, 0, true)
+    mut i = 0
+    while i < prog.decls.len:
+        mut dfc = input_path
+        if decl_files.len == prog.decls.len: dfc = decl_files.get(i)
+        match prog.decls.get(i).read():
+            case Decl.DClass(c):
+                ck.classes.push(c)
+                ck.class_lib.push(_rc_path_lib(dfc))
+                if not _rc_path_lib(dfc):
+                    mut fq = 0
+                    while fq < c.fields.len:
+                        ck.ty_check(c.fields.get(fq).ty, dfc, c.line)
+                        fq = fq + 1
+            case Decl.DActor(c2):
+                ck.classes.push(c2)
+                ck.class_lib.push(_rc_path_lib(dfc))
+            case _: pass
+        i = i + 1
+    i = 0
+    while i < prog.decls.len:
+        mut df = input_path
+        if decl_files.len == prog.decls.len: df = decl_files.get(i)
+        mut lib = _rc_path_lib(df)
+        match prog.decls.get(i).read():
+            case Decl.DTopLevelStmt(sp):
+                if not lib:
+                    # function names a module-level initialiser takes as values are function-value targets
+                    mut tsv = ck.cur
+                    mut tmpf = _rc_new_fn("", df, 0, true)
+                    ck.cur = tmpf
+                    ck.stmt(sp)
+                    ck.cur = tsv
+                    mut tk = 0
+                    while tk < tmpf.idents.len:
+                        ck.top_idents.push(tmpf.idents.get(tk))
+                        tk = tk + 1
+                match sp.read():
+                    case Stmt.SLet(name, _, is_mut, is_const, _, ty, v):
+                        if not lib: ck.add_global(name, is_mut, is_const, ty, v, df)
+                    case Stmt.SAssign(tg, v3):
+                        # `st = S()` at module level (no `mut`) is an implicit immutable binding
+                        if not lib and not _rc_nul(tg):
+                            match tg.read():
+                                case Expr.EIdent(gn): ck.add_global(gn, false, false, Pointer[AstType](0), v3, df)
+                                case _: pass
+                    case _: pass
+            case _: pass
+        i = i + 1
+    i = 0
+    while i < prog.decls.len:
+        mut df2 = input_path
+        if decl_files.len == prog.decls.len: df2 = decl_files.get(i)
+        mut lib2 = _rc_path_lib(df2)
+        match prog.decls.get(i).read():
+            case Decl.DFunction(f): ck.add_fn(f, df2, lib2)
+            case Decl.DClass(c3):
+                mut mi = 0
+                while mi < c3.methods.len:
+                    ck.add_method(c3.methods.get(mi), c3.name, df2, lib2)
+                    mi = mi + 1
+            case Decl.DActor(c4):
+                mut mi2 = 0
+                while mi2 < c4.methods.len:
+                    ck.add_method(c4.methods.get(mi2), c4.name, df2, lib2)
+                    mi2 = mi2 + 1
+            case Decl.DExtend(tgt, methods):
+                mut mi3 = 0
+                while mi3 < methods.len:
+                    ck.add_method(methods.get(mi3), tgt, df2, lib2)
+                    mi3 = mi3 + 1
+            case _: pass
+        i = i + 1
+    i = 0
+    while i < ck.fns.len:
+        mut f = ck.fns.get(i)
+        if not f.is_lib:
+            mut mj = 0
+            while mj < f.msgs.len:
+                ck.msgs.push(f.msgs.get(mj))
+                mj = mj + 1
+            mut sj = 0
+            while sj < f.sites.len:
+                ck.analyze_site(f, f.sites.get(sj))
+                sj = sj + 1
+        i = i + 1
+    ck.thread_params()
+    ck.check_thread_fn_args()
+    ck.lock_summaries()
+    # lock-order inversion between two functions over module-level mutexes (warning)
+    mut pi = 0
+    while pi < ck.fns.len:
+        mut pf = ck.fns.get(pi)
+        mut pk = 0
+        while pk < pf.pairs_a.len:
+            mut qi = pi + 1
+            while qi < ck.fns.len:
+                mut qf = ck.fns.get(qi)
+                mut qk = 0
+                while qk < qf.pairs_a.len:
+                    if qf.pairs_a.get(qk) == pf.pairs_b.get(pk) and qf.pairs_b.get(qk) == pf.pairs_a.get(pk) and not pf.pairs_a.get(pk).starts_with("@") and not pf.pairs_b.get(pk).starts_with("@"):
+                        # Both functions are SPAWNED somewhere (two threads can really run them at once):
+                        # the opposite acquisition order is a provable deadlock hazard -> error. Otherwise
+                        # (only one is a thread entry, or neither) it stays a warning.
+                        mut inv_pre = "W|"
+                        if _rc_spawned(ck, pf.name) and _rc_spawned(ck, qf.name): inv_pre = ""
+                        ck.msgs.push(inv_pre + pf.file + ":" + pf.line.to_str() + ": [T-9] lock-order inversion: '" + pf.name + "' locks '" + pf.pairs_a.get(pk) + "' then '" + pf.pairs_b.get(pk) + "', but '" + qf.name + "' locks them in the opposite order: two threads running them can deadlock.\n      FIX: always acquire the mutexes in one global order.")
+                    qk = qk + 1
+                qi = qi + 1
+            pk = pk + 1
+        pi = pi + 1
+    _rc_param_lock_order(ck)
+    return ck.msgs
+
+# The concrete mutex a lock key names at spawn site `s` of function `f` (target parameters start at `off`):
+# "" when the argument is not a plain variable.
+def _rc_site_lock(ck: RcCk, f: RcFn, s: RcSite, key: str, off: int) -> str:
+    if not key.starts_with("@"): return key
+    mut idx = key.slice(1, key.len()).to_int() - off
+    if idx < 0 or idx >= s.args.len or _rc_nul(s.args.get(idx)): return ""
+    mut an = _rc_ident_of(s.args.get(idx))
+    if an == "":
+        # `m.clone()` hands the thread another handle to the SAME mutex
+        match s.args.get(idx).read():
+            case Expr.EMethodCall(co, cm, cargs):
+                if cm == "clone" and cargs.len == 0: an = _rc_ident_of(co)
+            case _: pass
+    if an == "": return ""
+    if _rc_has(f.locals, an) or _rc_has(f.params, an): return f.name + "::" + an
+    return an
+    return ""
+
+def _rc_lock_show(n: str) -> str:
+    mut i = 0
+    while i + 1 < n.len():
+        if n.slice(i, i + 2) == "::": return n.slice(i + 2, n.len())
+        i = i + 1
+    return n
+
+# Lock-order inversion over Mutex PARAMETERS: each spawn site maps the target's parameter positions onto
+# its own arguments, so `spawn ab(m1, m2)` + `spawn ab(m2, m1)` (or a site in a loop) is a deadlock.
+def _rc_param_lock_order(ck: RcCk):
+    mut ea = Vec[str].init(4)     # concrete pair: held ...
+    mut eb = Vec[str].init(4)     # ... then acquired
+    mut ep = Vec[bool].init(4)    # derived from a parameter
+    mut esite = Vec[int].init(4)  # site id
+    mut eloop = Vec[bool].init(4)
+    mut ewho = Vec[str].init(4)
+    mut eloc = Vec[str].init(4)
+    mut sid = 0
+    mut fi = 0
+    while fi < ck.fns.len:
+        mut f = ck.fns.get(fi)
+        if not f.is_lib:
+            mut sj = 0
+            while sj < f.sites.len:
+                mut s = f.sites.get(sj)
+                sid = sid + 1
+                mut tname = s.target
+                if s.recv != "":
+                    mut cn = ck.lclass(f, s.recv)
+                    tname = ""
+                    if cn != "": tname = cn + "." + s.meth
+                mut ti = 0 - 1
+                if tname != "": ti = ck.find_fn(tname)
+                if ti >= 0:
+                    mut tf = ck.fns.get(ti)
+                    mut off = 0
+                    if tf.params.len > 0 and tf.params.get(0) == "self": off = 1
+                    mut pk = 0
+                    while pk < tf.pairs_a.len:
+                        mut ka = tf.pairs_a.get(pk)
+                        mut kb = tf.pairs_b.get(pk)
+                        mut ca = _rc_site_lock(ck, f, s, ka, off)
+                        mut cb = _rc_site_lock(ck, f, s, kb, off)
+                        if ca != "" and cb != "" and ca != cb:
+                            ea.push(ca)
+                            eb.push(cb)
+                            ep.push(ka.starts_with("@") or kb.starts_with("@"))
+                            esite.push(sid)
+                            eloop.push(s.in_loop)
+                            ewho.push(tname)
+                            eloc.push(f.file + ":" + s.line.to_str())
+                        pk = pk + 1
+                sj = sj + 1
+        fi = fi + 1
+    mut i = 0
+    while i < ea.len:
+        mut j = i + 1
+        while j < ea.len:
+            if (ep.get(i) or ep.get(j)) and ea.get(i) == eb.get(j) and eb.get(i) == ea.get(j) and (esite.get(i) != esite.get(j) or eloop.get(i)):
+                ck.msgs.push(eloc.get(i) + ": [T-9] lock-order inversion: the thread spawned here runs '" + ewho.get(i) + "', which locks '" + _rc_lock_show(ea.get(i)) + "' then '" + _rc_lock_show(eb.get(i)) + "', while the thread spawned at " + eloc.get(j) + " (running '" + ewho.get(j) + "') locks them in the opposite order: the two threads can deadlock.\n      FIX: always acquire the mutexes in one global order (pass them to every thread in the same order, or order them inside '" + ewho.get(i) + "').")
+            j = j + 1
+        i = i + 1
+
+# ---- roadmap 3.4: transfers into a thread ("send if disconnected") -------------------------------
+# A spawn argument `x` is a TRANSFER -- Rust's `move` into a thread, Swift's region-based "send if
+# disconnected" -- when `x` is a local of the spawning function bound to a fresh owned value (a call
+# result, a constructor or a literal), the spawn is its LAST mention (textually, and not inside a loop
+# deeper than the binding), and the spawn names it once. The thread then holds the only reference, so
+# the spawning frame neither races on it nor frees it under the thread. `disc` additionally requires
+# that nothing else could have taken a reference before the spawn (it was only used through `x.f`,
+# `x[i]` or `x.m(..)` on a collection literal): such a value may even be unsynchronised (Send, not
+# Sync). The result keys are "file:line:name" (line = the statement holding the spawn).
+pub class TxVar:
+    pub name:   str
+    pub depth:  int     # loop depth of the binding
+    pub fresh:  bool    # bound to a fresh owned value
+    pub coll:   bool    # bound to a collection literal (method calls on it do not leak it)
+    pub conn:   bool    # some earlier use may have aliased it
+    pub last:   int     # last line it is mentioned on
+    pub nlast:  int     # number of mentions on that line
+
+pub class TxCk:
+    pub file:   str
+    pub line:   int
+    pub depth:  int
+    pub vars:   Vec[TxVar]
+    pub sites:  Vec[str]     # spawn args seen: name
+    pub slines: Vec[int]     # ... line
+    pub sdepth: Vec[int]     # ... loop depth
+    pub out:    Map[str, bool]
+    pub disc:   Map[str, bool]
+
+extend TxCk:
+    pub def vi(self, n: str) -> int:
+        mut i = self.vars.len - 1
+        while i >= 0:
+            if self.vars.get(i).name == n: return i
+            i = i - 1
+        return 0 - 1
+
+    pub def mention(self, n: str, bare: bool):
+        mut i = self.vi(n)
+        if i < 0: return
+        mut v = self.vars.get(i)
+        if v.last == self.line: v.nlast = v.nlast + 1
+        else:
+            v.last = self.line
+            v.nlast = 1
+        if bare: v.conn = true
+
+    pub def exprs(self, v: Vec[Pointer[Expr]]):
+        mut i = 0
+        while i < v.len:
+            self.expr(v.get(i), true)
+            i = i + 1
+
+    # walk an expression; `bare` = an identifier here is used as a whole value (may be aliased)
+    pub def expr(self, e: Pointer[Expr], bare: bool):
+        if _rc_nul(e): return
+        match e.read():
+            case Expr.EIdent(n): self.mention(n, bare)
+            case Expr.EBinOp(_, l, r):
+                self.expr(l, true)
+                self.expr(r, true)
+            case Expr.EUnaryOp(_, x): self.expr(x, true)
+            case Expr.ECall(c, args):
+                self.expr(c, false)
+                self.exprs(args)
+            case Expr.EMethodCall(o, m, args):
+                mut recv_bare = true
+                if not _rc_nul(o):
+                    match o.read():
+                        case Expr.EIdent(rn):
+                            mut ri = self.vi(rn)
+                            if ri >= 0 and self.vars.get(ri).coll: recv_bare = false
+                        case _: pass
+                if m == "spawn" and args.len > 1:
+                    self.expr(o, false)
+                    self.spawn_args(args, 1)
+                else:
+                    self.expr(o, recv_bare)
+                    self.exprs(args)
+            case Expr.EPropAccess(o, _): self.expr(o, false)
+            case Expr.EIndex(o, ix):
+                self.expr(o, false)
+                self.expr(ix, true)
+            case Expr.ECast(x, _): self.expr(x, true)
+            case Expr.EFString(parts):
+                mut pi = 0
+                while pi < parts.len:
+                    if parts.get(pi).is_expr: self.expr(parts.get(pi).expr, true)
+                    pi = pi + 1
+            case Expr.ETryExpr(x): self.expr(x, true)
+            case Expr.EList(items): self.exprs(items)
+            case Expr.ESet(items): self.exprs(items)
+            case Expr.ETuple(items): self.exprs(items)
+            case Expr.EDict(ks, vs):
+                self.exprs(ks)
+                self.exprs(vs)
+            case Expr.EAwait(x): self.expr(x, true)
+            case Expr.EIfElse(c, a, b):
+                self.expr(c, true)
+                self.expr(a, true)
+                self.expr(b, true)
+            case Expr.ELitInt(_): pass
+            case Expr.ELitFloat(_): pass
+            case Expr.ELitStr(_, _): pass
+            case Expr.ELitBool(_): pass
+            case Expr.ELitNone: pass
+            case _:
+                # anything else (closures, comprehensions, `do:` blocks, ...): conservatively, every local
+                # known so far counts as used (aliased) on this line
+                mut ai = 0
+                while ai < self.vars.len:
+                    self.mention(self.vars.get(ai).name, true)
+                    ai = ai + 1
+
+    pub def spawn_args(self, args: Vec[Pointer[Expr]], first: int):
+        mut i = first
+        while i < args.len:
+            mut an = ""
+            match args.get(i).read():
+                case Expr.EIdent(n): an = n
+                case _: pass
+            if an != "" and self.vi(an) >= 0:
+                self.sites.push(an)
+                self.slines.push(self.line)
+                self.sdepth.push(self.depth)
+                self.mention(an, false)
+            else: self.expr(args.get(i), true)
+            i = i + 1
+
+    pub def bind(self, n: str, v: Pointer[Expr]):
+        mut i = self.vi(n)
+        if i >= 0:
+            # a second binding of the same name: not a simple single-owner local
+            self.vars.get(i).conn = true
+            self.vars.get(i).fresh = false
+            self.mention(n, true)
+            return
+        mut t = TxVar()
+        t.name = n
+        t.depth = self.depth
+        t.fresh = false
+        t.coll = false
+        t.conn = false
+        t.last = self.line
+        t.nlast = 0
+        if not _rc_nul(v):
+            match v.read():
+                case Expr.ECall(_, _): t.fresh = true
+                case Expr.EMethodCall(_, _, _): t.fresh = true
+                case Expr.ELitStr(_, _): t.fresh = true
+                case Expr.EFString(_): t.fresh = true
+                case Expr.EBinOp(_, _, _): t.fresh = true
+                case Expr.EList(_):
+                    t.fresh = true
+                    t.coll = true
+                case Expr.EDict(_, _):
+                    t.fresh = true
+                    t.coll = true
+                case Expr.ESet(_):
+                    t.fresh = true
+                    t.coll = true
+                case Expr.EListComp(_, _):
+                    t.fresh = true
+                    t.coll = true
+                case _: pass
+        self.vars.push(t)
+
+    pub def block(self, b: Block):
+        mut i = 0
+        while i < b.stmts.len:
+            self.stmt(b.stmts.get(i))
+            i = i + 1
+
+    pub def pblock(self, pb: Pointer[Block]):
+        if pb as usize == 0 as usize: return
+        self.block(pb.read())
+
+    pub def stmt(self, sp: Pointer[Stmt]):
+        if sp as usize == 0 as usize: return
+        match sp.read():
+            case Stmt.SLine(n): self.line = n
+            case Stmt.SExpr(e): self.expr(e, true)
+            case Stmt.SLet(name, _, _, _, is_sh, _, v):
+                self.expr(v, true)
+                if is_sh: self.bind(name, Pointer[Expr](0))
+                else: self.bind(name, v)
+            case Stmt.SMultiLet(names, _, v):
+                self.expr(v, true)
+                mut mi = 0
+                while mi < names.len:
+                    self.bind(names.get(mi), Pointer[Expr](0))
+                    mi = mi + 1
+            case Stmt.SAssign(t, v):
+                self.expr(v, true)
+                mut plain = ""
+                if not _rc_nul(t):
+                    match t.read():
+                        case Expr.EIdent(tn): plain = tn
+                        case _: pass
+                if plain != "": self.bind(plain, v)
+                else: self.expr(t, false)
+            case Stmt.SReturn(v): self.expr(v, true)
+            case Stmt.SBreak(v): self.expr(v, true)
+            case Stmt.SRaise(v): self.expr(v, true)
+            case Stmt.SUnsafe(b): self.block(b)
+            case Stmt.SIf(c, tb, elifs, eb):
+                self.expr(c, true)
+                self.block(tb)
+                mut ei = 0
+                while ei < elifs.len:
+                    self.expr(elifs.get(ei).cond, true)
+                    self.pblock(elifs.get(ei).body)
+                    ei = ei + 1
+                self.block(eb)
+            case Stmt.SWhile(c, b, _):
+                self.depth = self.depth + 1
+                self.expr(c, true)
+                self.block(b)
+                self.depth = self.depth - 1
+            case Stmt.SFor(var, it, b, _, _):
+                self.expr(it, true)
+                self.depth = self.depth + 1
+                self.bind(var, Pointer[Expr](0))
+                self.block(b)
+                self.depth = self.depth - 1
+            case Stmt.SForUnpack(fvars, it, b):
+                self.expr(it, true)
+                self.depth = self.depth + 1
+                mut fi = 0
+                while fi < fvars.len:
+                    self.bind(fvars.get(fi), Pointer[Expr](0))
+                    fi = fi + 1
+                self.block(b)
+                self.depth = self.depth - 1
+            case Stmt.SMatch(e, arms):
+                self.expr(e, true)
+                mut ai = 0
+                while ai < arms.len:
+                    self.expr(arms.get(ai).guard, true)
+                    self.pblock(arms.get(ai).body)
+                    ai = ai + 1
+            case Stmt.STry(tb, catches, fb):
+                self.block(tb)
+                mut ci = 0
+                while ci < catches.len:
+                    self.pblock(catches.get(ci).read().body)
+                    ci = ci + 1
+                self.block(fb)
+            case Stmt.SAssert(c, m):
+                self.expr(c, true)
+                self.expr(m, true)
+            case Stmt.SWith(items, _, b):
+                self.exprs(items)
+                self.block(b)
+            case Stmt.SSpawn(e):
+                if not _rc_nul(e):
+                    match e.read():
+                        case Expr.ECall(c, args):
+                            self.expr(c, false)
+                            self.spawn_args(args, 0)
+                        case _: self.expr(e, true)
+            case Stmt.STaskGroup(b): self.block(b)
+            case Stmt.SGpuBlock(b): self.block(b)
+            case Stmt.SDefer(ds):
+                # a deferred statement runs at function exit: everything it names is used last
+                mut sl = self.line
+                self.line = 2147483647
+                self.stmt(ds)
+                self.line = sl
+            case _: pass
+
+    pub def func(self, f: FunctionDef):
+        self.vars = Vec[TxVar].init(8)
+        self.sites = Vec[str].init(2)
+        self.slines = Vec[int].init(2)
+        self.sdepth = Vec[int].init(2)
+        self.depth = 0
+        self.line = f.line
+        self.block(f.body)
+        mut si = 0
+        while si < self.sites.len:
+            mut n = self.sites.get(si)
+            mut v = self.vars.get(self.vi(n))
+            if v.fresh and v.last == self.slines.get(si) and v.nlast == 1 and self.sdepth.get(si) == v.depth:
+                mut key = self.file + ":" + self.slines.get(si).to_str() + ":" + n
+                self.out.insert(key, true)
+                if not v.conn: self.disc.insert(key, true)
+            si = si + 1
+
+# Transfers (`disc` = false) and disconnected transfers (`disc` = true) of every spawn argument in user code.
+pub def spawn_transfers(prog: Program, decl_files: Vec[str], input_path: str, disc: bool) -> Map[str, bool]:
+    mut tx = TxCk()
+    tx.out = Map[str, bool].init(8)
+    tx.disc = Map[str, bool].init(8)
+    tx.vars = Vec[TxVar].init(1)
+    mut i = 0
+    while i < prog.decls.len:
+        mut df = input_path
+        if decl_files.len == prog.decls.len: df = decl_files.get(i)
+        if not _rc_path_lib(df):
+            tx.file = df
+            match prog.decls.get(i).read():
+                case Decl.DFunction(f): tx.func(f)
+                case Decl.DClass(c):
+                    mut mi = 0
+                    while mi < c.methods.len:
+                        tx.func(c.methods.get(mi))
+                        mi = mi + 1
+                case Decl.DExtend(_, methods):
+                    mut mi2 = 0
+                    while mi2 < methods.len:
+                        tx.func(methods.get(mi2))
+                        mi2 = mi2 + 1
+                case _: pass
+        i = i + 1
+    if disc: return tx.disc
+    return tx.out
+
+# ---- roadmap 3.1: [T-3] under --strict -----------------------------------------------------------
+# Field names that user code writes AFTER construction: an assignment `o.f = ..` anywhere except
+# `self.f = ..` inside `__init__`/`init`, or `x.f = ..` on a local `x` the same function bound to a fresh
+# constructor/call result (the "build, then share" phase). A primitive field of a Sendable class that is
+# never written after construction is immutable once shared, so it is Sync.
+pub def post_ctor_field_writes(prog: Program, decl_files: Vec[str], input_path: str) -> Map[str, bool]:
+    mut out = Map[str, bool].init(8)
+    # declared return class of every function / method ("f", "Cls.m"), to type locals bound by calls
+    mut rt = Map[str, str].init(64)
+    mut ri = 0
+    while ri < prog.decls.len:
+        match prog.decls.get(ri).read():
+            case Decl.DFunction(rf): _pcw_rt(rt, rf.name, rf)
+            case Decl.DClass(rc):
+                mut rmi = 0
+                while rmi < rc.methods.len:
+                    _pcw_rt(rt, rc.name + "." + rc.methods.get(rmi).name, rc.methods.get(rmi))
+                    rmi = rmi + 1
+            case Decl.DExtend(rtg, rms):
+                mut rmi2 = 0
+                while rmi2 < rms.len:
+                    _pcw_rt(rt, rtg + "." + rms.get(rmi2).name, rms.get(rmi2))
+                    rmi2 = rmi2 + 1
+            case _: pass
+        ri = ri + 1
+    mut i = 0
+    while i < prog.decls.len:
+        mut df = input_path
+        if decl_files.len == prog.decls.len: df = decl_files.get(i)
+        if not _rc_path_lib(df):
+            match prog.decls.get(i).read():
+                case Decl.DFunction(f): _pcw_fn(f, "", out, rt)
+                case Decl.DClass(c):
+                    mut mi = 0
+                    while mi < c.methods.len:
+                        _pcw_fn(c.methods.get(mi), c.name, out, rt)
+                        mi = mi + 1
+                case Decl.DExtend(tg, methods):
+                    mut mi2 = 0
+                    while mi2 < methods.len:
+                        _pcw_fn(methods.get(mi2), tg, out, rt)
+                        mi2 = mi2 + 1
+                case _: pass
+        i = i + 1
+    return out
+
+def _pcw_rt(rt: Map[str, str], key: str, f: FunctionDef):
+    if f.ret_ty as usize == 0 as usize: return
+    mut tn = f.ret_ty.read().name
+    if (tn == "Shared" or tn == "Weak" or tn == "Option") and f.ret_ty.read().args.len > 0: tn = f.ret_ty.read().args.get(0).read().name
+    if tn != "" and tn != "void": rt.insert(key, tn)
+
+# Keys are "Class.field" when the written object's class is known (self, a typed parameter, a local
+# bound to `C(..)`), else "?.field" (counts for every class).
+def _pcw_fn(f: FunctionDef, cls: str, out: Map[str, bool], rt: Map[str, str]):
+    mut fresh = Vec[str].init(4)
+    mut vn = Vec[str].init(4)
+    mut vt = Vec[str].init(4)
+    if cls != "":
+        vn.push("self")
+        vt.push(cls)
+    mut pi = 0
+    while pi < f.params.len:
+        mut pr = f.params.get(pi)
+        if pr.ty as usize != 0 as usize:
+            mut ptn = pr.ty.read().name
+            if (ptn == "Shared" or ptn == "Weak") and pr.ty.read().args.len > 0: ptn = pr.ty.read().args.get(0).read().name
+            vn.push(pr.name)
+            vt.push(ptn)
+        pi = pi + 1
+    mut ctor = f.name == "__init__" or f.name == "init" or f.name == "new"
+    _pcw_block(f.body, fresh, vn, vt, ctor, out, rt)
+
+def _pcw_cls(vn: Vec[str], vt: Vec[str], n: str) -> str:
+    mut i = vn.len - 1
+    while i >= 0:
+        if vn.get(i) == n: return vt.get(i)
+        i = i - 1
+    return "?"
+
+def _pcw_bind(n: str, v: Pointer[Expr], fresh: Vec[str], vn: Vec[str], vt: Vec[str], rt: Map[str, str]):
+    if _rc_nul(v): return
+    match v.read():
+        case Expr.ECall(c, _):
+            fresh.push(n)
+            mut cn = _rc_root(c)
+            vn.push(n)
+            # a call of a function: its declared return class; otherwise a constructor `C(..)`
+            if rt.contains(cn): vt.push(rt.get(cn))
+            else: vt.push(cn)
+        case Expr.EMethodCall(o, m, _):
+            # `C.init(..)` (static) or `obj.m(..)`: the method's declared return class
+            mut rr = _rc_root(o)
+            mut cls = ""
+            if rt.contains(rr + "." + m): cls = rt.get(rr + "." + m)
+            else:
+                mut oc = _pcw_cls(vn, vt, rr)
+                if oc != "?" and rt.contains(oc + "." + m): cls = rt.get(oc + "." + m)
+            if cls != "":
+                vn.push(n)
+                vt.push(cls)
+        case _: pass
+
+def _pcw_block(b: Block, fresh: Vec[str], vn: Vec[str], vt: Vec[str], ctor: bool, out: Map[str, bool], rt: Map[str, str]):
+    mut i = 0
+    while i < b.stmts.len:
+        _pcw_stmt(b.stmts.get(i), fresh, vn, vt, ctor, out, rt)
+        i = i + 1
+
+def _pcw_pblock(pb: Pointer[Block], fresh: Vec[str], vn: Vec[str], vt: Vec[str], ctor: bool, out: Map[str, bool], rt: Map[str, str]):
+    if pb as usize == 0 as usize: return
+    _pcw_block(pb.read(), fresh, vn, vt, ctor, out, rt)
+
+def _pcw_stmt(sp: Pointer[Stmt], fresh: Vec[str], vn: Vec[str], vt: Vec[str], ctor: bool, out: Map[str, bool], rt: Map[str, str]):
+    if sp as usize == 0 as usize: return
+    match sp.read():
+        case Stmt.SLet(name, _, _, _, _, ty, v):
+            _pcw_bind(name, v, fresh, vn, vt, rt)
+            if ty as usize != 0 as usize:
+                vn.push(name)
+                vt.push(ty.read().name)
+        case Stmt.SAssign(t, v):
+            if not _rc_nul(t):
+                match t.read():
+                    case Expr.EPropAccess(o, prop):
+                        mut root = ""
+                        if not _rc_nul(o):
+                            match o.read():
+                                case Expr.EIdent(rn): root = rn
+                                case _: pass
+                        if not ((root == "self" and ctor) or (root != "self" and root != "" and _rc_has(fresh, root))):
+                            mut rc = "?"
+                            if root != "": rc = _pcw_cls(vn, vt, root)
+                            if rc == "": rc = "?"
+                            out.insert(rc + "." + prop, true)
+                    case Expr.EIdent(bn): _pcw_bind(bn, v, fresh, vn, vt, rt)
+                    case _: pass
+        case Stmt.SUnsafe(b): _pcw_block(b, fresh, vn, vt, ctor, out, rt)
+        case Stmt.SIf(_, tb, elifs, eb):
+            _pcw_block(tb, fresh, vn, vt, ctor, out, rt)
+            mut ei = 0
+            while ei < elifs.len:
+                _pcw_pblock(elifs.get(ei).body, fresh, vn, vt, ctor, out, rt)
+                ei = ei + 1
+            _pcw_block(eb, fresh, vn, vt, ctor, out, rt)
+        case Stmt.SWhile(_, b, _): _pcw_block(b, fresh, vn, vt, ctor, out, rt)
+        case Stmt.SFor(_, _, b, _, _): _pcw_block(b, fresh, vn, vt, ctor, out, rt)
+        case Stmt.SForUnpack(_, _, b): _pcw_block(b, fresh, vn, vt, ctor, out, rt)
+        case Stmt.SMatch(_, arms):
+            mut ai = 0
+            while ai < arms.len:
+                _pcw_pblock(arms.get(ai).body, fresh, vn, vt, ctor, out, rt)
+                ai = ai + 1
+        case Stmt.STry(tb, catches, fb):
+            _pcw_block(tb, fresh, vn, vt, ctor, out, rt)
+            mut ci = 0
+            while ci < catches.len:
+                _pcw_pblock(catches.get(ci).read().body, fresh, vn, vt, ctor, out, rt)
+                ci = ci + 1
+            _pcw_block(fb, fresh, vn, vt, ctor, out, rt)
+        case Stmt.SWith(_, _, b): _pcw_block(b, fresh, vn, vt, ctor, out, rt)
+        case Stmt.STaskGroup(b): _pcw_block(b, fresh, vn, vt, ctor, out, rt)
+        case _: pass

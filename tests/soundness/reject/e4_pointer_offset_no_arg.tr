@@ -1,0 +1,8 @@
+# EXPECT: [E-4]
+# Nightly-fuzz-found (tokfuzz CRASH seed 208410500): `p.offset()` with no argument crashed the
+# compiler's code generator ("Index 0 out of bounds").
+def main():
+    mut x = 5
+    unsafe:
+        mut p: Pointer[int] = &x
+        print(p.offset().read())

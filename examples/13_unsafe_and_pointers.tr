@@ -20,12 +20,12 @@ extend IntBuf:
         return b
 
     pub def get(self, i: int) -> int:
-        if i < 0 or i >= self.size: raise("index out of bounds")
+        if i < 0 or i >= self.size: panic("index out of bounds")
         unsafe:
             return self.ptr.offset(i).read()
 
     pub def set(self, i: int, v: int) -> void:
-        if i < 0 or i >= self.size: raise("index out of bounds")
+        if i < 0 or i >= self.size: panic("index out of bounds")
         unsafe:
             self.ptr.offset(i).write(v)
 

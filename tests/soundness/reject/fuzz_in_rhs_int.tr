@@ -1,0 +1,8 @@
+# EXPECT: [E-5]
+# `s in x` where x is an int loop variable: the right side of `in` must be a container.
+def main():
+    mut a: [int; 4] = [1, 2, 3, 4]
+    mut s = 0
+    for x in a:
+        s = s in x
+    print(s)

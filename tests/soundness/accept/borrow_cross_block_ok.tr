@@ -1,0 +1,22 @@
+# EXPECT: pass
+# A shared borrow whose last use precedes a mut borrow in a later block does not overlap it.
+class Picker:
+    pub n: int
+    pub def first(self, xs: ref List[str]) -> ref str from xs:
+        return xs[0]
+def main():
+    mut xs: List[int] = [1, 2, 3]
+    mut flag = xs.len() > 1
+    a: ref List[int] = xs
+    print(a.len())
+    if flag:
+        mut b: mut ref List[int] = xs
+        b.append(4)
+    print(xs.len())
+    mut p = Picker()
+    p.n = 0
+    mut ys: List[str] = ["a" + "b", "c" + "d"]
+    r = p.first(ys)
+    print(r)
+    ys.clear()
+    print(ys.len())

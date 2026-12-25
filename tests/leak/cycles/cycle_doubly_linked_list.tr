@@ -1,0 +1,42 @@
+# OC-MIR Stage 6: Doubly-linked list with strong prev/next links and owned str labels.
+
+class DNode:
+    pub val: int
+    pub label: str
+    pub prev: Option[DNode]
+    pub next: Option[DNode]
+
+def make_dnode(v: int) -> DNode:
+    mut n = DNode()
+    n.val = v
+    n.label = "node_" + v.to_str()
+    n.prev = None
+    n.next = None
+    return n
+
+def build_and_check(n: int) -> int:
+    mut head = make_dnode(0)
+    mut cur = head
+    mut i = 1
+    while i < n:
+        mut nxt = make_dnode(i)
+        nxt.prev = Some(cur)
+        cur.next = Some(nxt)
+        cur = nxt
+        i = i + 1
+
+    # Walk backward from tail to head summing vals
+    mut total = 0
+    mut back: Option[DNode] = Some(cur)
+    while back.is_some():
+        mut nd = back.unwrap()
+        total = total + nd.val
+        back = nd.prev
+    return total
+
+def main():
+    mut s1 = build_and_check(50)
+    assert s1 == 1225
+    mut s2 = build_and_check(100)
+    assert s2 == 4950
+    print("cycle_doubly_linked_list: PASS")

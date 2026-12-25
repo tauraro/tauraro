@@ -23,11 +23,13 @@ pub const FILTER_BILINEAR = 2
 pub const FILTER_BICUBIC = 3
 pub const FILTER_LANCZOS = 4
 
-def _same(img: Image) -> Image: return _im_alloc(img.width, img.height)
+def _same(img: ref Image) -> Image: return _im_alloc(img.width, img.height)
 
 pub def copy_image(img: Image) -> Image:
     mut out = _same(img)
-    _tr_c_memcpy(out.pixels.data, img.pixels.data, img.width * img.height * 4)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        _tr_c_memcpy(out.pixels.data, img.pixels.data, img.width * img.height * 4)
     return out
 
 # A w x h image filled with one colour.
@@ -37,7 +39,7 @@ pub def solid(w: int, h: int, r: int, g: int, b: int, a: int) -> Image:
     return img
 
 # Paint every pixel of img with one colour (in place).
-pub def fill(img: Image, r: int, g: int, b: int, a: int):
+pub def fill(img: mut ref Image, r: int, g: int, b: int, a: int):
     mut n = img.width * img.height
     mut i = 0
     mut p: Pointer[char] = img.pixels.data
@@ -53,7 +55,9 @@ pub def fill(img: Image, r: int, g: int, b: int, a: int):
 pub def resize_image(img: Image, w: int, h: int, filter: int) -> Image:
     if w <= 0 or h <= 0 or img.width <= 0 or img.height <= 0: return _im_bad()
     mut out = _im_alloc(w, h)
-    trc_img_resize(img.pixels.data, img.width, img.height, out.pixels.data, w, h, filter)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_img_resize(img.pixels.data, img.width, img.height, out.pixels.data, w, h, filter)
     return out
 
 # Scale down (never up) to fit within max_w x max_h, keeping the aspect ratio.
@@ -79,7 +83,9 @@ pub def scale(img: Image, factor: float, filter: int) -> Image:
 # ── colour ──────────────────────────────────────────────────────────────────
 def _point(img: Image, op: int, p: float) -> Image:
     mut out = _same(img)
-    trc_img_point(op, img.pixels.data, img.width * img.height, out.pixels.data, p)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_img_point(op, img.pixels.data, img.width * img.height, out.pixels.data, p)
     return out
 
 pub def grayscale(img: Image) -> Image: return _point(img, 0, 0.0)
@@ -101,19 +107,25 @@ pub def posterize(img: Image, levels: int) -> Image: return _point(img, 9, level
 # ── filters ─────────────────────────────────────────────────────────────────
 pub def gaussian_blur(img: Image, sigma: float) -> Image:
     mut out = _same(img)
-    trc_img_blur(img.pixels.data, img.width, img.height, out.pixels.data, 0, sigma)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_img_blur(img.pixels.data, img.width, img.height, out.pixels.data, 0, sigma)
     return out
 
 pub def box_blur(img: Image, radius: int) -> Image:
     mut out = _same(img)
-    trc_img_blur(img.pixels.data, img.width, img.height, out.pixels.data, 1, radius as float)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_img_blur(img.pixels.data, img.width, img.height, out.pixels.data, 1, radius as float)
     return out
 
 # Unsharp mask: sharpen by `amount` (e.g. 1.0) with a Gaussian of `sigma`,
 # ignoring differences below `threshold` (0..255).
 pub def unsharp_mask(img: Image, sigma: float, amount: float, threshold: float) -> Image:
     mut out = _same(img)
-    trc_img_unsharp(img.pixels.data, img.width, img.height, out.pixels.data, sigma, amount, threshold)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_img_unsharp(img.pixels.data, img.width, img.height, out.pixels.data, sigma, amount, threshold)
     return out
 
 pub def sharpen(img: Image) -> Image: return unsharp_mask(img, 1.0, 1.0, 0.0)
@@ -121,7 +133,9 @@ pub def sharpen(img: Image) -> Image: return unsharp_mask(img, 1.0, 1.0, 0.0)
 # Sobel edge magnitude (grey image).
 pub def edges(img: Image) -> Image:
     mut out = _same(img)
-    trc_img_sobel(img.pixels.data, img.width, img.height, out.pixels.data)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_img_sobel(img.pixels.data, img.width, img.height, out.pixels.data)
     return out
 
 # Convolve RGB with a size x size kernel (row-major), then divide and add bias.
@@ -129,7 +143,9 @@ pub def convolve(img: Image, kernel: List[float], size: int, divisor: float, bia
     if size < 1 or size % 2 == 0 or len(kernel) != size * size: raise("convolve: kernel must be size x size with an odd size")
     mut out = _same(img)
     mut kp = kernel as Pointer[float]
-    trc_img_convolve(img.pixels.data, img.width, img.height, out.pixels.data, kp, size, divisor, bias)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_img_convolve(img.pixels.data, img.width, img.height, out.pixels.data, kp, size, divisor, bias)
     return out
 
 pub def emboss(img: Image) -> Image:
@@ -138,9 +154,11 @@ pub def emboss(img: Image) -> Image:
     return r.ok
 
 # ── geometry ────────────────────────────────────────────────────────────────
-def _geom(img: Image, op: int, w: int, h: int) -> Image:
+def _geom(img: ref Image, op: int, w: int, h: int) -> Image:
     mut out = _im_alloc(w, h)
-    trc_img_geom(op, img.pixels.data, img.width, img.height, out.pixels.data, 0, 0, 0, 0)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_img_geom(op, img.pixels.data, img.width, img.height, out.pixels.data, 0, 0, 0, 0)
     return out
 
 pub def flip_horizontal(img: Image) -> Image: return _geom(img, 0, img.width, img.height)
@@ -154,7 +172,9 @@ pub def transpose_image(img: Image) -> Image: return _geom(img, 5, img.height, i
 pub def crop(img: Image, x: int, y: int, w: int, h: int) throws str -> Image:
     if x < 0 or y < 0 or w <= 0 or h <= 0 or x + w > img.width or y + h > img.height: raise("crop: rectangle outside the image")
     mut out = _im_alloc(w, h)
-    trc_img_geom(6, img.pixels.data, img.width, img.height, out.pixels.data, x, y, w, h)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_img_geom(6, img.pixels.data, img.width, img.height, out.pixels.data, x, y, w, h)
     return out
 
 # Undo an EXIF orientation (1..8) so the image displays upright.
@@ -170,4 +190,6 @@ pub def apply_orientation(img: Image, orientation: int) -> Image:
 
 # Alpha-composite `top` onto `base` at (x, y) with an extra opacity (in place).
 pub def paste(base: Image, top: Image, x: int, y: int, opacity: float):
-    trc_img_blend(base.pixels.data, base.width, base.height, top.pixels.data, top.width, top.height, x, y, opacity)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_img_blend(base.pixels.data, base.width, base.height, top.pixels.data, top.width, top.height, x, y, opacity)

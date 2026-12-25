@@ -1,0 +1,44 @@
+# Concurrency corpus — Atomic[bool] and explicit memory orderings (roadmap 3.5). A writer publishes
+# a payload with a Release store of an Atomic[bool] flag; readers spin on an Acquire load and
+# then read the payload (message passing: the classic acquire/release pair). Orderings are a
+# trailing argument; calls without one stay SeqCst.
+from std.async.thread import Relaxed, Acquire, Release, AcqRel, SeqCst
+
+def writer(flag: Atomic[bool], data: Atomic[int]) -> void:
+    data.store(42, Relaxed)
+    flag.store(true, Release)
+
+def reader(flag: Atomic[bool], data: Atomic[int], bad: Atomic[int], hits: Atomic[int]) -> void:
+    while not flag.load(Acquire):
+        pass
+    if data.load(Relaxed) != 42:
+        bad.add(1, AcqRel)
+    hits.add(1, Relaxed)
+
+def counter(c: Atomic[int]) -> void:
+    mut i = 0
+    while i < 1000:
+        mut done = false
+        while not done:
+            mut cur = c.load(Relaxed)
+            done = c.cas(cur, cur + 1, AcqRel)
+        i = i + 1
+
+async def main():
+    mut flag: Atomic[bool] = Atomic.new(false)
+    mut data: Atomic[int] = Atomic.new(0)
+    mut bad: Atomic[int] = Atomic.new(0)
+    mut hits: Atomic[int] = Atomic.new(0)
+    mut c: Atomic[int] = Atomic.new(0)
+    task_group:
+        spawn reader(flag, data, bad, hits)
+        spawn reader(flag, data, bad, hits)
+        spawn writer(flag, data)
+        spawn counter(c)
+        spawn counter(c)
+        spawn counter(c)
+    mut old = flag.swap(false, SeqCst)
+    mut now = flag.load()
+    mut msg = "atomic_order_bool hits=" + hits.load().to_str() + " bad=" + bad.load().to_str() + " c=" + c.load().to_str()
+    if old and not now and hits.load() == 2 and bad.load() == 0 and c.load() == 3000: print("OK " + msg)
+    else: print("FAIL " + msg)

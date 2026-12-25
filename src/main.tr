@@ -9,9 +9,14 @@ from core.string import StringObj, StringBuilder
 from resolver import ModuleResolver
 from pjobs import pjobs_run, pjobs_workers, PendingShims
 from lexer import Lexer
-from parser import Parser, _nth_source_line
+from parser import Parser, _nth_source_line, _clip_line
+from explain import explain_code, explain_all_codes
+from lint import lint_config_new, lint_set, lint_list_text, run_lints, LINT_ALLOW, LINT_WARN, LINT_DENY
+from audit import AuditRow, audit_new_row, audit_scan_source, audit_json, audit_table, audit_collect_dir, audit_row_unsafe
 from diag import c_red, c_yellow, c_green, c_cyan, c_dim, c_bold, spaces, repeat_char, first_quoted, col_of, loc_file, loc_line
 from sema import Sema
+from infer import infer_return_types
+from racecheck import check_data_races, spawn_transfers, post_ctor_field_writes
 from ast import Decl
 from fmt import Formatter
 from doc import run_doc
@@ -22,16 +27,20 @@ from codegen.cpp_export import CppExporter
 from codegen.llvm import LlvmGenerator
 from codegen.native import NativeGenerator
 from codegen.gpu import GpuGenerator
-from mir import lower_program, dump_mir
+from mir import lower_program, dump_mir, compute_mir_summaries, perceus_program, dump_perceus
 from macros import expand_macros_tracked
 from hir import HirProgram
 
 extern "C":
     def _tr_is_windows() -> bool
     def _tr_is_macos_arm64() -> bool
+    def _tr_dir_exists(path: str) -> bool
+    def _tr_eprint(s: str)
     def _tr_file_delete(path: str) -> int
     def _tr_getenv(name: str) -> str
     def _tr_setenv(name: str, value: str) -> int   # set an env var for THIS process + its children (used to put bundled zig on PATH)
+    def _tr_set_ice_ctx(s: str)          # what the compiler is doing, for crash reports ([ICE])
+    def _tr_install_ice_handlers()       # turn compiler crashes (SIGSEGV, ...) into [ICE] reports
     def _tr_exe_dir() -> str   # absolute dir of the running compiler exe (OS-level; reliable even when invoked by bare name via PATH)
     def _tr_print_raw(s: str)  # print without trailing newline (for `tauraroc fmt` stdout output)
     # Stage 2: in-process LLVM `.ll` -> `.o` via libLLVM (runtime/tauraro_llvm.c). Returns 0 on
@@ -72,12 +81,13 @@ pub def gpu_blob_c(bin_path: str) -> str:
     return sb.to_owned()
 
 pub def print_version():
-    print("tauraroc v0.0.9")
+    print("tauraroc v0.1.0")
 
 pub def print_usage():
     print("Usage: tauraroc <file.tr> [options]")
-    print("       tauraroc fmt [-w] <file.tr>   Format source (stdout, or -w in place)")
-    print("       tauraroc lint <file.tr>       Analyze and report warnings/errors")
+    print("       tauraroc fmt [-w|--check] <file.tr>   Format source (stdout, -w in place, --check: exit 1 if it would change)")
+    print("       tauraroc lint <file.tr> [-A|-W|-D <lint>]   Check, then run the named lints (tauraroc lint --lints lists them)")
+    print("       tauraroc audit <file.tr|dir>... [--json] [--sites] [--std] [--forbid]   Count unsafe code per module (incl. dependencies)")
     print("       tauraroc doc <file|dir>... [-o DIR] [--html]   API docs (Markdown to stdout, or files in DIR)")
     print("       tauraroc cov <file.tr> [--lcov FILE] [--include-std]   Run with line coverage and report it")
     print("       tauraroc bindgen <hdr.h>      Generate FFI bindings from a C header (-o out.tr)")
@@ -85,9 +95,11 @@ pub def print_usage():
     print("       tauraroc bindgen <hdr> --pkg <name>  Auto-discover include/link flags via pkg-config")
     print("Options:")
     print("  --version         Print version and exit")
+    print("  --explain <CODE>  Explain a diagnostic code (e.g. --explain M-1) and exit")
     print("  --emit c          Emit generated C code to build/")
     print("  --emit ast        Emit AST representation and stop")
     print("  --emit mir        Emit MIR basic blocks and stop")
+    print("  --emit perceus    Emit Perceus dup/drop MIR + verify ownership invariants")
     print("  --run             Compile and immediately execute")
     print("  --check           Run semantic analysis only (no codegen)")
     print("  --verbose         Show all pipeline stages")
@@ -116,9 +128,15 @@ pub def print_usage():
     print("                    Or pass a raw LLVM triple (e.g. aarch64-linux-gnu)")
     print("  --wasm-memory <MB> Initial linear memory for a --target wasm turnkey link (default 64)")
     print("  --sysroot <path>  Override sysroot for the cross-compiler")
-    print("  --debug           Compile with ASAN and bounds-check assertions")
+    print("  --debug           Compile with ASAN and bounds-check assertions; implies --ub-oracle")
+    print("  --ub-oracle       Check each elided borrow's source at every read of the borrower, and raw")
+    print("                    pointer accesses against their alloc block (a violation aborts, naming the site)")
     print("  --coverage        Instrument for line coverage (gcov data mapped to .tr lines)")
-    print("  --strict          Treat alloc/dealloc outside 'unsafe:' as a hard error [U-1]")
+    print("  --strict          Opt-in proofs: borrows [B-*], regions [L-*], moves [M-*], no strong cycles [S-2];")
+    print("                    implies --checked-pointers ([U-1]/[P-1]/[P-2] are on in every build)")
+    print("  --allow-trusted=<module>  Honour that module's `# @trusted` pragma (std/ and compiler modules only by default) [U-2]")
+    print("  --audit-std               Check the root file as user code even when it is a std module (std strict-clean metric)")
+    print("  --checked-pointers  Range-check raw Pointer[T] offset/index against the alloc block in release builds (implied by --strict)")
     print("  --no-heap         Reject heap types (List/Dict/Set/heap class/dynamic str) [H-1] — structurally")
     print("                    zero-heap for bare metal; value-types/fixed-arrays/pointers/StrView only")
 
@@ -170,6 +188,192 @@ pub def detect_c_compiler() -> str:
     # gcc/clang is faster (zig cc compiles its libc from source on first use).
     if _tr_system("zig version >" + null_dev + " 2>&1") == 0: return "zig cc"
     return "gcc"
+
+# No usable C compiler: say so plainly (the generated C needs one) instead of failing later with a
+# shell "command not found" or an empty linker log.
+pub def require_c_compiler(cc: str):
+    mut null_dev = "/dev/null"
+    if _tr_is_windows(): null_dev = "nul"
+    if _tr_system(cc + " --version >" + null_dev + " 2>&1") == 0: return
+    print(c_red("error") + ": " + c_bold("[TC-1] no working C compiler was found (tried gcc, clang, cc and zig cc)."))
+    print("  " + c_green("= help") + ": install gcc or clang and make sure it is on PATH (Windows: MinGW-w64 or LLVM; macOS: xcode-select --install), or put a 'zig' next to tauraroc.")
+    _tr_exit(1)
+
+# True when a C-compiler / linker message describes a missing or unsuitable toolchain for the requested
+# target (no cross sysroot, a tool that cannot target this architecture, a missing driver) rather than a
+# problem in the user's program or a Tauraro bug.
+def toolchain_msg(msg: str) -> bool:
+    if _tr_str_contains(msg, "unknown argument") or _tr_str_contains(msg, "unsupported option") or _tr_str_contains(msg, "unsupported argument"): return true
+    if _tr_str_contains(msg, "unknown target") or _tr_str_contains(msg, "No available targets") or _tr_str_contains(msg, "unable to create target"): return true
+    if _tr_str_contains(msg, "unrecognised emulation") or _tr_str_contains(msg, "unrecognized emulation") or _tr_str_contains(msg, "unable to find"): return true
+    if _tr_str_contains(msg, "Permission denied") or _tr_str_contains(msg, "command not found") or _tr_str_contains(msg, "not found: zig"): return true
+    if _tr_str_contains(msg, "fatal error") and (_tr_str_contains(msg, "file not found") or _tr_str_contains(msg, "No such file or directory")):
+        if not _tr_str_contains(msg, "tauraro") and not _tr_str_contains(msg, "build/") and not _tr_str_contains(msg, ".tr"): return true
+    if _tr_str_contains(msg, "cannot find crt") or _tr_str_contains(msg, "cannot find -lgcc") or _tr_str_contains(msg, "cannot find -lc"): return true
+    return false
+
+def print_toolchain_error(msg: str):
+    mut m = msg
+    # Drop the tool's own "clang: error: " / ".../ld.bfd: " prefix: the diagnostic names the problem, not the tool.
+    mut ep = m.find("error: ")
+    if ep >= 0: m = m.slice(ep + 7, m.len())
+    mut lp = m.find("ld.bfd: ")
+    if lp >= 0: m = m.slice(lp + 8, m.len())
+    lp = m.find("ld.lld: ")
+    if lp >= 0: m = m.slice(lp + 8, m.len())
+    if m == "": m = "the C toolchain reported an error"
+    print(c_red("error") + ": " + c_bold("[TC-2] the C toolchain cannot build for this target: " + m))
+    print("  " + c_green("= help") + ": cross builds need a toolchain for the target: install `zig` (put it next to tauraroc or on PATH; it bundles a libc for every target), or a clang/gcc cross compiler with its sysroot (--sysroot <path>). Bare-metal links also need lld or arm-none-eabi-gcc / riscv64-unknown-elf-gcc.")
+    _tr_setenv("TAURARO_ICE_PRINTED", "1")
+
+# A turnkey cross/bare-metal step that needs `zig` (wasm, uefi): say so up front instead of letting the
+# shell print "zig: not found" / "Permission denied".
+pub def require_zig(what: str):
+    mut null_dev = "/dev/null"
+    if _tr_is_windows(): null_dev = "nul"
+    if _tr_system("zig version >" + null_dev + " 2>&1") == 0: return
+    print(c_red("error") + ": " + c_bold("[TC-2] " + what + " needs `zig`, which was not found."))
+    print("  " + c_green("= help") + ": install zig (https://ziglang.org/download) and put it on PATH, or place it next to tauraroc as zig/zig.")
+    _tr_setenv("TAURARO_ICE_PRINTED", "1")
+    _tr_exit(1)
+
+# A captured cross/bare-metal tool log failed: report the first real problem as a Tauraro diagnostic
+# (toolchain trouble, link error, or an internal-error for rejected C) instead of raw tool output.
+pub def report_tool_log(log_path: str, stage: str):
+    mut txt = ""
+    if file_exists(log_path): txt = read_file(log_path)
+    if _tr_getenv("TAURARO_SHOW_C_ERRORS") == "1":
+        print(txt)
+        return
+    mut lines = txt.split("\n")
+    mut li = 0
+    while li < lines.len:
+        mut tl = lines.get(li).trim()
+        if toolchain_msg(tl):
+            print_toolchain_error(tl)
+            return
+        li = li + 1
+    if _tr_str_contains(txt, "undefined reference") or _tr_str_contains(txt, "undefined symbol") or _tr_str_contains(txt, "multiple definition") or _tr_str_contains(txt, "cannot find -l"):
+        print_link_error(txt)
+        _tr_setenv("TAURARO_ICE_PRINTED", "1")
+    elif _tr_str_contains(txt, "linker command failed") and not _tr_str_contains(txt, ".tr:"):
+        print_toolchain_error("the linker failed for this target")
+    elif txt.trim().len() == 0:
+        print_toolchain_error("")
+    else:
+        print_ice(stage, txt)
+
+# Link-time failure: report the undefined / duplicate symbols or missing libraries as a Tauraro
+# diagnostic instead of the linker's own output (ld, lld, Apple ld and MSVC all phrase these differently).
+def print_link_error(log: str):
+    mut syms = Vec[str].init(8)
+    mut libs = Vec[str].init(2)
+    mut dups = Vec[str].init(2)
+    mut other = ""
+    mut lines = log.split("\n")
+    mut li = 0
+    while li < lines.len:
+        mut ln = lines.get(li)
+        mut p1 = ln.find("undefined reference to `")
+        if p1 >= 0:
+            mut rest = ln.slice(p1 + 24, ln.len())
+            mut q1 = rest.find("'")
+            if q1 > 0:
+                mut nm = rest.slice(0, q1)
+                if not syms.contains(nm): syms.push(nm)
+        mut p2 = ln.find("unresolved external symbol ")
+        if p2 >= 0:
+            mut rest2 = ln.slice(p2 + 27, ln.len()).trim()
+            mut q2 = rest2.find(" ")
+            if q2 > 0: rest2 = rest2.slice(0, q2)
+            q2 = rest2.find("(")
+            if q2 > 0: rest2 = rest2.slice(0, q2)
+            if not syms.contains(rest2): syms.push(rest2)
+        mut p3 = ln.find("undefined symbol: ")
+        if p3 >= 0:
+            mut rest3 = ln.slice(p3 + 18, ln.len()).trim()
+            if not syms.contains(rest3): syms.push(rest3)
+        if ln.trim().starts_with("\"_") and ln.contains("referenced from"):
+            mut t = ln.trim()
+            mut q4 = t.slice(1, t.len()).find("\"") + 1
+            if q4 > 2:
+                mut nm4 = t.slice(2, q4)
+                if not syms.contains(nm4): syms.push(nm4)
+        mut p5 = ln.find("cannot find -l")
+        if p5 >= 0:
+            mut nm5 = ln.slice(p5 + 14, ln.len()).trim()
+            mut c5 = nm5.find(":")
+            if c5 > 0: nm5 = nm5.slice(0, c5)
+            if not libs.contains(nm5): libs.push(nm5)
+        mut p6 = ln.find("library not found for -l")
+        if p6 >= 0:
+            mut nm6 = ln.slice(p6 + 24, ln.len()).trim()
+            if not libs.contains(nm6): libs.push(nm6)
+        mut p7 = ln.find("multiple definition of `")
+        if p7 >= 0:
+            mut rest7 = ln.slice(p7 + 24, ln.len())
+            mut q7 = rest7.find("'")
+            if q7 > 0 and not dups.contains(rest7.slice(0, q7)): dups.push(rest7.slice(0, q7))
+        mut p8 = ln.find("duplicate symbol ")
+        if p8 >= 0:
+            mut nm8 = ln.slice(p8 + 17, ln.len()).trim()
+            if nm8.starts_with("_"): nm8 = nm8.slice(1, nm8.len())
+            if not dups.contains(nm8): dups.push(nm8)
+        if other == "" and ln.trim().len() > 0 and (ln.contains("ld:") or ln.contains("error")) and not ln.contains("undefined") and not ln.contains("multiple definition"):
+            other = ln.trim()
+        li = li + 1
+    mut shown = 0
+    if syms.len > 0:
+        mut names = ""
+        mut si = 0
+        while si < syms.len and si < 8:
+            if si > 0: names = names + ", "
+            names = names + "'" + syms.get(si) + "'"
+            si = si + 1
+        if syms.len > 8: names = names + ", ... (" + str(syms.len) + " in all)"
+        print(c_red("error") + ": " + c_bold("[LNK-1] link failed: undefined symbol" + (if syms.len > 1: "s" else: "") + " " + names + "."))
+        if syms.contains("_stack_top") or syms.contains("_sidata") or syms.contains("_sdata"):
+            print("  " + c_green("= help") + ": these symbols come from the linker script of a bare-metal `@entry` program. FIX: build with an embedded target and --emit-ld <file.ld> (e.g. --freestanding --target embedded-arm --emit-ld app.ld) so the turnkey bare-metal link is used.")
+        else:
+            print("  " + c_green("= help") + ": a function declared with extern \"C\" (or used from a C shim) has no definition. FIX: pass the C file or library that defines it with --link <file.c|lib.a> (or -l<lib>), or remove the declaration if it is not needed.")
+        shown = 1
+    if dups.len > 0:
+        print(c_red("error") + ": " + c_bold("[LNK-2] link failed: symbol '" + dups.get(0) + "' is defined more than once."))
+        print("  " + c_green("= help") + ": FIX: the same function is defined in two linked files (or in a --link file and in Tauraro code); remove one definition or rename it.")
+        shown = 1
+    if libs.len > 0:
+        print(c_red("error") + ": " + c_bold("[LNK-3] link failed: library '" + libs.get(0) + "' was not found."))
+        print("  " + c_green("= help") + ": FIX: install the library (and its development files), or give its directory with -L<dir> / a full path with --link.")
+        shown = 1
+    if shown == 0:
+        mut msg = other
+        mut tci = 0
+        while tci < lines.len:
+            if toolchain_msg(lines.get(tci).trim()):
+                print_toolchain_error(lines.get(tci).trim())
+                return
+            tci = tci + 1
+        if _tr_str_contains(msg, "linker command failed"):
+            print_toolchain_error("the linker failed for this target")
+            return
+        if msg == "": msg = "the linker reported an error"
+        print(c_red("error") + ": " + c_bold("[LNK-4] link failed: " + msg))
+        print("  " + c_green("= help") + ": rerun with TAURARO_SHOW_C_ERRORS=1 to see the full linker output.")
+
+# Run a link command, capturing the linker's output; on failure print it as a Tauraro diagnostic.
+pub def run_link(cmd: str, exe_path: str, verbose: bool) -> int:
+    mut logp = exe_path + ".link.log"
+    mut rc = _tr_system(cmd + " >\"" + logp + "\" 2>&1")
+    if rc != 0:
+        mut txt = ""
+        if file_exists(logp): txt = read_file(logp)
+        if verbose or _tr_getenv("TAURARO_SHOW_C_ERRORS") == "1":
+            print(txt)
+        else:
+            print_link_error(txt)
+            _tr_setenv("TAURARO_ICE_PRINTED", "1")
+    delete_file(logp)
+    return rc
 
 # True when `cc` is Clang (clang or apple clang).  Used to gate Clang-only flags.
 pub def is_clang_compiler(cc: str) -> bool:
@@ -550,11 +754,11 @@ def uefi_zig_stub_frame(entry_name: str, has_heap_init: bool, heap_size_mb: int)
 pub def target_extra_flags(triple: str) -> str:
     # Bare-metal / freestanding: no OS, no libc
     if _tr_str_contains(triple, "none-eabi"):
-        return " -nostdlib -freestanding -ffreestanding -DTAURARO_NO_OS=1"
+        return " -nostdlib -ffreestanding -DTAURARO_NO_OS=1"
     if _tr_str_contains(triple, "none-elf"):
-        return " -nostdlib -freestanding -ffreestanding -DTAURARO_NO_OS=1"
+        return " -nostdlib -ffreestanding -DTAURARO_NO_OS=1"
     if _tr_str_contains(triple, "unknown-elf"):
-        return " -nostdlib -freestanding -ffreestanding -DTAURARO_NO_OS=1"
+        return " -nostdlib -ffreestanding -DTAURARO_NO_OS=1"
     # WebAssembly bare (no WASI): no OS services
     if _tr_str_contains(triple, "wasm32-unknown-unknown"):
         return " -nostdlib --no-standard-libraries -DTAURARO_WASM=1 -DTAURARO_NO_OS=1"
@@ -1120,6 +1324,7 @@ pub def compile_all_c(c_files: Vec[str], exe_path: str, inc_dir: str,
                       opt_level: str, verbose: bool, static_link: bool,
                       target: str, sysroot: str, debug_mode: bool) -> int:
     mut cc = detect_c_compiler()
+    if target == "": require_c_compiler(cc)
     mut triple = ""
     mut cross_flags = ""
     if target != "":
@@ -1143,18 +1348,18 @@ pub def compile_all_c(c_files: Vec[str], exe_path: str, inc_dir: str,
     # clang(-cl), or with plain gcc + this flag alone added, runs clean;
     # unmodified gcc -O2 without it crashes ~100% of the time under any
     # workload exercising more than a trivial amount of the runtime.
-    mut warn_flags = " -fno-strict-aliasing -Wno-string-compare -Wno-comment -Wno-attributes -Wno-unused-value"
+    mut warn_flags = " -fno-strict-aliasing -Wno-string-compare -w -Wno-comment -Wno-attributes -Wno-unused-value"
     # Clang-only: suppress warnings that are Clang-specific or have no GCC equivalent.
     if is_clang_compiler(cc):
         warn_flags = warn_flags + " -Wno-unknown-attributes -Wno-parentheses-equality"
     mut native_flags = ""
     if target == "" and opt_level == "3":
         native_flags = " -march=native -funroll-loops"
-    # -ftrapv: make signed integer overflow a runtime trap (defined behavior) instead of UB.
-    # Disabled at O3/Os where the user explicitly prioritises speed over safety checks.
-    mut overflow_flag = ""
-    if opt_level != "3" and opt_level != "s":
-        overflow_flag = " -ftrapv"
+    # Signed integer overflow is DEFINED: two's-complement wrap-around at every optimization level
+    # (-fwrapv), never C undefined behaviour the optimizer may exploit, and never a silent abort that
+    # depends on -O. (Previously -O0..-O2 used -ftrapv and -O3/-Os had neither, so the same program
+    # aborted in one build and was undefined in another.)
+    mut overflow_flag = " -fwrapv"
     mut cmd = cc + " -O" + opt_level + overflow_flag + static_flag + native_flags + cross_flags + warn_flags + " \"-I" + inc_dir + "\" -o \"" + exe_path + "\""
     mut i = 0
     while i < c_files.len:
@@ -1170,10 +1375,13 @@ pub def compile_all_c(c_files: Vec[str], exe_path: str, inc_dir: str,
         i = i + 1
     cmd = cmd + " -lm"
     if debug_mode:
-        cmd = cmd + " -fsanitize=address,undefined -g"
+        cmd = cmd + " -fsanitize=address,undefined -g -DTAURARO_DEBUG"
     # Windows OUTPUT: link Winsock2 when any networking module is present.
     # Target-gated so a Windows->Linux/wasm cross does not request ws2_32.
     if out_is_windows(target, triple):
+        # Windows' default 1 MB main-thread stack is 8x smaller than Linux/macOS; give the program
+        # (the compiler itself is a Tauraro program) the same headroom for deep recursion.
+        cmd = cmd + " -Wl,--stack,16777216"
         mut need_wsa: bool = false
         mut need_systre: bool = false
         mut need_psapi: bool = false
@@ -1205,7 +1413,7 @@ pub def compile_all_c(c_files: Vec[str], exe_path: str, inc_dir: str,
         if need_psapi:
             cmd = cmd + " -lpsapi"
     if verbose: print("  [CC] " + cmd)
-    return _tr_system(cmd)
+    return run_link(cmd, exe_path, verbose)
 
 # Map a generated C file path to its object-file path (foo.c -> foo.o).
 pub def obj_path_for(c_path: str) -> str:
@@ -1270,12 +1478,100 @@ pub def prepare_pch(cc: str, common: str, inc_dir: str, ncompile: int, target: s
     if verbose: print("  [PCH] built " + gch)
     return true
 
+# The C compiler rejected the C we generated. Report it as a Tauraro internal error, quoting only the
+# first C diagnostic, instead of dumping raw C compiler output on the user.
+def print_ice(cpath: str, log: str):
+    mut first = ""
+    mut lines = log.split("\n")
+    mut li = 0
+    while li < lines.len:
+        mut ln = lines.get(li)
+        if _tr_str_contains(ln, "error:") and first == "":
+            first = ln.trim()
+        li = li + 1
+    # `file.tr:LINE:COL: error: message` (the #line directives map C errors back to the source)
+    mut src_file = ""
+    mut src_line = 0
+    mut src_col = 0
+    mut msg = first
+    mut epos = first.find(": error: ")
+    if epos > 0:
+        msg = first.slice(epos + 9, first.len())
+        mut loc = first.slice(0, epos)
+        mut parts = loc.split(":")
+        if parts.len >= 2 and parts.get(0).ends_with(".tr"):
+            src_file = parts.get(0)
+            src_line = int(parts.get(1))
+            if parts.len >= 3: src_col = int(parts.get(2))
+    if src_file == "" and toolchain_msg(msg):
+        print_toolchain_error(msg)
+        return
+    if src_file == "":
+        print(c_red("error") + ": " + c_bold("[ICE] internal compiler error: " + c_msg_to_tauraro(msg)))
+        if first != "": print("  (in the C generated for '" + cpath + "')")
+        print("  " + c_green("= help") + ": this is a Tauraro bug - please report it with the program that triggered it (TAURARO_SHOW_C_ERRORS=1 shows the raw C compiler output).")
+        _tr_setenv("TAURARO_ICE_PRINTED", "1")
+        return
+    print(c_red("error") + ": " + c_bold("[C-1] " + c_msg_to_tauraro(msg)))
+    print("  " + c_cyan("-->") + " " + src_file + ":" + str(src_line))
+    if file_exists(src_file):
+        mut src_text = read_file(src_file)
+        mut want = src_line - 1
+        mut cur = 0
+        mut start = 0
+        mut ci = 0
+        while ci < src_text.len() and cur < want:
+            if src_text.slice(ci, ci + 1) == "\n":
+                cur = cur + 1
+                start = ci + 1
+            ci = ci + 1
+        if cur == want:
+            mut stop = start
+            while stop < src_text.len() and src_text.slice(stop, stop + 1) != "\n": stop = stop + 1
+            mut srcline = _clip_line(src_text.slice(start, stop), 0)
+            mut gnum = "   " + str(src_line) + " | "
+            print(c_dim(gnum) + srcline)
+            # The C compiler's column refers to the GENERATED C, not this source line, so underline the
+            # whole statement rather than guess at a token.
+            mut lead = 0
+            while lead < srcline.len() and srcline.slice(lead, lead + 1) == " ": lead = lead + 1
+            if srcline.len() > lead:
+                mut gbar = spaces(gnum.len() - 2) + "| "
+                print(c_dim(gbar) + spaces(lead) + c_red(repeat_char("^", srcline.len() - lead)))
+    print("  " + c_green("= help") + ": " + c_hint_for(msg))
+    print("  " + c_green("= note") + ": this was only noticed late, while generating code, so the message is less specific than usual. If the line is correct, please report a compiler bug (TAURARO_SHOW_C_ERRORS=1 shows the raw C diagnostic).")
+    _tr_setenv("TAURARO_ICE_PRINTED", "1")
+
+# Plain-words version of the most common C compiler complaints about generated code.
+def c_msg_to_tauraro(msg: str) -> str:
+    if msg == "": return "the generated C was rejected by the C compiler."
+    if _tr_str_contains(msg, "undeclared"): return "a name used here is not defined (or its type is unknown)."
+    if _tr_str_contains(msg, "implicit declaration of function"): return "a call to a function or method that does not exist."
+    if _tr_str_contains(msg, "has no member named"): return "access to a field or property that does not exist."
+    if _tr_str_contains(msg, "too many arguments") or _tr_str_contains(msg, "too few arguments"): return "a call with the wrong number of arguments."
+    if _tr_str_contains(msg, "incompatible type") or _tr_str_contains(msg, "incompatible pointer") or _tr_str_contains(msg, "makes pointer from integer") or _tr_str_contains(msg, "makes integer from pointer"): return "a value of the wrong type is used here."
+    if _tr_str_contains(msg, "invalid operands") or _tr_str_contains(msg, "wrong type argument") or _tr_str_contains(msg, "invalid type argument"): return "an operator or member access is applied to a value of the wrong type."
+    if _tr_str_contains(msg, "unknown type name"): return "a type is used here that is not defined."
+    return "the generated C was rejected (" + msg + ")."
+
+# One actionable hint per class of late failure, in the same voice as the regular `= help:` lines.
+def c_hint_for(msg: str) -> str:
+    if _tr_str_contains(msg, "undeclared"): return "check the spelling of the name and that it is declared (or imported) before this line."
+    if _tr_str_contains(msg, "implicit declaration of function"): return "check the spelling of the function or method, and that its type has such a method (or import the module that defines it)."
+    if _tr_str_contains(msg, "has no member named"): return "check the field name and the type of the value it is read from."
+    if _tr_str_contains(msg, "too many arguments") or _tr_str_contains(msg, "too few arguments"): return "compare the arguments with the function's definition: the count must match."
+    if _tr_str_contains(msg, "incompatible type") or _tr_str_contains(msg, "incompatible pointer") or _tr_str_contains(msg, "makes pointer from integer") or _tr_str_contains(msg, "makes integer from pointer"): return "compare each argument or assigned value with the declared type; convert explicitly (str(x), int(s), float(x)) if needed."
+    if _tr_str_contains(msg, "invalid operands") or _tr_str_contains(msg, "wrong type argument") or _tr_str_contains(msg, "invalid type argument"): return "check the types on both sides of the operator, or of the value you are reading a member from."
+    if _tr_str_contains(msg, "unknown type name"): return "check the spelling of the type, or import it."
+    return "check this line for a type or name mistake."
+
 pub def compile_all_c_incremental(c_files: Vec[str], needs: Vec[bool], exe_path: str, inc_dir: str,
                       link_paths: Vec[str], lib_flags: Vec[str],
                       opt_level: str, verbose: bool, static_link: bool,
                       target: str, sysroot: str, debug_mode: bool, build_shared: bool,
                       link_cxx: bool, use_lto: bool, coverage: bool, pend: PendingShims) -> int:
     mut cc = detect_c_compiler()
+    if target == "": require_c_compiler(cc)
     mut triple = ""
     mut cross_flags = ""
     if target != "":
@@ -1298,18 +1594,19 @@ pub def compile_all_c_incremental(c_files: Vec[str], needs: Vec[bool], exe_path:
     # clang(-cl), or with plain gcc + this flag alone added, runs clean;
     # unmodified gcc -O2 without it crashes ~100% of the time under any
     # workload exercising more than a trivial amount of the runtime.
-    mut warn_flags = " -fno-strict-aliasing -Wno-string-compare -Wno-comment -Wno-attributes -Wno-unused-value"
+    mut warn_flags = " -fno-strict-aliasing -Wno-string-compare -w -Wno-comment -Wno-attributes -Wno-unused-value"
     if is_clang_compiler(cc):
         warn_flags = warn_flags + " -Wno-unknown-attributes -Wno-parentheses-equality"
     mut native_flags = ""
     if target == "" and opt_level == "3":
         native_flags = " -march=native -funroll-loops"
-    mut overflow_flag = ""
-    if opt_level != "3" and opt_level != "s":
-        overflow_flag = " -ftrapv"
+    # Defined wrap-around at every optimization level (see the note in the single-step build).
+    # --debug keeps it too: wrap-around is the language semantics, so UBSan must not flag it.
+    mut overflow_flag = " -fwrapv"
     mut dbg = ""
     if debug_mode:
-        dbg = " -fsanitize=address,undefined -g"
+        dbg = " -fsanitize=address,undefined -g -DTAURARO_DEBUG"
+    if _tr_getenv("TAURARO_PTR_CHECK") == "1": dbg = dbg + " -DTAURARO_PTR_CHECK"
     # Coverage: gcov counters; the #line markers map them to .tr lines.
     if coverage:
         dbg = dbg + " --coverage -g"
@@ -1385,11 +1682,16 @@ pub def compile_all_c_incremental(c_files: Vec[str], needs: Vec[bool], exe_path:
             mut tpath = c_files.get(todo.get(ti))
             mut topath = obj_path_for(tpath)
             mut tlog = topath + ".log"
+            mut trc = rcs.get(nshim + ti)
             if file_exists(tlog):
                 mut ttxt = read_file(tlog)
-                if ttxt.len() > 0: print(ttxt)
+                if trc != 0 and _tr_getenv("TAURARO_SHOW_C_ERRORS") != "1" and not verbose:
+                    # The generated C was rejected: that is a compiler bug (or a construct sema
+                    # should have diagnosed), so don't hand the user raw C-compiler output.
+                    print_ice(tpath, ttxt)
+                elif ttxt.len() > 0:
+                    print(ttxt)
                 delete_file(tlog)
-            mut trc = rcs.get(nshim + ti)
             if trc == 0 and not file_exists(topath):
                 # Lost-rename race (see above): the compiler exited 0 but the object never
                 # landed. Retry once, serially, before treating it as a hard failure.
@@ -1398,7 +1700,7 @@ pub def compile_all_c_incremental(c_files: Vec[str], needs: Vec[bool], exe_path:
                     print(c_red("error") + ": compiling " + tpath + " reported success but " + topath + " was not written (lost atomic-rename race?)")
                     trc = 1
             if trc != 0:
-                print(c_red("error") + ": compiling " + tpath + " failed (exit code " + str(trc) + ")")
+                if _tr_getenv("TAURARO_ICE_PRINTED") != "1": print(c_red("error") + ": compiling " + tpath + " failed (exit code " + str(trc) + ")")
                 # A failed module's new .c is already on disk; drop its object so the next
                 # build does not mistake "same .c as last time" for "object up to date".
                 delete_file(topath)
@@ -1433,7 +1735,7 @@ pub def compile_all_c_incremental(c_files: Vec[str], needs: Vec[bool], exe_path:
         # (select/FD_ISSET on Windows). It is a standard system import library,
         # so always link it; -mconsole keeps console apps as console subsystem.
         # Gated on the TARGET, not the host — a Windows->Linux cross has no ws2_32.
-        cmd = cmd + " -lws2_32 -lbcrypt -mconsole"
+        cmd = cmd + " -lws2_32 -lbcrypt -mconsole -Wl,--stack,16777216"
         # std.regex on MinGW may need libsystre/libtre -- see mingw_regex_libs_link()'s
         # own comment (only added once a real test-link confirms they exist and are
         # needed, not just guessed from the .o filename); this is the
@@ -1453,7 +1755,7 @@ pub def compile_all_c_incremental(c_files: Vec[str], needs: Vec[bool], exe_path:
         if need_psapi2:
             cmd = cmd + " -lpsapi"
     if verbose: print("  [LINK] " + cmd)
-    return _tr_system(cmd)
+    return run_link(cmd, exe_path, verbose)
 
 # Incremental wasm32-freestanding compile + link (`--target wasm`, browser/JS-
 # embeddable modules). Kept SEPARATE from compile_all_c_incremental rather than
@@ -1481,10 +1783,11 @@ pub def compile_all_c_incremental(c_files: Vec[str], needs: Vec[bool], exe_path:
 #      LLVM on that one file, not the whole toolkit.
 pub def compile_wasm_incremental(c_files: Vec[str], needs: Vec[bool], exe_path: str, inc_dir: str,
                       opt_level: str, verbose: bool, memory_mb: int) -> int:
+    require_zig("--target wasm")
     mut cc = "zig cc -target wasm32-freestanding"
     # -fno-strict-aliasing: see the identical comment on the native/cross
     # compile_incremental warn_flags above - same generated C, same UB.
-    mut warn_flags = " -fno-strict-aliasing -Wno-string-compare -Wno-comment -Wno-attributes -Wno-unused-value -Wno-unknown-attributes -Wno-parentheses-equality"
+    mut warn_flags = " -fno-strict-aliasing -Wno-string-compare -w -Wno-comment -Wno-attributes -Wno-unused-value -Wno-unknown-attributes -Wno-parentheses-equality"
     # Same target_extra_flags("wasm32-unknown-unknown") flags the generic cross
     # path would apply, inlined here since this function bypasses that path.
     # -fno-sanitize=undefined: zig cc enables UBSan by default for freestanding
@@ -1508,11 +1811,13 @@ pub def compile_wasm_incremental(c_files: Vec[str], needs: Vec[bool], exe_path: 
         mut opath = obj_path_for(cpath)
         o_files.push(opath)
         if needs.get(i) or not file_exists(opath):
-            mut ccmd = cc + common + " -c \"" + cpath + "\" -o \"" + opath + "\""
+            mut wlog = opath + ".log"
+            mut ccmd = cc + common + " -c \"" + cpath + "\" -o \"" + opath + "\" 2>\"" + wlog + "\""
             if verbose: print("  [CC -c wasm] " + cpath)
             mut crc = _tr_system(ccmd)
+            if crc == 0: delete_file(wlog)
             if crc != 0:
-                print(c_red("error") + ": compiling " + cpath + " failed (exit code " + str(crc) + ")")
+                report_tool_log(wlog, cpath)
                 delete_file(opath)
                 mut rj = i + 1
                 while rj < c_files.len:
@@ -1544,7 +1849,11 @@ pub def compile_wasm_incremental(c_files: Vec[str], needs: Vec[bool], exe_path: 
         cmd = cmd + " \"" + o_files.get(i) + "\""
         i = i + 1
     if verbose: print("  [LINK wasm-ld] " + cmd)
-    return _tr_system(cmd)
+    mut wllog = exe_path + ".wasmld.log"
+    mut wlrc = _tr_system(cmd + " 2>\"" + wllog + "\"")
+    if wlrc != 0: report_tool_log(wllog, "the wasm link")
+    delete_file(wllog)
+    return wlrc
 
 pub def compile_c_to_exe(c_path: str, exe_path: str, opt_level: str, verbose: bool) -> int:
     mut cc = detect_c_compiler()
@@ -1562,7 +1871,7 @@ pub def compile_c_to_exe(c_path: str, exe_path: str, opt_level: str, verbose: bo
     # clang(-cl), or with plain gcc + this flag alone added, runs clean;
     # unmodified gcc -O2 without it crashes ~100% of the time under any
     # workload exercising more than a trivial amount of the runtime.
-    mut warn_flags = " -fno-strict-aliasing -Wno-string-compare -Wno-comment -Wno-attributes -Wno-unused-value"
+    mut warn_flags = " -fno-strict-aliasing -Wno-string-compare -w -Wno-comment -Wno-attributes -Wno-unused-value"
     if is_clang_compiler(cc):
         warn_flags = warn_flags + " -Wno-unknown-attributes -Wno-parentheses-equality"
     mut cmd = cc + " " + opt_flag + warn_flags + " \"-I" + out_dir + "\" -o \"" + exe_path + "\" \"" + c_path + "\" -lm"
@@ -1615,7 +1924,7 @@ pub def _print_diag(level: str, msg: str):
         if file_path.len() > 0:
             src = read_file(file_path)
         if src.len() > 0:
-            mut srcline = _nth_source_line(src, line_no)
+            mut srcline = _clip_line(_nth_source_line(src, line_no), 0)
             if srcline.len() > 0:
                 mut gnum = "   " + str(line_no) + " | "
                 mut gbar = spaces(gnum.len() - 2) + "| "
@@ -1670,7 +1979,7 @@ pub def cleanup_build(build_dir: str, all_c_files: Vec[str]):
 # --- `tauraroc fmt` -----------------------------------------------------------
 # Parse a single source file (no module resolution) and re-emit it in canonical
 # form, preserving comments. Prints to stdout, or rewrites the file with -w.
-pub def run_fmt(path0: str, write_in_place: bool):
+pub def run_fmt(path0: str, write_in_place: bool, check: bool):
     mut path = path0
     if not file_exists(path) and not str_ends_with_dot_tr(path):
         path = path + ".tr"
@@ -1690,20 +1999,176 @@ pub def run_fmt(path0: str, write_in_place: bool):
         print("error: " + parser.error_count.to_str() + " parse error(s); not formatting " + path)
         _tr_exit(1)
     mut f = Formatter.init(lexer.comment_lines, lexer.comment_texts, lexer.comment_trailing)
+    f.decl_lines = parser.decl_lines
     mut formatted = f.format_program(prog)
     if f.unsupported:
         print("error: " + path + " uses a construct the formatter does not yet support; leaving it unchanged")
         _tr_exit(1)
-    if write_in_place:
+    if check:
+        # `fmt --check`: exit 1 (and name the file) if formatting would change it.
+        if formatted != source:
+            print("would reformat " + path)
+            _tr_exit(1)
+    elif write_in_place:
         write_file(path, formatted)
         print("formatted " + path)
     else:
         # Avoid print()'s extra newline (formatted already ends in one).
         _tr_print_raw(formatted)
 
+# The module search path of a normal build (binary-relative std/packages, CWD packages/, TAURARO_PATH).
+pub def add_default_search_paths(resolver: ModuleResolver):
+    mut bin_dir = strip_trailing_sep_inline(_tr_exe_dir())
+    resolver.add_search_path(bin_dir)
+    resolver.add_search_path(bin_dir + "/std")
+    resolver.add_search_path(bin_dir + "/packages")
+    resolver.add_search_path(bin_dir + "/packages/sites")
+    resolver.add_search_path("packages")
+    resolver.add_search_path("packages/sites")
+    mut tauraro_path_env = _tr_getenv("TAURARO_PATH")
+    if tauraro_path_env != "":
+        mut ep_count = count_path_env_entries(tauraro_path_env)
+        mut epi = 0
+        while epi < ep_count:
+            resolver.add_search_path(get_path_env_entry(tauraro_path_env, epi))
+            epi = epi + 1
+
+# Kind of a loaded module for the audit report.
+pub def audit_kind_of(resolver: ModuleResolver, path: str, is_root: bool) -> str:
+    if is_root: return "root"
+    if resolver._path_is_lib(path): return "std"
+    if path.index_of("packages/") >= 0 or path.index_of("packages\\") >= 0: return "package"
+    if resolver._under_tauraro_dir(path, "src") or resolver._under_tauraro_dir(path, "tools"): return "compiler"
+    return "user"
+
+# `tauraroc audit <file.tr|dir>... [--json] [--sites] [--std] [--forbid] [-o FILE]`
+pub def run_audit_cmd(args: Vec[str]) -> int:
+    mut inputs = Vec[str].init(4)
+    mut as_json = false
+    mut with_sites = false
+    mut show_std = false
+    mut forbid = false
+    mut out_path = ""
+    mut k = 2
+    while k < args.len:
+        mut a = args.get(k)
+        if a == "--json": as_json = true
+        elif a == "--sites": with_sites = true
+        elif a == "--std": show_std = true
+        elif a == "--forbid": forbid = true
+        elif a == "-o" and k + 1 < args.len:
+            out_path = args.get(k + 1)
+            k = k + 1
+        elif not str_starts_with(a, "-"): inputs.push(a)
+        else:
+            print(c_red("error") + ": unknown audit option '" + a + "'")
+            return 2
+        k = k + 1
+    if inputs.len == 0:
+        print("error: audit requires a file or directory: tauraroc audit <file.tr|dir>... [--json] [--sites] [--std] [--forbid] [-o FILE]")
+        return 2
+    mut rows = Vec[AuditRow].init(64)
+    mut seen = Map[str, bool].init(64)
+    mut root_label = ""
+    mut ii = 0
+    while ii < inputs.len:
+        mut inp = inputs.get(ii)
+        if root_label != "": root_label = root_label + " "
+        root_label = root_label + inp
+        mut resolver = ModuleResolver.init()
+        if _tr_dir_exists(inp):
+            # A directory: every .tr file under it, each as its own module (no import resolution).
+            mut files = Vec[str].init(64)
+            audit_collect_dir(strip_trailing_sep_inline(inp), files)
+            mut fi = 0
+            while fi < files.len:
+                mut fp = files.get(fi)
+                if not seen.contains(fp):
+                    seen.insert(fp, true)
+                    mut src = read_file(fp)
+                    mut kind = audit_kind_of(resolver, fp, false)
+                    if kind == "root": kind = "user"
+                    mut trusted = resolver._path_is_lib(fp)
+                    mut rel = fp.slice(inp.len(), fp.len())
+                    while rel.starts_with("/"): rel = rel.slice(1, rel.len())
+                    if rel.ends_with(".tr"): rel = rel.slice(0, rel.len() - 3)
+                    mut row = audit_new_row(rel.replace("/", "."), fp, kind, trusted)
+                    audit_scan_source(row, src)
+                    if row.pragma and (trusted or resolver._under_tauraro_dir(fp, "src") or resolver._under_tauraro_dir(fp, "tools")): row.trusted = true
+                    rows.push(row)
+                fi = fi + 1
+        else:
+            mut path = inp
+            if not file_exists(path) and not str_ends_with_dot_tr(path): path = path + ".tr"
+            if not file_exists(path):
+                print(c_red("error") + ": cannot read " + inp + ": no such file or directory")
+                return 2
+            add_default_search_paths(resolver)
+            resolver.resolve_main(path)
+            mut ie_k = 0
+            while ie_k < resolver.import_errors.len:
+                _tr_eprint("warning: " + resolver.import_errors.get(ie_k))
+                ie_k = ie_k + 1
+            if resolver.parse_errors > 0:
+                print(c_red("error") + ": " + resolver.parse_errors.to_str() + " parse error(s); the audit needs a parsable program.")
+                return 2
+            mut li = 0
+            while li < resolver.loaded_paths.len:
+                mut fp = resolver.loaded_paths.get(li)
+                if not seen.contains(fp):
+                    seen.insert(fp, true)
+                    mut is_root = li == 0
+                    mut name = resolver.loaded_mods.get(li)
+                    if is_root:
+                        name = resolver.base_of_path(fp)
+                        if name.ends_with(".tr"): name = name.slice(0, name.len() - 3)
+                    mut row = audit_new_row(name, fp, audit_kind_of(resolver, fp, is_root), resolver.loaded_trusted.get(li))
+                    audit_scan_source(row, read_file(fp))
+                    rows.push(row)
+                li = li + 1
+        ii = ii + 1
+    mut text = ""
+    if as_json: text = audit_json(root_label, rows, with_sites)
+    else:
+        text = audit_table(root_label, rows, show_std)
+        if with_sites:
+            mut sb = StringBuilder.init(1024)
+            sb.append(text)
+            sb.append("\nSites:\n")
+            mut ri = 0
+            while ri < rows.len:
+                mut r = rows.get(ri)
+                if r.kind != "std" or show_std:
+                    mut si = 0
+                    while si < r.sites.len:
+                        sb.append("  " + r.sites.get(si) + "\n")
+                        si = si + 1
+                ri = ri + 1
+            text = sb.to_owned()
+            sb.free()
+    if out_path != "": write_file(out_path, text)
+    else: _tr_print_raw(text)
+    if forbid:
+        # --forbid: fail when any non-std module uses unsafe code or is trusted (cargo-geiger --forbid-only).
+        mut bad = 0
+        mut fi2 = 0
+        while fi2 < rows.len:
+            mut r = rows.get(fi2)
+            if r.kind != "std" and r.kind != "compiler" and (audit_row_unsafe(r) > 0 or r.trusted):
+                if bad == 0: print(c_red("error") + ": --forbid: unsafe code outside the standard library:")
+                mut tnote = ""
+                if r.trusted: tnote = " (trusted module)"
+                print("  " + r.path + ": " + audit_row_unsafe(r).to_str() + " unsafe site(s)" + tnote)
+                bad = bad + 1
+            fi2 = fi2 + 1
+        if bad > 0: return 1
+    return 0
+
 # --- Main entry point ---------------------------------------------------------
 
 pub def main(args: Vec[str]):
+    _tr_install_ice_handlers()
+    _tr_set_ice_ctx("starting up")
     # If a zig is bundled beside the compiler, put it on PATH first so every
     # `zig`/`zig cc` toolchain lookup (host fallback + all cross targets) finds it —
     # making tauraro a self-contained toolchain with no external downloads.
@@ -1717,11 +2182,31 @@ pub def main(args: Vec[str]):
         print_version()
         _tr_exit(0)
 
+    # `tauraroc --explain <CODE>`: print the reference entry for a diagnostic code
+    # (the table is generated from docs/lang/19_compiler_errors.md, see src/explain.tr).
+    if args.len >= 2 and args.get(1) == "--explain":
+        if args.len < 3:
+            print("usage: tauraroc --explain <CODE>   e.g. tauraroc --explain M-1")
+            print("codes: " + explain_all_codes())
+            _tr_exit(1)
+        mut want = args.get(2).trim().upper()
+        if want.starts_with("[") and want.ends_with("]") and want.len() > 2:
+            want = want.slice(1, want.len() - 1)
+        mut text = explain_code(want)
+        if text == "":
+            print("error: no diagnostic code '" + args.get(2) + "'.")
+            print("codes: " + explain_all_codes())
+            _tr_exit(1)
+        print(text)
+        _tr_exit(0)
+
     # Subcommands: `tauraroc fmt [-w] <file>`, `tauraroc lint <file>`, `tauraroc bindgen <hdr>`.
     mut subcmd = ""
     if args.len >= 2:
         mut a1 = args.get(1)
-        if a1 == "fmt" or a1 == "lint" or a1 == "bindgen" or a1 == "doc" or a1 == "cov": subcmd = a1
+        if a1 == "fmt" or a1 == "lint" or a1 == "bindgen" or a1 == "doc" or a1 == "cov" or a1 == "audit": subcmd = a1
+    if subcmd == "audit":
+        _tr_exit(run_audit_cmd(args))
     if subcmd == "bindgen":
         # tauraroc bindgen <header.h> [-o out.tr] [--cc <compiler>] [-h cpp]  -> FFI bindings.
         # Default binds a C header; `-h cpp` binds a C++ header (auto-generates a C++->C shim
@@ -1803,18 +2288,20 @@ pub def main(args: Vec[str]):
         _tr_exit(run_doc(doc_inputs, doc_out, doc_html))
     if subcmd == "fmt":
         mut write_in_place = false
+        mut fmt_check = false
         mut fpath = ""
         mut fk = 2
         while fk < args.len:
             mut fa = args.get(fk)
             if fa == "-w" or fa == "--write": write_in_place = true
+            elif fa == "--check": fmt_check = true
             elif not str_starts_with(fa, "-"):
                 if fpath == "": fpath = fa
             fk = fk + 1
         if fpath == "":
-            print("error: fmt requires a file: tauraroc fmt [-w] <file.tr>")
+            print("error: fmt requires a file: tauraroc fmt [-w | --check] <file.tr>")
             _tr_exit(1)
-        run_fmt(fpath, write_in_place)
+        run_fmt(fpath, write_in_place, fmt_check)
         _tr_exit(0)
 
     mut input_path  = ""
@@ -1839,6 +2326,7 @@ pub def main(args: Vec[str]):
     mut debug_mode  = false              # --debug         : ASAN + assertions
     mut prof_mode   = false              # --prof          : auto-wrap main() with CPU sampling start/stop, dump a flat profile to stderr on exit
     mut strict_mode = false              # --strict        : alloc outside unsafe -> hard error
+    mut ub_oracle   = false              # --ub-oracle     : run-time check of every elided borrow (implied by --debug)
     mut no_elide    = false              # --no-elide      : disable zero-copy borrow elision -> pure ARC (differential-soundness oracle)
     mut no_heap     = false              # --no-heap       : reject heap-allocating types (List/Dict/Set/heap class/dynamic str) -> structurally zero-heap for bare metal
     mut tier_define = ""                 # --freestanding=>TAURARO_KERNEL (no libc), --no-std=>TAURARO_NO_OS (no OS); auto-emitted so the bare-metal build needs no hand-passed -D
@@ -1849,14 +2337,20 @@ pub def main(args: Vec[str]):
     mut cov_mode    = false              # --coverage / `tauraroc cov`: gcov instrumentation with #line mapping to .tr
     mut cov_lcov    = ""                 # --lcov <file>: also write an LCOV tracefile (cov)
     mut cov_std     = false              # --include-std: report std/ modules too (cov)
+    mut audit_std = false                 # --audit-std: check the root file as user code even if it is a std module (scripts/std_strict_metric.sh)
+    mut allow_trusted = Vec[str].init(0)  # --allow-trusted=<module>: honour that module's `# @trusted` pragma (printed in the build summary)
 
     # `tauraroc lint <file>` runs resolution + semantic analysis and reports
     # warnings/errors without producing an executable (like --check, but framed
     # as linting). Skip the leading "lint" token in the arg scan below.
     mut i = 1
+    mut lint_cfg = lint_config_new()
     if subcmd == "lint":
         check_only = true
         i = 2
+        if args.len == 3 and args.get(2) == "--lints":
+            _tr_print_raw(lint_list_text())
+            _tr_exit(0)
     if subcmd == "cov":
         cov_mode = true
         run_after = true
@@ -1870,6 +2364,29 @@ pub def main(args: Vec[str]):
             run_after = true
         elif arg == "--check":
             check_only = true
+        elif subcmd == "lint" and (arg == "-A" or arg == "-W" or arg == "-D" or str_starts_with(arg, "--allow=") or str_starts_with(arg, "--warn=") or str_starts_with(arg, "--deny=")):
+            mut lname = ""
+            mut llvl = LINT_WARN
+            if arg == "-A" or arg == "-W" or arg == "-D":
+                if i + 1 >= args.len:
+                    print(c_red("error") + ": " + arg + " needs a lint name (tauraroc lint --lints lists them)")
+                    _tr_exit(2)
+                i = i + 1
+                lname = args.get(i)
+                if arg == "-A": llvl = LINT_ALLOW
+                elif arg == "-D": llvl = LINT_DENY
+            else:
+                mut eq = arg.index_of("=")
+                lname = arg.slice(eq + 1, arg.len())
+                if str_starts_with(arg, "--allow="): llvl = LINT_ALLOW
+                elif str_starts_with(arg, "--deny="): llvl = LINT_DENY
+            mut lparts = lname.split(",")
+            mut lp = 0
+            while lp < lparts.len:
+                if not lint_set(lint_cfg, lparts.get(lp).trim(), llvl):
+                    print(c_red("error") + ": unknown lint '" + lparts.get(lp).trim() + "' (tauraroc lint --lints lists them)")
+                    _tr_exit(2)
+                lp = lp + 1
         elif arg == "--verbose":
             verbose = true
         elif arg == "--emit" and i + 1 < args.len:
@@ -1895,6 +2412,10 @@ pub def main(args: Vec[str]):
             out_dir = args.get(i)             # drop the executable in this directory
         elif arg == "--link" and i + 1 < args.len:
             i = i + 1
+            if not file_exists(args.get(i)):
+                print(c_red("error") + ": " + c_bold("[LNK-5] --link file '" + args.get(i) + "' does not exist."))
+                print("  " + c_green("= help") + ": check the path (relative paths are resolved from the current directory); --link takes a C/C++ source file, an object file or a static library.")
+                _tr_exit(1)
             link_paths.push(args.get(i))
         elif arg == "-l" and i + 1 < args.len:
             i = i + 1
@@ -1927,8 +2448,23 @@ pub def main(args: Vec[str]):
             prof_mode = true
         elif arg == "--strict":
             strict_mode = true
+            # --strict also range-checks raw Pointer[T] offset/index against the alloc block (see --checked-pointers).
+            _tr_setenv("TAURARO_PTR_CHECK", "1")
+        elif arg == "--checked-pointers":
+            # Release-build raw-pointer bounds checks: alloc[T](n) blocks are recorded in a table and every
+            # Pointer offset/index is range-checked (trap with a diagnostic). Opt-in; ~hash lookup per access.
+            _tr_setenv("TAURARO_PTR_CHECK", "1")
         elif arg == "--no-elide":
             no_elide = true
+        elif arg == "--ub-oracle":
+            ub_oracle = true
+        elif str_starts_with(arg, "--allow-trusted="):
+            allow_trusted.push(arg.slice(16, arg.len()))
+        elif arg == "--allow-trusted" and i + 1 < args.len:
+            i = i + 1
+            allow_trusted.push(args.get(i))
+        elif arg == "--audit-std":
+            audit_std = true
         elif arg == "--no-auto-cpp":
             no_auto_cpp = true
         elif arg == "--export-cpp":
@@ -2001,7 +2537,35 @@ pub def main(args: Vec[str]):
         while epi < ep_count:
             resolver.add_search_path(get_path_env_entry(tauraro_path_env, epi))
             epi = epi + 1
+    mut at_k = 0
+    while at_k < allow_trusted.len:
+        resolver.allow_trusted.push(allow_trusted.get(at_k))
+        resolver.allow_used.push(false)
+        at_k = at_k + 1
+    resolver.audit_root = audit_std
     mut prog = resolver.resolve_main(input_path)
+    resolver.check_imported_symbols()
+    # Build summary of the trust boundary: every module trusted on the command line is named, and an
+    # ignored user `# @trusted` pragma is a warning (the module keeps the raw-pointer checks).
+    mut tn_k = 0
+    while tn_k < resolver.trust_notes.len:
+        print(c_cyan("note") + ": " + resolver.trust_notes.get(tn_k))
+        tn_k = tn_k + 1
+    mut tw_k = 0
+    while tw_k < resolver.trust_warnings.len:
+        _print_diag("warning", resolver.trust_warnings.get(tw_k))
+        tw_k = tw_k + 1
+    mut tu_k = 0
+    while tu_k < resolver.allow_trusted.len:
+        if not resolver.allow_used.get(tu_k): _print_diag("warning", "[U-2] --allow-trusted=" + resolver.allow_trusted.get(tu_k) + " names no loaded module that carries a `# @trusted` pragma; it has no effect.\n      FIX: use the dotted module path as written in the import (or the root file's name), and add `# @trusted` near the top of that module.")
+        tu_k = tu_k + 1
+    if resolver.import_errors.len > 0 and resolver.parse_errors == 0:
+        mut ie = 0
+        while ie < resolver.import_errors.len:
+            _print_diag("error", resolver.import_errors.get(ie))
+            ie = ie + 1
+        print(c_red("error") + ": " + resolver.import_errors.len.to_str() + " import error(s); aborting compilation.")
+        _tr_exit(1)
     # Parser errors are fatal: a malformed parse cannot be safely compiled.
     if resolver.parse_errors > 0:
         print(c_red("error") + ": " + resolver.parse_errors.to_str() + " parse error(s); aborting compilation.")
@@ -2030,7 +2594,50 @@ pub def main(args: Vec[str]):
     # zero-heap guarantee honest (see [H-1] in sema.check_no_heap / the ETuple case).
     sema.heap_boxes_tuples = (backend != "c")
     sema.current_file = input_path   # track source file for error messages
+    mut pg_k = 0
+    while pg_k < resolver.pub_globals.len:
+        sema.priv_pub_globals.insert(resolver.pub_globals.get(pg_k), true)
+        pg_k = pg_k + 1
+    # Which file each declaration came from, so an error inside an imported module names that module's
+    # file (the declarations of every module are merged into one program).
+    if resolver.all_decl_modules.len == prog.decls.len:
+        mut df_k = 0
+        while df_k < prog.decls.len:
+            mut df_file = input_path
+            mut df_mod = resolver.all_decl_modules.get(df_k)
+            if df_mod != "":
+                mut df_mi = 0
+                while df_mi < resolver.mod_dot_paths.len:
+                    if resolver.mod_dot_paths.get(df_mi) == df_mod and df_mi < resolver.mod_file_paths.len: df_file = resolver.mod_file_paths.get(df_mi)
+                    df_mi = df_mi + 1
+            sema.decl_files.push(df_file)
+            df_k = df_k + 1
+    _tr_set_ice_ctx("type-checking " + input_path)
+    mut infer_msgs = infer_return_types(prog, sema.decl_files, strict_mode, no_heap, backend != "c", input_path)
+    mut infer_mi = 0
+    while infer_mi < infer_msgs.len:
+        sema.errors.push(infer_msgs.get(infer_mi))
+        infer_mi = infer_mi + 1
+    mut race_msgs = check_data_races(prog, sema.decl_files, input_path, strict_mode)
+    mut race_mi = 0
+    while race_mi < race_msgs.len:
+        mut race_m = race_msgs.get(race_mi)
+        if race_m.len() > 2 and race_m.slice(0, 2) == "W|": sema.warnings.push(race_m.slice(2, race_m.len()))
+        else: sema.errors.push(race_m)
+        race_mi = race_mi + 1
+    sema.transfers = spawn_transfers(prog, sema.decl_files, input_path, false)
+    sema.disc_transfers = spawn_transfers(prog, sema.decl_files, input_path, true)
+    sema.post_writes = post_ctor_field_writes(prog, sema.decl_files, input_path)
     mut hir = sema.analyze(prog)
+    mut ng_i = 0
+    while ng_i < sema.none_read_names.len:
+        if not sema.assigned_names.contains(sema.none_read_names.get(ng_i)): sema.errors.push(sema.none_read_msgs.get(ng_i))
+        ng_i = ng_i + 1
+    mut na_i = 0
+    while na_i < sema.none_arith_names.len:
+        if not sema.real_assigned.contains(sema.none_arith_names.get(na_i)): sema.errors.push(sema.none_arith_msgs.get(na_i))
+        na_i = na_i + 1
+    _tr_set_ice_ctx("generating C for " + input_path)
 
     if sema.warnings.len > 0:
         mut wk = 0
@@ -2045,13 +2652,90 @@ pub def main(args: Vec[str]):
             k = k + 1
         _tr_exit(1)
 
+    if subcmd == "lint":
+        mut linter = run_lints(input_path, lint_cfg, prog)
+        mut lo = 0
+        while lo < linter.out.len:
+            mut lm = linter.out.get(lo)
+            mut bar = lm.index_of("|")
+            _print_diag(lm.slice(0, bar), lm.slice(bar + 1, lm.len()))
+            lo = lo + 1
+        if linter.deny_count > 0:
+            print(c_red("error") + ": lint failed: " + linter.deny_count.to_str() + " denied lint finding(s), " + linter.warn_count.to_str() + " warning(s).")
+            _tr_exit(1)
+        if linter.warn_count > 0: print("Lint passed with " + linter.warn_count.to_str() + " warning(s).")
+        else: print("Lint passed: no findings.")
+        return
+
     if check_only:
         print("Check passed: no errors found.")
         return
 
+    # [N-12] A call to a `_tr_*` runtime intrinsic that the runtime does not define (a misspelt name) would only
+    # fail in the C compiler. Checked against the runtime header shipped next to the compiler, when present.
+    if sema.tr_calls.len > 0 and not check_only:
+        mut rt_hdr_path = _tr_exe_dir() + "/runtime/tauraro_rt.h"
+        if file_exists(rt_hdr_path):
+            mut rt_hdr = read_file(rt_hdr_path)
+            mut rt_bad = false
+            mut rtc = 0
+            while rtc < sema.tr_calls.len:
+                if not rt_hdr.contains(sema.tr_calls.get(rtc)):
+                    _print_diag("error", sema.tr_call_where.get(rtc) + ": [N-12] '" + sema.tr_calls.get(rtc) + "' is not a function of the Tauraro runtime and is not declared by any `extern def`.\n      FIX: check the spelling; runtime intrinsics are listed in runtime/tauraro_rt.h, other C functions need an `extern def` declaration.")
+                    rt_bad = true
+                rtc = rtc + 1
+            if rt_bad: _tr_exit(1)
+
+    # [N-10] An executable needs an entry point. Libraries (--lib), freestanding / no-std tiers,
+    # cross targets and the non-executable emit modes legitimately have no `main`.
+    if emit_mode == "exe" and not lib_mode and not export_cpp and tier_define == "" and target == "" and not sema.fn_defs.contains("main"):
+        _print_diag("error", "[N-10] The program has no `main` function, so there is nothing to run.\n      FIX: add `def main():` to your program (use --lib to build a library of `export def`s, or --check to only check the code).")
+        _tr_exit(1)
+
+    # [TIER-1] --freestanding has no libc allocator: the runtime needs the four allocator hooks
+    # (@allocator/@free/@realloc/@calloc) or macros supplied from the command line / a header.
+    if emit_mode == "exe" and tier_define == "TAURARO_KERNEL":
+        mut hooks_seen = 0
+        mut hfi = 0
+        while hfi < hir.functions.len:
+            mut hff = hir.functions.get(hfi)
+            mut hdi = 0
+            while hdi < hff.decorators.len:
+                mut hdn = hff.decorators.get(hdi).name
+                if hdn == "allocator" or hdn == "free" or hdn == "realloc" or hdn == "calloc": hooks_seen = hooks_seen + 1
+                if hdn == "allocator" or hdn == "free" or hdn == "realloc" or hdn == "calloc":
+                    mut want_params = 1
+                    if hdn == "realloc" or hdn == "calloc": want_params = 2
+                    mut ret_nm = hff.ret_ty.name
+                    mut ret_void = ret_nm == "" or ret_nm == "void" or ret_nm == "None"
+                    if hff.params.len != want_params or (hdn != "free" and ret_void):
+                        mut want_sig = "(n: usize) -> Pointer[u8]"
+                        if hdn == "free": want_sig = "(p: Pointer[u8])"
+                        if hdn == "realloc": want_sig = "(p: Pointer[u8], n: usize) -> Pointer[u8]"
+                        if hdn == "calloc": want_sig = "(n: usize, sz: usize) -> Pointer[u8]"
+                        _print_diag("error", "[TIER-2] the @" + hdn + " hook '" + hff.name + "' has the wrong signature (needs " + want_params.to_str() + " parameter(s)" + (if hdn != "free": " and a pointer return type" else: "") + ").\n      FIX: declare it as `def " + hff.name + want_sig + ":`.")
+                        _tr_exit(1)
+                hdi = hdi + 1
+            hfi = hfi + 1
+        mut hdr_given = false
+        mut hai = 0
+        while hai < args.len:
+            if _tr_str_contains(args.get(hai), "TAURARO_ALLOC") or str_starts_with(args.get(hai), "-include"): hdr_given = true
+            hai = hai + 1
+        if hooks_seen < 4 and not hdr_given:
+            _print_diag("error", "[TIER-1] --freestanding needs an allocator: the program defines " + str(hooks_seen) + " of the 4 allocator hooks.\n      FIX: mark one function each with @allocator, @free, @realloc and @calloc (see examples/freestanding/mps2_pure.tr), or pass the TAURARO_ALLOC/FREE/REALLOC/CALLOC macros with -D / -include.")
+            _tr_exit(1)
+
     if emit_mode == "mir":
         mut mir_prog = lower_program(hir)
         print(dump_mir(mir_prog))
+        return
+
+    if emit_mode == "perceus":
+        mut mir_prog = lower_program(hir)
+        mut msum = compute_mir_summaries(mir_prog)
+        mut pprog = perceus_program(mir_prog, msum)
+        print(dump_perceus(pprog))
         return
 
     if emit_mode == "gpu":
@@ -2307,7 +2991,8 @@ pub def main(args: Vec[str]):
     mut c_gen  = CGenerator.init()
     # --debug: emit `#line N "src.tr"` directives so GCC/GDB diagnostics and
     # backtraces map generated C back to the original Tauraro source.
-    c_gen.emit_line_info = debug_mode or cov_mode
+    # Always emit #line directives: a C error then points at the .tr line it came from instead of build/main.c.
+    c_gen.emit_line_info = true
     # --prof: auto-wrap the compiled program's main() with CPU sampling
     # start/stop and a flat profile dump to stderr on exit -- lets `tauraroc
     # --run --prof foo.tr` or a `tauraroc foo.tr -o foo --prof` build profile
@@ -2319,7 +3004,14 @@ pub def main(args: Vec[str]):
     # differential-soundness oracle: an elided build and a --no-elide build must
     # produce identical observable output; any divergence is an unsound elision.
     c_gen.no_elide = no_elide
+    # --debug / --ub-oracle: the UB oracle checks THM-ELISION at run time (every read of an elided
+    # borrow verifies its source is still live and unmodified) and range/provenance-checks raw pointers.
+    c_gen.ub_oracle = debug_mode or ub_oracle
     c_gen.tier_define = tier_define
+    # --debug / --strict: integer + - * overflow panics, like Rust's debug builds (release keeps the
+    # defined two's-complement wrap; wrapping_* / saturating_* / checked_* state an intended wrap).
+    c_gen.overflow_trap = debug_mode or strict_mode
+    c_gen.debug_leaks = debug_mode
     # Bare-metal boot architecture: a RISC-V cross target selects the RISC-V @entry
     # boot glue + linker script; everything else defaults to Cortex-M.
     if _tr_str_contains(target, "riscv"):
@@ -2357,6 +3049,8 @@ pub def main(args: Vec[str]):
     mut flags_sig = "opt=" + opt_level + ";tgt=" + target
     if static_link: flags_sig = flags_sig + ";static"
     if debug_mode:  flags_sig = flags_sig + ";debug"
+    if ub_oracle:   flags_sig = flags_sig + ";ubo"
+    if _tr_getenv("TAURARO_PTR_CHECK") == "1": flags_sig = flags_sig + ";ptrchk"
     if cov_mode:    flags_sig = flags_sig + ";cov"
     if sysroot != "": flags_sig = flags_sig + ";sysroot=" + sysroot
     mut flags_path = build_dir + ".build_flags"
@@ -2421,7 +3115,12 @@ pub def main(args: Vec[str]):
         if not force_all:
             if file_exists(c_path):
                 if read_file(c_path) == mod_c: mod_changed = false
-        if mod_changed: write_file(c_path, mod_c)
+        if mod_changed:
+            write_file(c_path, mod_c)
+            # The cached object no longer matches this C: drop it now, so a build that
+            # stops before compiling (`--emit c`, a failed compile) can never leave a
+            # stale .o that a later build would reuse for the identical C text.
+            delete_file(obj_path_for(c_path))
         all_c_files.push(c_path)
         needs_recompile.push(mod_changed)
         mi = mi + 1
@@ -2480,7 +3179,9 @@ pub def main(args: Vec[str]):
     if not force_all:
         if file_exists(main_c_path):
             if read_file(main_c_path) == main_c: main_changed = false
-    if main_changed: write_file(main_c_path, main_c)
+    if main_changed:
+        write_file(main_c_path, main_c)
+        delete_file(obj_path_for(main_c_path))   # see the per-module note above
     all_c_files.push(main_c_path)
     needs_recompile.push(main_changed)
 
@@ -2610,8 +3311,7 @@ pub def main(args: Vec[str]):
         if _tr_system(bm_cmd) == 0:
             print("Bare-metal ELF written to: " + bm_elf)
             return
-        print(c_red("error") + ": bare-metal link failed (see build/bare_link.log)")
-        print("       need a freestanding toolchain — the bundled zig, or arm-none-eabi / riscv64 gcc.")
+        report_tool_log("build/bare_link.log", "the bare-metal link")
         _tr_exit(1)
 
     # -- Turnkey UEFI link (--target uefi-x64 --freestanding builds) ----------
@@ -2642,6 +3342,7 @@ pub def main(args: Vec[str]):
             print("       tauraro_ui_render(fb, width, height, pitch) -> void, called once.")
             _tr_exit(1)
         mut uefi_has_heap_init = hir_has_export_fn(hir, "tauraro_heap_init")
+        require_zig("--target uefi-x64")
 
         mut uefi_stub_path = build_dir + "_tr_uefi_stub.zig"
         mut uefi_stub_src = ""
@@ -2684,8 +3385,7 @@ pub def main(args: Vec[str]):
             print("  entry: " + uefi_entry)
             print("  place it at EFI/BOOT/BOOTX64.EFI on a FAT ESP (USB/qemu OVMF) to boot it")
             return
-        print(c_red("error") + ": uefi link failed (see build/uefi_link.log)")
-        print("       needs the bundled zig (ships with the compiler SDK) on PATH.")
+        report_tool_log("build/uefi_link.log", "the uefi link")
         _tr_exit(1)
 
     # Zero-cost C++ interop: auto-discover `# tauraro-cpp-*` pragmas in the imported
@@ -2748,7 +3448,7 @@ pub def main(args: Vec[str]):
     else:
         rc = compile_all_c_incremental(all_c_files, needs_recompile, exe_path, build_dir, link_paths, lib_flags, opt_level, verbose, static_link, target, sysroot, debug_mode, lib_mode, has_cpp, use_lto, cov_mode, pend_shims)
     if rc != 0:
-        print(c_red("error") + ": compilation failed (exit code " + str(rc) + ")")
+        if _tr_getenv("TAURARO_ICE_PRINTED") != "1": print(c_red("error") + ": compilation failed (exit code " + str(rc) + ")")
         _tr_exit(rc)
 
     if verbose: print("Done: " + exe_path)

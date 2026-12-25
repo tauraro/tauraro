@@ -1,0 +1,42 @@
+# tests/regression/generic_global_del.tr
+# A generic class's methods (its `__del__` included) may read and assign main-module globals even
+# when the program imports std: the mono bodies live in the shared header compiled into every
+# module, so the globals are declared there first, and a global named like a std function
+# (`count`) is the variable, not that function. Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+from std.collections.lru import LruCache
+
+pub class Tracked[T]:
+    pub v: T
+
+extend Tracked[T]:
+    pub def init(v: T) -> Tracked[T]:
+        mut t = Tracked[T]()
+        t.v = v
+        return t
+    pub def get(self) -> T:
+        names.append("get")
+        return self.v
+    pub def __del__(self):
+        dlog.append("del")
+        count = count + 1
+
+mut dlog: List[str] = []
+mut names: List[str] = []
+mut count = 0
+
+def use_one() -> int:
+    mut a = Tracked[str].init("x" + str(1))
+    mut b = Tracked[int].init(4)
+    return a.get().len() + b.get()
+
+def main():
+    mut t = TestRunner.init("generic_global_del")
+    t.assert_eq_int(use_one(), 6, "methods read the payload")
+    t.assert_eq_int(len(names), 2, "a method appended to a main-module global")
+    t.assert_eq_int(count, 2, "__del__ assigned a main-module global")
+    t.assert_eq_int(len(dlog), 2, "__del__ ran for both instances")
+    mut c = LruCache[str, int].init(2)
+    c.put("a", 1)
+    t.assert_eq_int(c.len(), 1, "std generic class alongside")
+    t.summary()

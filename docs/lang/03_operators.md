@@ -31,11 +31,14 @@ result is truncated toward zero, not rounded.
 7 / 2       # 3
 ```
 
-The `//` operator is an alias for integer division, mirroring Python semantics for readability:
+The `//` operator is an alias for `/` on integers (it truncates toward zero; it does **not** floor like Python's `//` for negative operands):
 
 ```python
 10 // 3     # 3  — explicit integer division
 ```
+
+`%` also works on floats (`7.5 % 2.0` is `1.5`) and, like integer `%`, the result takes the
+sign of the dividend (`-7.5 % 2.0` is `-1.5`) - it is C's `fmod`, not Python's floored modulo.
 
 To get a float result, cast at least one operand before dividing:
 ```python
@@ -57,9 +60,34 @@ The `%` operator's sign follows the dividend (left operand), identical to C beha
 **Exponentiation:**
 
 ```python
-x = 2 ** 10    # 1024 — integer exponentiation
-y = 2.0 ** 0.5 # square root via exponentiation
+x = 2 ** 10     # 1024 — exact integer exponentiation (wraps on overflow like `*`)
+y = 2.0 ** 0.5  # 1.414… — a float operand gives a float
+z = 2 ** 3 ** 2 # 512 — right associative, as in Python
+n = -2 ** 2     # -4 — `**` binds tighter than a unary minus on its left
+h = 2 ** -1     # 0.5 — an integer base with a negative *literal* exponent is a float
+x **= 3         # augmented form
 ```
+
+Same as Python, except that the result type is fixed at compile time: `int ** int` is an `int`,
+so a negative exponent that is not a literal (`2 ** k` with `k = -1`) panics at run time with
+`negative exponent in integer power`; write `2.0 ** k` to get a float. A class can overload `**`
+with `__pow__`.
+
+**Integer overflow:** in a default (release) build `+`, `-` and `*` on integers wrap around in
+two's complement (defined behaviour, never C undefined behaviour), so `9223372036854775807 + 1`
+is `-9223372036854775808`, and `250 + 10` stored into a `u8` is `4`. Under `--debug` and `--strict` the same
+operations **panic** with `integer overflow`, like Rust's debug builds. Say which behaviour you
+want with the explicit methods, which act in the receiver's own type in every build mode:
+
+```python
+a: u8 = 250
+a.wrapping_add(10)      # 4    (also wrapping_sub / wrapping_mul)
+a.saturating_add(10)    # 255  (also saturating_sub / saturating_mul; clamps to the type's range)
+a.checked_add(10)       # Option.None on overflow, else Option.Some(result)
+```
+
+std/core code (hashes, PRNGs) keeps its wrap-around arithmetic in every mode. Integer division
+and remainder by zero panic in every build and on every target, freestanding tiers included.
 
 ### Common Mistakes
 
@@ -198,6 +226,8 @@ a ^ b     # bitwise XOR
 ~a        # bitwise NOT (complement)
 a << n    # left shift by n bits
 a >> n    # right shift by n bits (arithmetic on signed, logical on unsigned)
+# The shift count is masked to the operand width (63 for 64-bit, 31 for narrower types), so a
+# count >= the width or a negative count is defined (never C undefined behaviour): 1 << 64 == 1.
 ```
 
 ```python
@@ -445,9 +475,9 @@ operators.
 | Level | Operators | Associativity |
 |-------|-----------|---------------|
 | 1 (highest) | `()` grouping, `.` field access, `[]` index, function call | left |
-| 2 | Unary: `-`, `not`, `~` | right |
-| 3 | `as` (cast) | left |
-| 4 | `**` (power) | right |
+| 2 | `**` (power; the exponent may carry a sign: `2 ** -1`) | right |
+| 3 | Unary: `-`, `not`, `~` (so `-2 ** 2` is `-4`) | right |
+| 4 | `as` (cast) | left |
 | 5 | `*`, `/`, `//`, `%` | left |
 | 6 | `+`, `-` | left |
 | 7 | `<<`, `>>` | left |

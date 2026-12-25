@@ -1,0 +1,6 @@
+# EXPECT: [M-1]
+# Building a tuple moves its non-Copy parts.
+def main():
+    mut s = [1, 2]
+    mut t = (s, 1)
+    print(s)

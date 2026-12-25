@@ -1,0 +1,13 @@
+# EXPECT: [E-5]
+# G-43: a scalar bound by a nested `match` payload pattern has its payload's type, so assigning it
+# to a variable of another type is a diagnostic, not a C compiler error.
+def main():
+    a = Option.Some(Option.Some(5))
+    match a:
+        case Option.Some(o):
+            match o:
+                case Option.Some(v):
+                    x: str = v
+                    print(x)
+                case _: print("none")
+        case _: print("none")

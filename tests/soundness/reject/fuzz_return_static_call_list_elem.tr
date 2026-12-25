@@ -1,0 +1,9 @@
+# EXPECT: [E-5]
+# Returning `Str.split_keep_empty(..)` (a Vec[str]) from a function declared `-> Vec[int]` reached C ([C-1]).
+from std.string.str import Str
+
+def fields(line: str) -> Vec[int]:
+    return Str.split_keep_empty(line, "|")
+
+def main():
+    print(len(fields("a|b")))

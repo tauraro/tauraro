@@ -239,7 +239,7 @@ extend Diff:
 
     # Emit one hunk (ops[lo..hi] inclusive) with a `@@ -x,y +a,b @@` header
     # followed by its ` `/`-`/`+` prefixed lines.
-    pub def _emit_hunk(sb: StringBuilder, ops: List[DiffOp], a_line: Vec[int], b_line: Vec[int], lo: int, hi: int):
+    pub def _emit_hunk(sb: mut ref StringBuilder, ops: ref List[DiffOp], a_line: ref Vec[int], b_line: ref Vec[int], lo: int, hi: int):
         mut a_count = 0
         mut b_count = 0
         mut k = lo

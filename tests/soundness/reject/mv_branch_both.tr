@@ -1,0 +1,12 @@
+# EXPECT: [M-1]
+# Moved on both branches of an if, then used.
+def take(s: List[int]):
+    print(s)
+def main():
+    mut s = [1, 2]
+    mut c = len(s) > 0
+    if c:
+        take(s)
+    else:
+        take(s)
+    print(s)

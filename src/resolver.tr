@@ -14,6 +14,9 @@
 # contributes all of its declarations.
 
 from std.core.io import read_file, file_exists
+
+extern "C":
+    def _tr_file_size(path: str) -> int
 from core.vec import Vec
 from core.map import Map
 from core.string import StringObj, StringBuilder
@@ -23,6 +26,7 @@ from token import Token
 from ast import Program, Decl, FunctionDef, ClassDef, EnumDef, InterfaceDef, ImportItem
 
 extern "C":
+    def _tr_set_ice_ctx(s: str)
     def _tr_dir_exists(path: str) -> bool
     def _tr_opendir(path: str) -> Pointer[void]
     def _tr_readdir(handle: Pointer[void]) -> str
@@ -67,6 +71,22 @@ pub class ModuleResolver:
     # Unity build merges every module into one flat namespace, so a later module's
     # private helper with the same name would silently resolve to the first one's.
     pub fn_owner:         Map[str, str]
+    pub import_errors:    Vec[str]   # "file:line: [N-7] ..." for unresolved imports
+    pub pending_syms:     Vec[str]   # "file|line|module|name" for `from m import name`, checked once everything is loaded
+    pub last_found:       bool       # set by resolve_module_path
+    # `# @trusted` is honoured only for std/ and the compiler's own sources, or for a module named by
+    # `--allow-trusted=<module>` (reported in trust_notes); elsewhere it is ignored with a warning.
+    pub allow_trusted:    Vec[str]
+    pub audit_root:       bool       # --audit-std: check the ROOT file as user code even when it is a std module (std strict-clean metric, roadmap 2.7)
+    pub allow_used:       Vec[bool]
+    pub trust_notes:      Vec[str]
+    pub trust_warnings:   Vec[str]
+    pub root_cache:       Map[str, bool]
+    pub pub_globals:      Vec[str]   # "file|name" of every `pub` module-level variable
+    # Every file loaded, in load order, with its dotted module name and trust (for `tauraroc audit`).
+    pub loaded_paths:     Vec[str]
+    pub loaded_mods:      Vec[str]
+    pub loaded_trusted:   Vec[bool]
 
 extend ModuleResolver:
     pub def init() -> ModuleResolver:
@@ -80,6 +100,19 @@ extend ModuleResolver:
         r.current_mod      = ""
         r.parse_errors     = 0
         r.fn_owner         = Map[str, str].init(256)
+        r.import_errors    = Vec[str].init(0)
+        r.pending_syms     = Vec[str].init(0)
+        r.last_found       = true
+        r.allow_trusted    = Vec[str].init(0)
+        r.audit_root       = false
+        r.allow_used       = Vec[bool].init(0)
+        r.trust_notes      = Vec[str].init(0)
+        r.trust_warnings   = Vec[str].init(0)
+        r.root_cache       = Map[str, bool].init(8)
+        r.pub_globals      = Vec[str].init(8)
+        r.loaded_paths     = Vec[str].init(32)
+        r.loaded_mods      = Vec[str].init(32)
+        r.loaded_trusted   = Vec[bool].init(32)
         r.search_paths.push(".")
         r.search_paths.push("tauraro")
         r.search_paths.push("..")
@@ -201,6 +234,146 @@ extend ModuleResolver:
             i = i + 1
         return p
 
+    # 1-based line of the `import`/`from` statement naming mod_path (0 if not found).
+    pub def _import_line(self, source: str, mod_path: str) -> int:
+        mut n = source.len()
+        mut start = 0
+        mut line_no = 1
+        mut i = 0
+        while i <= n:
+            if i == n or source.slice(i, i + 1) == "\n":
+                mut l = source.slice(start, i).trim()
+                if (l.starts_with("import ") or l.starts_with("from ")) and l.index_of(mod_path) >= 0: return line_no
+                start = i + 1
+                line_no = line_no + 1
+            i = i + 1
+        return 0
+
+    # Names declared anywhere in the loaded program (functions, types, globals, externs, aliases).
+    pub def _program_declares(self, name: str) -> bool:
+        mut k = 0
+        while k < self.all_decls.len:
+            match self.all_decls.get(k).read():
+                case Decl.DFunction(f):
+                    if f.name == name: return true
+                case Decl.DClass(c):
+                    if c.name == name: return true
+                case Decl.DActor(c):
+                    if c.name == name: return true
+                case Decl.DEnum(e):
+                    if e.name == name: return true
+                case Decl.DInterface(i):
+                    if i.name == name: return true
+                case Decl.DTypeAlias(an, _):
+                    if an == name: return true
+                case Decl.DDecoratorDef(f):
+                    if f.name == name: return true
+                case Decl.DExtern(_, fns):
+                    mut ei = 0
+                    while ei < fns.len:
+                        if fns.get(ei).name == name: return true
+                        ei = ei + 1
+                case Decl.DTopLevelStmt(gs):
+                    match gs.read():
+                        case Stmt.SLet(gn, _, _, _, _, _, _):
+                            if gn == name: return true
+                        case _: pass
+                case _: pass
+            k = k + 1
+        return false
+
+    # Names the compiler itself provides (builtin types), importable by convention from std modules.
+    pub def _import_builtin_word(self, n: str) -> bool:
+        if n == "int" or n == "float" or n == "bool" or n == "char" or n == "str" or n == "List" or n == "Vec" or n == "Dict" or n == "Map" or n == "Set" or n == "Option" or n == "Result" or n == "Tuple" or n == "Array" or n == "Pointer": return true
+        if n == "Shared" or n == "Weak" or n == "Chan" or n == "Channel" or n == "Atomic" or n == "Mutex" or n == "RwLock" or n == "Thread" or n == "ThreadPool" or n == "ThreadLocal" or n == "StringBuilder" or n == "StringObj" or n == "Bytes" or n == "String" or n == "Any" or n == "Future" or n == "Task" or n == "AsyncTask" or n == "AsyncPool": return true
+        return false
+
+    # Visibility of `name` among the declarations of module `mod`: 1 public (or not privacy-checked),
+    # 0 declared there only without `pub`, -1 not declared there.
+    pub def _import_visibility(self, mod: str, name: str) -> int:
+        mut mfile = ""
+        mut mi = 0
+        while mi < self.mod_dot_paths.len:
+            if self.mod_dot_paths.get(mi) == mod and mi < self.mod_file_paths.len: mfile = self.mod_file_paths.get(mi)
+            mi = mi + 1
+        mut res = 0 - 1
+        mut k = 0
+        while k < self.all_decls.len and k < self.all_decl_modules.len:
+            if self.all_decl_modules.get(k) == mod:
+                mut hit = 0 - 1
+                match self.all_decls.get(k).read():
+                    case Decl.DFunction(f):
+                        if f.name == name:
+                            hit = 0
+                            if f.is_public: hit = 1
+                    case Decl.DClass(c):
+                        if c.name == name:
+                            hit = 0
+                            if c.is_public: hit = 1
+                    case Decl.DActor(c2):
+                        if c2.name == name:
+                            hit = 0
+                            if c2.is_public: hit = 1
+                    case Decl.DEnum(e):
+                        if e.name == name:
+                            hit = 0
+                            if e.is_public: hit = 1
+                    case Decl.DInterface(it):
+                        if it.name == name:
+                            hit = 0
+                            if it.is_public: hit = 1
+                    case Decl.DDecoratorDef(df):
+                        if df.name == name:
+                            hit = 0
+                            if df.is_public: hit = 1
+                    case Decl.DTypeAlias(an, _):
+                        if an == name: hit = 1
+                    case Decl.DExtern(_, efs):
+                        mut ei = 0
+                        while ei < efs.len:
+                            if efs.get(ei).name == name: hit = 1
+                            ei = ei + 1
+                    case Decl.DTopLevelStmt(gs):
+                        match gs.read():
+                            case Stmt.SLet(gn, _, _, _, _, _, _):
+                                if gn == name:
+                                    hit = 0
+                                    if mfile == "" or self._has_str(self.pub_globals, mfile + "|" + gn): hit = 1
+                            case _: pass
+                    case _: pass
+                if hit == 1: return 1
+                if hit == 0: res = 0
+            k = k + 1
+        return res
+
+    pub def _has_str(self, v: Vec[str], s: str) -> bool:
+        mut i = 0
+        while i < v.len:
+            if v.get(i) == s: return true
+            i = i + 1
+        return false
+
+    # [N-7] `from m import name` where `name` is declared nowhere in the loaded program.
+    # [V-1] `from m import name` where `name` is one of m's private (non-`pub`) declarations.
+    pub def check_imported_symbols(self):
+        mut k = 0
+        while k < self.pending_syms.len:
+            mut parts = self.pending_syms.get(k).split("|")
+            if parts.len == 4:
+                mut nm = parts.get(3)
+                if nm != "*" and nm != "" and self._import_visibility(parts.get(2), nm) == 0:
+                    self.import_errors.push(parts.get(0) + ":" + parts.get(1) + ": [V-1] '" + nm + "' is private to module '" + parts.get(2) + "': it is declared without `pub`, so it cannot be imported.\n      FIX: add `pub` to its declaration if it is part of '" + parts.get(2) + "''s API, or use one of the module's public names instead.")
+                if nm != "*" and nm != "" and not self._import_builtin_word(nm) and not self._program_declares(nm):
+                    mut sub = parts.get(2).replace(".", "/") + "/" + nm
+                    mut found_sub = false
+                    mut si = 0
+                    while si < self.search_paths.len:
+                        if file_exists(self.search_paths.get(si) + "/" + sub + ".tr") or file_exists(self.search_paths.get(si) + "/" + sub + "/mod.tr"): found_sub = true
+                        si = si + 1
+                    if not found_sub:
+                        self.import_errors.push(parts.get(0) + ":" + parts.get(1) + ": [N-7] Module '" + parts.get(2) + "' has no symbol '" + nm + "'.\n      FIX: check the spelling of '" + nm + "', or the module it is imported from.")
+            k = k + 1
+
     # Resolve a file from disk.
     # is_root = true  -> include all declarations (the user's entry file)
     # is_root = false -> include only pub declarations (imported dependency)
@@ -225,22 +398,49 @@ extend ModuleResolver:
                 source = read_file(path + ".tr")
             if source == "": return
 
+        # A NUL byte would silently cut the source short for the lexer.
+        mut nul_p = source as Pointer[char]
+        mut nul_n = source.len()
+        mut nul_at = -1
+        mut nul_i = 0
+        while nul_i < nul_n:
+            if nul_p.offset(nul_i).read() as int == 0:
+                nul_at = nul_i
+                break
+            nul_i = nul_i + 1
+        if nul_at < 0 and _tr_file_size(path) > nul_n + 0 and _tr_file_size(path) > 0 and nul_n < _tr_file_size(path):
+            nul_at = nul_n
+        if nul_at >= 0:
+            self.parse_errors = self.parse_errors + 1
+            print("error: [LEX-1] " + path + " contains a NUL byte (offset " + nul_at.to_str() + "); source files must be text.")
+            print("  = help: remove the stray NUL (0x00) byte - it would silently truncate the rest of the file.")
+            return
+
         # A module is TRUSTED (audited unsafe core, exempt from the default raw-pointer
         # check [P-2]) if it is std/core library code OR carries the `# @trusted` module
         # pragma near the top (the compiler's own systems modules use this — like Rust's
         # `unsafe` internals in std). User modules are NOT trusted → their raw pointer
         # derefs need `unsafe:`.
-        mut file_trusted = self._path_is_lib(path) or self._source_is_trusted(source)
+        mut file_trusted = self._path_is_lib(path) or self._trust_pragma_honoured(path, source)
+        if is_root and self.audit_root: file_trusted = false
+        self.loaded_paths.push(path)
+        self.loaded_mods.push(self.current_mod)
+        self.loaded_trusted.push(file_trusted)
 
+        _tr_set_ice_ctx("parsing " + path)
         mut lexer   = Lexer.init(source)
         mut tokens  = lexer.tokenize()
-        self._dedupe_private_fns(tokens, path, is_root, self._source_is_trusted(source))
+        self._dedupe_private_fns(tokens, path, is_root, file_trusted)
         mut parser  = Parser.init(tokens, lexer.token_lines)
         parser.current_file = path
         parser.cols = lexer.token_cols
         parser.src_text = source
         mut prog    = parser.parse_program()
         self.parse_errors = self.parse_errors + parser.error_count
+        mut pgi = 0
+        while pgi < parser.pub_globals.len:
+            self.pub_globals.push(path + "|" + parser.pub_globals.get(pgi))
+            pgi = pgi + 1
 
         # Scan declarations: load imported modules first, then collect decls.
         mut i = 0
@@ -249,8 +449,17 @@ extend ModuleResolver:
             match decl_ptr.read():
                 case Decl.DImport(mod_path, alias):
                     self.resolve_module_path(mod_path)
+                    if not self.last_found:
+                        self.import_errors.push(path + ":" + self._import_line(source, mod_path).to_str() + ": [N-7] Module '" + mod_path + "' was not found.\n      FIX: check the module path (dots for directories), or add its directory to TAURARO_PATH.")
                 case Decl.DFromImport(mod_path, items):
                     self.resolve_module_path(mod_path)
+                    if not self.last_found:
+                        self.import_errors.push(path + ":" + self._import_line(source, mod_path).to_str() + ": [N-7] Module '" + mod_path + "' was not found.\n      FIX: check the module path (dots for directories), or add its directory to TAURARO_PATH.")
+                    else:
+                        mut ii = 0
+                        while ii < items.len:
+                            self.pending_syms.push(path + "|" + self._import_line(source, mod_path).to_str() + "|" + mod_path + "|" + items.get(ii).name)
+                            ii = ii + 1
                 case _:
                     # Always collect ALL declarations from a module - including private
                     # helpers (def without pub). Private functions are only called within
@@ -358,8 +567,73 @@ extend ModuleResolver:
 
     # True when `path` is under the trusted standard library (std/ or the bootstrap
     # core/ stdlib) — those modules are the audited unsafe core, exempt from [P-2].
+    # Only a directory named `std` of a real Tauraro tree (its parent holds runtime/tauraro_rt.h, as in
+    # the repo and the SDK layout) counts: a user directory that merely contains "std/" or "core/" in
+    # its name is not the audited library.
     pub def _path_is_lib(self, path: str) -> bool:
-        return self._contains(path, "std/") or self._contains(path, "std\\") or self._contains(path, "core/") or self._contains(path, "core\\")
+        return self._under_tauraro_dir(path, "std")
+
+    # True when an ancestor directory of `path` is named `seg` and its parent is a Tauraro tree.
+    pub def _under_tauraro_dir(self, path: str, seg: str) -> bool:
+        mut n = path.len()
+        mut start = 0
+        mut i = 0
+        while i < n:
+            mut c = path.char_at(i)
+            if c == 47 or c == 92:
+                if i > start and path.slice(start, i) == seg:
+                    mut parent = "."
+                    if start > 0: parent = path.slice(0, start - 1)
+                    if self._is_tauraro_root(parent): return true
+                start = i + 1
+            i = i + 1
+        return false
+
+    pub def _is_tauraro_root(self, dir: str) -> bool:
+        if self.root_cache.contains(dir): return self.root_cache.get(dir)
+        mut ok = file_exists(dir + "/runtime/tauraro_rt.h")
+        self.root_cache.insert(dir, ok)
+        return ok
+
+    # Does this module's `# @trusted` pragma take effect? Only for the standard library and the
+    # compiler's own sources (src/, tools/ of a Tauraro tree), or when the build names the module with
+    # `--allow-trusted=<module>`. A user module's pragma is ignored (with a warning), so it keeps the
+    # raw-pointer rule [P-2] and the --strict checks.
+    pub def _trust_pragma_honoured(self, path: str, source: str) -> bool:
+        if not self._source_is_trusted(source): return false
+        if self._path_is_lib(path) or self._under_tauraro_dir(path, "src") or self._under_tauraro_dir(path, "tools"): return true
+        mut base = self.base_of_path(path)
+        if base.ends_with(".tr"): base = base.slice(0, base.len() - 3)
+        mut noext = path
+        if noext.ends_with(".tr"): noext = noext.slice(0, noext.len() - 3)
+        mut ai = 0
+        while ai < self.allow_trusted.len:
+            mut want = self.allow_trusted.get(ai)
+            if want == path or want == noext or (self.current_mod != "" and want == self.current_mod) or (self.current_mod == "" and want == base):
+                self.allow_used.set(ai, true)
+                self.trust_notes.push("module '" + want + "' (" + path + ") is trusted by --allow-trusted: its raw-pointer code is exempt from [P-2] and from the --strict checks.")
+                return true
+            ai = ai + 1
+        mut tl = self._line_of(source, "@trusted")
+        self.trust_warnings.push(path + ":" + tl.to_str() + ": [U-2] the `# @trusted` pragma of this module is ignored: only the standard library and the compiler's own modules may declare themselves trusted, so its raw-pointer code is still checked ([P-2], and the --strict checks).\n      FIX: put raw-pointer operations in `unsafe:` blocks, or vouch for the module explicitly with `--allow-trusted=" + self._mod_label(path) + "`.")
+        return false
+
+    pub def _mod_label(self, path: str) -> str:
+        if self.current_mod != "": return self.current_mod
+        mut base = self.base_of_path(path)
+        if base.ends_with(".tr"): base = base.slice(0, base.len() - 3)
+        return base
+
+    # 1-based line of the first occurrence of `needle` in `source` (1 if absent).
+    pub def _line_of(self, source: str, needle: str) -> int:
+        mut at = source.index_of(needle)
+        if at < 0: return 1
+        mut ln = 1
+        mut i = 0
+        while i < at:
+            if source.char_at(i) == 10: ln = ln + 1
+            i = i + 1
+        return ln
 
     # True if the module source carries the `# @trusted` pragma near the top.
     pub def _source_is_trusted(self, source: str) -> bool:
@@ -448,6 +722,7 @@ extend ModuleResolver:
                     self.mod_dot_paths.push(mod_path)
                     self.mod_file_paths.push(pkg_path)
                 self.current_mod = saved_mod
+                self.last_found = true
                 return
  
             # 2. Single-file module: <base>/<dir>.tr
@@ -459,6 +734,7 @@ extend ModuleResolver:
                     self.mod_dot_paths.push(mod_path)
                     self.mod_file_paths.push(flat_path)
                 self.current_mod = saved_mod
+                self.last_found = true
                 return
 
             # 3. taupkg package layout (no mod.tr): <base>/<dir>/src/<pkg>.tr,
@@ -481,10 +757,12 @@ extend ModuleResolver:
                     self.mod_dot_paths.push(mod_path)
                     self.mod_file_paths.push(pkg_src_path)
                 self.current_mod = saved_mod
+                self.last_found = true
                 return
 
             sidx = sidx + 1
 
         self.current_mod = saved_mod
+        self.last_found = false
         # Module not found on any search path - silently skip.
         # (The sema will emit an "unknown symbol" error if the import is used.)

@@ -1,0 +1,25 @@
+# std.collections.set: the string set class is StrSet (it was `Set`, which collided with the
+# built-in Set type and compiled to wrong C); its set algebra borrows the other set.
+from std.test import TestRunner
+from std.collections.set import StrSet
+
+def main():
+    mut t = TestRunner.init("collections_strset")
+    mut a = StrSet.init(8)
+    a.add("x")
+    a.add("y")
+    a.add("x")
+    mut b = StrSet.init(8)
+    b.add("y")
+    b.add("z")
+    t.assert_eq_int(a.len(), 2, "dedup")
+    t.assert_eq_int(a.union(b).len(), 3, "union")
+    t.assert_eq_int(a.intersection(b).len(), 1, "intersection")
+    t.assert_eq_int(a.difference(b).len(), 1, "difference")
+    t.assert_eq_int(a.symmetric_difference(b).len(), 2, "symmetric difference")
+    t.assert_true(a.contains("x") and not a.contains("z"), "contains")
+    t.assert_true(not a.is_subset(b), "subset")
+    t.assert_true(a.equals(a), "equals")
+    a.remove("x")
+    t.assert_eq_int(a.to_vec().len, 1, "to_vec after remove")
+    t.summary()

@@ -1,0 +1,17 @@
+# EXPECT: pass
+# newtype: construction, comparison, a List of newtypes, extend with an operator.
+newtype Cents = int
+
+extend Cents:
+    pub def __add__(self, o: Cents) -> Cents:
+        return Cents(self.value + o.value)
+
+def main():
+    mut xs: List[Cents] = []
+    xs.append(Cents(150))
+    xs.append(Cents(250))
+    mut s = Cents(0)
+    for c in xs:
+        s = s + c
+    if s == Cents(400) and s > Cents(399):
+        print(s.value)

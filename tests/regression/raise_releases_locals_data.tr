@@ -1,0 +1,50 @@
+# tests/regression/raise_releases_locals_data.tr
+# `raise` in a `throws` function (no enclosing try) leaves the function like `return Err(..)`: the owned str /
+# class locals are released on that path. A fresh class instance used as the receiver of a method returning a
+# fresh collection (`a.merge(b).to_list()`) is released after the statement.
+# Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+mut dels: List[int] = []
+
+pub class B:
+    pub n: int
+    pub words: List[int]
+    pub def __del__(self):
+        dels.append(1)
+
+extend B:
+    pub def init(n: int) -> B:
+        mut b = B()
+        b.words = []
+        b.n = n
+        return b
+    def _combine(self, o: B, op: int) -> B:
+        mut b = B.init(self.n)
+        b.words.append(op)
+        return b
+    pub def merge(self, o: B) -> B:
+        return self._combine(o, 1)
+    pub def to_list(self) -> List[int]:
+        return self.words.clone()
+
+def form(f: str) throws str -> int:
+    mut g = f.upper()
+    mut tmp = B.init(1)
+    if g == "A": return 1
+    raise("bad " + f)
+    return 0
+
+def main():
+    mut t = TestRunner.init("raise_releases_locals")
+    mut r = form("zz")
+    t.assert_true(r.is_err(), "raised")
+    t.assert_eq_int(len(dels), 1, "class local released on the raise path")
+    mut r2 = form("a")
+    t.assert_eq_int(r2.unwrap(), 1, "ok path")
+    t.assert_eq_int(len(dels), 2, "class local released on the return path")
+    mut b = B.init(1)
+    mut c = B.init(2)
+    t.assert_eq_int(len(b.merge(c).to_list()), 1, "chain")
+    t.assert_eq_int(len(dels), 3, "temporary receiver released")
+    t.summary()

@@ -106,12 +106,16 @@ extend CsvParser:
 
     pub def cur(self) -> int:
         if self.pos >= self.len: return 0
-        return (self.src as Pointer[char]).offset(self.pos).read() as int
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            return (self.src as Pointer[char]).offset(self.pos).read() as int
 
     pub def peek_at(self, off: int) -> int:
         mut q = self.pos + off
         if q >= self.len: return 0
-        return (self.src as Pointer[char]).offset(q).read() as int
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            return (self.src as Pointer[char]).offset(q).read() as int
 
     pub def advance(self):
         self.pos = self.pos + 1
@@ -204,12 +208,15 @@ pub def _csv_needs_quotes(field: str, delim: int) -> bool:
     mut p = field as Pointer[char]
     mut i = 0
     while i < n:
-        mut c = p.offset(i).read() as int
+        mut c: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            c = p.offset(i).read() as int
         if c == delim or c == 34 or c == 10 or c == 13: return true
         i = i + 1
     return false
 
-pub def _csv_write_field(field: str, delim: int, sb: StringBuilder):
+pub def _csv_write_field(field: str, delim: int, sb: mut ref StringBuilder):
     if not _csv_needs_quotes(field, delim):
         sb.append(field)
         return
@@ -218,13 +225,16 @@ pub def _csv_write_field(field: str, delim: int, sb: StringBuilder):
     mut p = field as Pointer[char]
     mut i = 0
     while i < n:
-        mut c = p.offset(i).read() as int
+        mut c: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            c = p.offset(i).read() as int
         if c == 34: sb.append("\"\"")
         else: sb.append_char(c)
         i = i + 1
     sb.append_char(34)
 
-pub def _csv_write_row(row: Vec[str], delim: int, sb: StringBuilder):
+pub def _csv_write_row(row: Vec[str], delim: int, sb: mut ref StringBuilder):
     mut i = 0
     while i < row.len:
         if i > 0: sb.append_char(delim)

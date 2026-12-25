@@ -156,15 +156,21 @@ extend Regex:
 
     # True when the entire string is matched by the pattern.
     pub def match(self, text: str) -> bool:
-        return _tr_regex_match(self.handle, text)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_regex_match(self.handle, text)
 
     # Return the byte offset of the first match at or after `from`, or -1.
     pub def find_start(self, text: str, from_: int) -> int:
-        return _tr_regex_find_start(self.handle, text, from_)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_regex_find_start(self.handle, text, from_)
 
     # Return the byte length of the first match at or after `from`, or 0.
     pub def find_len(self, text: str, from_: int) -> int:
-        return _tr_regex_find_len(self.handle, text, from_)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_regex_find_len(self.handle, text, from_)
 
     # Return the matched substring starting at `from`, or "" if no match.
     pub def find(self, text: str, from_: int) -> str:
@@ -193,19 +199,27 @@ extend Regex:
 
     # Replace only the first match.
     pub def replace_first(self, text: str, repl: str) -> str:
-        return _tr_regex_replace_first(self.handle, text, repl)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_regex_replace_first(self.handle, text, repl)
 
     # Replace every non-overlapping match.
     pub def replace_all(self, text: str, repl: str) -> str:
-        return _tr_regex_replace_all(self.handle, text, repl)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_regex_replace_all(self.handle, text, repl)
 
     # Count non-overlapping matches.
     pub def count(self, text: str) -> int:
-        return _tr_regex_count(self.handle, text)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_regex_count(self.handle, text)
 
     # True when the string contains at least one match.
     pub def contains(self, text: str) -> bool:
-        return _tr_regex_find_start(self.handle, text, 0) >= 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_regex_find_start(self.handle, text, 0) >= 0
 
     # Split text on every match, returning the pieces between matches.
     pub def split(self, text: str) -> Vec[str]:
@@ -228,7 +242,9 @@ extend Regex:
 
     # Free underlying regex resources. Call when done.
     pub def free(self):
-        _tr_regex_free(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_regex_free(self.handle)
 
     # ── Capture groups ───────────────────────────────────────────────────────
 
@@ -236,7 +252,10 @@ extend Regex:
     # group's boundaries (group 0 = whole match). Always returns a Captures;
     # check `.matched()` before reading groups. Caller must call `.free()`.
     pub def captures(self, text: str, from_: int) -> Captures:
-        mut raw = _tr_regex_exec_groups(self.handle, text, from_)
+        mut raw: Pointer[c_int] = 0 as Pointer[c_int]
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            raw = _tr_regex_exec_groups(self.handle, text, from_)
         mut c   = Captures.init()
         c._raw   = raw
         c._text  = text
@@ -426,7 +445,7 @@ extend Match:
 
 # Expand `$1`/`$name`/`$$` tokens in a replacement string against one
 # Captures result. Unknown/unmatched groups expand to "".
-def _expand_replacement(repl: str, caps: Captures) -> str:
+def _expand_replacement(repl: str, caps: ref Captures) -> str:
     mut sb = StringBuilder.init(Str.len(repl) + 8)
     mut i  = 0
     mut n  = Str.len(repl)

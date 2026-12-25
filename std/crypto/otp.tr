@@ -85,7 +85,9 @@ extend Otp:
         mut p = _cn_alloc(sz)
         mut kp = secret as Pointer[char]
         mut mp = msg as Pointer[char]
-        trc_hmac(alg, kp, secret.len(), mp, 8, p)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_hmac(alg, kp, secret.len(), mp, 8, p)
         mut mac = _cn_take(p, sz)
         mut off = _otp_byte(mac, sz - 1) & 15
         mut bin = ((_otp_byte(mac, off) & 127) << 24) | (_otp_byte(mac, off + 1) << 16) | (_otp_byte(mac, off + 2) << 8) | _otp_byte(mac, off + 3)
@@ -118,7 +120,9 @@ extend Otp:
                     mut want = r.ok
                     mut wp = want as Pointer[char]
                     mut cp = code as Pointer[char]
-                    if trc_ct_eq(wp, digits, cp, digits) == 1: found = true
+                    unsafe:
+                        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                        if trc_ct_eq(wp, digits, cp, digits) == 1: found = true
             d = d + 1
         return found
 
@@ -133,7 +137,9 @@ extend Otp:
                 mut want = r.ok
                 mut wp = want as Pointer[char]
                 mut cp = code as Pointer[char]
-                if trc_ct_eq(wp, digits, cp, digits) == 1: return c + 1
+                unsafe:
+                    # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                    if trc_ct_eq(wp, digits, cp, digits) == 1: return c + 1
             c = c + 1
         return -1
 

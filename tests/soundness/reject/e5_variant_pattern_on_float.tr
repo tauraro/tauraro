@@ -1,0 +1,7 @@
+# EXPECT: [E-5]
+# Nightly-fuzz-found: an enum-variant pattern matched against a float (was a late C-1 error).
+def main():
+    mut b = 1.5
+    match b:
+        case Option.Some(v): print(v)
+        case _: print(0)

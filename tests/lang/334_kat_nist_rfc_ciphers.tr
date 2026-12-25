@@ -1,0 +1,111 @@
+# tests/lang/334_kat_nist_rfc_ciphers.tr
+# Published known-answer vectors the other KAT tests do not carry:
+#   * FIPS 197 appendix C.3 (AES-256 block) and NIST SP 800-38A F.1.1 / F.1.5 (ECB-AES128/256, four
+#     blocks each) and F.2.1 / F.2.5 (CBC-AES128/256: the four ciphertext blocks, then the PKCS#7 block
+#     is checked by a decrypt round trip),
+#   * RFC 8439 appendix A.5 (ChaCha20-Poly1305 decrypt of the long Internet-Draft message, tag checked
+#     first), and a tampered-tag / tampered-aad rejection of that same vector,
+#   * bcrypt vectors from the Openwall crypt_blowfish suite (cross-checked with pyca/bcrypt).
+# The bulk of the cipher coverage is the Wycheproof run in 332 / 333.
+
+from std.test import TestRunner
+from std.crypto.native import _cn_hex, _cn_unhex
+from std.crypto.aes import Aes
+from std.crypto.chacha20 import ChaCha20
+from std.crypto.bcrypt import Bcrypt
+
+def unhex(h: str) -> str:
+    mut r: Result[str, str] = _cn_unhex(h)
+    return r.ok
+
+def hx(s: str) -> str:
+    return _cn_hex(s)
+
+def ecb_vectors(t: TestRunner, label: str, key_hex: str, cts: List[str]):
+    mut key = unhex(key_hex)
+    mut pts: List[str] = ["6bc1bee22e409f96e93d7e117393172a", "ae2d8a571e03ac9c9eb76fac45af8e51", "30c81c46a35ce411e5fbc1191a0a52ef", "f69f2445df4f9b17ad2b417be66c3710"]
+    mut i = 0
+    while i < 4:
+        mut ct = Aes.encrypt_block(unhex(pts[i]), key, key.len())
+        t.assert_eq_str(hx(ct), cts[i], f"{label} block {i + 1} encrypt")
+        mut pt = Aes.decrypt_block(unhex(cts[i]), key, key.len())
+        t.assert_eq_str(hx(pt), pts[i], f"{label} block {i + 1} decrypt")
+        i = i + 1
+
+def test_aes(t: TestRunner):
+    t.section("AES FIPS 197 C.3 (AES-256)")
+    mut k = unhex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+    t.assert_eq_str(hx(Aes.encrypt_block(unhex("00112233445566778899aabbccddeeff"), k, 32)), "8ea2b7ca516745bfeafc49904b496089", "AES-256 encrypt")
+    t.assert_eq_str(hx(Aes.decrypt_block(unhex("8ea2b7ca516745bfeafc49904b496089"), k, 32)), "00112233445566778899aabbccddeeff", "AES-256 decrypt")
+
+    t.section("AES SP 800-38A ECB")
+    mut c128: List[str] = ["3ad77bb40d7a3660a89ecaf32466ef97", "f5d3d58503b9699de785895a96fdbaaf", "43b1cd7f598ece23881b00e3ed030688", "7b0c785e27e8ad3f8223207104725dd4"]
+    mut c256: List[str] = ["f3eed1bdb5d2a03c064b5a7e3db181f8", "591ccb10d410ed26dc5ba74a31362870", "b6ed21b99ca6f4f9f153e7b1beafed1d", "23304b7a39f9f3ff067d8d8f9e24ecc7"]
+    ecb_vectors(t, "ECB-AES128", "2b7e151628aed2a6abf7158809cf4f3c", c128)
+    ecb_vectors(t, "ECB-AES256", "603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4", c256)
+
+    t.section("AES SP 800-38A CBC")
+    mut iv = unhex("000102030405060708090a0b0c0d0e0f")
+    mut pt = unhex("6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710")
+    mut key128 = unhex("2b7e151628aed2a6abf7158809cf4f3c")
+    mut e128 = Aes.encrypt_cbc(pt, 64, key128, 16, iv)
+    t.assert_eq_int(e128.len(), 80, "CBC output is the 4 blocks plus one PKCS#7 block")
+    t.assert_eq_str(hx(e128).slice(0, 128), "7649abac8119b246cee98e9b12e9197d5086cb9b507219ee95db113a917678b273bed6b8e3c1743b7116e69e222295163ff1caa1681fac09120eca307586e1a7", "CBC-AES128 ciphertext blocks")
+    mut ok1: List[bool] = [false]
+    mut d128 = Aes.decrypt_cbc_checked(e128, 80, key128, 16, iv, ok1)
+    t.assert_true(ok1[0], "CBC-AES128 padding valid")
+    t.assert_eq_str(hx(d128), hx(pt), "CBC-AES128 round trip")
+    mut key256 = unhex("603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4")
+    mut e256 = Aes.encrypt_cbc(pt, 64, key256, 32, iv)
+    t.assert_eq_str(hx(e256).slice(0, 128), "f58c4c04d6e5f1ba779eabfb5f7bfbd69cfc4e967edb808d679f777bc6702c7d39f23369a9d9bacfa530e26304231461b2eb05e2c39be9fcda6c19078c6a9d1b", "CBC-AES256 ciphertext blocks")
+    mut ok2: List[bool] = [false]
+    mut d256 = Aes.decrypt_cbc_checked(e256, 80, key256, 32, iv, ok2)
+    t.assert_true(ok2[0], "CBC-AES256 padding valid")
+    t.assert_eq_str(hx(d256), hx(pt), "CBC-AES256 round trip")
+
+def test_chacha(t: TestRunner):
+    t.section("ChaCha20-Poly1305 RFC 8439 appendix A.5")
+    mut key = unhex("1c9240a5eb55d38af333888604f6b5f0473917c1402b80099dca5cbc207075c0")
+    mut nonce = unhex("000000000102030405060708")
+    mut aad = unhex("f33388860000000000004e91")
+    mut ct = unhex("64a0861575861af460f062c79be643bd5e805cfd345cf389f108670ac76c8cb24c6cfc18755d43eea09ee94e382d26b0bdb7b73c321b0100d4f03b7f355894cf332f830e710b97ce98c8a84abd0b948114ad176e008d33bd60f982b1ff37c8559797a06ef4f0ef61c186324e2b3506383606907b6a7c02b0f9f6157b53c867e4b9166c767b804d46a59b5216cde7a4e99040c5a40433225ee282a1b0a06c523eaf4534d7f83fa1155b0047718cbc546a0d072b04b3564eea1b422273f548271a0bb2316053fa76991955ebd63159434ecebb4e466dae5a1073a6727627097a1049e617d91d361094fa68f0ff77987130305beaba2eda04df997b714d6c6f2c29a6ad5cb4022b02709b")
+    mut tag = unhex("eead9d67890cbb22392336fea1851f38")
+    mut want = "496e7465726e65742d4472616674732061726520647261667420646f63756d656e74732076616c696420666f722061206d6178696d756d206f6620736978206d6f6e74687320616e64206d617920626520757064617465642c207265706c616365642c206f72206f62736f6c65746564206279206f7468657220646f63756d656e747320617420616e792074696d652e20497420697320696e617070726f70726961746520746f2075736520496e7465726e65742d447261667473206173207265666572656e6365206d6174657269616c206f7220746f2063697465207468656d206f74686572207468616e206173202fe2809c776f726b20696e2070726f67726573732e2fe2809d"
+    mut clen = ct.len()
+    match ChaCha20.decrypt(ct, clen, key, nonce, aad, aad.len(), tag):
+        case Option.Some(pt):
+            t.assert_eq_str(hx(pt), want, "A.5 plaintext")
+        case Option.None:
+            t.fail("A.5 vector must decrypt")
+    # (arguments bound first: a call-expression argument inside a match scrutinee hits bug log G-1)
+    mut bad_aad = unhex("f33388860000000000004e92")
+    mut bad_tag = unhex("eead9d67890cbb22392336fea1851f39")
+    match ChaCha20.decrypt(ct, clen, key, nonce, bad_aad, 12, tag):
+        case Option.Some(pt2):
+            t.fail("wrong aad must not decrypt")
+        case Option.None:
+            t.assert_true(true, "wrong aad rejected")
+    match ChaCha20.decrypt(ct, clen, key, nonce, aad, aad.len(), bad_tag):
+        case Option.Some(pt3):
+            t.fail("wrong tag must not decrypt")
+        case Option.None:
+            t.assert_true(true, "wrong tag rejected")
+    mut enc = ChaCha20.encrypt(unhex(want), unhex(want).len(), key, nonce, aad, aad.len())
+    t.assert_eq_str(hx(enc[0]), hx(ct), "A.5 encrypt reproduces the ciphertext")
+    t.assert_eq_str(hx(enc[1]), hx(tag), "A.5 encrypt reproduces the tag")
+
+def test_bcrypt(t: TestRunner):
+    t.section("bcrypt (Openwall crypt_blowfish vectors)")
+    t.assert_true(Bcrypt.verify("U*U", "$2a$05$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW"), "U*U")
+    t.assert_true(Bcrypt.verify("U*U*", "$2a$05$CCCCCCCCCCCCCCCCCCCCC.VGOzA784oUp/Z0DY336zx7pLYAy0lwK"), "U*U*")
+    t.assert_true(Bcrypt.verify("U*U*U", "$2a$05$XXXXXXXXXXXXXXXXXXXXXOAcXxm9kjPGEMsLznoKqmqw7tc8WCx4a"), "U*U*U")
+    t.assert_true(Bcrypt.verify("", "$2a$05$CCCCCCCCCCCCCCCCCCCCC.7uG0VCzI2bS7j6ymqJi9CdcdxiRTWNy"), "empty password")
+    t.assert_false(Bcrypt.verify("U*U ", "$2a$05$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW"), "near-miss password")
+    t.assert_false(Bcrypt.verify("U*U", "$2a$05$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeX"), "one-character hash change")
+
+def main():
+    mut t = TestRunner.init("334_kat_nist_rfc_ciphers")
+    test_aes(t)
+    test_chacha(t)
+    test_bcrypt(t)
+    t.summary()

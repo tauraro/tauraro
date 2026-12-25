@@ -38,39 +38,59 @@ extend Task:
 
     # Mark the task complete with an integer result.
     pub def complete(self, result: int):
-        _tr_task_complete_h(self.handle, result)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_task_complete_h(self.handle, result)
 
     # Mark the task complete with an error message.
     pub def fail(self, msg: str):
-        _tr_task_complete_err_h(self.handle, msg)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_task_complete_err_h(self.handle, msg)
 
     # Cancel the task.  Unblocks any threads waiting in await_().
     pub def cancel(self):
-        _tr_task_cancel_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_task_cancel_h(self.handle)
 
     # Block until the task finishes.  Returns the integer result.
     pub def await_(self) -> int:
-        return _tr_task_await_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_task_await_h(self.handle)
 
     # Block with a timeout (ms).  Returns true if completed in time.
     pub def await_timeout(self, ms: int) -> bool:
-        return _tr_task_await_timeout_h(self.handle, ms)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_task_await_timeout_h(self.handle, ms)
 
     pub def is_done(self) -> bool:
-        return _tr_task_is_done_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_task_is_done_h(self.handle)
 
     pub def is_cancelled(self) -> bool:
-        return _tr_task_is_cancelled_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_task_is_cancelled_h(self.handle)
 
     pub def has_error(self) -> bool:
-        return _tr_task_has_error_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_task_has_error_h(self.handle)
 
     pub def get_error(self) -> str:
-        return _tr_task_get_error_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_task_get_error_h(self.handle)
 
     # Release OS resources.  Do not use after free().
     pub def free(self):
-        _tr_task_free_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_task_free_h(self.handle)
 
 # ─── Future: anonymous single-result promise ──────────────────────────────────
 
@@ -86,28 +106,44 @@ extend Future:
 
     # Resolve the future with a value.  Unblocks all waiters.
     pub def resolve(self, value: int):
-        _tr_task_complete_h(self.handle, value)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_task_complete_h(self.handle, value)
 
     # Reject the future with an error message.
     pub def reject(self, msg: str):
-        _tr_task_complete_err_h(self.handle, msg)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_task_complete_err_h(self.handle, msg)
 
     # Block until resolved.  Returns the value.
     pub def await_(self) -> int:
-        return _tr_task_await_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_task_await_h(self.handle)
 
     # Block with timeout.  Returns true when resolved in time.
     pub def await_timeout(self, ms: int) -> bool:
-        return _tr_task_await_timeout_h(self.handle, ms)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_task_await_timeout_h(self.handle, ms)
 
     pub def is_ready(self) -> bool:
-        return _tr_task_is_done_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_task_is_done_h(self.handle)
 
     pub def has_error(self) -> bool:
-        return _tr_task_has_error_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_task_has_error_h(self.handle)
 
     pub def get_error(self) -> str:
-        return _tr_task_get_error_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_task_get_error_h(self.handle)
 
     pub def free(self):
-        _tr_task_free_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_task_free_h(self.handle)

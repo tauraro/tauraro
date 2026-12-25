@@ -1,0 +1,17 @@
+# EXPECT: [T-7]
+# Roadmap 3.1/3.5 (default mode too): a Mutex only protects what it exclusively owns. `n0` is still
+# reachable outside the lock, so the parent writes `n0.v` while the thread holds the lock on the same
+# object -- a data race the Mutex cannot prevent (Rust: `Mutex<Rc<T>>` is `!Send`).
+class Node:
+    pub v: int
+def worker(m: Mutex[Node]) -> void:
+    mut n = m.get()
+    n.v = n.v + 1
+    m.unlock()
+async def main():
+    mut n0 = Node()
+    mut m = Mutex[Node].init(n0)
+    task_group:
+        spawn worker(m)
+        n0.v = 5
+    print(n0.v)

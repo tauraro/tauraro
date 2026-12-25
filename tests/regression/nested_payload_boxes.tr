@@ -1,0 +1,33 @@
+# tests/regression/nested_payload_boxes.tr
+# A nested Option / Result / user-enum value stored as an Option or Result payload lives in a heap
+# box; the owning local's drop frees that box (it used to leak). Gated by scripts/asan_check.sh
+# (LEAKS=1): no leak, no double free.
+from std.test import TestRunner
+
+enum Shape:
+    Dot
+    Sq(side: int)
+
+def ok_some(n: int) -> Result[Option[int], str]:
+    if n < 0: return Result.Err("neg")
+    return Result.Ok(Option.Some(n))
+
+def main():
+    mut t = TestRunner.init("nested_payload_boxes")
+    mut a = Option.Some(Option.Some(5))
+    match a:
+        case Option.Some(Option.Some(v)): t.assert_eq_int(v, 5, "Some(Some(v))")
+        case _: t.assert_true(false, "Some(Some(v)) expected")
+    mut b = Option.Some(Shape.Sq(3))
+    match b:
+        case Option.Some(Shape.Sq(s)): t.assert_eq_int(s, 3, "Some(Sq(s))")
+        case _: t.assert_true(false, "Some(Sq) expected")
+    mut r = ok_some(7)
+    match r:
+        case Result.Ok(Option.Some(v)): t.assert_eq_int(v, 7, "Ok(Some(v))")
+        case _: t.assert_true(false, "Ok(Some(v)) expected")
+    mut e = ok_some(-1)
+    match e:
+        case Result.Err(m): t.assert_eq_str(m, "neg", "Err(m)")
+        case _: t.assert_true(false, "Err expected")
+    t.summary()

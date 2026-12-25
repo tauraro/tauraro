@@ -1,0 +1,5 @@
+# EXPECT: [V-1]
+from privmods.bank import open_fn
+def main():
+    total = 5
+    print(open_fn())

@@ -1,0 +1,5 @@
+# EXPECT: [E-1]
+# `StringBuilder.append(42)` without an import (and without an instance) was not checked and reached C ([C-1]).
+def main():
+    sb = StringBuilder.append(42)
+    print(sb)

@@ -1,0 +1,14 @@
+# EXPECT: [E-4]
+# Nightly-fuzz-found: an extra argument to a user enum's instance method (was a late C-1 error).
+enum Lv:
+    A
+    B
+
+extend Lv:
+    pub def rank(self) -> int:
+        return 1
+    pub def at_least(self, o: Lv) -> bool:
+        return self.rank() >= o.rank()
+
+def main():
+    print(Lv.B.at_least(Lv.A, 1))

@@ -1,0 +1,6 @@
+# EXPECT: [V-1]
+# A private static method cannot escape its module as a function value either.
+from privmods.bank import Vault
+def main():
+    mk = Vault.make_default
+    print(mk().id)

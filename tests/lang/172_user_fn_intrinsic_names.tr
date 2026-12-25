@@ -1,0 +1,31 @@
+# tests/lang/172_user_fn_intrinsic_names.tr - plain user functions named like the
+# std.core.alloc intrinsics (`resize`, `copy`) are called as
+# themselves (bug log M1-3: `resize(img, 4, 3, 1)` was lowered to
+# `_tr_c_realloc((void*)img, 4)` => heap corruption / "free(): invalid pointer").
+
+from std.test import TestRunner
+
+pub class Image:
+    pub w: int
+    pub h: int
+
+pub def resize(img: Image, w: int, h: int, filter: int) -> Image:
+    mut o = Image()
+    o.w = w * filter
+    o.h = h + img.h
+    return o
+
+pub def copy(a: int, b: int, c: int) -> int:
+    return a * 100 + b * 10 + c
+
+def main():
+    mut t = TestRunner.init("172_user_fn_intrinsic_names")
+    mut i = Image()
+    i.w = 1
+    i.h = 2
+    mut r = resize(i, 4, 3, 2)
+    t.assert_eq_int(r.w, 8, "user resize() is called, not realloc")
+    t.assert_eq_int(r.h, 5, "user resize() reads its arguments")
+    t.assert_eq_int(i.w, 1, "the argument is untouched")
+    t.assert_eq_int(copy(1, 2, 3), 123, "user copy() is called, not memcpy")
+    t.summary()

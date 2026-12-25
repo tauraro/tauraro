@@ -1,0 +1,77 @@
+# Each case leaked under LEAKS=1 before:
+# - `mut s = Sel.parse(css); return s.select(3)`: a collection result of a compiled call carries its own
+#   reference, so it is computed first and the receiver local released (std.html select: 966 allocations)
+# - the same through a method that returns a field collection (retained by the callee, never a double free)
+# - `return Cx.cur(k).span` / `.name`: a field of a fresh instance is read into the return value and the
+#   instance released
+
+pub class Sel:
+    pub items: List[str]
+    pub d: Dict[str, int]
+
+extend Sel:
+    pub def parse(css: str) -> Sel:
+        mut s = Sel()
+        s.items = css.split(",")
+        s.d = {}
+        s.d["a"] = 1
+        return s
+    pub def select(self, n: int) -> List[int]:
+        mut out: List[int] = []
+        mut i = 0
+        while i < n:
+            out.append(i * self.items.len)
+            i = i + 1
+        return out
+    pub def its(self) -> List[str]:
+        return self.items
+    pub def dd(self) -> Dict[str, int]:
+        return self.d
+
+def sel(css: str) -> List[int]:
+    mut s = Sel.parse(css)
+    return s.select(3)
+
+def get_items(css: str) -> List[str]:
+    mut s = Sel.parse(css)
+    return s.its()
+
+def get_d(css: str) -> Dict[str, int]:
+    mut s = Sel.parse(css)
+    return s.dd()
+
+pub class Sp:
+    pub id: str
+
+pub class Cx:
+    pub span: Sp
+    pub name: str
+
+extend Cx:
+    pub def cur(k: int) -> Cx:
+        mut c = Cx()
+        mut s = Sp()
+        s.id = "s" + k.to_string()
+        c.span = s
+        c.name = "n" + k.to_string()
+        return c
+
+def cspan(k: int) -> Sp:
+    return Cx.cur(k).span
+
+def cname(k: int) -> str:
+    return Cx.cur(k).name
+
+def main():
+    mut tot = 0
+    mut i = 0
+    while i < 4:
+        mut r = sel("a,b")
+        mut xs = get_items("a,b,c")
+        mut d = get_d("q")
+        mut sp = cspan(i)
+        mut nm = cname(i)
+        tot = tot + len(r) + len(xs) + d["a"] + sp.id.len() + nm.len()
+        i = i + 1
+    assert tot == 4 * (3 + 3 + 1 + 2 + 2)
+    print("return_call_on_local: ok")

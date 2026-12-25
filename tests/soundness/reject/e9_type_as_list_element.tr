@@ -1,0 +1,8 @@
+# EXPECT: [E-9]
+# Nightly-fuzz-found (tokfuzz seed 208400067): a class name used as a list element (was a late C-1 error).
+class Item:
+    pub name: str
+
+def main():
+    mut h = [Item].init(Item())
+    print(len(h))

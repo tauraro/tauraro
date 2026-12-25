@@ -1,0 +1,16 @@
+# EXPECT: [N-4]
+# Nightly-fuzz-found: an unknown type argument in a generic class constructor call (was a late C-1 error).
+pub class Box[K, V]:
+    pub k: K
+    pub v: V
+
+extend Box[K, V]:
+    pub def init(k: K, v: V) -> Box[K, V]:
+        mut b = Box[K_zz, V]()
+        b.k = k
+        b.v = v
+        return b
+
+def main():
+    mut b = Box.init(1, "a")
+    print(b.k)

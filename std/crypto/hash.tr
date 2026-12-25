@@ -31,7 +31,9 @@ extend Hash:
     pub def sha256_bytes(data: str, len_: int) -> str:
         # The C helper returns exactly 32 raw bytes with NO terminator: wrap them with
         # their real length (the strlen-based wrap read past the buffer; bug log #27).
-        return _tr_str_wrap_len(_tr_sha256_bytes_of(data, len_), 32)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_str_wrap_len(_tr_sha256_bytes_of(data, len_), 32)
 
     # MD5 digest of a null-terminated string. Returns 32-char lowercase hex.
     # Note: MD5 is cryptographically broken — use SHA-256 for security-sensitive work.

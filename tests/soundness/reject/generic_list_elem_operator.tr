@@ -1,0 +1,9 @@
+# EXPECT: [G-1]
+class P:
+    pub x: int
+def f[T](xs: List[T]) -> T:
+    return xs[0] + xs[1]
+def main():
+    mut a = P()
+    mut ps: List[P] = [a, a]
+    print(f(ps).x)

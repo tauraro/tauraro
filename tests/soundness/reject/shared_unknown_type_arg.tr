@@ -1,0 +1,9 @@
+# EXPECT: [N-4]
+# `Shared[Nope].init(..)`: the type argument of a built-in generic constructor must name a type that
+# exists (fuzz-found: a renamed class left `Shared[Item_zz]`, which was only a late [C-1]).
+class Item:
+    pub name: str
+
+def main():
+    mut h = Shared[Item_zz].init(Item())
+    print(h.name)

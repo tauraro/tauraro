@@ -1,0 +1,23 @@
+# A generic function returning a generic instance (`-> Cell[T]`): the type argument is inferred from the
+# argument (a plain type, or an instance itself: Cell[Cell[int]]) or given explicitly.
+class Cell[T]:
+    pub v: T
+extend Cell[T]:
+    pub def init(x: T) -> Cell[T]:
+        mut c = Cell[T]()
+        c.v = x
+        return c
+
+def wrap[T](x: T) -> Cell[T]:
+    return Cell[T].init(x)
+
+def main():
+    mut a = wrap(4)
+    assert a.v == 4
+    mut e = wrap[int](5)
+    assert e.v == 5
+    mut cc = wrap(wrap(6))
+    assert cc.v.v == 6
+    mut s = wrap("hi")
+    assert s.v == "hi"
+    print(a.v + e.v + cc.v.v)

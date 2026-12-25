@@ -1,0 +1,14 @@
+# EXPECT: [E-4]
+# Fuzz-found (nightly seed 207881054): an extra argument to a user class's `to_float()` reached
+# the C compiler as a late [C-1].
+class Foo:
+    pub v: int
+
+extend Foo:
+    pub def to_float(self) -> float:
+        return 1.5
+
+def main():
+    mut f = Foo()
+    mut fl = f.to_float(1)
+    print(fl)

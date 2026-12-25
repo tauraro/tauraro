@@ -1,0 +1,16 @@
+# A resurrection the compiler cannot see (self escapes through a helper call): a --debug
+# build aborts with [D-2] when __del__ returns. Checked by scripts/debug_runtime_check.sh.
+mut keep: List[Holder] = []
+class Holder:
+    pub id: int
+def stash(h: Holder):
+    keep.append(h)
+extend Holder:
+    pub def __del__(self):
+        stash(self)
+def make():
+    h = Holder()
+    print(h.id)
+def main():
+    make()
+    print("unreachable")

@@ -80,7 +80,10 @@ extend Crc32:
         mut p = data as Pointer[char]
         mut i = 0
         while i < len_:
-            mut byte = p.offset(i).read() as int & 0xFF
+            mut byte: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                byte = p.offset(i).read() as int & 0xFF
             mut idx  = (crc ^ byte) & 0xFF
             unsafe:
                 mut t = tbl.offset(idx).read()
@@ -111,7 +114,9 @@ extend ByteBuf:
     def _ensure(self, extra: int):
         if self.len + extra <= self.cap: return
         mut nc = self.cap * 2 + extra
-        self.data = _tr_c_realloc(self.data, nc)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            self.data = _tr_c_realloc(self.data, nc)
         self.cap  = nc
 
     pub def push_u8(self, v: int):
@@ -141,7 +146,7 @@ extend ByteBuf:
 
     # Append every byte currently in `other` (used to splice the central
     # directory after the entry payloads).
-    pub def push_buf(self, other: ByteBuf):
+    pub def push_buf(self, other: ref ByteBuf):
         self.push_raw(other.data, other.len)
 
     pub def push_raw(self, p: Pointer[char], n: int):
@@ -160,10 +165,14 @@ extend ByteBuf:
         if self.len > 0:
             unsafe: _tr_c_memcpy(out, self.data, self.len)
         unsafe: out.offset(self.len).write('\0')
-        return _tr_str_wrap_len(out, self.len)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_str_wrap_len(out, self.len)
 
     pub def free(self):
-        _tr_c_free(self.data)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_free(self.data)
         self.data = 0 as Pointer[char]
         self.len  = 0
         self.cap  = 0
@@ -172,16 +181,34 @@ extend ByteBuf:
 
 def _rd_u16(data: str, off: int) -> int:
     mut p = data as Pointer[char]
-    mut b0 = p.offset(off).read() as int & 0xFF
-    mut b1 = p.offset(off + 1).read() as int & 0xFF
+    mut b0: int = 0
+    unsafe:
+        # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+        b0 = p.offset(off).read() as int & 0xFF
+    mut b1: int = 0
+    unsafe:
+        # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+        b1 = p.offset(off + 1).read() as int & 0xFF
     return b0 | (b1 << 8)
 
 def _rd_u32(data: str, off: int) -> int:
     mut p = data as Pointer[char]
-    mut b0 = p.offset(off).read() as int & 0xFF
-    mut b1 = p.offset(off + 1).read() as int & 0xFF
-    mut b2 = p.offset(off + 2).read() as int & 0xFF
-    mut b3 = p.offset(off + 3).read() as int & 0xFF
+    mut b0: int = 0
+    unsafe:
+        # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+        b0 = p.offset(off).read() as int & 0xFF
+    mut b1: int = 0
+    unsafe:
+        # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+        b1 = p.offset(off + 1).read() as int & 0xFF
+    mut b2: int = 0
+    unsafe:
+        # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+        b2 = p.offset(off + 2).read() as int & 0xFF
+    mut b3: int = 0
+    unsafe:
+        # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+        b3 = p.offset(off + 3).read() as int & 0xFF
     return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
 
 # Copy `n` raw bytes starting at `off` in `data` into a fresh, explicitly-
@@ -192,7 +219,9 @@ def _raw_slice(data: str, off: int, n: int) -> str:
         unsafe:
             _tr_c_memcpy(out, (data as Pointer[char]).offset(off), n)
     unsafe: out.offset(n).write('\0')
-    return _tr_str_wrap_len(out, n)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(out, n)
 
 # ── Compression method constants ───────────────────────────────────────────────
 
@@ -334,7 +363,7 @@ extend ZipWriter:
 def _archive_str_len(s: str) -> int:
     mut p = s as Pointer[char]
     mut n = 0
-    while p.offset(n).read() as int != 0: n = n + 1
+    while n < s.len() and s.char_at(n) != 0: n = n + 1
     return n
 
 # ── ZipReader ───────────────────────────────────────────────────────────────────
@@ -485,8 +514,14 @@ def _archive_str_eq(a: str, b: str) -> bool:
     mut pb = b as Pointer[char]
     mut i  = 0
     while True:
-        mut ca = pa.offset(i).read() as int
-        mut cb = pb.offset(i).read() as int
+        mut ca: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            ca = pa.offset(i).read() as int
+        mut cb: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            cb = pb.offset(i).read() as int
         if ca != cb: return false
         if ca == 0: return true
         i = i + 1

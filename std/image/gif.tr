@@ -30,40 +30,49 @@ pub class GifAnimation:
     pub delays: List[int]     # milliseconds per frame
     pub loop_count: int       # 0 = forever, -1 = play once (no NETSCAPE extension)
 
-# First frame; width == -1 on error.
+# First frame; width == -1 on error. Only the first min(len_, data.len()) bytes are read.
 pub def decode_gif(data: str, len_: int) -> Image:
-    mut dp = data as Pointer[char]
-    mut h = trc_gif_decode(dp, len_)
-    if (h as usize) == (0 as usize): return _im_bad()
-    if trc_img_ok(h) != 1:
+    mut n = len_
+    if n < 0 or n > data.len(): n = data.len()
+    unsafe:
+        # SAFETY: the decoder reads n <= data.len() bytes of `data`, which stays alive for the
+        # call; `h` is checked for null and for trc_img_ok before frame 0 is copied (a decoded
+        # GIF has at least one frame), and is freed exactly once on every path.
+        mut h = trc_gif_decode(data as Pointer[char], n)
+        if (h as usize) == (0 as usize): return _im_bad()
+        if trc_img_ok(h) != 1:
+            trc_img_free(h)
+            return _im_bad()
+        mut img = _im_frame(h, 0)
         trc_img_free(h)
-        return _im_bad()
-    mut img = _im_frame(h, 0)
-    trc_img_free(h)
-    return img
+        return img
 
 pub def decode_gif_animation(data: str, len_: int) throws str -> GifAnimation:
-    mut dp = data as Pointer[char]
-    mut h = trc_gif_decode(dp, len_)
-    if (h as usize) == (0 as usize): raise("GIF: out of memory")
-    if trc_img_ok(h) != 1:
-        mut e = _im_err(h)
-        trc_img_free(h)
-        raise(e)
+    mut n0 = len_
+    if n0 < 0 or n0 > data.len(): n0 = data.len()
     mut a = GifAnimation()
     a.frames = []
     a.delays = []
-    mut n = trc_img_nframes(h)
-    mut i = 0
-    while i < n:
-        a.frames.append(_im_frame(h, i))
-        a.delays.append(trc_img_delay(h, i))
-        i = i + 1
+    unsafe:
+        # SAFETY: as decode_gif; frames are copied for 0 <= i < trc_img_nframes(h) only, and
+        # `h` is freed exactly once on every path (the error text is copied out first).
+        mut h = trc_gif_decode(data as Pointer[char], n0)
+        if (h as usize) == (0 as usize): raise("GIF: out of memory")
+        if trc_img_ok(h) != 1:
+            mut e = _im_err(h)
+            trc_img_free(h)
+            raise(e)
+        mut n = trc_img_nframes(h)
+        mut i = 0
+        while i < n:
+            a.frames.append(_im_frame(h, i))
+            a.delays.append(trc_img_delay(h, i))
+            i = i + 1
+        a.loop_count = trc_img_loop(h)
+        trc_img_free(h)
     mut first = a.frames[0]
     a.width = first.width
     a.height = first.height
-    a.loop_count = trc_img_loop(h)
-    trc_img_free(h)
     return a
 
 # One still image as a GIF (dither: Floyd-Steinberg when colours are reduced).
@@ -97,7 +106,11 @@ extend GifEncoder:
         if img.width != self.width or img.height != self.height: raise("GIF: frame size differs from the canvas")
         mut d = 0
         if dither: d = 1
-        if trc_gif_add_frame(self._h, img.pixels.data, delay_ms, d, self.max_colors) != 0: raise("GIF: encoding failed")
+        if img.pixels.len < img.width * img.height * 4: raise("GIF: frame pixel buffer is too short")
+        unsafe:
+            # SAFETY: `_h` is this encoder's live handle (checked non-null above; finish() nulls
+            # it) and the frame holds width*height RGBA bytes (checked above), all the C side reads.
+            if trc_gif_add_frame(self._h, img.pixels.data, delay_ms, d, self.max_colors) != 0: raise("GIF: encoding failed")
         return true
 
     # The finished file as (bytes, length).
@@ -105,9 +118,13 @@ extend GifEncoder:
         if (self._h as usize) == (0 as usize): return ("", 0)
         mut lenbox = [0]
         mut lp = lenbox as Pointer[int]
-        mut p = trc_gif_finish(self._h, lp)
-        self._h = 0 as Pointer[char]
-        if (p as usize) == (0 as usize): return ("", 0)
-        mut n = lenbox[0]
-        mut out = _im_take_buf(p, n)
-        return (out, n)
+        unsafe:
+            # SAFETY: `_h` is live (checked above) and consumed by trc_gif_finish, so it is
+            # nulled right after; `lp` points at lenbox[0], a live int slot; the returned buffer
+            # holds lenbox[0] bytes and _im_take_buf frees it exactly once.
+            mut p = trc_gif_finish(self._h, lp)
+            self._h = 0 as Pointer[char]
+            if (p as usize) == (0 as usize): return ("", 0)
+            mut n = lenbox[0]
+            mut out = _im_take_buf(p, n)
+            return (out, n)

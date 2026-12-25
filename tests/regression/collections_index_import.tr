@@ -1,0 +1,16 @@
+# Bug log D1-7: importing anything through the std.collections package index
+# (`from std.collections import Vec`) failed in C, because the index pulled in the string
+# set class named `Set`, which collided with the built-in Set type. It is StrSet now.
+from std.test import TestRunner
+from std.collections import Vec, StrSet
+
+def main():
+    mut t = TestRunner.init("collections_index_import")
+    mut v = Vec[int].init(4)
+    v.push(3)
+    v.push(4)
+    t.assert_eq_int(v.len, 2, "Vec through the package index")
+    mut s = StrSet.init(4)
+    s.add("a")
+    t.assert_true(s.contains("a"), "StrSet through the package index")
+    t.summary()

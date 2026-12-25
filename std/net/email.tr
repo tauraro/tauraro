@@ -306,7 +306,7 @@ def _q_len(c: int) -> int:
     if _q_safe(c) or c == 32: return 1
     return 3
 
-def _q_put(sb: StringBuilder, c: int):
+def _q_put(sb: ref StringBuilder, c: int):
     if c == 32:
         sb.append_char(95)
     elif _q_safe(c):
@@ -566,7 +566,7 @@ def _days_from_civil(y0: int, m: int, d: int) -> int:
     mut doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
     return era * 146097 + doe - 719468
 
-def _two(sb: StringBuilder, v: int):
+def _two(sb: ref StringBuilder, v: int):
     if v < 10: sb.append_char(48)
     sb.append_int(v)
 
@@ -827,7 +827,7 @@ def _is_ew(s: str) -> bool:
 
 # Display name from phrase tokens (atoms and quoted strings), RFC 2047 decoded;
 # no space between two adjacent encoded words.
-def _phrase(toks: List[_Tok], a: int, b: int) -> str:
+def _phrase(toks: ref List[_Tok], a: int, b: int) -> str:
     mut sb = StringBuilder.init(32)
     mut prev_ew = false
     mut first = true
@@ -891,7 +891,7 @@ def _mk_addr(name: str, addr: str, group: str) -> Address:
     return a
 
 # Parse one mailbox starting at token i; appends to out; returns next index.
-def _parse_mailbox(toks: List[_Tok], i0: int, group: str, out: List[Address]) -> int:
+def _parse_mailbox(toks: ref List[_Tok], i0: int, group: str, out: mut ref List[Address]) -> int:
     mut n = len(toks)
     mut i = i0
     # scan to the first structural special
@@ -1041,7 +1041,7 @@ pub class MimePart:
     pub ctype:    MediaType
     pub body:     str            # leaf: payload with the transfer encoding removed
     pub raw_body: str            # body as it appeared on the wire
-    pub parts:    List[MimePart]
+    pub parts:    List[Box[MimePart]]   # a tree: each part owns its sub-parts (unique owners, roadmap 2.5)
     pub preamble: str
     pub epilogue: str
 
@@ -1139,7 +1139,7 @@ def _parse_entity(data: str, digest: bool) -> MimePart:
         p.body = body
     return p
 
-def _split_multipart(p: MimePart, body: str, boundary: str, digest: bool):
+def _split_multipart(p: mut ref MimePart, body: str, boundary: str, digest: bool):
     mut delim = "--" + boundary
     mut n = body.len()
     mut i = 0
@@ -1275,11 +1275,12 @@ extend MimePart:
     pub def as_message(self) -> EmailMessage:
         return EmailMessage.parse(self.body)
 
-def _walk_into(p: MimePart, out: List[MimePart]):
+def _walk_into(p: MimePart, out: mut ref List[MimePart]):
     out.append(p)
+    mut me = out[len(out) - 1]
     mut i = 0
-    while i < len(p.parts):
-        _walk_into(p.parts[i], out)
+    while i < len(me.parts):
+        _walk_into(me.parts[i], out)
         i = i + 1
 
 # First non-attachment leaf of `essence`, depth first (skips attachments and
@@ -1298,7 +1299,7 @@ def _find_body(p: MimePart, essence: str) -> MimePart:
         return p
     return none_part
 
-def _collect_atts(p: MimePart, tb: MimePart, hb: MimePart, in_related: bool, out: List[Attachment]):
+def _collect_atts(p: MimePart, tb: ref MimePart, hb: ref MimePart, in_related: bool, out: mut ref List[Attachment]):
     if p.is_multipart():
         mut rel = p.ctype.subtype == "related"
         mut i = 0
@@ -1867,7 +1868,7 @@ extend EmailMessage:
 
 # Write a part's headers and body. Boundaries that collide with content are
 # replaced before writing.
-def _write_part(sb: StringBuilder, p: MimePart, top: bool):
+def _write_part(sb: mut ref StringBuilder, p: MimePart, top: bool):
     mut i = 0
     while i < len(p.names):
         mut ln = p.names[i].lower()
@@ -1896,7 +1897,7 @@ def _write_part(sb: StringBuilder, p: MimePart, top: bool):
         return
     sb.append(p.raw_body)
 
-def _collides(kids: List[MimePart], delim: str) -> bool:
+def _collides(kids: ref List[MimePart], delim: str) -> bool:
     mut i = 0
     while i < len(kids):
         if kids[i].raw_body.find(delim) >= 0: return true

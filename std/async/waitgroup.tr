@@ -36,19 +36,29 @@ extend WaitGroup:
 
     # Increment the internal counter by n before launching n workers.
     pub def add(self, n: int):
-        _tr_wg_add_h(self.handle, n)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_wg_add_h(self.handle, n)
 
     # Decrement the counter by 1.  Call once per spawned worker on completion.
     pub def done(self):
-        _tr_wg_done_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_wg_done_h(self.handle)
 
     # Block until the counter reaches zero.
     pub def wait(self):
-        _tr_wg_wait_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_wg_wait_h(self.handle)
 
     # Block with a timeout.  Returns true when counter reached zero in time.
     pub def wait_timeout(self, ms: int) -> bool:
-        return _tr_wg_wait_timeout_h(self.handle, ms)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_wg_wait_timeout_h(self.handle, ms)
 
     pub def free(self):
-        _tr_wg_free_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_wg_free_h(self.handle)

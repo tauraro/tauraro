@@ -1,0 +1,19 @@
+# audit fixture module: two unsafe blocks, one unsafe def, an UnsafeSendable class
+from std.async.thread import Atomic
+
+pub class Box implements Sendable, UnsafeSendable:
+    pub n: Atomic[int]
+
+unsafe def raw_read(p: Pointer[int]) -> int:
+    return p.read()
+
+pub def poke(v: int) -> int:
+    mut out = 0
+    unsafe:
+        mut p = alloc[int](1)
+        p.write(v)
+        out = raw_read(p)
+        dealloc(p)
+    unsafe:
+        out = out + 0
+    return out

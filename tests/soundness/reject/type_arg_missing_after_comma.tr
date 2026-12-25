@@ -1,0 +1,4 @@
+# EXPECT: parse-error
+# `Dict[str, ]`: a missing type argument after the comma is a syntax error, not a silent `Dict[str]` shorthand.
+def main():
+    mut e: Dict[str, ] = {}

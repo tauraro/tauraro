@@ -1,0 +1,13 @@
+# EXPECT: [D-2]
+# __del__ stores `self` into another object's field (resurrection).
+class Registry:
+    pub last: Option[Node]
+class Node:
+    pub reg: Registry
+extend Node:
+    pub def __del__(self):
+        self.reg.last = Some(self)
+def main():
+    mut n = Node()
+    n.reg = Registry()
+    print("x")

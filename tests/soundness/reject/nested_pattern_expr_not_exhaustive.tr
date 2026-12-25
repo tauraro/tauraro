@@ -1,0 +1,8 @@
+# EXPECT: [E-1]
+# A match expression with nested patterns must cover Result.Ok(Option.None).
+def r(x: Result[Option[int], str]) -> str:
+    return match x:
+        case Result.Ok(Option.Some(v)): "some " + v.to_str()
+        case Result.Err(e): "err " + e
+def main():
+    print(r(Result.Err("x")))

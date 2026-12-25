@@ -1,0 +1,12 @@
+# EXPECT: parse-error
+# A token that cannot start a pattern inside a variant pattern (`case E.V(+ m)`) used to be
+# skipped silently.
+enum Shape:
+    Sq(side: int)
+    Other
+
+def main():
+    mut s = Shape.Sq(3)
+    match s:
+        case Shape.Sq(+ m): print(m)
+        case _: print(0)

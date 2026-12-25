@@ -1,0 +1,120 @@
+# tests/lang/331_kat_wycheproof_mac_kdf.tr
+# Project Wycheproof vectors (https://github.com/C2SP/wycheproof, Apache-2.0) for HMAC-SHA1/256/384/512,
+# HKDF-SHA1/256/384/512 and PBKDF2-HMAC-SHA256, read from tests/vectors/wp_*.kat (regenerate with
+# scripts/gen_crypto_kat.py). 'valid' vectors must produce the expected output; 'invalid' ones must be
+# rejected (a wrong MAC, an over-long HKDF output). Run from the repository root.
+
+from std.test import TestRunner
+from std.crypto.native import ALG_SHA1, ALG_SHA256, ALG_SHA384, ALG_SHA512, _cn_hex, _cn_unhex, _cn_alloc, _cn_take
+from std.crypto.hmac import Hmac
+from std.crypto.kdf import Kdf
+from std.io.file import read_file
+from std.string.str import Str
+
+# ── shared helpers (a test file is one compilation unit, so each KAT test carries its own copy) ──
+def unhex(h: str) -> str:
+    if h == "-":
+        return ""
+    mut r: Result[str, str] = _cn_unhex(h)
+    return r.ok
+
+def hx(s: str) -> str:
+    return _cn_hex(s)
+
+# Data lines of a tests/vectors/*.kat file: '#' comments and blank lines dropped.
+def load(path: str) -> List[str]:
+    mut out: List[str] = []
+    mut text = read_file(path)
+    mut ls = Str.split_keep_empty(text, "\n")
+    mut i = 0
+    while i < ls.len:
+        mut ln = Str.trim(ls.get(i))
+        if ln.len() > 0 and ln.slice(0, 1) != "#":
+            out.push(ln)
+        i = i + 1
+    return out
+
+def fields(line: str) -> Vec[str]:
+    return Str.split_keep_empty(line, "|")
+
+# n bytes: byte i = i % 251 when pat, else the constant b (binary-safe str built through a raw buffer).
+def make_bytes(n: int, pat: bool, b: int) -> str:
+    mut buf = _cn_alloc(n + 1)
+    mut i = 0
+    while i < n:
+        mut v = b
+        if pat:
+            v = i % 251
+        unsafe: buf.offset(i).write(v as char)
+        i = i + 1
+    return _cn_take(buf, n)
+
+# HMAC: tcId|result|key|msg|tag (the tag may be truncated)
+def test_hmac(t: TestRunner, label: str, alg: int, path: str):
+    t.section(label)
+    mut lines = load(path)
+    t.assert_gt_int(lines.len, 100, "vector file loaded")
+    mut i = 0
+    while i < lines.len:
+        mut f = fields(lines[i])
+        mut name = f"{label} tc{f.get(0)}"
+        mut key = unhex(f.get(2))
+        mut msg = unhex(f.get(3))
+        mut tag = unhex(f.get(4))
+        mut r: Result[str, str] = Hmac.compute(alg, key, msg)
+        t.assert_true(r.is_ok, name + " computes")
+        if r.is_ok:
+            mut full = r.ok
+            mut prefix_ok = tag.len() <= full.len() and full.slice(0, tag.len()) == tag
+            mut valid = f.get(1) == "valid"
+            t.assert_eq_bool(prefix_ok, valid, name + " tag match == result")
+            # Hmac.verify refuses truncations under 10 bytes (RFC 2104 section 5): only check longer tags
+            if tag.len() >= 10:
+                t.assert_eq_bool(Hmac.verify(alg, key, msg, tag), valid, name + " verify()")
+        i = i + 1
+
+# HKDF: tcId|result|ikm|salt|info|size|okm
+def test_hkdf(t: TestRunner, label: str, alg: int, path: str):
+    t.section(label)
+    mut lines = load(path)
+    t.assert_gt_int(lines.len, 80, "vector file loaded")
+    mut i = 0
+    while i < lines.len:
+        mut f = fields(lines[i])
+        mut name = f"{label} tc{f.get(0)}"
+        mut size = Str.parse_int(f.get(5))
+        mut r: Result[str, str] = Kdf.hkdf(alg, unhex(f.get(2)), unhex(f.get(3)), unhex(f.get(4)), size)
+        if f.get(1) == "valid":
+            t.assert_true(r.is_ok, name + " derives")
+            if r.is_ok:
+                t.assert_eq_str(_cn_hex(r.ok), f.get(6), name + " okm")
+        else:
+            t.assert_true(r.is_err, name + " rejected")
+        i = i + 1
+
+# PBKDF2: tcId|result|password|salt|iterations|dkLen|dk
+def test_pbkdf2(t: TestRunner):
+    t.section("PBKDF2-HMAC-SHA256 (Wycheproof)")
+    mut lines = load("tests/vectors/wp_pbkdf2_sha256.kat")
+    t.assert_gt_int(lines.len, 50, "vector file loaded")
+    mut i = 0
+    while i < lines.len:
+        mut f = fields(lines[i])
+        mut r: Result[str, str] = Kdf.pbkdf2_hmac(ALG_SHA256, unhex(f.get(2)), unhex(f.get(3)), Str.parse_int(f.get(4)), Str.parse_int(f.get(5)))
+        t.assert_true(r.is_ok, f"pbkdf2 tc{f.get(0)} derives")
+        if r.is_ok:
+            t.assert_eq_str(_cn_hex(r.ok), f.get(6), f"pbkdf2 tc{f.get(0)} dk")
+        i = i + 1
+
+def main():
+    mut t = TestRunner.init("331_kat_wycheproof_mac_kdf")
+    test_hmac(t, "HMAC-SHA1", ALG_SHA1, "tests/vectors/wp_hmac_sha1.kat")
+    test_hmac(t, "HMAC-SHA256", ALG_SHA256, "tests/vectors/wp_hmac_sha256.kat")
+    test_hmac(t, "HMAC-SHA384", ALG_SHA384, "tests/vectors/wp_hmac_sha384.kat")
+    test_hmac(t, "HMAC-SHA512", ALG_SHA512, "tests/vectors/wp_hmac_sha512.kat")
+    test_hkdf(t, "HKDF-SHA1", ALG_SHA1, "tests/vectors/wp_hkdf_sha1.kat")
+    test_hkdf(t, "HKDF-SHA256", ALG_SHA256, "tests/vectors/wp_hkdf_sha256.kat")
+    test_hkdf(t, "HKDF-SHA384", ALG_SHA384, "tests/vectors/wp_hkdf_sha384.kat")
+    test_hkdf(t, "HKDF-SHA512", ALG_SHA512, "tests/vectors/wp_hkdf_sha512.kat")
+    test_pbkdf2(t)
+    t.summary()

@@ -74,7 +74,7 @@ pub class MPVal:
     pub f_val: float
     pub s_val: str
     pub s_len: int          # explicit byte length of s_val (embedded-NUL-safe)
-    pub items: Vec[MPVal]   # list elements, OR map values (parallel to keys)
+    pub items: Vec[Box[MPVal]]   # list elements, OR map values (parallel to keys)
     pub keys:  Vec[str]     # map keys (parallel to items); empty for a list
 
 extend MPVal:
@@ -204,7 +204,9 @@ extend _MBuf:
     def _ensure(self, extra: int):
         if self.len + extra <= self.cap: return
         mut nc = self.cap * 2 + extra
-        self.data = _tr_c_realloc(self.data, nc)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            self.data = _tr_c_realloc(self.data, nc)
         self.cap  = nc
 
     pub def push_u8(self, v: int):
@@ -243,10 +245,14 @@ extend _MBuf:
         if self.len > 0:
             unsafe: _tr_c_memcpy(out, self.data, self.len)
         unsafe: out.offset(self.len).write('\0')
-        return _tr_str_wrap_len(out, self.len)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_str_wrap_len(out, self.len)
 
     pub def free(self):
-        _tr_c_free(self.data)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_free(self.data)
         self.data = 0 as Pointer[char]
         self.len  = 0
         self.cap  = 0
@@ -322,7 +328,9 @@ def _mp_rd_slice(data: str, off: int, n: int) -> str:
         unsafe:
             _tr_c_memcpy(out, (data as Pointer[char]).offset(off), n)
     unsafe: out.offset(n).write('\0')
-    return _tr_str_wrap_len(out, n)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(out, n)
 
 # ─── Encoder ────────────────────────────────────────────────────────────────
 
@@ -371,7 +379,7 @@ def _mp_encode_int(n: int, buf: _MBuf):
                                         # values that overflow signed 64-bit
                                         # cannot be represented here anyway)
 
-def _mp_encode_into(v: MPVal, buf: _MBuf):
+def _mp_encode_into(v: MPVal, buf: mut ref _MBuf):
     if v.tag == 0:
         buf.push_u8(0xC0)              # nil
     elif v.tag == 1:
@@ -421,7 +429,7 @@ def _mp_encode_into(v: MPVal, buf: _MBuf):
 # Offset threaded through a 1-element List[int] out-parameter, same
 # convention pickle.tr uses (and std/crypto/aes.tr's `ok: List[bool]`).
 
-def _mp_decode_at(data: str, off: List[int]) -> MPVal:
+def _mp_decode_at(data: str, off: mut ref List[int]) -> MPVal:
     mut tag = _mp_rd_u8(data, off[0])
     off[0] = off[0] + 1
 
@@ -511,7 +519,7 @@ def _mp_decode_at(data: str, off: List[int]) -> MPVal:
                                 # timestamp) -> None (defensive; documented
                                 # out-of-scope types, see module header)
 
-def _mp_decode_array(data: str, off: List[int], n: int) -> MPVal:
+def _mp_decode_array(data: str, off: mut ref List[int], n: int) -> MPVal:
     mut v = MPVal.init_list()
     mut i = 0
     while i < n:
@@ -519,7 +527,7 @@ def _mp_decode_array(data: str, off: List[int], n: int) -> MPVal:
         i = i + 1
     return v
 
-def _mp_decode_map(data: str, off: List[int], n: int) -> MPVal:
+def _mp_decode_map(data: str, off: mut ref List[int], n: int) -> MPVal:
     mut v = MPVal.init_map()
     mut i = 0
     while i < n:
@@ -572,7 +580,7 @@ extend Msgpack:
     # Serialize an MPVal tree to real MessagePack bytes. `out_len[0]`
     # receives the true byte length (result may contain embedded NULs) —
     # same out-parameter convention as std/serialize/pickle.tr's `dumps`.
-    pub def dumps(v: MPVal, out_len: List[int]) -> str:
+    pub def dumps(v: MPVal, out_len: mut ref List[int]) -> str:
         mut buf = _MBuf.init(64)
         _mp_encode_into(v, buf)
         out_len[0] = buf.len

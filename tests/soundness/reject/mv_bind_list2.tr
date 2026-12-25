@@ -1,0 +1,6 @@
+# EXPECT: [M-1]
+# b = a transfers a str.
+def main():
+    mut a = [1, 2]
+    mut b = a
+    print(a)

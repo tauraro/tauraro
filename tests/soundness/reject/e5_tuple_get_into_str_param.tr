@@ -1,0 +1,7 @@
+# EXPECT: [E-5]
+# Nightly fuzz: `tup.get(i)` of an (int, int) tuple passed where a str is expected was a late [C-1].
+def show(s: str) -> str:
+    return s + "!"
+def main():
+    mut m2 = (1, 2)
+    print(show(m2.get(1)))

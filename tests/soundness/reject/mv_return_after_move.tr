@@ -1,0 +1,10 @@
+# EXPECT: [M-1]
+# Returning a value that was already moved.
+def take(s: List[int]):
+    print(s)
+def f() -> List[int]:
+    mut s = [1, 2]
+    take(s)
+    return s
+def main():
+    print(f())

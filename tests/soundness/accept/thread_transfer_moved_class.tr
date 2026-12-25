@@ -1,0 +1,26 @@
+# Roadmap 3.4: a detached thread may outlive its spawner, so a class argument must be moved into it:
+# the spawn is the last use of `j`, so it transfers (the frame no longer releases it). This shape was a
+# heap use-after-free before (the frame released `j` while the thread ran).
+from std.async.thread import Thread
+class Job:
+    pub id: Atomic[int]
+def worker(j: Job) -> void:
+    mut k = 0
+    mut n = 0
+    while k < 200000:
+        n = n + j.id.load()
+        k = k + 1
+    print(n)
+def start() -> Thread:
+    mut j = Job()
+    j.id = Atomic[int].init(1)
+    mut t = Thread.spawn(worker, j)
+    return t
+def main():
+    mut t = start()
+    mut js: List[Job] = []
+    mut q = 0
+    while q < 100:
+        js.append(Job())
+        q = q + 1
+    t.join()

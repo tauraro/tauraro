@@ -1,0 +1,22 @@
+# EXPECT: [M-1]
+# EXPECT-TEXT: (moved at line 18, into argument 1 of 'eat')
+# EXPECT-NO-TEXT: (moved at line 17
+# A loop-carried move must cite the move that is live on the next iteration (line 18), not the
+# move inside an early `return` (line 17): a return ends its path, so it never reaches the use.
+class Tok:
+    pub s: str
+def eat(t: Tok):
+    print(t.s)
+def keep(t: Tok) -> Tok:
+    return t
+def g(n: int) -> Tok:
+    mut t = Tok()
+    mut i = 0
+    while i < n:
+        if i == 7:
+            return keep(t)
+        eat(t)
+        i = i + 1
+    return Tok()
+def main():
+    print(g(1).s)

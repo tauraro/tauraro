@@ -1,0 +1,7 @@
+# EXPECT: [V-2]
+# A class with private fields cannot be built field-by-field (`Acct()`) outside its module.
+from privmods.bank import Acct
+def main():
+    mut a = Acct()
+    a.owner = "x"
+    print(a.owner)

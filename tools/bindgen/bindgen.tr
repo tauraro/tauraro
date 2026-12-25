@@ -487,7 +487,7 @@ extend Bindgen:
             self.skip_struct_body()                  # duplicate — consume tokens, emit nothing
             return
         if is_union: self.structs.append("@union\n")
-        self.structs.append("@value_type\nclass " + name + ":\n")
+        self.structs.append("@value_type\npub class " + name + ":\n")
         self.adv()
         mut nfields = 0
         while not self.is_punct("}") and self.ck() != 5:
@@ -664,7 +664,7 @@ extend Bindgen:
                     simple = false
                     self.skip_enum_expr()
             if simple and self.fresh(ename):
-                self.consts.append("const " + ename + ": c_int = " + ev.to_str() + "\n")
+                self.consts.append("pub const " + ename + ": c_int = " + ev.to_str() + "\n")
                 next_val = ev + 1
             if self.is_punct(","): self.adv()
         if self.is_punct("}"): self.adv()
@@ -701,12 +701,12 @@ extend Bindgen:
                 if ostars > 0 and oname != "" and tag != "":
                     # pointer typedef: NAME = Pointer[TAG], TAG an opaque struct
                     if self.fresh(tag):
-                        self.structs.append("class " + tag + ":\n    pass    # opaque handle\n\n")
+                        self.structs.append("pub class " + tag + ":\n    pass    # opaque handle\n\n")
                         self.n_structs = self.n_structs + 1
                     if self.fresh(oname):
                         self.types.append("type " + oname + " = Pointer[" + tag + "]\n")
                 elif oname != "" and self.fresh(oname):
-                    self.structs.append("class " + oname + ":\n    pass    # opaque handle\n\n")
+                    self.structs.append("pub class " + oname + ":\n    pass    # opaque handle\n\n")
                     self.n_structs = self.n_structs + 1
                 self.skip_to_semi()
                 return
@@ -747,7 +747,7 @@ extend Bindgen:
             # internal_state, used only as Pointer[internal_state]); emit an opaque class so the
             # pointer type resolves.
             if self.is_punct(";") and tag2 != "" and self.fresh(tag2):
-                self.structs.append("class " + tag2 + ":\n    pass    # opaque (forward-declared)\n\n")
+                self.structs.append("pub class " + tag2 + ":\n    pass    # opaque (forward-declared)\n\n")
                 self.n_structs = self.n_structs + 1
             self.skip_to_semi()
             return
@@ -1109,12 +1109,12 @@ def emit_defines(bg: Bindgen, defs: str, baseline: Map[str, bool], allow: Map[st
             # like `" v " OTHER_MACRO "\n"` (libpng's PNG_HEADER_VERSION_STRING) — those would
             # emit adjacent literals + a bare identifier, which is not valid Tauraro.
             if _is_single_string_literal(val):
-                bg.consts.append("const " + nm + " = " + val + "\n")   # cast to Pointer[char] at use
+                bg.consts.append("pub const " + nm + " = " + val + "\n")   # cast to Pointer[char] at use
         elif (c0 >= 48 and c0 <= 57) or c0 == 45:
             # Only a single clean integer/hex token. Skip arithmetic / suffixed / macro-ref values.
             if _is_single_int_literal(val):
                 mut iv = _to_int(val)
-                bg.consts.append("const " + nm + ": c_int = " + iv.to_str() + "\n")
+                bg.consts.append("pub const " + nm + ": c_int = " + iv.to_str() + "\n")
 
 # ── function-like macro shims (--macros) ─────────────────────────────────────────
 # C function-like macros (`Py_INCREF(op)`, …) are UNTYPED and have no linkable symbol, so they
@@ -2121,7 +2121,7 @@ def _cpp_opaque_handle(base: str, nd: int, class_names: Map[str, bool], value_st
     elif not class_names.contains(seg):
         handle = _cpp_ident(base)
         if not seen.contains("class:" + handle):
-            opaque.append("class " + handle + ":\n    pass\n")
+            opaque.append("pub class " + handle + ":\n    pass\n")
             seen.insert("class:" + handle, true)
     # An opaque class handle is ALREADY one C pointer (bare name == `T*`), so a pointer depth of
     # `nd` wraps nd-1 times. A `@value_type` struct is a VALUE, so `T*` needs one full wrap — wrap
@@ -2473,9 +2473,9 @@ def _cpp_generate(ir: str, header: str, out: str, shim_cflags: str, pkglibs: str
             # its fields (crosses by value); anything else is an opaque handle.
             if _is_clean_ident(cur_class) and not seen.contains("class:" + cur_class):
                 if value_structs.contains(cur_class) and fld_buf != "":
-                    opaque.append("@value_type\nclass " + cur_class + ":\n" + fld_buf)
+                    opaque.append("@value_type\npub class " + cur_class + ":\n" + fld_buf)
                 else:
-                    opaque.append("class " + cur_class + ":\n    pass\n")
+                    opaque.append("pub class " + cur_class + ":\n    pass\n")
                 seen.insert("class:" + cur_class, true)
                 n_classes = n_classes + 1
             if cstk_name.len > 0:
@@ -2645,8 +2645,8 @@ def _cpp_generate(ir: str, header: str, out: str, shim_cflags: str, pkglibs: str
             continue
         if line == "EXSTRUCT":
             if _is_clean_ident(cur_class) and not seen.contains("class:" + cur_class):
-                if fld_buf != "": opaque.append("@value_type\nclass " + cur_class + ":\n" + fld_buf)
-                else: opaque.append("class " + cur_class + ":\n    pass\n")
+                if fld_buf != "": opaque.append("@value_type\npub class " + cur_class + ":\n" + fld_buf)
+                else: opaque.append("pub class " + cur_class + ":\n    pass\n")
                 seen.insert("class:" + cur_class, true)
                 n_classes = n_classes + 1
             if cstk_name.len > 0:
@@ -2718,7 +2718,7 @@ def _cpp_generate(ir: str, header: str, out: str, shim_cflags: str, pkglibs: str
             mut eval_ = "0"
             if ep.len > 1: eval_ = ep.get(1)
             if not seen.contains("eval:" + ename):
-                consts.append("const " + ename + " = " + eval_ + "\n")
+                consts.append("pub const " + ename + " = " + eval_ + "\n")
                 seen.insert("eval:" + ename, true)
             continue
         if line.starts_with("METHOD "):

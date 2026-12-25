@@ -1,0 +1,12 @@
+# Roadmap 3.4: a `str` moved into a detached thread (its last use) is owned by the thread, not released
+# by the returning frame.
+from std.async.thread import Thread
+def worker(s: str) -> void:
+    print(len(s))
+def start() -> Thread:
+    mut name = "hello" + str(3)
+    mut t = Thread.spawn(worker, name)
+    return t
+def main():
+    mut t = start()
+    t.join()

@@ -25,6 +25,7 @@
 #   from std.async.waitgroup  import WaitGroup
 #   from std.async.barrier    import Barrier
 #   from std.async.once       import Once
+#   from std.async.lazy       import Lazy
 #   from std.async.timer      import Timer, Ticker
 #   from std.async.thread     import Thread, Atomic, ThreadLocal
 #   from std.async.send       import Sendable
@@ -43,6 +44,7 @@ from std.async.semaphore  import Semaphore
 from std.async.waitgroup  import WaitGroup
 from std.async.barrier    import Barrier
 from std.async.once       import Once
+from std.async.lazy       import Lazy
 from std.async.timer      import Timer, Ticker
 from std.async.thread     import Thread, Atomic, ThreadLocal
 from std.async.send       import Sendable

@@ -234,17 +234,22 @@ extend Http2Client:
         if opts.tls: tl = 1
         mut v = 0
         if opts.verify: v = 1
-        mut h = trc_h2_connect(hp, host.len(), port, tl, store._handle(), v, opts.timeout_ms)
+        mut h: Pointer[char] = 0 as Pointer[char]
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            h = trc_h2_connect(hp, host.len(), port, tl, store._handle(), v, opts.timeout_ms)
         if _h2_null(h):
             if own: store.dispose()
             raise("HTTP/2: out of memory")
-        if trc_h2_ok(h) != 1:
-            mut eb = _cn_alloc(300)
-            mut en = trc_h2_error(h, eb, 300)
-            mut msg = _cn_take(eb, en)
-            trc_h2_close(h)
-            if own: store.dispose()
-            raise(msg)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_h2_ok(h) != 1:
+                mut eb = _cn_alloc(300)
+                mut en = trc_h2_error(h, eb, 300)
+                mut msg = _cn_take(eb, en)
+                trc_h2_close(h)
+                if own: store.dispose()
+                raise(msg)
         mut c = Http2Client()
         c._h = h
         c._store = store
@@ -258,7 +263,10 @@ extend Http2Client:
 
     def _err(self) -> str:
         mut eb = _cn_alloc(300)
-        mut en = trc_h2_error(self._h, eb, 300)
+        mut en: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            en = trc_h2_error(self._h, eb, 300)
         return _cn_take(eb, en)
 
     # Start a request; returns its stream id. `headers` are added after the
@@ -285,7 +293,10 @@ extend Http2Client:
         mut pp = path as Pointer[char]
         mut bp = blob as Pointer[char]
         mut dp = body as Pointer[char]
-        mut sid = trc_h2_submit(self._h, mp, pp, bp, blob.len(), dp, body.len(), hb)
+        mut sid: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            sid = trc_h2_submit(self._h, mp, pp, bp, blob.len(), dp, body.len(), hb)
         if sid < 0:
             mut e = self._err()
             raise(e)
@@ -293,33 +304,49 @@ extend Http2Client:
 
     # Drive the connection until stream `sid` finishes (or fails).
     pub def wait(self, sid: int) throws str:
-        mut r = trc_h2_wait(self._h, sid, self.timeout_ms)
+        mut r: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            r = trc_h2_wait(self._h, sid, self.timeout_ms)
         if r == -2: raise("HTTP/2: timed out")
 
     # Drive the connection until every submitted stream finishes.
     pub def wait_all(self) throws str:
-        mut r = trc_h2_wait(self._h, 0, self.timeout_ms)
+        mut r: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            r = trc_h2_wait(self._h, 0, self.timeout_ms)
         if r == -2: raise("HTTP/2: timed out")
         if r < 0:
             mut e = self._err()
             if e.len() > 0: raise(e)
 
     # True once stream `sid` has completed or failed.
-    pub def is_done(self, sid: int) -> bool: return trc_h2_state(self._h, sid) >= 2
+    pub def is_done(self, sid: int) -> bool:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_h2_state(self._h, sid) >= 2
 
     def _part(self, sid: int, part: int) -> str:
         mut z = 0 as Pointer[char]
-        mut n = trc_h2_part(self._h, sid, part, z, 0)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_h2_part(self._h, sid, part, z, 0)
         if n <= 0: return ""
         mut out = _cn_alloc(n)
-        trc_h2_part(self._h, sid, part, out, n)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_h2_part(self._h, sid, part, out, n)
         return _cn_take(out, n)
 
     # Collect the result of stream `sid` (after wait); keeps the data until release().
     pub def response(self, sid: int) -> Http2Response:
         mut r = Http2Response()
         r.stream_id = sid
-        r.status = trc_h2_status(self._h, sid)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            r.status = trc_h2_status(self._h, sid)
         if r.status < 0: r.status = 0
         mut hb = self._part(sid, 0)
         mut tb = self._part(sid, 1)
@@ -327,7 +354,10 @@ extend Http2Client:
         r.trailers = H2Headers.from_blob(tb)
         r.body = self._part(sid, 2)
         mut eb = _cn_alloc(200)
-        mut en = trc_h2_stream_error(self._h, sid, eb, 200)
+        mut en: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            en = trc_h2_stream_error(self._h, sid, eb, 200)
         r.error = _cn_take(eb, en)
         if r.status == 0 and r.error.len() == 0: r.error = "HTTP/2: no response"
         return r
@@ -341,7 +371,10 @@ extend Http2Client:
     pub def send_data(self, sid: int, data: str, end: bool) throws str:
         mut e = 0
         if end: e = 1
-        mut r = trc_h2_send(self._h, sid, data as Pointer[char], data.len(), e, self.timeout_ms)
+        mut r: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            r = trc_h2_send(self._h, sid, data as Pointer[char], data.len(), e, self.timeout_ms)
         if r == -2: raise("HTTP/2: timed out")
         if r == -3: raise("HTTP/2: stream is closed")
         if r < 0:
@@ -354,33 +387,54 @@ extend Http2Client:
     pub def read_data(self, sid: int, timeout_ms: int) throws str -> str:
         mut t = timeout_ms
         if t < 0: t = self.timeout_ms
-        mut r = trc_h2_wait_for(self._h, sid, 1, t)
+        mut r: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            r = trc_h2_wait_for(self._h, sid, 1, t)
         if r == -2: raise("HTTP/2: timed out")
         mut z = 0 as Pointer[char]
-        mut n = trc_h2_take(self._h, sid, z, 0)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_h2_take(self._h, sid, z, 0)
         if n <= 0:
             if r < 0:
                 mut m = self._err()
                 if m.len() > 0: raise(m)
             return ""
         mut out = _cn_alloc(n)
-        mut k = trc_h2_take(self._h, sid, out, n)
+        mut k: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            k = trc_h2_take(self._h, sid, out, n)
         return _cn_take(out, k)
 
     # Wait until the response headers (or the end of the stream) arrived.
     pub def wait_headers(self, sid: int, timeout_ms: int) throws str:
-        mut r = trc_h2_wait_for(self._h, sid, 2, timeout_ms)
+        mut r: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            r = trc_h2_wait_for(self._h, sid, 2, timeout_ms)
         if r == -2: raise("HTTP/2: timed out")
 
     # Reset the stream with an HTTP/2 error code (8 = CANCEL); response()
     # still works afterwards.
-    pub def reset(self, sid: int, code: int): trc_h2_reset(self._h, sid, code)
+    pub def reset(self, sid: int, code: int):
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            trc_h2_reset(self._h, sid, code)
 
     # RST_STREAM error code received or sent for the stream (0 if none).
-    pub def reset_code(self, sid: int) -> int: return trc_h2_rst_code(self._h, sid)
+    pub def reset_code(self, sid: int) -> int:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_h2_rst_code(self._h, sid)
 
     # Forget a stream (cancelling it with RST_STREAM if it is still open).
-    pub def release(self, sid: int): trc_h2_release(self._h, sid)
+    pub def release(self, sid: int):
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            trc_h2_release(self._h, sid)
 
     # submit + wait + response + release.
     pub def request(self, method: str, path: str, headers: H2Headers, body: str, has_body: bool) throws str -> Http2Response:
@@ -399,19 +453,29 @@ extend Http2Client:
         h.add("content-type", content_type)
         return self.request("POST", path, h, body, true)?
 
-    pub def ping(self) -> bool: return trc_h2_ping(self._h, self.timeout_ms) == 0
+    pub def ping(self) -> bool:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_h2_ping(self._h, self.timeout_ms) == 0
 
     # True after the server sent GOAWAY (open a new connection for new requests).
-    pub def is_closing(self) -> bool: return trc_h2_goaway(self._h) == 1
+    pub def is_closing(self) -> bool:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_h2_goaway(self._h) == 1
 
     pub def set_timeout(self, ms: int):
         self.timeout_ms = ms
-        trc_h2_set_timeout(self._h, ms)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_h2_set_timeout(self._h, ms)
 
     # Send GOAWAY and close the connection.
     pub def close(self):
         if not _h2_null(self._h):
-            trc_h2_close(self._h)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_h2_close(self._h)
             self._h = 0 as Pointer[char]
             if self._own_store: self._store.dispose()
 
@@ -432,7 +496,10 @@ extend Hpack:
         mut bp = blob as Pointer[char]
         mut cap = blob.len() * 2 + 64
         mut out = _cn_alloc(cap)
-        mut n = trc_hpack_encode(self._h, bp, blob.len(), out, cap)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_hpack_encode(self._h, bp, blob.len(), out, cap)
         if n < 0:
             _cn_free(out)
             raise("HPACK: encoding failed")
@@ -442,12 +509,17 @@ extend Hpack:
         mut bp = block as Pointer[char]
         mut cap = block.len() * 8 + 4096
         mut out = _cn_alloc(cap)
-        mut n = trc_hpack_decode(self._h, bp, block.len(), out, cap)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_hpack_decode(self._h, bp, block.len(), out, cap)
         if n <= -2:
             _cn_free(out)
             cap = (0 - n) - 2
             out = _cn_alloc(cap)
-            n = trc_hpack_decode(self._h, bp, block.len(), out, cap)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                n = trc_hpack_decode(self._h, bp, block.len(), out, cap)
         if n < 0:
             _cn_free(out)
             raise("HPACK: compression error")
@@ -455,13 +527,24 @@ extend Hpack:
         return H2Headers.from_blob(blob)
 
     # Change the dynamic table size (encoder: announced in the next block).
-    pub def set_max_table(self, size: int): trc_hpack_set_max(self._h, size)
-    pub def table_size(self) -> int: return trc_hpack_table_size(self._h)
-    pub def table_entries(self) -> int: return trc_hpack_table_count(self._h)
+    pub def set_max_table(self, size: int):
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            trc_hpack_set_max(self._h, size)
+    pub def table_size(self) -> int:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_hpack_table_size(self._h)
+    pub def table_entries(self) -> int:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_hpack_table_count(self._h)
 
     pub def dispose(self):
         if not _h2_null(self._h):
-            trc_hpack_free(self._h)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_hpack_free(self._h)
             self._h = 0 as Pointer[char]
 
 pub class Huffman:
@@ -473,7 +556,10 @@ extend Huffman:
         mut sp = s as Pointer[char]
         mut cap = s.len() * 4 + 8
         mut out = _cn_alloc(cap)
-        mut n = trc_huffman_encode(sp, s.len(), out, cap)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_huffman_encode(sp, s.len(), out, cap)
         if n < 0: n = 0
         return _cn_take(out, n)
 
@@ -481,7 +567,10 @@ extend Huffman:
         mut sp = s as Pointer[char]
         mut cap = s.len() * 2 + 8
         mut out = _cn_alloc(cap)
-        mut n = trc_huffman_decode(sp, s.len(), out, cap)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_huffman_decode(sp, s.len(), out, cap)
         if n < 0:
             _cn_free(out)
             raise("HPACK: invalid Huffman string")

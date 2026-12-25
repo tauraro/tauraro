@@ -1,0 +1,14 @@
+# EXPECT: [T-9]
+# A Mutex still locked when the coroutine suspends at `await`: every other task that locks it meanwhile
+# blocks the thread. A warning in default mode, an error under --strict.
+async def slow() -> int:
+    return 1
+async def task(m: Mutex[int]) -> int:
+    mut g = m.get()
+    mut r = await slow()
+    m.set(g + r)
+    return r
+async def main():
+    mut m: Mutex[int] = Mutex.init(0)
+    mut r = await task(m)
+    print(r)

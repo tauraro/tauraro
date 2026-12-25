@@ -70,7 +70,10 @@ extend QrCode:
         mut ip = info as Pointer[int]
         mut b = 0
         if boost: b = 1
-        mut rc = trc_qr_encode(data as Pointer[char], len_, ecc, min_version, max_version, mask, b, force_mode, out.data, ip)
+        mut rc: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            rc = trc_qr_encode(data as Pointer[char], len_, ecc, min_version, max_version, mask, b, force_mode, out.data, ip)
         if rc == -1: raise("QR: data too long for the requested version range / error correction")
         if rc == -2: raise("QR: invalid argument, or text not representable in the forced mode")
         if rc != 0: raise("QR: out of memory")

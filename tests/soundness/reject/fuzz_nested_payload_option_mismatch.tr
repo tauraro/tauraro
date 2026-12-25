@@ -1,0 +1,12 @@
+# EXPECT: [E-5]
+# G-43: the payload of Option[Option[int]] is an Option, not a str.
+def mk() -> Option[Option[int]]:
+    return Option.Some(Option.Some(5))
+
+def main():
+    o = mk()
+    match o:
+        case Option.Some(p):
+            x: str = p
+            print(x)
+        case _: print("none")

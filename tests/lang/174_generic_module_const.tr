@@ -1,0 +1,43 @@
+# tests/lang/174_generic_module_const.tr - a module-level `const` is visible inside the
+# methods of a generic class (bug log D1-2: the monomorphized methods are emitted into
+# the shared tauraro_types.h before the const was declared there => "'SKIP_MAXL'
+# undeclared"), and an assignment to a module-level `mut` global from such a method
+# writes the global (it used to declare a shadowing C local, so the write was lost).
+
+from std.test import TestRunner
+
+const SKIP_MAXL = 16
+const SKIP_NAME = "skip"
+const SKIP_P = 0.25
+mut hits = 0
+
+class Box[T]:
+    v: T
+
+extend Box[T]:
+    pub def lim(self) -> int:
+        return SKIP_MAXL
+
+    pub def label(self) -> str:
+        return SKIP_NAME
+
+    pub def p(self) -> float:
+        return SKIP_P
+
+    pub def hit(self):
+        hits = hits + SKIP_MAXL
+
+def main():
+    mut t = TestRunner.init("174_generic_module_const")
+    mut b = Box[int]()
+    b.v = 1
+    mut s = Box[str]()
+    s.v = "x"
+    t.assert_eq_int(b.lim(), 16, "int const in a Box[int] method")
+    t.assert_eq_int(s.lim() + b.v, 17, "int const in a Box[str] method")
+    t.assert_eq_str(s.label(), "skip", "str const in a generic method")
+    t.assert_true(b.p() == 0.25, "float const in a generic method")
+    b.hit()
+    s.hit()
+    t.assert_eq_int(hits, 32, "a generic method writes the module global")
+    t.summary()

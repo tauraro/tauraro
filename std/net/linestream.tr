@@ -42,13 +42,14 @@ extend LineStream:
         c.host = host
         c.use_tls = false
         c.timeout_ms = opts.timeout_ms
-        c.tls_opts = opts
         c._buf = ""
         c._has_tcp = false
         if tls:
             c.tls = TlsStream.connect_with(host, port, opts)?
             c.use_tls = true
+            c.tls_opts = opts
             return c
+        c.tls_opts = opts
         c.tcp = TcpStream.connect(host, port)
         c._has_tcp = true
         if not c.tcp.is_connected(): raise(f"connect to {host}:{port} failed")
@@ -66,7 +67,9 @@ extend LineStream:
             self.tls.write(data)?
             return
         mut dp = data as Pointer[char]
-        if trc_net_send(self.tcp.fd, dp, data.len()) < 0: raise("connection write failed")
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_net_send(self.tcp.fd, dp, data.len()) < 0: raise("connection write failed")
 
     pub def write_line(self, line: str) throws str:
         mut l = line + "\r\n"
@@ -80,7 +83,10 @@ extend LineStream:
             self._buf = self._buf + chunk
             return true
         mut buf = _cn_alloc(16384)
-        mut n = trc_net_recv(self.tcp.fd, buf, 16384, self.timeout_ms)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_net_recv(self.tcp.fd, buf, 16384, self.timeout_ms)
         if n == -2:
             _cn_free(buf)
             raise("connection read timed out")

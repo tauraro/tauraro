@@ -1,0 +1,5 @@
+# EXPECT: [E-5]
+# Every element of a fixed-size array literal must have the element type.
+def main():
+    a: [int; 2] = [1, "two"]
+    print(a[0])

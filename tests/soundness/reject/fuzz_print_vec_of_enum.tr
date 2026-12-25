@@ -1,0 +1,10 @@
+# EXPECT: [E-5]
+# A Vec of a user enum without __str__/to_str cannot be printed (fuzz-found: a late [C-1]).
+enum Tok:
+    A(v: int)
+    B
+
+def main():
+    mut xs = Vec[Tok].init(2)
+    xs.push(Tok.B)
+    print(xs)

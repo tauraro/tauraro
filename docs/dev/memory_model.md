@@ -123,6 +123,27 @@ optimization, never as a correctness prerequisite.
   `while`-bodies are). Fixing it via scope-heuristic drops corrupts gen2 — must
   be done as the uniform-ARC change (unconditional release + remove manual frees), not a
   drop patch.
+- Collections (roadmap 1.2, in progress): every `List`/`Dict`/`Set` header —
+  runtime `List_<sfx>`/`Set_<sfx>`/`Dict`/`TrIDict`/`_TrPtrSet` and the
+  codegen-emitted `List_<T>`/`Dict_<k>_<V>`/`Set_<V>` — ends in `size_t __rc`
+  at offset `3*sizeof(void*)`, counting EXTRA owners (0 = unique, so a
+  zero-initialised header is valid). `_tr_coll_retain(p)` adds an owner; every
+  `*_free` is a release that tears the collection down only when the last owner
+  lets go. Drop glue: `_tr_drop_val(p, desc)` walks a static `_TrDropDesc`
+  tree (list of scalars / strs / pointers, str- and int-keyed dicts, pointer
+  sets, boxed strs, class instances, `Shared`/`Weak` handles) that codegen emits
+  per type (`coll_desc`/`drop_desc`). Owned today: class fields (a store moves a
+  fresh value in or retains a borrowed one; the displaced value is parked on the
+  frame's autorelease stack, `_tr_ar_coll`, and released when the function
+  returns, so a borrowed alias in this or a calling frame never dangles;
+  `_trdrop_T` releases the field) and locals bound to an alias (`ys = obj.items`,
+  `ys = xs`, `ys = grid[i]`: sema wraps the value in the `_tr_coll_retain`
+  intrinsic and drops the local when nothing takes it over). Nested collections are co-owned by their container (every insert and
+  copy retains; element descriptors recurse). Still on the escape-analysis path:
+  `Result`/tuple/enum payloads, `Option` payloads not built in place, closure
+  captures and generic class instances.
+  Sema's `compute_coll_fresh` infers which functions return a fresh collection;
+  codegen moves those results into an owning slot and retains anything else.
 - ~234 manual `_tr_c_free`/`_tr_free` sites (~150 in `.tr`, rest vendored
   headers) + ~90 `.free()`/`.dispose()` calls — the uniform-ARC reconciliation
   surface, concentrated in `std/net/*`.

@@ -1,0 +1,12 @@
+# EXPECT: parse-error
+# EXPECT-TEXT: expected ':' after 'extend
+# A garbled `extend` header is a parse error (fuzz-found: an [ICE] in the generated C).
+class Item:
+    mut n: int
+
+extend I fn tem:
+    pub def f(self) -> int:
+        return 1
+
+def main():
+    print(1)

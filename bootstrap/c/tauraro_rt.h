@@ -155,6 +155,12 @@
  *   #define TAURARO_REALLOC(p,sz)  krealloc(p, sz, GFP_KERNEL)               *
  *   #define TAURARO_CALLOC(n,sz)   kzalloc((n)*(sz), GFP_KERNEL)             *
  * TAURARO_KERNEL mode requires all four to be defined externally.             */
+/* OC-MIR 7D: the small-block reuse cache (below, before _tr_free) hands blocks straight to and from
+ * libc malloc, so it is only sound when the four macros are the libc defaults (none overridden). */
+#if !defined(TAURARO_KERNEL) && !defined(TAURARO_ALLOC) && !defined(TAURARO_FREE) && \
+    !defined(TAURARO_REALLOC) && !defined(TAURARO_CALLOC) && !defined(TR_HEAPDBG)
+#  define _TR_ALLOC_IS_LIBC 1
+#endif
 #if defined(TAURARO_KERNEL)
 #  if !defined(TAURARO_ALLOC) || !defined(TAURARO_FREE) || \
       !defined(TAURARO_REALLOC) || !defined(TAURARO_CALLOC)
@@ -305,6 +311,7 @@ static inline void*  memset(void* d,int c,size_t n){ unsigned char* a=(unsigned 
 static inline int    memcmp(const void* x,const void* y,size_t n){ const unsigned char* a=(const unsigned char*)x; const unsigned char* b=(const unsigned char*)y; for(size_t i=0;i<n;i++){ if(a[i]!=b[i]) return (int)a[i]-(int)b[i]; } return 0; }
 static inline int    strcmp(const char* a,const char* b){ while(*a && *a==*b){a++;b++;} return (int)(unsigned char)*a-(int)(unsigned char)*b; }
 static inline int    strncmp(const char* a,const char* b,size_t n){ for(size_t i=0;i<n;i++){ if(a[i]!=b[i]) return (int)(unsigned char)a[i]-(int)(unsigned char)b[i]; if(!a[i]) break; } return 0; }
+static inline void*  memchr(const void* s,int c,size_t n){ const unsigned char* p=(const unsigned char*)s; for(size_t i=0;i<n;i++){ if(p[i]==(unsigned char)c) return (void*)(p+i); } return 0; }
 static inline char*  strchr(const char* s,int c){ for(;*s;s++){ if(*s==(char)c) return (char*)s; } return c?0:(char*)s; }
 static inline char*  strcpy(char* d,const char* s){ char* r=d; while((*d++=*s++)); return r; }
 static inline char*  strncpy(char* d,const char* s,size_t n){ size_t i=0; for(;i<n&&s[i];i++) d[i]=s[i]; for(;i<n;i++) d[i]='\0'; return d; }
@@ -459,11 +466,113 @@ static int printf(const char* fmt,...){ char b[1024]; va_list ap; va_start(ap,fm
 #  endif
 #else
 #  ifndef _TR_DIAG
-#    define _TR_DIAG(...)   fprintf(stderr, __VA_ARGS__)
+#    define _TR_DIAG(...)   (fflush(stdout), fprintf(stderr, __VA_ARGS__))   /* keep earlier output ordered before the diagnostic */
 #  endif
 #  ifndef _TR_TRAP
 #    define _TR_TRAP()      abort()
 #  endif
+#endif
+
+/* Internal-compiler-error context.  The compiler driver (src/main.tr) records what it is doing
+ * (parsing / type-checking / generating C for FILE) and installs crash handlers, so a bug in the
+ * compiler itself (index out of range, null dereference, ...) is reported as a Tauraro [ICE] that
+ * names the file being compiled instead of a bare "Aborted" / "Segmentation fault".  User programs
+ * never set a context, so they keep the plain runtime behaviour. */
+#if !defined(TAURARO_KERNEL) && !defined(TAURARO_NO_OS)
+static char _tr_ice_ctx[512];
+static inline void _tr_set_ice_ctx(const char* s) { snprintf(_tr_ice_ctx, sizeof _tr_ice_ctx, "%s", s ? s : ""); }
+static inline void _tr_ice_report(const char* what) {
+    if (!_tr_ice_ctx[0]) return;
+    fflush(stdout);
+    fprintf(stderr, "error: [ICE] internal compiler error: %s\n  while %s\n  This is a Tauraro bug - please report it with the program that triggered it.\n", what, _tr_ice_ctx);
+}
+#else
+static inline void _tr_set_ice_ctx(const char* s) { (void)s; }
+static inline void _tr_ice_report(const char* what) { (void)what; }
+#endif
+#if !defined(TAURARO_KERNEL) && !defined(TAURARO_NO_OS) && !defined(_WIN32)
+#include <signal.h>
+static void _tr_ice_signal(int sig) {
+    _tr_ice_report(sig == SIGSEGV ? "the compiler crashed (invalid memory access)" : sig == SIGFPE ? "the compiler crashed (arithmetic fault)" : sig == SIGILL ? "the compiler crashed (illegal instruction)" : "the compiler aborted");
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+static inline void _tr_install_ice_handlers(void) {
+    signal(SIGSEGV, _tr_ice_signal); signal(SIGFPE, _tr_ice_signal); signal(SIGILL, _tr_ice_signal);
+#ifdef SIGBUS
+    signal(SIGBUS, _tr_ice_signal);
+#endif
+}
+#else
+static inline void _tr_install_ice_handlers(void) {}
+#endif
+
+/* Crash diagnostics for USER programs: a stack overflow (runaway / too-deep recursion) or a wild
+ * memory fault ends with a clear Tauraro message instead of a bare "Segmentation fault". The handler
+ * runs on a per-thread alternate stack (a overflowed stack has no room to run anything), prints with
+ * async-signal-safe write(), then re-raises the signal with the default action so the exit status is
+ * unchanged. Skipped under AddressSanitizer (which reports stack-overflow itself) and in the freestanding
+ * tiers (no OS signals). */
+#if defined(__SANITIZE_ADDRESS__)
+#  define _TR_NO_CRASH_HANDLER 1
+#elif defined(__has_feature)
+#  if __has_feature(address_sanitizer)
+#    define _TR_NO_CRASH_HANDLER 1
+#  endif
+#endif
+#if !defined(_TR_NO_CRASH_HANDLER) && !defined(TAURARO_BARE) && !defined(__wasi__) && !defined(TAURARO_KERNEL) && !defined(TAURARO_NO_OS) && !defined(_WIN32) && !defined(_TR_CRASH_COMPILER)
+#include <sys/resource.h>
+#include <unistd.h>
+#include <stdlib.h>
+#include <pthread.h>
+static char* _tr_main_stack_lo = 0;                 /* lowest address of the main thread's stack */
+#if defined(__GNUC__) || defined(__clang__)
+static __thread char* _tr_tls_stack_lo = 0;         /* lowest address of this thread's stack (0 = unknown) */
+#else
+static char* _tr_tls_stack_lo = 0;
+#endif
+static void _tr_crash_say(const char* m) { size_t n = 0; while (m[n]) n++; ssize_t r = write(2, m, n); (void)r; }
+static void _tr_crash_handler(int sig, siginfo_t* si, void* uc) {
+    (void)uc;
+    char* a = si ? (char*)si->si_addr : 0;
+    int is_stack = 0;
+    char* lo = _tr_tls_stack_lo ? _tr_tls_stack_lo : _tr_main_stack_lo;
+    if (lo && a && a >= lo - 1048576 && a <= lo + 131072) is_stack = 1;
+    fflush(stdout);
+    if (is_stack) _tr_crash_say("tauraro: fatal: stack overflow (runaway or too-deep recursion, or a very large local).\n  FIX: bound the recursion depth, make it iterative, or move large buffers to the heap (List[T]).\n");
+    else if (a && (size_t)a < 4096) _tr_crash_say("tauraro: fatal: null pointer dereference.\n");
+    else if (sig == SIGSEGV || sig == SIGBUS) _tr_crash_say("tauraro: fatal: invalid memory access (segmentation fault) - a raw Pointer was used out of bounds, after dealloc, or from an invalid address.\n  Rebuild with --debug to locate it with AddressSanitizer.\n");
+    else if (sig == SIGFPE) _tr_crash_say("tauraro: fatal: arithmetic fault (SIGFPE).\n");
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+/* Give the calling thread an alternate signal stack and record its stack bounds. */
+static void _tr_thread_crash_init(void) {
+    void* st = malloc(65536);
+    if (st) { stack_t ss; ss.ss_sp = st; ss.ss_size = 65536; ss.ss_flags = 0; sigaltstack(&ss, 0); }
+#if defined(__linux__) && defined(_GNU_SOURCE)
+    { pthread_attr_t at; if (pthread_getattr_np(pthread_self(), &at) == 0) { void* base = 0; size_t sz = 0; if (pthread_attr_getstack(&at, &base, &sz) == 0) _tr_tls_stack_lo = (char*)base; pthread_attr_destroy(&at); } }
+#elif defined(__APPLE__)
+    { pthread_t t = pthread_self(); char* top = (char*)pthread_get_stackaddr_np(t); size_t sz = pthread_get_stacksize_np(t); _tr_tls_stack_lo = top - sz; }
+#endif
+}
+static void _tr_install_crash_handlers(void) {
+    char probe; struct rlimit rl; size_t sz = 8u << 20;
+    if (getrlimit(RLIMIT_STACK, &rl) == 0 && rl.rlim_cur != RLIM_INFINITY) sz = (size_t)rl.rlim_cur;
+    _tr_main_stack_lo = &probe - sz;
+    _tr_thread_crash_init();
+    _tr_tls_stack_lo = 0;                           /* main thread: use the rlimit-derived bound */
+    struct sigaction sa; sa.sa_sigaction = _tr_crash_handler; sigemptyset(&sa.sa_mask); sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    sigaction(SIGSEGV, &sa, 0);
+#ifdef SIGBUS
+    sigaction(SIGBUS, &sa, 0);
+#endif
+}
+#else
+static void _tr_thread_crash_init(void) {}
+#ifndef _WIN32
+static void _tr_install_crash_handlers(void) {}
+#endif
 #endif
 
 /* Opt-in live-allocation counter for leak bisection. Compile with
@@ -538,22 +647,458 @@ static inline long long _tr_mem_live_strs(void) {
  * alloc/borrowed pointer, which would corrupt the heap on release). */
 _TR_XLINK char* _tr_rt_str_new(const char* s);
 
+/* Alloc-block size table (debug/ASan builds, or -DTAURARO_PTR_CHECK): remembers the extent of every
+ * block handed out by _tr_c_calloc / _tr_c_realloc so raw Pointer[T] offset/index on the block's BASE
+ * pointer can be range-checked WITHOUT depending on AddressSanitizer internals (portable: works on
+ * macOS where __asan_locate_address is unusable). An interior pointer (a.offset(2)) is resolved to its
+ * block by a linear scan of the table (_tr_pt_find), so it is range-checked on every platform. */
+#if defined(TAURARO_PTR_CHECK) && !defined(_TR_NO_CRASH_HANDLER)
+#  define _TR_PTRCHK_WANT 1
+#endif
+#if defined(_TR_NO_CRASH_HANDLER) || defined(_TR_PTRCHK_WANT) || defined(TAURARO_UBO)
+#  define _TR_PTRCHK_ON 1
+#endif
+#if defined(_TR_PTRCHK_ON) \
+    && !defined(TAURARO_BARE) && !defined(_WIN32) && !defined(TAURARO_KERNEL) && (defined(__GNUC__) || defined(__clang__))
+#  define _TR_PTRTAB 1
+typedef struct { uintptr_t base; size_t size; } _TrPtrTabEnt;
+/* Page index: (page, base, size) for every page a block spans, so the block containing an interior
+ * pointer is found by hashing the pointer's page instead of scanning every block. A block spanning
+ * more than _TR_PT_BIGPG pages goes to a short list scanned linearly instead. */
+typedef struct { uintptr_t page; uintptr_t base; size_t size; } _TrPgEnt;
+typedef struct {
+    _TrPgEnt* t; size_t cap, used;          /* open addressing; base 0 = empty, 1 = tombstone */
+    _TrPtrTabEnt* big; size_t nbig, capbig;
+} _TrPgIdx;
+#define _TR_PT_PGSH 12
+#define _TR_PT_BIGPG 64
+#define _TR_PT_FREED_N 1024
+/* ONE table per program: the state is a weak definition, so every TU of the program (each module is
+ * its own TU, and the helpers below are static) shares it. A block allocated in one module and
+ * released or indexed in another is therefore seen consistently. */
+typedef struct {
+    _TrPtrTabEnt* tab; size_t cap, used;    /* used counts live + tombstones */
+    _TrPgIdx live, freed;                   /* page indexes of live blocks and of released blocks */
+    _TrPtrTabEnt ring[_TR_PT_FREED_N];      /* the most recently released blocks (bounds `freed`) */
+    size_t ring_at;
+    volatile int lock;
+} _TrPtrState;
+__attribute__((weak)) _TrPtrState _tr_pt_g;
+#define _TR_PT_TOMB ((uintptr_t)1)
+static inline void _tr_pt_lock(void)   { while (__atomic_exchange_n(&_tr_pt_g.lock, 1, __ATOMIC_ACQUIRE)) { } }
+static inline void _tr_pt_unlock(void) { __atomic_store_n(&_tr_pt_g.lock, 0, __ATOMIC_RELEASE); }
+static inline size_t _tr_pt_hash(uintptr_t b) { b ^= b >> 17; b *= 0x9E3779B97F4A7C15ULL; return (size_t)(b >> 20); }
+static void _tr_pt_grow(void) {                 /* caller holds the lock */
+    size_t ncap = _tr_pt_g.cap ? _tr_pt_g.cap * 2 : 1024;
+    _TrPtrTabEnt* nt = (_TrPtrTabEnt*)calloc(ncap, sizeof(_TrPtrTabEnt));
+    if (!nt) return;
+    size_t live = 0;
+    for (size_t i = 0; i < _tr_pt_g.cap; i++) {
+        uintptr_t b = _tr_pt_g.tab[i].base;
+        if (b > _TR_PT_TOMB) {
+            size_t h = _tr_pt_hash(b) & (ncap - 1);
+            while (nt[h].base) h = (h + 1) & (ncap - 1);
+            nt[h] = _tr_pt_g.tab[i]; live++;
+        }
+    }
+    free(_tr_pt_g.tab); _tr_pt_g.tab = nt; _tr_pt_g.cap = ncap; _tr_pt_g.used = live;
+}
+static void _tr_pg_grow(_TrPgIdx* x) {          /* caller holds the lock */
+    size_t ncap = x->cap ? x->cap * 2 : 1024, live = 0;
+    _TrPgEnt* nt = (_TrPgEnt*)calloc(ncap, sizeof(_TrPgEnt));
+    if (!nt) return;
+    for (size_t i = 0; i < x->cap; i++) {
+        if (x->t[i].base > _TR_PT_TOMB) {
+            size_t h = _tr_pt_hash(x->t[i].page) & (ncap - 1);
+            while (nt[h].base) h = (h + 1) & (ncap - 1);
+            nt[h] = x->t[i]; live++;
+        }
+    }
+    free(x->t); x->t = nt; x->cap = ncap; x->used = live;
+}
+static void _tr_pg_put(_TrPgIdx* x, uintptr_t b, size_t n) {
+    uintptr_t p0 = b >> _TR_PT_PGSH, p1 = (b + n - 1) >> _TR_PT_PGSH;
+    if (p1 - p0 >= _TR_PT_BIGPG) {
+        if (x->nbig == x->capbig) {
+            size_t nc = x->capbig ? x->capbig * 2 : 16;
+            _TrPtrTabEnt* nb = (_TrPtrTabEnt*)realloc(x->big, nc * sizeof(_TrPtrTabEnt));
+            if (!nb) return;
+            x->big = nb; x->capbig = nc;
+        }
+        x->big[x->nbig].base = b; x->big[x->nbig].size = n; x->nbig++;
+        return;
+    }
+    for (uintptr_t pg = p0; pg <= p1; pg++) {
+        if ((x->used + 1) * 2 > x->cap) _tr_pg_grow(x);
+        if (!x->cap) return;
+        size_t h = _tr_pt_hash(pg) & (x->cap - 1);
+        while (x->t[h].base > _TR_PT_TOMB) h = (h + 1) & (x->cap - 1);
+        if (x->t[h].base == 0) x->used++;
+        x->t[h].page = pg; x->t[h].base = b; x->t[h].size = n;
+    }
+}
+static void _tr_pg_del(_TrPgIdx* x, uintptr_t b, size_t n) {
+    uintptr_t p0 = b >> _TR_PT_PGSH, p1 = (b + n - 1) >> _TR_PT_PGSH;
+    if (p1 - p0 >= _TR_PT_BIGPG) {
+        for (size_t i = 0; i < x->nbig; i++)
+            if (x->big[i].base == b) { x->big[i] = x->big[--x->nbig]; break; }
+        return;
+    }
+    if (!x->cap) return;
+    for (uintptr_t pg = p0; pg <= p1; pg++) {
+        size_t h = _tr_pt_hash(pg) & (x->cap - 1);
+        while (x->t[h].base) {
+            if (x->t[h].base == b && x->t[h].page == pg) { x->t[h].base = _TR_PT_TOMB; break; }
+            h = (h + 1) & (x->cap - 1);
+        }
+    }
+}
+/* The indexed block containing p (base in *bo), or 0. */
+static size_t _tr_pg_find(_TrPgIdx* x, uintptr_t p, uintptr_t* bo) {
+    if (x->cap) {
+        uintptr_t pg = p >> _TR_PT_PGSH;
+        size_t h = _tr_pt_hash(pg) & (x->cap - 1);
+        while (x->t[h].base) {
+            _TrPgEnt* e = &x->t[h];
+            if (e->base > _TR_PT_TOMB && e->page == pg && p >= e->base && p < e->base + e->size) { *bo = e->base; return e->size; }
+            h = (h + 1) & (x->cap - 1);
+        }
+    }
+    for (size_t i = 0; i < x->nbig; i++)
+        if (p >= x->big[i].base && p < x->big[i].base + x->big[i].size) { *bo = x->big[i].base; return x->big[i].size; }
+    return 0;
+}
+/* Provenance (under AddressSanitizer only, see _tr_pt_freed_find): the most recently released alloc
+ * blocks, so a raw pointer into a block that dealloc already released is reported as a use after
+ * dealloc (and a second dealloc of it as a double dealloc) rather than read as an untracked pointer.
+ * A block leaves this set when the ring wraps; a hit is also dropped once ASan has handed the
+ * block's addresses out again (see _tr_pt_freed_find). */
+#ifdef _TR_NO_CRASH_HANDLER
+extern int __asan_address_is_poisoned(void const volatile* addr);
+#  define _TR_PT_PROV 1
+#endif
+/* Size of the released block containing p (0 if none); its base in *base_out. Consulted only under
+ * AddressSanitizer (--debug): a hit counts only while ASan still has the block's base poisoned
+ * (released and in quarantine). Once its addresses are handed out again, by any allocator, the
+ * pointer is no longer reported, so a recycled address is never misreported. */
+static size_t _tr_pt_freed_find(const void* p, void** base_out) {
+    size_t r = 0;
+#ifdef _TR_PT_PROV
+    if (!p) return 0;
+    uintptr_t fb = 0;
+    _tr_pt_lock();
+    r = _tr_pg_find(&_tr_pt_g.freed, (uintptr_t)p, &fb);
+    _tr_pt_unlock();
+    if (r && !__asan_address_is_poisoned((void*)fb)) r = 0;
+    if (r) *base_out = (void*)fb;
+#else
+    (void)p; (void)base_out;
+#endif
+    return r;
+}
+static void _tr_pt_add(void* p, size_t size) {
+    if (!p || size == 0) return;
+    _tr_pt_lock();
+    if ((_tr_pt_g.used + 1) * 2 > _tr_pt_g.cap) _tr_pt_grow();
+    if (_tr_pt_g.cap) {
+        size_t h = _tr_pt_hash((uintptr_t)p) & (_tr_pt_g.cap - 1);
+        while (_tr_pt_g.tab[h].base > _TR_PT_TOMB && _tr_pt_g.tab[h].base != (uintptr_t)p) h = (h + 1) & (_tr_pt_g.cap - 1);
+        if (_tr_pt_g.tab[h].base == (uintptr_t)p) _tr_pg_del(&_tr_pt_g.live, (uintptr_t)p, _tr_pt_g.tab[h].size);
+        else if (_tr_pt_g.tab[h].base == 0) _tr_pt_g.used++;
+        _tr_pt_g.tab[h].base = (uintptr_t)p; _tr_pt_g.tab[h].size = size;
+        _tr_pg_put(&_tr_pt_g.live, (uintptr_t)p, size);
+    }
+    _tr_pt_unlock();
+}
+static void _tr_pt_del(void* p) {
+    if (!p) return;
+    _tr_pt_lock();
+    if (_tr_pt_g.cap) {
+        size_t h = _tr_pt_hash((uintptr_t)p) & (_tr_pt_g.cap - 1);
+        while (_tr_pt_g.tab[h].base) {
+            if (_tr_pt_g.tab[h].base == (uintptr_t)p) {
+                size_t n = _tr_pt_g.tab[h].size;
+                _tr_pg_del(&_tr_pt_g.live, (uintptr_t)p, n);
+#ifdef _TR_PT_PROV
+                _TrPtrTabEnt* old = &_tr_pt_g.ring[_tr_pt_g.ring_at];
+                if (old->base) _tr_pg_del(&_tr_pt_g.freed, old->base, old->size);
+                old->base = (uintptr_t)p; old->size = n;
+                _tr_pg_put(&_tr_pt_g.freed, (uintptr_t)p, n);
+                _tr_pt_g.ring_at = (_tr_pt_g.ring_at + 1) % _TR_PT_FREED_N;
+#endif
+                _tr_pt_g.tab[h].base = _TR_PT_TOMB; break;
+            }
+            h = (h + 1) & (_tr_pt_g.cap - 1);
+        }
+    }
+    _tr_pt_unlock();
+}
+/* Size of the tracked block whose BASE is p, or 0 if p is not a tracked block base. */
+static size_t _tr_pt_size(const void* p) {
+    size_t r = 0;
+    if (!p) return 0;
+    _tr_pt_lock();
+    if (_tr_pt_g.cap) {
+        size_t h = _tr_pt_hash((uintptr_t)p) & (_tr_pt_g.cap - 1);
+        while (_tr_pt_g.tab[h].base) {
+            if (_tr_pt_g.tab[h].base == (uintptr_t)p) { r = _tr_pt_g.tab[h].size; break; }
+            h = (h + 1) & (_tr_pt_g.cap - 1);
+        }
+    }
+    _tr_pt_unlock();
+    return r;
+}
+/* Like _tr_pt_size, but an INTERIOR pointer (`base.offset(2)`) is resolved to the tracked block that
+ * contains it (through the page index). Returns 0 when `p` lies in no tracked block. */
+static size_t _tr_pt_find(const void* p, void** base_out) {
+    size_t r = _tr_pt_size(p);              /* the common case: p is a block's base (one hash probe) */
+    if (r) { *base_out = (void*)p; return r; }
+    if (!p) return 0;
+    uintptr_t b = 0;
+    _tr_pt_lock();
+    r = _tr_pg_find(&_tr_pt_g.live, (uintptr_t)p, &b);
+    _tr_pt_unlock();
+    if (r) *base_out = (void*)b;
+    return r;
+}
+#else
+#  define _tr_pt_add(p, n) ((void)0)
+#  define _tr_pt_del(p)    ((void)0)
+#endif
+
+/* ── OC-MIR Stage 7D: small-block reuse cache ───────────────────────────────────────────────
+ * Every object shell, TrStr data/rc block and most runtime buffers are small, short-lived calloc
+ * blocks. glibc's calloc never takes the tcache fast path (it always runs _int_malloc), so a
+ * calloc/free pair costs ~270 instructions; a thread-local LIFO of freed blocks makes it ~65.
+ *
+ * Design: per-thread intrusive singly-linked lists, one per glibc chunk class (16-byte steps,
+ * chunks of 32..256 bytes = requests of up to 248 bytes), each bounded by a byte budget. A freed
+ * block goes to the list of class (malloc_usable_size(p) + 8) / 16; a request of n bytes pops from
+ * class max(32, n + 8 rounded up to 16) / 16. SOUNDNESS: a block filed under class c has
+ * malloc_usable_size >= 16c - 8, and every request served from class c has n <= 16c - 8, so a
+ * reused block is always big enough; only this depends on the allocator (any libc whose
+ * malloc_usable_size is truthful). Reuse zeroes the n requested bytes, exactly like calloc. The
+ * blocks stay real malloc blocks, so free()/realloc()/_tr_free on a block that came from the cache
+ * remain valid, and a block can be released on another thread than it was allocated on (it just
+ * joins that thread's cache). A thread's lists are freed by a pthread-key destructor at thread exit
+ * and by an atexit hook for the exiting thread; after the flush the thread's cache is disabled.
+ *
+ * Disabled (plain calloc/free) under ASan/--debug (TAURARO_DEBUG), the UB oracle, TR_HEAPDBG,
+ * TAURARO_PTR_CHECK, an overridden TAURARO_ALLOC/..., freestanding tiers, non-glibc, shared-library
+ * objects (-fPIC without -fPIE: a dlclose'd plugin must not leave a pthread-key destructor
+ * behind), or -DTAURARO_NO_FREELIST, so
+ * use-after-free detection and leak accounting see every block. TAURARO_MEMCOUNT counts stay
+ * logical (a cached block was counted freed; reuse counts a fresh allocation).
+ * -DTAURARO_FREELIST_FORCE enables it even under ASan (to sanity-check the size-class logic). */
+#if defined(_TR_ALLOC_IS_LIBC) && defined(__linux__) && (defined(__GNUC__) || defined(__clang__)) && \
+    !defined(TAURARO_BARE) && !defined(TAURARO_NO_FREELIST) && !defined(TAURARO_PTR_CHECK) && \
+    !(defined(__PIC__) && !defined(__PIE__))
+#  include <stdlib.h>
+#  include <string.h>
+#  include <malloc.h>
+#  include <pthread.h>
+#  if defined(__GLIBC__)
+#    if defined(TAURARO_FREELIST_FORCE)
+#      define _TR_FL 1
+#    elif !defined(TAURARO_DEBUG) && !defined(TAURARO_UBO) && !defined(__SANITIZE_ADDRESS__)
+#      if defined(__has_feature)
+#        if !__has_feature(address_sanitizer) && !__has_feature(memory_sanitizer)
+#          define _TR_FL 1
+#        endif
+#      else
+#        define _TR_FL 1
+#      endif
+#    endif
+#  endif
+#endif
+#ifdef _TR_FL
+#define _TR_FL_NCLS   17u              /* classes 2..16: chunk sizes 32..256 */
+#define _TR_FL_MAXREQ 248u             /* largest request served (chunk 256) */
+#define _TR_FL_BUDGET 32768u           /* bytes cached per class per thread (~0.5 MiB/thread max) */
+typedef struct { void* head[_TR_FL_NCLS]; unsigned n[_TR_FL_NCLS]; int state; } _TrFl;  /* state: 0 new, 1 on, 2 off */
+static __thread _TrFl _tr_fl_tls;
+static pthread_key_t _tr_fl_key;
+static pthread_once_t _tr_fl_once = PTHREAD_ONCE_INIT;
+static void _tr_fl_flush(_TrFl* f) {
+    f->state = 2;                      /* later frees on this thread bypass the cache */
+    for (unsigned c = 0; c < _TR_FL_NCLS; c++) {
+        void* p = f->head[c];
+        while (p) { void* nx = *(void**)p; free(p); p = nx; }
+        f->head[c] = 0; f->n[c] = 0;
+    }
+}
+static void _tr_fl_thread_exit(void* f) { if (f) _tr_fl_flush((_TrFl*)f); }
+static void _tr_fl_atexit(void) { _tr_fl_flush(&_tr_fl_tls); }
+static void _tr_fl_global_init(void) { pthread_key_create(&_tr_fl_key, _tr_fl_thread_exit); atexit(_tr_fl_atexit); }
+__attribute__((noinline, cold)) static int _tr_fl_start(_TrFl* f) {
+    if (f->state == 2) return 0;
+    pthread_once(&_tr_fl_once, _tr_fl_global_init);
+    pthread_setspecific(_tr_fl_key, f);
+    f->state = 1;
+    return 1;
+}
+static inline unsigned _tr_fl_req_cls(size_t n) {
+    size_t c = (n + 8 + 15) >> 4;
+    return c < 2 ? 2u : (unsigned)c;
+}
+/* File a freed malloc block in this thread's cache; 0 = not taken (caller frees it). */
+static inline int _tr_fl_put(void* p) {
+    size_t c = (malloc_usable_size(p) + 8) >> 4;
+    if (c < 2 || c >= _TR_FL_NCLS) return 0;     /* < 24 usable bytes (never on glibc): no room / never requested */
+    _TrFl* f = &_tr_fl_tls;
+    if (__builtin_expect(f->state != 1, 0) && !_tr_fl_start(f)) return 0;
+    if (f->n[c] * (c << 4) >= _TR_FL_BUDGET) return 0;
+    *(void**)p = f->head[c]; f->head[c] = p; f->n[c]++;
+    return 1;
+}
+static inline void* _tr_fl_get(size_t n) {
+    if (n > _TR_FL_MAXREQ) return 0;
+    unsigned c = _tr_fl_req_cls(n);
+    _TrFl* f = &_tr_fl_tls;
+    void* p = f->head[c];
+    if (p) { f->head[c] = *(void**)p; f->n[c]--; }
+    return p;
+}
+static inline void _tr_rz_free(void* p) { if (!_tr_fl_put(p)) free(p); }
+/* calloc(1, n) semantics. Small requests skip calloc (no tcache) for malloc + memset. */
+static inline void* _tr_rz_zalloc(size_t n) {
+    void* p = _tr_fl_get(n);
+    if (p) { memset(p, 0, n); return p; }
+    /* The empty asm hides p from GCC, which would otherwise fuse malloc + memset back into calloc. */
+    if (n <= 1024) { p = malloc(n); __asm__("" : "+r"(p)); if (p) memset(p, 0, n); return p; }
+    return calloc(1, n);
+}
+static inline void* _tr_rz_alloc(size_t n) {
+    void* p = _tr_fl_get(n);
+    return p ? p : malloc(n);
+}
+#else
+#  define _tr_rz_free(p)    TAURARO_FREE(p)
+#  define _tr_rz_zalloc(n)  TAURARO_CALLOC(1, (n))
+#  define _tr_rz_alloc(n)   TAURARO_ALLOC(n)
+#endif
+
 // Wrappers for core library to avoid signature conflicts
 _TR_XLINK void* _tr_c_malloc(size_t size) {
     _TR_HEAPCHK("c_malloc");
-    void* p = TAURARO_ALLOC(size);
+    void* p = _tr_rz_alloc(size);
     if (p) _TR_MEMCOUNT_INC();
     return p;
 }
 _TR_XLINK void* _tr_c_calloc(size_t count, size_t size) {
     void* p = TAURARO_CALLOC(count, size);
     if (!p && count * size > 0) { _TR_OOM_ABORT(); }
-    if (p) _TR_MEMCOUNT_INC();
+    if (p) { _TR_MEMCOUNT_INC(); _tr_pt_add(p, count * size); }
     return p;
 }
+/* --debug: a class instance can also be freed here (a user free() that frees `self`), so
+ * it must leave the exit cycle-report registry too (see _tr_objreg_add below). */
+#if defined(TAURARO_DEBUG) && (defined(__GNUC__) || defined(__clang__)) && !defined(TAURARO_BARE) && !defined(TAURARO_KERNEL)
+void _tr_objreg_del(void* p);
+#  define _TR_OBJREG_FORGET(p) _tr_objreg_del(p)
+#else
+#  define _TR_OBJREG_FORGET(p) ((void)0)
+#endif
+/* ── UB oracle (--debug / --ub-oracle; roadmap 5.1) ─────────────────────────────────────────
+ * THM-ELISION says an elided (zero-copy) borrow's source outlives the borrower's last use and is
+ * not modified while the borrower is live. The oracle checks that claim at run time: when a borrow
+ * is elided, codegen snapshots its source (a heap object's address, or a string's refcount cell)
+ * into a registry that hands out a fresh GENERATION number; every read of the borrower then checks
+ * that the source is still registered under that generation. Freeing the source (refcount reaching
+ * zero, a free()) or growing a string in place removes it from the registry, so a borrower that
+ * outlived its source aborts with a message naming the elision site instead of reading freed
+ * memory. One registry per PROGRAM (the main TU defines it; module TUs call it extern). */
+#if defined(TAURARO_UBO) && (defined(__GNUC__) || defined(__clang__)) && !defined(TAURARO_BARE) && !defined(TAURARO_KERNEL)
+#  define _TR_UBO 1
+typedef struct { const void* k; unsigned long long g; } _TrUboSnap;
+_TrUboSnap _tr_ubo_snap(const void* k);
+int  _tr_ubo_live(const void* k, unsigned long long g);
+void _tr_ubo_kill(const void* k);
+void _tr_ubo_fail(const char* site, const char* file, int line);
+#  define _TR_UBO_KILL(p) _tr_ubo_kill((const void*)(p))
+#ifdef _TR_MAIN
+typedef struct { const void* k; unsigned long long g; } _TrUboEnt;
+static _TrUboEnt* _tr_ubo_tab = 0;
+static size_t _tr_ubo_cap = 0, _tr_ubo_used = 0;
+static unsigned long long _tr_ubo_gen = 0;
+static volatile int _tr_ubo_lock_v = 0;
+#define _TR_UBO_TOMB ((const void*)1)
+static inline void _tr_ubo_lock(void)   { while (__atomic_exchange_n(&_tr_ubo_lock_v, 1, __ATOMIC_ACQUIRE)) { } }
+static inline void _tr_ubo_unlock(void) { __atomic_store_n(&_tr_ubo_lock_v, 0, __ATOMIC_RELEASE); }
+static inline size_t _tr_ubo_hash(const void* p) { uintptr_t b = (uintptr_t)p; b ^= b >> 17; b *= 0x9E3779B97F4A7C15ULL; return (size_t)(b >> 20); }
+static size_t _tr_ubo_find(const void* k) {          /* caller holds the lock */
+    if (!_tr_ubo_cap) return (size_t)-1;
+    size_t h = _tr_ubo_hash(k) & (_tr_ubo_cap - 1);
+    while (_tr_ubo_tab[h].k) {
+        if (_tr_ubo_tab[h].k == k) return h;
+        h = (h + 1) & (_tr_ubo_cap - 1);
+    }
+    return (size_t)-1;
+}
+static void _tr_ubo_grow(void) {                     /* caller holds the lock */
+    size_t ncap = _tr_ubo_cap ? _tr_ubo_cap * 2 : 1024, live = 0;
+    _TrUboEnt* nt = (_TrUboEnt*)calloc(ncap, sizeof(_TrUboEnt));
+    if (!nt) return;
+    for (size_t i = 0; i < _tr_ubo_cap; i++) {
+        const void* q = _tr_ubo_tab[i].k;
+        if (q && q != _TR_UBO_TOMB) {
+            size_t h = _tr_ubo_hash(q) & (ncap - 1);
+            while (nt[h].k) h = (h + 1) & (ncap - 1);
+            nt[h] = _tr_ubo_tab[i]; live++;
+        }
+    }
+    free(_tr_ubo_tab); _tr_ubo_tab = nt; _tr_ubo_cap = ncap; _tr_ubo_used = live;
+}
+/* Snapshot a source: its current generation (registering it under a fresh one if it is not yet
+ * tracked). A NULL key (an immortal string literal) is never checked. */
+_TrUboSnap _tr_ubo_snap(const void* k) {
+    _TrUboSnap s; s.k = k; s.g = 0;
+    if (!k || k == _TR_UBO_TOMB) return s;
+    _tr_ubo_lock();
+    size_t i = _tr_ubo_find(k);
+    if (i != (size_t)-1) s.g = _tr_ubo_tab[i].g;
+    else {
+        if ((_tr_ubo_used + 1) * 2 > _tr_ubo_cap) _tr_ubo_grow();
+        if (_tr_ubo_cap) {
+            size_t h = _tr_ubo_hash(k) & (_tr_ubo_cap - 1);
+            while (_tr_ubo_tab[h].k && _tr_ubo_tab[h].k != _TR_UBO_TOMB) h = (h + 1) & (_tr_ubo_cap - 1);
+            if (!_tr_ubo_tab[h].k) _tr_ubo_used++;
+            _tr_ubo_tab[h].k = k; _tr_ubo_tab[h].g = s.g = ++_tr_ubo_gen;
+        }
+    }
+    _tr_ubo_unlock();
+    return s;
+}
+int _tr_ubo_live(const void* k, unsigned long long g) {
+    _tr_ubo_lock();
+    size_t i = _tr_ubo_find(k);
+    int ok = i != (size_t)-1 && _tr_ubo_tab[i].g == g;
+    _tr_ubo_unlock();
+    return ok;
+}
+void _tr_ubo_kill(const void* k) {
+    if (!k || !_tr_ubo_cap) return;
+    _tr_ubo_lock();
+    size_t i = _tr_ubo_find(k);
+    if (i != (size_t)-1) { _tr_ubo_tab[i].k = _TR_UBO_TOMB; _tr_ubo_tab[i].g = 0; }
+    _tr_ubo_unlock();
+}
+void _tr_ubo_fail(const char* site, const char* file, int line) {
+    fflush(stdout);
+    fprintf(stderr, "tauraro UB oracle: %s, used at %s:%d after its source was freed or modified "
+                    "while the borrow was live (THM-ELISION violated: the elided refcount was needed; a compiler "
+                    "soundness bug unless unsafe code released the source)\n", site, file, line);
+    fflush(stderr);
+    abort();
+}
+#endif /* _TR_MAIN */
+#else
+#  define _TR_UBO_KILL(p) ((void)0)
+#endif
+
 _TR_XLINK void _tr_free(void* p) {
     _TR_HEAPCHK("free");
-    if (p) { _TR_MEMCOUNT_DEC(); TAURARO_FREE(p); }
+    if (p) { _tr_pt_del(p); _TR_OBJREG_FORGET(p); _TR_UBO_KILL(p); _TR_MEMCOUNT_DEC(); _tr_rz_free(p); }
 }
 /* Runtime memory helpers used by std/core (Vec/String) via `extern "C"` decls. `static
  * inline` for the C backend (#includes this header, inlines them); EXPORTED as real
@@ -577,6 +1122,7 @@ static inline void _tr_eprint(char* s) { _TR_WRITE(s); _TR_WRITE("\n"); }
 _TR_XLINK void* _tr_c_realloc(void* ptr, size_t size) {
     _TR_HEAPCHK("realloc");
     void* p = TAURARO_REALLOC(ptr, size);
+    if (p) { if (ptr) _tr_pt_del(ptr); _tr_pt_add(p, size); }
     /* realloc(NULL, n) acts as malloc -> a new live block; realloc of an
      * existing block frees the old internally (no _tr_free) and keeps the
      * same logical block, so only the fresh-allocation case is counted. */
@@ -585,11 +1131,104 @@ _TR_XLINK void* _tr_c_realloc(void* ptr, size_t size) {
 }
 _TR_XLINK void* _tr_checked_alloc(size_t sz) {
     _TR_HEAPCHK("checked_alloc");
-    void* p = TAURARO_CALLOC(1, sz);
+    void* p = _tr_rz_zalloc(sz);
     if (!p && sz > 0) { _TR_OOM_ABORT(); }
     if (p) _TR_MEMCOUNT_INC();
     return p;
 }
+
+/* Reference counts and threads. Plain `rc++` / `--rc` loses updates when two threads retain or
+ * release the SAME string / object concurrently (a `str` field of a `Shared[T]`, a list element a
+ * worker reads, the compiler's own parallel job table): the count drifts to 0 early, the buffer is
+ * freed under live users and a later malloc trips glibc's "unaligned fastbin chunk" check. x86's
+ * strong ordering hides most of it, arm64 does not. So once ANY extra thread has been started
+ * (`_tr_mt_active`, set before the first pthread_create / CreateThread) every retain/release is an
+ * atomic RMW; single-threaded programs keep the plain, branch-predicted fast path. */
+#ifdef _TR_MAIN
+int _tr_mt_active = 0;
+#else
+extern int _tr_mt_active;
+#endif
+#if defined(__GNUC__) || defined(__clang__)
+#  define _TR_MT_ON() __atomic_store_n(&_tr_mt_active, 1, __ATOMIC_SEQ_CST)
+#  define _TR_RC_INC(p) do { if (__builtin_expect(__atomic_load_n(&_tr_mt_active, __ATOMIC_RELAXED), 0)) __atomic_add_fetch((p), 1, __ATOMIC_RELAXED); else (*(p))++; } while (0)
+#  define _TR_RC_DEC(p) (__builtin_expect(__atomic_load_n(&_tr_mt_active, __ATOMIC_RELAXED), 0) ? __atomic_sub_fetch((p), 1, __ATOMIC_ACQ_REL) : --(*(p)))
+#  define _TR_RC_LOAD(p) __atomic_load_n((p), __ATOMIC_RELAXED)
+/* OC-MIR Stage 7C: release of a counter whose unique value is 1 (class instances, str buffers, closure
+ * environments). A count of 1 means the caller holds the only reference, so no other thread can retain
+ * or release it concurrently (doing so needs a reference): once threads exist, that case is an acquire
+ * load (pairing with the release-decrement of a previous owner on another thread) and a store, not an
+ * atomic read-modify-write. Shared values still take the atomic decrement. Returns the new count. */
+static inline size_t _tr_rc_dec1(size_t* p) {
+    if (__builtin_expect(!__atomic_load_n(&_tr_mt_active, __ATOMIC_RELAXED), 1)) return --(*p);
+    if (__atomic_load_n(p, __ATOMIC_ACQUIRE) == 1) { __atomic_store_n(p, 0, __ATOMIC_RELAXED); return 0; }
+    return __atomic_sub_fetch(p, 1, __ATOMIC_ACQ_REL);
+}
+#  define _TR_RC_DEC1(p) _tr_rc_dec1(p)
+#else
+#  define _TR_MT_ON() (_tr_mt_active = 1)
+#  define _TR_RC_INC(p) ((*(p))++)
+#  define _TR_RC_DEC(p) (--(*(p)))
+#  define _TR_RC_LOAD(p) (*(p))
+#  define _TR_RC_DEC1(p) (--(*(p)))
+#endif
+/* Threads the runtime did not start (a C library's worker calling back into Tauraro, an embedder
+ * calling `export def` functions from its own threads) need atomic refcounts too. Codegen calls
+ * _TR_MT_ON whenever it hands C a callback (`c_callback(...)`, `f as Pointer[void]`); an embedder
+ * that calls exported Tauraro functions from several threads calls this once, before starting
+ * them (also reachable from Tauraro as std.async.thread.enable_foreign_threads()). Idempotent. */
+#ifdef _TR_MAIN
+void tauraro_enable_threads(void) { _TR_MT_ON(); }   /* external: callable from embedding C */
+#else
+void tauraro_enable_threads(void);
+#endif
+
+/* Init-once guard for lazily created process singletons (default pools): a tiny spin lock, only
+ * taken on the first use, so two threads cannot both create the pool. */
+static _Atomic int _tr_init_lock_flag = 0;
+static inline void _tr_init_lock(void) {
+    int exp = 0;
+    while (!atomic_compare_exchange_weak_explicit(&_tr_init_lock_flag, &exp, 1, memory_order_acquire, memory_order_relaxed)) { exp = 0; }
+}
+static inline void _tr_init_unlock(void) { atomic_store_explicit(&_tr_init_lock_flag, 0, memory_order_release); }
+
+/* ── Collection ARC (List/Set/Dict headers) ─────────────────────────────────
+ * Every collection header ends in `size_t __rc` at offset 3*sizeof(void*) (lists/sets:
+ * {data,len,capacity,__rc}; hash maps/sets: {buckets,cap,len,__rc}). It counts the EXTRA
+ * owners: 0 = uniquely owned (a fresh or zero-initialised header is valid as-is). A store
+ * that makes a second owner retains; every *_free is a release that tears the collection
+ * down only when the last owner lets go. */
+/* Release one reference: true when it was the last. The unique, single-threaded case is a
+ * plain load; the shared / multi-threaded case is out of line so the atomic RMW never sits in
+ * the caller (an inlined atomic on the header made GCC give up optimising whole loops that
+ * merely ran before the free -- the matmul kernel ran ~1.7x slower). */
+__attribute__((noinline)) static int _tr_coll_last_ref_slow(size_t* rc) { return _TR_RC_DEC(rc) == (size_t)-1; }
+#if defined(__GNUC__) || defined(__clang__)
+static inline int _tr_coll_unique_mt(size_t* rc) { return __atomic_load_n(rc, __ATOMIC_ACQUIRE) == 0; }
+#else
+static inline int _tr_coll_unique_mt(size_t* rc) { return *rc == 0; }
+#endif
+static inline int _tr_coll_last_ref(size_t* rc) {
+    if (__builtin_expect(!_tr_mt_active, 1)) {
+        if (__builtin_expect(*rc == 0, 1)) return 1;
+    } else if (_tr_coll_unique_mt(rc)) {
+        return 1;   /* Stage 7C: a unique header (0 extra owners) needs no atomic RMW, threads or not */
+    }
+    return _tr_coll_last_ref_slow(rc);
+}
+/* Drop flag (roadmap 1.3): a local moved on only SOME paths is zeroed by the move; its
+ * scope-exit drop runs only when the value is not all-zero (a live owner never is). */
+static inline int _tr_is_zeroed(const void* p, size_t n) {
+    const unsigned char* b = (const unsigned char*)p;
+    for (size_t i = 0; i < n; i++) if (b[i]) return 0;
+    return 1;
+}
+static inline void* _tr_coll_retain(void* p) {
+    if (p) _TR_RC_INC(&((size_t*)p)[3]);
+    return p;
+}
+/* True when `p` has more than one owner (in-place mutation must not assume uniqueness). */
+static inline int _tr_coll_shared(void* p) { return p && ((size_t*)p)[3] != 0; }
 
 /* ── Class-instance ARC ──────────────────────────────────────────────────────
  * A heap class instance carries a refcount as its FIRST member (`size_t __rc`,
@@ -597,25 +1236,241 @@ _TR_XLINK void* _tr_checked_alloc(size_t sz) {
  * and container teardown, and freed when the count reaches zero — sound under
  * aliasing (no ownership proof needed). Retain/release are elided by codegen
  * wherever the borrow checker proves a value is only borrowed (zero-cost). */
+/* ── --debug cycle report (roadmap 1.5) ──────────────────────────────────────
+ * Reference counting never reclaims a strong cycle. A --debug build (TAURARO_DEBUG)
+ * registers every heap class instance with its class metadata (name + a trace fn that
+ * visits its class-typed fields) and, at exit, runs a CPython-style trial deletion over
+ * the survivors (_tr_cycle_report): subtract every reference that comes from another
+ * registered instance; whatever then has no outside reference and is not reachable from
+ * an instance that has one is held alive only by reference cycles, and is reported on
+ * stderr. Conservative: a reference from anything the trace does not see (a collection,
+ * a raw pointer, a global) counts as "outside", so it may under-report but never blames
+ * a live object. Release builds compile none of this. */
+typedef void (*_TrTraceVisit)(void* ctx, void* child, int kind);   /* kind 0 = object, 1 = Shared box */
+typedef struct _TrObjMeta { const char* name; void (*trace)(void* obj, _TrTraceVisit visit, void* ctx); } _TrObjMeta;
+
+/* OC-MIR Stage 3: uniform per-type ownership protocol.
+ * Every heap type (classes, generic monomorphs, closure environments, and
+ * builtin heap types) has a static const TrTypeInfo descriptor with dup,
+ * drop, field_drop, trace, flags, and size. Layouts stay C-interop-friendly
+ * (str keeps its out-of-line count; collections and classes keep inline __rc). */
+#define TR_TI_NONE     0u
+#define TR_TI_CYCLIC   (1u << 0)  /* type can participate in a reference cycle (Stage 6) */
+#define TR_TI_CLOSURE  (1u << 1)  /* heap closure environment */
+#define TR_TI_BUILTIN  (1u << 2)  /* runtime builtin heap type (str, List, Dict, Set, ...) */
+#define TR_TI_GENERIC  (1u << 3)  /* monomorphized generic class */
+#define TR_TI_HAS_DEL  (1u << 4)  /* class defines __del__ (RAII scope-end timing) */
+
+typedef struct TrTypeInfo {
+    const char* name;
+    void* (*dup)(void* p);
+    void  (*drop)(void* p);
+    void  (*field_drop)(void* p);
+    void  (*trace)(void* p, _TrTraceVisit visit, void* ctx);
+    uint32_t flags;
+    uint32_t size;
+    /* Stage 6: runs the class `__del__` of a cyclic-typed instance the cycle collector found to be garbage, while
+     * every member of the garbage set is still intact (NULL: none). Trailing, so an initialiser may omit it. */
+    void  (*finalize)(void* p);
+} TrTypeInfo;
+
+static inline void* _tr_ti_dup(void* p, const TrTypeInfo* ti) {
+    return (p && ti && ti->dup) ? ti->dup(p) : p;
+}
+static inline void _tr_ti_drop(void* p, const TrTypeInfo* ti) {
+    if (p && ti && ti->drop) ti->drop(p);
+}
+static inline void _tr_ti_trace(void* p, const TrTypeInfo* ti, _TrTraceVisit visit, void* ctx) {
+    if (p && ti && ti->trace && visit) ti->trace(p, visit, ctx);
+}
+/* ── OC-MIR Stage 6: Bacon-Rajan synchronous trial-deletion cycle collector ──
+ * Only types proven cyclic by compile-time Tarjan SCC (TR_TI_CYCLIC) register
+ * here. Acyclic types and --strict programs keep _tr_cc_active == 0 and pay
+ * zero runtime overhead. State lives in an out-of-line hash table so object
+ * headers and C-interop layouts stay unchanged. */
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(TAURARO_BARE) && !defined(TAURARO_KERNEL)
+#  define _TR_CC 1
+extern volatile int _tr_cc_active;
+void _tr_cc_register(void* p, const TrTypeInfo* ti);
+void _tr_cc_on_free(void* p);
+void _tr_cc_possible_root(void* p);
+int  _tr_cc_is_white_in_collect(void* p);
+int  _tr_cc_is_collecting(void);
+void _tr_cc_collect(void);
+#else
+#  define _tr_cc_active 0
+#  define _tr_cc_register(p, ti)       ((void)0)
+#  define _tr_cc_on_free(p)            ((void)0)
+#  define _tr_cc_possible_root(p)      ((void)0)
+#  define _tr_cc_is_white_in_collect(p) (0)
+#  define _tr_cc_is_collecting()       (0)
+#  define _tr_cc_collect()             ((void)0)
+#endif
+#if defined(TAURARO_DEBUG) && (defined(__GNUC__) || defined(__clang__)) && !defined(TAURARO_BARE) && !defined(TAURARO_KERNEL)
+#  define _TR_OBJREG 1
+/* One registry per PROGRAM: every module's TU allocates and releases instances, so the
+ * table and its functions live only in the main TU (the others call them extern). */
+void _tr_objreg_add(void* p, const _TrObjMeta* m);
+void _tr_objreg_del(void* p);
+#ifdef _TR_MAIN
+typedef struct { void* p; const _TrObjMeta* m; } _TrObjRegEnt;
+static _TrObjRegEnt* _tr_objreg = 0;
+static size_t _tr_objreg_cap = 0, _tr_objreg_used = 0;
+static volatile int _tr_objreg_lock_v = 0;
+#define _TR_OR_TOMB ((void*)1)
+/* Entries are stored MASKED (XOR with a constant that sets the high bits, so the value is never a
+ * valid heap address): LeakSanitizer scans this table for pointers, and raw entries made every
+ * leaked class instance look reachable, hiding real leaks from the --debug LSan gate. */
+#define _TR_OR_K ((uintptr_t)0xA5A5A5A5A5A5A5A5ULL)
+#define _TR_OR_M(p) ((void*)((uintptr_t)(p) ^ _TR_OR_K))
+#define _TR_OR_P(x) (((x) == 0 || (x) == _TR_OR_TOMB) ? (x) : _TR_OR_M(x))
+static inline void _tr_objreg_lock(void)   { while (__atomic_exchange_n(&_tr_objreg_lock_v, 1, __ATOMIC_ACQUIRE)) { } }
+static inline void _tr_objreg_unlock(void) { __atomic_store_n(&_tr_objreg_lock_v, 0, __ATOMIC_RELEASE); }
+static inline size_t _tr_objreg_hash(void* p) { uintptr_t b = (uintptr_t)p; b ^= b >> 17; b *= 0x9E3779B97F4A7C15ULL; return (size_t)(b >> 20); }
+static void _tr_objreg_grow(void) {                 /* caller holds the lock */
+    size_t ncap = _tr_objreg_cap ? _tr_objreg_cap * 2 : 1024, live = 0;
+    _TrObjRegEnt* nt = (_TrObjRegEnt*)calloc(ncap, sizeof(_TrObjRegEnt));
+    if (!nt) return;
+    for (size_t i = 0; i < _tr_objreg_cap; i++) {
+        void* q = _tr_objreg[i].p;
+        if (q && q != _TR_OR_TOMB) {
+            size_t h = _tr_objreg_hash(q) & (ncap - 1);
+            while (nt[h].p) h = (h + 1) & (ncap - 1);
+            nt[h] = _tr_objreg[i]; live++;
+        }
+    }
+    free(_tr_objreg); _tr_objreg = nt; _tr_objreg_cap = ncap; _tr_objreg_used = live;
+}
+/* Slot of p in the table, or (size_t)-1 (caller holds the lock). */
+static size_t _tr_objreg_find(void* p) {
+    if (!_tr_objreg_cap || !p || p == _TR_OR_TOMB) return (size_t)-1;
+    void* q = _TR_OR_M(p);
+    size_t h = _tr_objreg_hash(q) & (_tr_objreg_cap - 1);
+    while (_tr_objreg[h].p) {
+        if (_tr_objreg[h].p == q) return h;
+        h = (h + 1) & (_tr_objreg_cap - 1);
+    }
+    return (size_t)-1;
+}
+void _tr_objreg_del(void* p) {
+    if (!p || !_tr_objreg_cap) return;
+    _tr_objreg_lock();
+    size_t i = _tr_objreg_find(p);
+    if (i != (size_t)-1) { _tr_objreg[i].p = _TR_OR_TOMB; _tr_objreg[i].m = 0; }
+    _tr_objreg_unlock();
+}
+static void _tr_cycle_report(void);
+void _tr_objreg_add(void* p, const _TrObjMeta* m) {
+    static int hooked = 0;
+    if (!p) return;
+    _tr_objreg_lock();
+    if (!hooked) { hooked = 1; atexit(_tr_cycle_report); }
+    if ((_tr_objreg_used + 1) * 2 > _tr_objreg_cap) _tr_objreg_grow();
+    if (_tr_objreg_cap) {
+        void* q = _TR_OR_M(p);
+        size_t h = _tr_objreg_hash(q) & (_tr_objreg_cap - 1);
+        while (_tr_objreg[h].p && _tr_objreg[h].p != q) h = (h + 1) & (_tr_objreg_cap - 1);
+        if (!_tr_objreg[h].p) _tr_objreg_used++;
+        _tr_objreg[h].p = q; _tr_objreg[h].m = m;
+    }
+    _tr_objreg_unlock();
+}
+#endif /* _TR_MAIN */
+#else
+#  define _tr_objreg_add(p, m) ((void)0)
+#  define _tr_objreg_del(p)    ((void)0)
+#endif
+
 static inline void* _tr_obj_alloc(size_t sz) {
     _TR_HEAPCHK("obj_alloc");
-    void* p = TAURARO_CALLOC(1, sz);
+    void* p = _tr_rz_zalloc(sz);
     if (!p && sz > 0) { _TR_OOM_ABORT(); }
     if (p) { *(size_t*)p = 1; _TR_MEMCOUNT_INC(); }   /* rc = 1 */
     return p;
 }
 static inline void* _tr_obj_retain(void* p) {
-    if (p) (*(size_t*)p)++;
+    if (p) _TR_RC_INC((size_t*)p);
     return p;
 }
 /* `drop` releases the instance's owned fields (generated per class). NULL for a
  * class with no droppable fields — the struct is still freed. */
 static inline void _tr_obj_release(void* p, void (*drop)(void*)) {
-    if (p && --(*(size_t*)p) == 0) {
-        if (drop) drop(p);
-        _TR_MEMCOUNT_DEC();
-        TAURARO_FREE(p);
+    if (!p) return;
+#ifdef _TR_CC
+    if (__builtin_expect(__atomic_load_n(&_tr_cc_active, __ATOMIC_ACQUIRE), 0)) {
+        if (_tr_cc_is_white_in_collect(p)) return;
     }
+#endif
+    if (_TR_RC_DEC1((size_t*)p) == 0) {
+        if (drop) {
+            drop(p);
+            /* A class `__del__` that stored `self` somewhere longer-lived left the
+             * object alive (see _tr_del_leave): keep it, never free it. Every drop fn
+             * reaching here is a generated _trdrop_T, which never frees the shell. */
+            if (_TR_RC_LOAD((size_t*)p) != 0) return;
+        }
+#ifdef _TR_CC
+        if (__builtin_expect(__atomic_load_n(&_tr_cc_active, __ATOMIC_ACQUIRE), 0)) {
+            _tr_cc_on_free(p);
+        }
+#endif
+        _TR_MEMCOUNT_DEC();
+        _tr_objreg_del(p);
+        _TR_UBO_KILL(p);
+        _tr_rz_free(p);
+    }
+#ifdef _TR_CC
+    else if (__builtin_expect(__atomic_load_n(&_tr_cc_active, __ATOMIC_ACQUIRE), 0)) {
+        _tr_cc_possible_root(p);
+    }
+#endif
+}
+/* A generic class instance (a heap mono, `Box_i64`) stores its own drop glue in the word after
+ * the refcount, so code that only knows the template (`Box[T]` in a field, a List element, a
+ * parameter) releases it through _tr_gen_drop (the ARC protocol of plain heap classes). */
+static inline void* _tr_gobj_alloc(size_t sz, void (*drop)(void*)) {
+    void* p = _tr_obj_alloc(sz);
+    if (p) ((void (**)(void*))p)[1] = drop;
+    return p;
+}
+static inline void _tr_gen_drop(void* p) {
+    void (*d)(void*) = ((void (**)(void*))p)[1];
+    if (d) d(p);
+}
+/* OC-MIR Stage 3: generic mono instances carry a const TrTypeInfo* in word 1.
+ * (_tr_gobj_alloc / _tr_gen_drop are kept above for bootstrap seed compatibility.) */
+static inline void* _tr_gobj_alloc_ti(size_t sz, const TrTypeInfo* ti) {
+    void* p = _tr_obj_alloc(sz);
+    if (p) {
+        ((const TrTypeInfo**)p)[1] = ti;
+        if (ti && (ti->flags & TR_TI_CYCLIC)) _tr_cc_register(p, ti);
+    }
+    return p;
+}
+static inline void _tr_gen_drop_ti(void* p) {
+    const TrTypeInfo* ti = ((const TrTypeInfo**)p)[1];
+    if (ti && ti->field_drop) ti->field_drop(p);
+}
+static inline const TrTypeInfo* _tr_gobj_ti(void* p) {
+    return p ? ((const TrTypeInfo**)p)[1] : (const TrTypeInfo*)0;
+}
+/* --debug allocation of a heap class instance: also registers it for the exit cycle report. */
+static inline void* _tr_obj_alloc_reg(size_t sz, const _TrObjMeta* m) {
+    void* p = _tr_obj_alloc(sz);
+    _tr_objreg_add(p, m);
+    (void)m;
+    return p;
+}
+/* Allocation of a cyclic-typed heap class instance (TR_TI_CYCLIC): registers with Stage 6 CC. */
+static inline void* _tr_obj_alloc_cc(size_t sz, const TrTypeInfo* ti) {
+    void* p = _tr_obj_alloc(sz);
+    if (p && ti) _tr_cc_register(p, ti);
+    return p;
+}
+static inline void* _tr_obj_alloc_cc_reg(size_t sz, const TrTypeInfo* ti, const _TrObjMeta* m) {
+    void* p = _tr_obj_alloc_reg(sz, m);
+    if (p && ti) _tr_cc_register(p, ti);
+    return p;
 }
 /* Heap-allocated empty C string. Used by char*-returning helpers that need
  * an "empty result" fallback - returning a static string literal (`""`)
@@ -668,6 +1523,22 @@ typedef struct {
     size_t len;
     long* rc;
 } TrStr;
+
+#ifdef _TR_UBO
+/* Checked read of an elided borrow (see the UB oracle above): `v` is the borrower variable, `sn` its
+ * snapshot. A borrower that now names a different value (reassigned) is re-snapshotted. */
+static inline TrStr* _tr_ubo_ck_s(TrStr* v, _TrUboSnap* sn, const char* site, const char* file, int line) {
+    if ((const void*)v->rc != sn->k) *sn = _tr_ubo_snap((const void*)v->rc);
+    else if (sn->g && !_tr_ubo_live(sn->k, sn->g)) _tr_ubo_fail(site, file, line);
+    return v;
+}
+static inline void* _tr_ubo_ck_o(void* slot, _TrUboSnap* sn, const char* site, const char* file, int line) {
+    const void* o = *(void* const*)slot;
+    if (o != sn->k) *sn = _tr_ubo_snap(o);
+    else if (sn->g && !_tr_ubo_live(sn->k, sn->g)) _tr_ubo_fail(site, file, line);
+    return slot;
+}
+#endif
 
 static inline TrStr _tr_str_lit_impl(const char* s) {
     /* A NULL input (e.g. _tr_getenv() on an unset variable) must not become
@@ -724,18 +1595,45 @@ static inline TrStr _tr_str_new(size_t len) {
 }
 
 static inline TrStr _tr_str_retain(TrStr s) {
-    if (s.rc) { (*s.rc)++; }
+    if (s.rc) { _TR_RC_INC(s.rc); }
     return s;
 }
 
 static inline void _tr_str_release(TrStr s) {
     if (s.rc) {
-        if (--(*s.rc) == 0) {
+        if (_TR_RC_DEC1((size_t*)s.rc) == 0) {
             _TR_MEMCOUNT_STR_DEC();
             _tr_free(s.data);
             _tr_free((void*)s.rc);
         }
     }
+}
+
+/* `dst = dst + p` for a string variable that owns its buffer: when `dst` is the sole owner
+ * (rc == 1) the buffer is grown in place (realloc), so building a string piece by piece in a loop
+ * is amortised linear instead of copying the whole string every time. A shared or literal `dst`
+ * falls back to a fresh buffer. `p` may alias `dst` (`s = s + s`). */
+static inline void _tr_str_append(TrStr* dst, TrStr p) {
+    size_t n = p.len;
+    if (n == 0) return;
+    size_t old = dst->len;
+    if (dst->rc && *dst->rc == 1) {
+        _TR_UBO_KILL(dst->rc);   /* grown in place: a borrow elided against the old value is stale */
+        size_t off = 0; int alias = 0;
+        if (p.data >= dst->data && p.data <= dst->data + old) { alias = 1; off = (size_t)(p.data - dst->data); }
+        char* nd = (char*)_tr_c_realloc(dst->data, old + n + 1);
+        if (!nd) { _TR_OOM_ABORT(); }
+        memcpy(nd + old, alias ? nd + off : p.data, n);
+        nd[old + n] = '\0';
+        dst->data = nd;
+        dst->len = old + n;
+        return;
+    }
+    TrStr t = _tr_str_new(old + n);
+    memcpy(t.data, dst->data, old);
+    memcpy(t.data + old, p.data, n);
+    _tr_str_release(*dst);
+    *dst = t;
 }
 
 /* Wraps an EXISTING heap `char*` (e.g. the result of any legacy
@@ -815,6 +1713,33 @@ static inline void* _tr_str_box(TrStr s) {
     *p = s;
     return (void*)p;
 }
+
+/* A detached spawn whose argument was MOVED into the thread: run the worker, then release it. */
+typedef struct { void* (*fn)(void*); void* arg; void (*drop)(void*); } _TrOwnedSpawn;
+static void* _tr_owned_spawn_pack(void* (*fn)(void*), void* arg, void (*drop)(void*)) {
+    _TrOwnedSpawn* s = (_TrOwnedSpawn*)_tr_checked_alloc(sizeof(_TrOwnedSpawn));
+    s->fn = fn; s->arg = arg; s->drop = drop;
+    return s;
+}
+/* marker drop for a boxed `str` argument: release the string, free the box */
+static void _tr_owned_strbox_drop(void* p) { (void)p; }
+static void* _tr_owned_spawn_tramp(void* p) {
+    _TrOwnedSpawn* s = (_TrOwnedSpawn*)p;
+    void* r = s->fn(s->arg);
+    if (s->drop == _tr_owned_strbox_drop) { if (s->arg) { _tr_str_release(*(TrStr*)s->arg); _tr_free(s->arg); } }
+    else _tr_obj_release(s->arg, s->drop);
+    _tr_free(s);
+    return r;
+}
+/* Same, for an argument that is not an object (an Atomic box): `drop` releases it directly. */
+static void* _tr_owned_spawn_tramp_raw(void* p) {
+    _TrOwnedSpawn* s = (_TrOwnedSpawn*)p;
+    void* r = s->fn(s->arg);
+    if (s->drop) s->drop(s->arg);
+    _tr_free(s);
+    return r;
+}
+
 static inline TrStr _tr_str_unbox(void* p) {
     if (!p) return _tr_str_lit("");
     /* Non-destructive: callers (e.g. f-string codegen) may evaluate the
@@ -824,74 +1749,638 @@ static inline TrStr _tr_str_unbox(void* p) {
      * single-evaluates these expressions via temps. */
     return *(TrStr*)p;
 }
+
+/* Chan[str]: a channel slot is one long long, so a str travels as a heap box holding a PRIVATE
+ * deep copy (refcounts are thread-local, the sender keeps its own reference). _take frees the
+ * box and returns the owned string (empty for the "no value" slot 0 / LLONG_MIN). */
+/* A `for` loop's iterator handle: released by cleanup on every exit of the loop. */
+typedef struct { void* p; void (*drop)(void*); } _TrObjHold;
+static inline void _tr_objhold_cleanup(_TrObjHold* h) { _tr_obj_release(h->p, h->drop); }
+static inline void _tr_str_cleanup(TrStr* s) { _tr_str_release(*s); }
+static inline long long _tr_chan_str_pack(TrStr s) {
+    TrStr c = _tr_str_new(s.len);
+    if (s.len) memcpy(c.data, s.data, s.len);
+    return (long long)(uintptr_t)_tr_str_box(c);
+}
+static inline TrStr _tr_chan_str_take(long long v) {
+    if (v == 0 || v == (-9223372036854775807LL - 1)) return _tr_str_lit("");
+    TrStr* b = (TrStr*)(uintptr_t)v; TrStr r = *b; _tr_free(b); return r;
+}
 /* ── Shared ownership: reference-counted box (replaces Rc/Arc/Mutex in one keyword) ── */
 /* Control block for Shared[T] (Rc) and Weak[T]. The payload is destroyed when the
  * STRONG count hits 0; the block itself lingers until the WEAK count is also 0, so
  * a Weak[T] can safely observe liveness / attempt upgrade without dangling. This is
- * what lets Weak[T] break an ownership CYCLE with no leak and no use-after-free. */
+ * what lets Weak[T] break an ownership CYCLE with no leak and no use-after-free.
+ *
+ * Counting follows Rust's Arc exactly: the strong handles COLLECTIVELY hold one implicit
+ * weak reference (weakcount starts at 1). The last strong drop destroys the payload and then
+ * releases that implicit weak; whichever party takes weakcount to 0 (the last strong drop or
+ * the last Weak drop) is the ONLY one that frees the block. The old scheme (each side freeing
+ * when it saw the other count at 0) let the last strong drop and the last weak drop on two
+ * threads both free the block, or touch it after the other freed it
+ * (tests/concurrency/rt/shared_weak_stress.c reproduced both under ASan and TSan).
+ * Orderings: increments relaxed (a handle can only be cloned from a live one); decrements
+ * acq_rel (Arc's release + acquire fence, written as one RMW so ThreadSanitizer, which does not
+ * model standalone fences, sees the edge), so every other handle's prior accesses happen-before
+ * the payload drop / block free. */
 typedef struct _TrSharedBox {
     _Atomic(int) refcount;    /* strong */
-    _Atomic(int) weakcount;   /* outstanding Weak[T] handles */
+    _Atomic(int) weakcount;   /* outstanding Weak[T] handles + 1 while any strong handle lives */
     void* data;
     void (*drop)(void*);      /* payload field-drop (_trdrop_T); NULL → plain free */
 } _TrSharedBox;
 
 static inline _TrSharedBox* _tr_shared_new(void* data, void (*drop)(void*)) {
     _TrSharedBox* b = (_TrSharedBox*)_tr_checked_alloc(sizeof(_TrSharedBox));
-    atomic_store(&b->refcount, 1);
-    atomic_store(&b->weakcount, 0);
+    atomic_init(&b->refcount, 1);
+    atomic_init(&b->weakcount, 1);    /* the implicit weak held by all strong handles */
     b->data = data;
     b->drop = drop;
     return b;
 }
 static inline _TrSharedBox* _tr_shared_clone(_TrSharedBox* b) {
-    if (b) { atomic_fetch_add(&b->refcount, 1); }
+    if (b) { atomic_fetch_add_explicit(&b->refcount, 1, memory_order_relaxed); }
     return b;
+}
+/* Release one weak reference (a Weak[T] handle, or the strong side's implicit one). */
+static inline void _tr_shared_weak_release(_TrSharedBox* b) {
+    if (atomic_fetch_sub_explicit(&b->weakcount, 1, memory_order_acq_rel) == 1) {
+        _tr_free(b);
+    }
 }
 static inline void _tr_shared_drop(_TrSharedBox* b) {
     if (!b) return;
-    if (atomic_fetch_sub(&b->refcount, 1) == 1) {
+    if (atomic_fetch_sub_explicit(&b->refcount, 1, memory_order_acq_rel) == 1) {
         /* Release the payload: a plain-ARC class (drop set) releases its owned
          * fields + struct via the refcount; otherwise a plain free. */
-        if (b->drop) { _tr_obj_release(b->data, b->drop); } else { _tr_free(b->data); }
+        void* d = b->data;
         b->data = NULL;
-        /* Keep the (payload-less) block alive while any Weak[T] still points here,
-         * so their is_alive()/upgrade() read a valid refcount==0 instead of freed memory. */
-        if (atomic_load(&b->weakcount) == 0) { _tr_free(b); }
+        if (b->drop) { _tr_obj_release(d, b->drop); } else { _tr_free(d); }
+        /* Now give up the strong side's implicit weak: frees the block iff no Weak[T] remains. */
+        _tr_shared_weak_release(b);
     }
 }
+#if defined(_TR_OBJREG) && defined(_TR_MAIN)
+/* Exit-time trial deletion over the registered instances (see the --debug cycle report
+ * note above _tr_obj_alloc). Runs once from atexit, after main's locals were released. */
+typedef struct { long long* gc; unsigned char* reach; size_t* stack; size_t sp; _TrSharedBox** boxes; long long* boxn; size_t nbox, boxcap; int phase; } _TrCycCtx;
+static void _tr_cyc_visit(void* vctx, void* child, int kind) {
+    _TrCycCtx* c = (_TrCycCtx*)vctx;
+    if (!child) return;
+    if (kind == 1) {
+        _TrSharedBox* bx = (_TrSharedBox*)child;
+        if (c->phase == 0) {
+            /* The payload's one count belongs to the box: it only loses its outside
+             * reference once EVERY strong handle on the box is held by an instance. */
+            size_t k;
+            for (k = 0; k < c->nbox; k++) if (c->boxes[k] == bx) break;
+            if (k == c->nbox) {
+                if (c->nbox == c->boxcap) {
+                    c->boxcap = c->boxcap ? c->boxcap * 2 : 64;
+                    c->boxes = (_TrSharedBox**)realloc(c->boxes, c->boxcap * sizeof(_TrSharedBox*));
+                    c->boxn = (long long*)realloc(c->boxn, c->boxcap * sizeof(long long));
+                }
+                c->boxes[k] = bx; c->boxn[k] = 0; c->nbox++;
+            }
+            c->boxn[k]++;
+            return;
+        }
+        child = bx->data;
+    }
+    size_t i = _tr_objreg_find(child);
+    if (i == (size_t)-1) return;
+    if (c->phase == 0) c->gc[i]--;
+    else if (!c->reach[i]) { c->reach[i] = 1; c->stack[c->sp++] = i; }
+}
+static void _tr_cycle_report(void) {
+    static int _tr_cycle_reported = 0;
+    if (_tr_cycle_reported) return;
+    _tr_cycle_reported = 1;
+    _tr_objreg_lock();
+    size_t n = _tr_objreg_cap, i, k;
+    if (!n) { _tr_objreg_unlock(); return; }
+    _TrCycCtx c; memset(&c, 0, sizeof c);
+    c.gc = (long long*)calloc(n, sizeof(long long));
+    c.reach = (unsigned char*)calloc(n, 1);
+    c.stack = (size_t*)calloc(n, sizeof(size_t));
+    if (!c.gc || !c.reach || !c.stack) { _tr_objreg_unlock(); return; }
+    for (i = 0; i < n; i++) {
+        void* p = _TR_OR_P(_tr_objreg[i].p);
+        if (!p || p == _TR_OR_TOMB) continue;
+        size_t rc = *(size_t*)p;
+        c.gc[i] = rc > (((size_t)-1) >> 3) ? (1LL << 40) : (long long)rc;   /* immortal = outside-held */
+    }
+    c.phase = 0;
+    for (i = 0; i < n; i++) {
+        void* p = _TR_OR_P(_tr_objreg[i].p);
+        if (p && p != _TR_OR_TOMB && _tr_objreg[i].m && _tr_objreg[i].m->trace) _tr_objreg[i].m->trace(p, _tr_cyc_visit, &c);
+    }
+    for (k = 0; k < c.nbox; k++) {
+        if (c.boxn[k] >= (long long)atomic_load(&c.boxes[k]->refcount)) {
+            size_t j = _tr_objreg_find(c.boxes[k]->data);
+            if (j != (size_t)-1) c.gc[j]--;
+        }
+    }
+    c.phase = 1;
+    for (i = 0; i < n; i++) {
+        void* p = _TR_OR_P(_tr_objreg[i].p);
+        if (p && p != _TR_OR_TOMB && c.gc[i] > 0 && !c.reach[i]) { c.reach[i] = 1; c.stack[c.sp++] = i; }
+    }
+    while (c.sp > 0) {
+        size_t j = c.stack[--c.sp];
+        if (_tr_objreg[j].m && _tr_objreg[j].m->trace) _tr_objreg[j].m->trace(_TR_OR_P(_tr_objreg[j].p), _tr_cyc_visit, &c);
+    }
+    /* Whatever is still unreached is held only by cycles: group by class. */
+    const char* names[64]; long long counts[64]; size_t nn = 0; long long total = 0;
+    for (i = 0; i < n; i++) {
+        void* p = _TR_OR_P(_tr_objreg[i].p);
+        if (!p || p == _TR_OR_TOMB || c.reach[i]) continue;
+        const char* nm = _tr_objreg[i].m ? _tr_objreg[i].m->name : "?";
+        total++;
+        for (k = 0; k < nn; k++) if (strcmp(names[k], nm) == 0) break;
+        if (k == nn && nn < 64) { names[nn] = nm; counts[nn] = 0; nn++; }
+        if (k < nn) counts[k]++;
+    }
+    if (total > 0) {
+        fprintf(stderr, "tauraro --debug: %lld object%s kept alive only by reference cycles (reference counting cannot free them; the cycle collector reclaims them at exit, running __del__ then):\n", total, total == 1 ? " is" : "s are");
+        for (k = 0; k < nn; k++) fprintf(stderr, "    %lld x %s\n", counts[k], names[k]);
+        fprintf(stderr, "  Reference counting cannot reclaim a strong cycle. Make the back-reference a Weak[T]\n"
+                        "  (or clear it before the last owner goes away); --strict rejects strong cycles at compile time [S-2].\n");
+        fflush(stderr);
+    }
+    free(c.gc); free(c.reach); free(c.stack); free(c.boxes); free(c.boxn);
+    _tr_objreg_unlock();
+}
+#endif
+
+#if defined(_TR_CC) && defined(_TR_MAIN)
+volatile int _tr_cc_active = 0;
+enum { _TR_CC_BLACK = 0, _TR_CC_PURPLE = 1, _TR_CC_GRAY = 2, _TR_CC_WHITE = 3 };
+#define _TR_CC_TOMB ((void*)1)
+/* The candidate table and the root buffer are the only long-lived structures that hold object addresses.
+ * They store them MASKED (XOR with a constant that sets the high bits, so a stored word is never a valid
+ * heap address): LeakSanitizer scans them for pointers, and raw entries made every cyclic-typed instance
+ * the collector still tracked look reachable, hiding its leak from the --debug LSan gate. Same scheme as
+ * the --debug object registry (_TR_OR_M). Every read unmasks; 0 and _TR_CC_TOMB stay as they are. */
+#define _TR_CC_K ((uintptr_t)0xA5A5A5A5A5A5A5A5ULL)
+#define _TR_CC_M(p) ((void*)((uintptr_t)(p) ^ _TR_CC_K))
+#define _TR_CC_THRESHOLD 256u
+
+typedef struct {
+    void* p;
+    const TrTypeInfo* ti;
+    long long trial_rc;
+    unsigned char color;
+    unsigned char buffered;
+    unsigned char finalized;   /* the collector already ran this instance's __del__ (runs at most once) */
+} _TrCcEnt;
+
+static _TrCcEnt* _tr_cc_tab = 0;
+static size_t _tr_cc_cap = 0, _tr_cc_used = 0, _tr_cc_live = 0;
+static void** _tr_cc_roots = 0;
+static size_t _tr_cc_nroots = 0, _tr_cc_rootcap = 0;
+static volatile int _tr_cc_lock_v = 0;
+/* 0 = idle, 1 = running finalizers on a garbage set (the set's members are held, nothing is freed), 2 = freeing it
+ * (releases of members are ignored, `__del__` is skipped). Non-zero also means "inside a collection": no locking. */
+static __thread int _tr_cc_in_collect_tl = 0;
+static __thread int _tr_cc_fin_depth = 0;
+
+static inline void _tr_cc_lock(void)   { while (__atomic_exchange_n(&_tr_cc_lock_v, 1, __ATOMIC_ACQUIRE)) { } }
+static inline void _tr_cc_unlock(void) { __atomic_store_n(&_tr_cc_lock_v, 0, __ATOMIC_RELEASE); }
+static inline size_t _tr_cc_hash(void* p) {
+    uintptr_t b = (uintptr_t)p;
+    b ^= b >> 17;
+    b *= 0x9E3779B97F4A7C15ULL;
+    return (size_t)(b >> 20);
+}
+static inline size_t* _tr_cc_rc_ptr(void* p, const TrTypeInfo* ti) {
+    return (ti && (ti->flags & TR_TI_CLOSURE))
+        ? (size_t*)((char*)p + sizeof(void*))
+        : (size_t*)p;
+}
+static inline long long _tr_cc_real_rc(void* p, const TrTypeInfo* ti) {
+    size_t rc = _TR_RC_LOAD(_tr_cc_rc_ptr(p, ti));
+    return rc > (((size_t)-1) >> 3) ? (1LL << 40) : (long long)rc;
+}
+static size_t _tr_cc_find(void* p) {
+    if (!_tr_cc_cap || !p || p == _TR_CC_TOMB) return (size_t)-1;
+    void* q = _TR_CC_M(p);
+    size_t h = _tr_cc_hash(p) & (_tr_cc_cap - 1);
+    while (_tr_cc_tab[h].p) {
+        if (_tr_cc_tab[h].p == q) return h;
+        h = (h + 1) & (_tr_cc_cap - 1);
+    }
+    return (size_t)-1;
+}
+static void _tr_cc_grow(void) {
+    size_t ncap = _tr_cc_cap ? (_tr_cc_live * 4 > _tr_cc_cap ? _tr_cc_cap * 2 : _tr_cc_cap) : 256;
+    if (ncap < 256) ncap = 256;
+    _TrCcEnt* nt = (_TrCcEnt*)calloc(ncap, sizeof(_TrCcEnt));
+    if (!nt) return;
+    size_t live = 0;
+    for (size_t i = 0; i < _tr_cc_cap; i++) {
+        void* q = _tr_cc_tab[i].p;
+        if (q && q != _TR_CC_TOMB) {
+            size_t h = _tr_cc_hash(_TR_CC_M(q)) & (ncap - 1);
+            while (nt[h].p) h = (h + 1) & (ncap - 1);
+            nt[h] = _tr_cc_tab[i];
+            live++;
+        }
+    }
+    free(_tr_cc_tab);
+    _tr_cc_tab = nt;
+    _tr_cc_cap = ncap;
+    _tr_cc_used = live;
+    _tr_cc_live = live;
+}
+static void _tr_cc_push_root_locked(void* p) {
+    if (_tr_cc_nroots == _tr_cc_rootcap) {
+        size_t ncap = _tr_cc_rootcap ? _tr_cc_rootcap * 2 : 256;
+        void** nr = (void**)realloc(_tr_cc_roots, ncap * sizeof(void*));
+        if (!nr) return;
+        _tr_cc_roots = nr;
+        _tr_cc_rootcap = ncap;
+    }
+    _tr_cc_roots[_tr_cc_nroots++] = _TR_CC_M(p);
+}
+
+typedef struct {
+    void** work;   size_t wlen, wcap;
+    void** gray;   size_t glen, gcap;
+    _TrSharedBox** boxes; long long* boxn; unsigned char* box_done; size_t nbox, boxcap;
+    int phase; /* 0 = MarkGray, 1 = ScanBlack */
+} _TrCcCtx;
+
+static void _tr_cc_vec_push(void*** arr, size_t* len, size_t* cap, void* v) {
+    if (*len == *cap) {
+        size_t ncap = *cap ? (*cap) * 2 : 64;
+        void** na = (void**)realloc(*arr, ncap * sizeof(void*));
+        if (!na) return;
+        *arr = na;
+        *cap = ncap;
+    }
+    (*arr)[(*len)++] = v;
+}
+
+static void _tr_cc_visit(void* vctx, void* child, int kind) {
+    _TrCcCtx* c = (_TrCcCtx*)vctx;
+    if (!child) return;
+    if (kind == 1) {
+        _TrSharedBox* bx = (_TrSharedBox*)child;
+        if (c->phase == 0) {
+            size_t k;
+            for (k = 0; k < c->nbox; k++) if (c->boxes[k] == bx) break;
+            if (k == c->nbox) {
+                if (c->nbox == c->boxcap) {
+                    size_t nc = c->boxcap ? c->boxcap * 2 : 32;
+                    c->boxes = (_TrSharedBox**)realloc(c->boxes, nc * sizeof(_TrSharedBox*));
+                    c->boxn = (long long*)realloc(c->boxn, nc * sizeof(long long));
+                    c->box_done = (unsigned char*)realloc(c->box_done, nc);
+                    c->boxcap = nc;
+                }
+                c->boxes[k] = bx; c->boxn[k] = 0; c->box_done[k] = 0; c->nbox++;
+            }
+            c->boxn[k]++;
+            return;
+        }
+        child = bx->data;
+        if (!child) return;
+    }
+    size_t idx = _tr_cc_find(child);
+    if (idx == (size_t)-1) return;
+    _TrCcEnt* e = &_tr_cc_tab[idx];
+    if (c->phase == 0) {
+        if (e->color != _TR_CC_GRAY) {
+            e->color = _TR_CC_GRAY;
+            e->trial_rc = _tr_cc_real_rc(child, e->ti);
+            _tr_cc_vec_push(&c->gray, &c->glen, &c->gcap, child);
+            _tr_cc_vec_push(&c->work, &c->wlen, &c->wcap, child);
+        }
+        e->trial_rc--;
+    } else {
+        if (e->color != _TR_CC_BLACK) {
+            e->color = _TR_CC_BLACK;
+            _tr_cc_vec_push(&c->work, &c->wlen, &c->wcap, child);
+        }
+    }
+}
+
+static void _tr_cc_collect_locked(void);
+static void _tr_cc_collect_locked(void) {
+    if (_tr_cc_nroots == 0 || !_tr_cc_cap) return;
+    size_t nr = _tr_cc_nroots;
+    void** roots = (void**)malloc(nr * sizeof(void*));
+    if (!roots) return;
+    memcpy(roots, _tr_cc_roots, nr * sizeof(void*));
+    for (size_t ri = 0; ri < nr; ri++) roots[ri] = _TR_CC_M(roots[ri]);
+    _tr_cc_nroots = 0;
+
+    _TrCcCtx c;
+    memset(&c, 0, sizeof(c));
+
+    /* Phase 1: MarkGray */
+    c.phase = 0;
+    for (size_t i = 0; i < nr; i++) {
+        size_t idx = _tr_cc_find(roots[i]);
+        if (idx == (size_t)-1) continue;
+        _TrCcEnt* e = &_tr_cc_tab[idx];
+        if (e->color == _TR_CC_PURPLE) {
+            e->color = _TR_CC_GRAY;
+            e->trial_rc = _tr_cc_real_rc(_TR_CC_M(e->p), e->ti);
+            _tr_cc_vec_push(&c.gray, &c.glen, &c.gcap, _TR_CC_M(e->p));
+            _tr_cc_vec_push(&c.work, &c.wlen, &c.wcap, _TR_CC_M(e->p));
+        } else if (e->color != _TR_CC_GRAY) {
+            e->buffered = 0;
+        }
+    }
+    free(roots);
+    if (c.glen == 0) { free(c.work); free(c.gray); return; }
+
+    int progress = 1;
+    while (progress) {
+        progress = 0;
+        while (c.wlen > 0) {
+            void* u = c.work[--c.wlen];
+            size_t uidx = _tr_cc_find(u);
+            if (uidx != (size_t)-1 && _tr_cc_tab[uidx].ti && _tr_cc_tab[uidx].ti->trace) {
+                _tr_cc_tab[uidx].ti->trace(u, _tr_cc_visit, &c);
+            }
+        }
+        for (size_t k = 0; k < c.nbox; k++) {
+            if (!c.box_done[k] && c.boxn[k] >= (long long)atomic_load(&c.boxes[k]->refcount)) {
+                c.box_done[k] = 1;
+                void* payload = c.boxes[k]->data;
+                size_t j = _tr_cc_find(payload);
+                if (j != (size_t)-1) {
+                    _TrCcEnt* pe = &_tr_cc_tab[j];
+                    if (pe->color != _TR_CC_GRAY) {
+                        pe->color = _TR_CC_GRAY;
+                        pe->trial_rc = _tr_cc_real_rc(payload, pe->ti);
+                        _tr_cc_vec_push(&c.gray, &c.glen, &c.gcap, payload);
+                        _tr_cc_vec_push(&c.work, &c.wlen, &c.wcap, payload);
+                        progress = 1;
+                    }
+                    pe->trial_rc--;
+                }
+            }
+        }
+    }
+
+    /* Phase 2: Scan / ScanBlack */
+    c.phase = 1;
+    c.wlen = 0;
+    for (size_t i = 0; i < c.glen; i++) {
+        size_t idx = _tr_cc_find(c.gray[i]);
+        if (idx == (size_t)-1) continue;
+        _TrCcEnt* e = &_tr_cc_tab[idx];
+        if (e->trial_rc > 0 && e->color != _TR_CC_BLACK) {
+            e->color = _TR_CC_BLACK;
+            _tr_cc_vec_push(&c.work, &c.wlen, &c.wcap, _TR_CC_M(e->p));
+        }
+    }
+    while (c.wlen > 0) {
+        void* u = c.work[--c.wlen];
+        size_t uidx = _tr_cc_find(u);
+        if (uidx != (size_t)-1 && _tr_cc_tab[uidx].ti && _tr_cc_tab[uidx].ti->trace) {
+            _tr_cc_tab[uidx].ti->trace(u, _tr_cc_visit, &c);
+        }
+    }
+
+    /* Collect all remaining GRAY nodes as WHITE garbage. */
+    void** white_p = 0;
+    const TrTypeInfo** white_ti = 0;
+    size_t wcnt = 0, wcap = 0;
+    for (size_t i = 0; i < c.glen; i++) {
+        size_t idx = _tr_cc_find(c.gray[i]);
+        if (idx == (size_t)-1) continue;
+        _TrCcEnt* e = &_tr_cc_tab[idx];
+        e->buffered = 0;
+        if (e->color == _TR_CC_GRAY) {
+            e->color = _TR_CC_WHITE;
+            if (wcnt == wcap) {
+                size_t nc = wcap ? wcap * 2 : 32;
+                white_p = (void**)realloc(white_p, nc * sizeof(void*));
+                white_ti = (const TrTypeInfo**)realloc(white_ti, nc * sizeof(const TrTypeInfo*));
+                wcap = nc;
+            }
+            white_p[wcnt] = _TR_CC_M(e->p);
+            white_ti[wcnt] = e->ti;
+            wcnt++;
+        }
+    }
+    free(c.work); free(c.gray); free(c.boxes); free(c.boxn); free(c.box_done);
+
+    if (wcnt == 0) { free(white_p); free(white_ti); return; }
+
+    /* Phase 2.5: finalizers. A garbage instance whose class defines `__del__` runs it exactly once, BEFORE any
+     * member of the set is torn down (so `__del__` may read its neighbours). Each member is held (+1) so a
+     * `__del__` that clears links cannot free one mid-run. A `__del__` can also resurrect (store `self`
+     * somewhere that outlives it) or change the graph, so the set is NOT freed on the strength of the earlier
+     * scan: after the finalizers the members are re-buffered as roots and the whole trial deletion runs again;
+     * only what is garbage on that second look is freed (a resurrected member, and everything it reaches, turns
+     * black and stays alive). Finalizers never run twice, and the re-check is capped (fail closed: past the cap
+     * nothing more is finalized, the second look still decides). */
+    if (_tr_cc_fin_depth < 8) {
+        int any_fin = 0;
+        for (size_t i = 0; i < wcnt; i++) {
+            if (white_ti[i] && white_ti[i]->finalize) {
+                size_t idx = _tr_cc_find(white_p[i]);
+                if (idx != (size_t)-1 && !_tr_cc_tab[idx].finalized) { any_fin = 1; break; }
+            }
+        }
+        if (any_fin) {
+            _tr_cc_in_collect_tl = 1;
+            for (size_t i = 0; i < wcnt; i++) {
+                size_t* rcp = _tr_cc_rc_ptr(white_p[i], white_ti[i]);
+                __atomic_add_fetch(rcp, 1, __ATOMIC_RELAXED);
+            }
+            for (size_t i = 0; i < wcnt; i++) {
+                if (!white_ti[i] || !white_ti[i]->finalize) continue;
+                size_t idx = _tr_cc_find(white_p[i]);
+                if (idx == (size_t)-1 || _tr_cc_tab[idx].finalized) continue;
+                _tr_cc_tab[idx].finalized = 1;
+                white_ti[i]->finalize(white_p[i]);
+            }
+            for (size_t i = 0; i < wcnt; i++) {
+                size_t* rcp = _tr_cc_rc_ptr(white_p[i], white_ti[i]);
+                __atomic_sub_fetch(rcp, 1, __ATOMIC_RELAXED);
+                size_t idx = _tr_cc_find(white_p[i]);
+                if (idx != (size_t)-1) {
+                    _tr_cc_tab[idx].color = _TR_CC_PURPLE;
+                    _tr_cc_tab[idx].buffered = 1;
+                    _tr_cc_push_root_locked(white_p[i]);
+                }
+            }
+            _tr_cc_in_collect_tl = 0;
+            free(white_p); free(white_ti);
+            _tr_cc_fin_depth++;
+            _tr_cc_collect_locked();
+            _tr_cc_fin_depth--;
+            return;
+        }
+    }
+
+    /* Phase 3: CollectWhite (two-pass so white addresses cannot be recycled mid-drop) */
+    _tr_cc_in_collect_tl = 2;
+    for (size_t i = 0; i < wcnt; i++) {
+        if (white_ti[i] && white_ti[i]->field_drop) {
+            white_ti[i]->field_drop(white_p[i]);
+        }
+    }
+    for (size_t i = 0; i < wcnt; i++) {
+        size_t idx = _tr_cc_find(white_p[i]);
+        if (idx != (size_t)-1) {
+            _tr_cc_tab[idx].p = _TR_CC_TOMB;
+            _tr_cc_tab[idx].ti = 0;
+            _tr_cc_tab[idx].color = _TR_CC_BLACK;
+            _tr_cc_tab[idx].buffered = 0;
+            if (_tr_cc_live > 0) _tr_cc_live--;
+        }
+        _TR_MEMCOUNT_DEC();
+        _tr_objreg_del(white_p[i]);
+        _TR_UBO_KILL(white_p[i]);
+        TAURARO_FREE(white_p[i]);
+    }
+    _tr_cc_in_collect_tl = 0;
+    free(white_p);
+    free(white_ti);
+}
+
+static void _tr_cc_atexit(void) {
+#ifdef _TR_OBJREG
+    /* Preserve --debug's exit cycle report before reclaiming cycles for LSan. */
+    _tr_cycle_report();
+#endif
+    _tr_cc_lock();
+    for (int iter = 0; iter < 64 && _tr_cc_nroots > 0; iter++) {
+        _tr_cc_collect_locked();
+    }
+    free(_tr_cc_roots); _tr_cc_roots = 0; _tr_cc_nroots = 0; _tr_cc_rootcap = 0;
+    free(_tr_cc_tab);   _tr_cc_tab = 0;   _tr_cc_cap = 0; _tr_cc_used = 0; _tr_cc_live = 0;
+    __atomic_store_n(&_tr_cc_active, 0, __ATOMIC_RELEASE);
+    _tr_cc_unlock();
+}
+
+void _tr_cc_register(void* p, const TrTypeInfo* ti) {
+    static int hooked = 0;
+    if (!p || !ti) return;
+    int reent = _tr_cc_in_collect_tl;
+    if (!reent) _tr_cc_lock();
+    if (!hooked) { hooked = 1; atexit(_tr_cc_atexit); }
+    if ((_tr_cc_used + 1) * 2 > _tr_cc_cap) _tr_cc_grow();
+    if (_tr_cc_cap) {
+        size_t h = _tr_cc_hash(p) & (_tr_cc_cap - 1);
+        size_t first_tomb = (size_t)-1;
+        while (_tr_cc_tab[h].p) {
+            if (_tr_cc_tab[h].p == _TR_CC_M(p)) { first_tomb = h; break; }
+            if (_tr_cc_tab[h].p == _TR_CC_TOMB && first_tomb == (size_t)-1) first_tomb = h;
+            h = (h + 1) & (_tr_cc_cap - 1);
+        }
+        size_t slot = (first_tomb != (size_t)-1) ? first_tomb : h;
+        if (!_tr_cc_tab[slot].p) _tr_cc_used++;
+        if (_tr_cc_tab[slot].p != _TR_CC_M(p)) _tr_cc_live++;
+        _tr_cc_tab[slot].p = _TR_CC_M(p);
+        _tr_cc_tab[slot].ti = ti;
+        _tr_cc_tab[slot].trial_rc = 0;
+        _tr_cc_tab[slot].color = _TR_CC_BLACK;
+        _tr_cc_tab[slot].buffered = 0;
+        _tr_cc_tab[slot].finalized = 0;
+        __atomic_store_n(&_tr_cc_active, 1, __ATOMIC_RELEASE);
+    }
+    if (!reent) _tr_cc_unlock();
+}
+
+void _tr_cc_on_free(void* p) {
+    if (!p) return;
+    int reent = _tr_cc_in_collect_tl;
+    if (!reent) _tr_cc_lock();
+    size_t idx = _tr_cc_find(p);
+    if (idx != (size_t)-1) {
+        _tr_cc_tab[idx].p = _TR_CC_TOMB;
+        _tr_cc_tab[idx].ti = 0;
+        _tr_cc_tab[idx].color = _TR_CC_BLACK;
+        _tr_cc_tab[idx].buffered = 0;
+        if (_tr_cc_live > 0) _tr_cc_live--;
+    }
+    if (!reent) _tr_cc_unlock();
+}
+
+void _tr_cc_possible_root(void* p) {
+    if (!p) return;
+    int reent = _tr_cc_in_collect_tl;
+    if (!reent) _tr_cc_lock();
+    size_t idx = _tr_cc_find(p);
+    if (idx != (size_t)-1) {
+        _TrCcEnt* e = &_tr_cc_tab[idx];
+        if (e->color != _TR_CC_WHITE) {
+            e->color = _TR_CC_PURPLE;
+            if (!e->buffered) {
+                e->buffered = 1;
+                _tr_cc_push_root_locked(p);
+            }
+            if (!reent && _tr_cc_nroots >= _TR_CC_THRESHOLD) {
+                _tr_cc_collect_locked();
+            }
+        }
+    }
+    if (!reent) _tr_cc_unlock();
+}
+
+int _tr_cc_is_white_in_collect(void* p) {
+    if (_tr_cc_in_collect_tl != 2 || !p) return 0;
+    size_t idx = _tr_cc_find(p);
+    return (idx != (size_t)-1 && _tr_cc_tab[idx].color == _TR_CC_WHITE) ? 1 : 0;
+}
+
+int _tr_cc_is_collecting(void) {
+    return _tr_cc_in_collect_tl == 2;
+}
+
+void _tr_cc_collect(void) {
+    if (_tr_cc_in_collect_tl) return;
+    _tr_cc_lock();
+    _tr_cc_collect_locked();
+    _tr_cc_unlock();
+}
+#endif
+
 /* ── Weak[T] — non-owning reference to a Shared[T] box (does NOT keep it alive) ── */
 typedef struct _TrWeakBox {
     _TrSharedBox* box;
 } _TrWeakBox;
+/* Called with a live strong handle (downgrade) or a live weak handle (clone), so the block
+ * is guaranteed allocated here and weakcount >= 1. */
 static inline _TrWeakBox* _tr_weak_new(_TrSharedBox* b) {
     _TrWeakBox* w = (_TrWeakBox*)_tr_checked_alloc(sizeof(_TrWeakBox));
-    if (b) atomic_fetch_add(&b->weakcount, 1);
+    if (b) atomic_fetch_add_explicit(&b->weakcount, 1, memory_order_relaxed);
     w->box = b;
     return w;
 }
+/* A second, independent Weak[T] handle to the same box (a Weak copied into a field /
+ * second owner must not alias the handle the first owner will drop). NULL-safe. */
+static inline _TrWeakBox* _tr_weak_clone(_TrWeakBox* w) {
+    if (!w) return NULL;
+    return _tr_weak_new(w->box);
+}
 static inline bool _tr_weak_is_alive(_TrWeakBox* w) {
     if (!w || !w->box) return false;
-    return atomic_load(&w->box->refcount) > 0;
+    return atomic_load_explicit(&w->box->refcount, memory_order_acquire) > 0;
 }
+/* Upgrade: increment the strong count only if it is still non-zero (never resurrect a
+ * dropped payload). Acquire on success pairs with the release decrements, like Arc. */
 static inline _TrSharedBox* _tr_weak_upgrade(_TrWeakBox* w) {
     if (!w || !w->box) return NULL;
-    int old = atomic_load(&w->box->refcount);
-    if (old <= 0) return NULL;
-    atomic_fetch_add(&w->box->refcount, 1);
+    int old = atomic_load_explicit(&w->box->refcount, memory_order_relaxed);
+    do { if (old <= 0) return NULL; }
+    while (!atomic_compare_exchange_weak_explicit(&w->box->refcount, &old, old + 1,
+                                                  memory_order_acquire, memory_order_relaxed));
     return w->box;
 }
-/* Drop a Weak[T]: decrement the box's weak count; if the payload is already gone
- * (strong==0) and this was the last weak handle, reclaim the block. Also frees the
- * small weak handle itself. */
+/* Drop a Weak[T]: release its weak reference (the block is freed iff that was the last weak
+ * reference, the strong side's implicit one included). Also frees the small weak handle. */
 static inline void _tr_weak_drop(_TrWeakBox* w) {
     if (!w) return;
-    _TrSharedBox* b = w->box;
-    if (b) {
-        if (atomic_fetch_sub(&b->weakcount, 1) == 1 && atomic_load(&b->refcount) <= 0) {
-            _tr_free(b);
-        }
-    }
+    if (w->box) _tr_shared_weak_release(w->box);
     _tr_free(w);
 }
 
@@ -984,7 +2473,8 @@ static inline char* _tr_path_canonicalize(const char* path) { return (char*)path
 #ifndef _TR_ENUM_OPTION_DEFINED
 #define _TR_ENUM_OPTION_DEFINED
 typedef struct Option Option;
-typedef enum { Option_Some, Option_None } Option_Tag;
+/* None is tag 0: zero-filled memory (an unassigned `Option[T]` field of a fresh instance, `(Option){0}`) reads as None, never as Some(NULL). */
+typedef enum { Option_None, Option_Some } Option_Tag;
 struct Option {
     Option_Tag tag;
     union {
@@ -1162,6 +2652,9 @@ typedef HANDLE _TrThread;
 /* Trampoline: routes void*(*)(void*) through DWORD WINAPI, installs
  * per-thread panic handler (setjmp), and enforces stack size.        */
 typedef struct { void*(*fn)(void*); void* arg; _TrSpawnResult* result; } _TrWin32StartArg;
+static void _tr_thread_exc_cleanup(void);
+_TR_XLINK int _tr_exc_is_pending(void);
+_TR_XLINK char* _tr_exc_take_cstr(void);
 static DWORD WINAPI _tr_thread_start_trampoline(LPVOID raw) {
     _TrWin32StartArg* s = (_TrWin32StartArg*)raw;
     void*(*fn)(void*) = s->fn; void* arg = s->arg;
@@ -1172,20 +2665,27 @@ static DWORD WINAPI _tr_thread_start_trampoline(LPVOID raw) {
     _tr_thread_panic_message = NULL;
     if (setjmp(_tr_thread_panic_jmpbuf) == 0) {
         fn(arg);
-        if (result) { result->panicked = 0; result->panic_msg = NULL; }
+        if (_tr_exc_is_pending()) {
+            char* _em = _tr_exc_take_cstr();
+            if (result) { result->panicked = 1; result->panic_msg = _em; }
+            else { _TR_DIAG("thread panic (detached): %s\n", _em ? _em : "?"); if (_em) free(_em); }
+        } else {
+            if (result) { result->panicked = 0; result->panic_msg = NULL; }
+        }
     } else {
         if (result) { result->panicked = 1; result->panic_msg = _tr_thread_panic_message; }
         else { _TR_DIAG("thread panic (detached): %s\n",
                _tr_thread_panic_message ? _tr_thread_panic_message : "?"); }
     }
     _tr_thread_has_panic_buf = 0;
+    _tr_thread_exc_cleanup();
     return 0;
 }
 _TR_XLINK _TrThread _tr_thread_start(void*(*fn)(void*), void* arg) {
     _TrWin32StartArg* s = (_TrWin32StartArg*)malloc(sizeof(_TrWin32StartArg));
     s->fn = fn; s->arg = arg; s->result = NULL;
     SIZE_T ss = (SIZE_T)TAURARO_THREAD_STACK_SIZE;
-    return CreateThread(NULL, ss, _tr_thread_start_trampoline, s, 0, NULL);
+    _TR_MT_ON(); return CreateThread(NULL, ss, _tr_thread_start_trampoline, s, 0, NULL);
 }
 _TR_XLINK void _tr_thread_detach(_TrThread t) { CloseHandle(t); }
 _TR_XLINK void _tr_thread_join_wait(_TrThread t) { WaitForSingleObject(t, INFINITE); CloseHandle(t); }
@@ -1242,22 +2742,33 @@ _TR_XLINK void _tr_sleep_ms(long ms) { (void)ms; }
 typedef pthread_t _TrThread;
 /* POSIX panic trampoline — installs per-thread setjmp handler */
 typedef struct { void*(*fn)(void*); void* arg; _TrSpawnResult* result; } _TrPosixStartArg;
+static void _tr_thread_exc_cleanup(void);
+_TR_XLINK int _tr_exc_is_pending(void);
+_TR_XLINK char* _tr_exc_take_cstr(void);
 static void* _tr_posix_thread_trampoline(void* raw) {
     _TrPosixStartArg* s = (_TrPosixStartArg*)raw;
     void*(*fn)(void*) = s->fn; void* arg = s->arg;
     _TrSpawnResult* result = s->result;
     free(s);
+    _tr_thread_crash_init();
     _tr_thread_has_panic_buf = 1;
     _tr_thread_panic_message = NULL;
     if (setjmp(_tr_thread_panic_jmpbuf) == 0) {
         fn(arg);
-        if (result) { result->panicked = 0; result->panic_msg = NULL; }
+        if (_tr_exc_is_pending()) {
+            char* _em = _tr_exc_take_cstr();
+            if (result) { result->panicked = 1; result->panic_msg = _em; }
+            else { _TR_DIAG("thread panic (detached): %s\n", _em ? _em : "?"); if (_em) free(_em); }
+        } else {
+            if (result) { result->panicked = 0; result->panic_msg = NULL; }
+        }
     } else {
         if (result) { result->panicked = 1; result->panic_msg = _tr_thread_panic_message; }
         else { _TR_DIAG("thread panic (detached): %s\n",
                _tr_thread_panic_message ? _tr_thread_panic_message : "?"); }
     }
     _tr_thread_has_panic_buf = 0;
+    _tr_thread_exc_cleanup();
     return NULL;
 }
 _TR_XLINK _TrThread _tr_thread_start(void*(*fn)(void*), void* arg) {
@@ -1267,7 +2778,7 @@ _TR_XLINK _TrThread _tr_thread_start(void*(*fn)(void*), void* arg) {
     if (TAURARO_THREAD_STACK_SIZE > 0)
         pthread_attr_setstacksize(&attr, (size_t)TAURARO_THREAD_STACK_SIZE);
     pthread_attr_setguardsize(&attr, 4096);  /* one-page guard against overflow */
-    pthread_t t; pthread_create(&t, &attr, _tr_posix_thread_trampoline, s);
+    _TR_MT_ON(); pthread_t t; pthread_create(&t, &attr, _tr_posix_thread_trampoline, s);
     pthread_attr_destroy(&attr); return t;
 }
 _TR_XLINK void _tr_thread_detach(_TrThread t) { pthread_detach(t); }
@@ -1309,7 +2820,7 @@ typedef struct {
 _TR_XLINK _TrChan* _tr_chan_new(long long cap) {
     if (cap < 1) cap = 1;
     _TrChan* c = (_TrChan*)calloc(1, sizeof(_TrChan));
-    c->buf = (long long*)TAURARO_CALLOC((size_t)cap, sizeof(long long)); c->cap = cap;
+    c->buf = (long long*)TAURARO_CALLOC((size_t)cap, sizeof(long long)); c->cap = cap; _TR_MEMCOUNT_INC(); _TR_MEMCOUNT_INC();
     InitializeCriticalSection(&c->mu);
     InitializeConditionVariable(&c->not_empty);
     InitializeConditionVariable(&c->not_full);
@@ -1486,19 +2997,33 @@ static void _tr_barrier_wait(_TrBarrier* b) {
 }
 static void _tr_barrier_free(_TrBarrier* b) { if(!b)return; DeleteCriticalSection(&b->mu); free(b); }
 
-/* ── Run-once guard: lockless atomic CAS — zero kernel object, zero heap mutex */
-typedef struct { _Atomic int done; } _TrOnce;
+/* ── Run-once guard (std.async.once.Once) ── three states, like Rust's std::sync::Once:
+ *   INCOMPLETE (0) -> RUNNING (1, one thread is running the initialiser) -> COMPLETE (2).
+ * `_tr_once_begin` returns true to exactly one caller, which runs the initialiser and then calls
+ * `_tr_once_finish`; every other caller BLOCKS until the state is COMPLETE (the old single-CAS
+ * guard let losing threads run ahead while initialisation was still in progress). The fast path
+ * (already complete) is one acquire load. `_tr_once_abort` returns a RUNNING guard to
+ * INCOMPLETE and wakes the waiters so one of them retries (an initialiser that failed).
+ * `_tr_once_do` is the legacy claim API: true exactly once, never runs anything itself; it moves
+ * INCOMPLETE straight to COMPLETE, and a caller that finds a `begin`/`call` initialiser RUNNING
+ * waits for it before returning false. Waiting is a mutex + condition variable (portable:
+ * pthreads on Linux/macOS/Termux/BSD, CRITICAL_SECTION + CONDITION_VARIABLE on Windows);
+ * the state is re-checked under the lock, so a wakeup cannot be lost. */
+typedef struct { _Atomic int state; CRITICAL_SECTION mu; CONDITION_VARIABLE cv; } _TrOnce;
 static _TrOnce* _tr_once_new(void) {
     _TrOnce* o = (_TrOnce*)calloc(1, sizeof(_TrOnce));
-    atomic_init(&o->done, 0); return o;
+    atomic_init(&o->state, 0); InitializeCriticalSection(&o->mu); InitializeConditionVariable(&o->cv); return o;
 }
-static bool _tr_once_do(_TrOnce* o) {
-    int z = 0;
-    return atomic_compare_exchange_strong_explicit(&o->done, &z, 1,
-        memory_order_acq_rel, memory_order_relaxed);
+static void _tr_once_wait_while(_TrOnce* o, int st) {
+    EnterCriticalSection(&o->mu);
+    while (atomic_load_explicit(&o->state, memory_order_acquire) == st) SleepConditionVariableCS(&o->cv, &o->mu, INFINITE);
+    LeaveCriticalSection(&o->mu);
 }
-static void _tr_once_free(_TrOnce* o) { if (o) free(o); }
-
+static void _tr_once_set(_TrOnce* o, int st) {
+    EnterCriticalSection(&o->mu); atomic_store_explicit(&o->state, st, memory_order_release);
+    WakeAllConditionVariable(&o->cv); LeaveCriticalSection(&o->mu);
+}
+static void _tr_once_free(_TrOnce* o) { if (!o) return; DeleteCriticalSection(&o->mu); free(o); }
 /* ── Timer / Ticker ──────────────────────────────────────────────────── */
 typedef struct { _TrChan* ch; long long ms; int periodic; volatile int stopped; CRITICAL_SECTION stop_mu; } _TrTimerState;
 static DWORD WINAPI _tr_timer_thread_fn(LPVOID arg) {
@@ -1514,12 +3039,12 @@ static DWORD WINAPI _tr_timer_thread_fn(LPVOID arg) {
 static _TrTimerState* _tr_timer_new(long long ms, _TrChan* ch) {
     _TrTimerState* s=(_TrTimerState*)calloc(1,sizeof(_TrTimerState)); s->ch=ch; s->ms=ms;
     InitializeCriticalSection(&s->stop_mu);
-    HANDLE t=CreateThread(NULL,0,_tr_timer_thread_fn,s,0,NULL); CloseHandle(t); return s;
+    _TR_MT_ON(); HANDLE t=CreateThread(NULL,0,_tr_timer_thread_fn,s,0,NULL); CloseHandle(t); return s;
 }
 static _TrTimerState* _tr_ticker_new(long long ms, _TrChan* ch) {
     _TrTimerState* s=(_TrTimerState*)calloc(1,sizeof(_TrTimerState)); s->ch=ch; s->ms=ms; s->periodic=1;
     InitializeCriticalSection(&s->stop_mu);
-    HANDLE t=CreateThread(NULL,0,_tr_timer_thread_fn,s,0,NULL); CloseHandle(t); return s;
+    _TR_MT_ON(); HANDLE t=CreateThread(NULL,0,_tr_timer_thread_fn,s,0,NULL); CloseHandle(t); return s;
 }
 static void _tr_timer_stop(_TrTimerState* s) {
     if(!s)return; EnterCriticalSection(&s->stop_mu); s->stopped=1; LeaveCriticalSection(&s->stop_mu);
@@ -1650,18 +3175,14 @@ static void _tr_barrier_wait(_TrBarrier* b) {
 }
 static void _tr_barrier_free(_TrBarrier* b) { if (b) TAURARO_FREE(b); }
 
-/* _TrOnce: zero-cost run-once guard via atomic CAS — no mutex, no OS object */
-typedef struct { _Atomic int done; } _TrOnce;
+/* _TrOnce (no threads): the same three-state guard; nothing can be waiting on another thread. */
+typedef struct { _Atomic int state; } _TrOnce;
 static _TrOnce* _tr_once_new(void) {
     _TrOnce* o = (_TrOnce*)TAURARO_CALLOC(1, sizeof(_TrOnce));
-    atomic_init(&o->done, 0); return o;
+    atomic_init(&o->state, 0); return o;
 }
-static bool _tr_once_do(_TrOnce* o) {
-    if (!o) return false;
-    int z = 0;
-    return atomic_compare_exchange_strong_explicit(&o->done, &z, 1,
-        memory_order_acq_rel, memory_order_relaxed);
-}
+static void _tr_once_wait_while(_TrOnce* o, int st) { (void)o; (void)st; }
+static void _tr_once_set(_TrOnce* o, int st) { atomic_store_explicit(&o->state, st, memory_order_release); }
 static void _tr_once_free(_TrOnce* o) { if (o) TAURARO_FREE(o); }
 
 typedef struct { _TrChan* ch; long long ms; int periodic; volatile int stopped; } _TrTimerState;
@@ -1708,7 +3229,7 @@ typedef struct {
 } _TrChan;
 _TR_XLINK _TrChan* _tr_chan_new(long long cap) {
     if(cap<1)cap=1; _TrChan* c=(_TrChan*)calloc(1,sizeof(_TrChan));
-    c->buf=(long long*)TAURARO_CALLOC((size_t)cap,sizeof(long long)); c->cap=cap;
+    c->buf=(long long*)TAURARO_CALLOC((size_t)cap,sizeof(long long)); c->cap=cap; _TR_MEMCOUNT_INC(); _TR_MEMCOUNT_INC();
     pthread_mutex_init(&c->mu,NULL); pthread_cond_init(&c->not_empty,NULL); pthread_cond_init(&c->not_full,NULL); return c;
 }
 _TR_XLINK void _tr_chan_send(_TrChan* c, long long val) {
@@ -1869,18 +3390,33 @@ static void _tr_barrier_wait(_TrBarrier* b) {
 }
 static void _tr_barrier_free(_TrBarrier* b) { if(!b)return; pthread_mutex_destroy(&b->mu); pthread_cond_destroy(&b->cv); free(b); }
 
-/* _TrOnce: lockless atomic CAS — no pthread_mutex, no heap lock object */
-typedef struct { _Atomic int done; } _TrOnce;
+/* ── Run-once guard (std.async.once.Once) ── three states, like Rust's std::sync::Once:
+ *   INCOMPLETE (0) -> RUNNING (1, one thread is running the initialiser) -> COMPLETE (2).
+ * `_tr_once_begin` returns true to exactly one caller, which runs the initialiser and then calls
+ * `_tr_once_finish`; every other caller BLOCKS until the state is COMPLETE (the old single-CAS
+ * guard let losing threads run ahead while initialisation was still in progress). The fast path
+ * (already complete) is one acquire load. `_tr_once_abort` returns a RUNNING guard to
+ * INCOMPLETE and wakes the waiters so one of them retries (an initialiser that failed).
+ * `_tr_once_do` is the legacy claim API: true exactly once, never runs anything itself; it moves
+ * INCOMPLETE straight to COMPLETE, and a caller that finds a `begin`/`call` initialiser RUNNING
+ * waits for it before returning false. Waiting is a mutex + condition variable (portable:
+ * pthreads on Linux/macOS/Termux/BSD, CRITICAL_SECTION + CONDITION_VARIABLE on Windows);
+ * the state is re-checked under the lock, so a wakeup cannot be lost. */
+typedef struct { _Atomic int state; pthread_mutex_t mu; pthread_cond_t cv; } _TrOnce;
 static _TrOnce* _tr_once_new(void) {
     _TrOnce* o = (_TrOnce*)calloc(1, sizeof(_TrOnce));
-    atomic_init(&o->done, 0); return o;
+    atomic_init(&o->state, 0); pthread_mutex_init(&o->mu, NULL); pthread_cond_init(&o->cv, NULL); return o;
 }
-static bool _tr_once_do(_TrOnce* o) {
-    int z = 0;
-    return atomic_compare_exchange_strong_explicit(&o->done, &z, 1,
-        memory_order_acq_rel, memory_order_relaxed);
+static void _tr_once_wait_while(_TrOnce* o, int st) {
+    pthread_mutex_lock(&o->mu);
+    while (atomic_load_explicit(&o->state, memory_order_acquire) == st) pthread_cond_wait(&o->cv, &o->mu);
+    pthread_mutex_unlock(&o->mu);
 }
-static void _tr_once_free(_TrOnce* o) { if (o) free(o); }
+static void _tr_once_set(_TrOnce* o, int st) {
+    pthread_mutex_lock(&o->mu); atomic_store_explicit(&o->state, st, memory_order_release);
+    pthread_cond_broadcast(&o->cv); pthread_mutex_unlock(&o->mu);
+}
+static void _tr_once_free(_TrOnce* o) { if (!o) return; pthread_mutex_destroy(&o->mu); pthread_cond_destroy(&o->cv); free(o); }
 
 typedef struct { _TrChan* ch; long long ms; int periodic; volatile int stopped; pthread_mutex_t stop_mu; } _TrTimerState;
 static void* _tr_timer_thread_fn(void* arg) {
@@ -1896,12 +3432,12 @@ static void* _tr_timer_thread_fn(void* arg) {
 static _TrTimerState* _tr_timer_new(long long ms, _TrChan* ch) {
     _TrTimerState* s=(_TrTimerState*)calloc(1,sizeof(_TrTimerState)); s->ch=ch; s->ms=ms;
     pthread_mutex_init(&s->stop_mu,NULL);
-    pthread_t t; pthread_create(&t,NULL,_tr_timer_thread_fn,s); pthread_detach(t); return s;
+    _TR_MT_ON(); pthread_t t; pthread_create(&t,NULL,_tr_timer_thread_fn,s); pthread_detach(t); return s;
 }
 static _TrTimerState* _tr_ticker_new(long long ms, _TrChan* ch) {
     _TrTimerState* s=(_TrTimerState*)calloc(1,sizeof(_TrTimerState)); s->ch=ch; s->ms=ms; s->periodic=1;
     pthread_mutex_init(&s->stop_mu,NULL);
-    pthread_t t; pthread_create(&t,NULL,_tr_timer_thread_fn,s); pthread_detach(t); return s;
+    _TR_MT_ON(); pthread_t t; pthread_create(&t,NULL,_tr_timer_thread_fn,s); pthread_detach(t); return s;
 }
 static void _tr_timer_stop(_TrTimerState* s) {
     if(!s)return; pthread_mutex_lock(&s->stop_mu); s->stopped=1; pthread_mutex_unlock(&s->stop_mu);
@@ -1976,10 +3512,15 @@ _TR_XLINK _TrMutexBox* _tr_mutexbox_new_owned_coll(long long init, void (*cdrop)
 _TR_XLINK long long _tr_mutexbox_lock_get(_TrMutexBox* b) {
     _tr_mutex_hlock(b->mu); _tr_lstack_push(&_tr_tl_mu_stk, b); return b->data;
 }
+/* set(): when THIS thread holds the lock (a prior get()) store + release; otherwise it is a
+ * stand-alone locked store. Storing without the lock was a data race, and unlocking a mutex
+ * this thread never locked is undefined behaviour (pthread). */
 _TR_XLINK void _tr_mutexbox_set_unlock(_TrMutexBox* b, long long v) {
-    b->data = v; _tr_lstack_pop(&_tr_tl_mu_stk, b); _tr_mutex_hunlock(b->mu);
+    if (_tr_lstack_pop(&_tr_tl_mu_stk, b)) { b->data = v; _tr_mutex_hunlock(b->mu); }
+    else { _tr_mutex_hlock(b->mu); b->data = v; _tr_mutex_hunlock(b->mu); }
 }
-_TR_XLINK void _tr_mutexbox_unlock(_TrMutexBox* b) { _tr_lstack_pop(&_tr_tl_mu_stk, b); _tr_mutex_hunlock(b->mu); }
+/* unlock(): only releases a lock this thread actually holds. */
+_TR_XLINK void _tr_mutexbox_unlock(_TrMutexBox* b) { if (_tr_lstack_pop(&_tr_tl_mu_stk, b)) _tr_mutex_hunlock(b->mu); }
 _TR_XLINK void _tr_mutexbox_free(_TrMutexBox* b) {
     if (!b) return;
     /* Release the lock if still held (e.g. a `.get()` guard that relied on scope
@@ -2016,12 +3557,13 @@ _TR_XLINK _TrRWLBox* _tr_rwlbox_new(long long init) {
 _TR_XLINK long long _tr_rwlbox_read_get(_TrRWLBox* b) {
     _tr_rwl_read_lock(b->rw); _tr_lstack_push(&_tr_tl_rwl_r_stk, b); return b->data;
 }
-_TR_XLINK void _tr_rwlbox_read_unlock(_TrRWLBox* b) { _tr_lstack_pop(&_tr_tl_rwl_r_stk, b); _tr_rwl_read_unlock(b->rw); }
+_TR_XLINK void _tr_rwlbox_read_unlock(_TrRWLBox* b) { if (_tr_lstack_pop(&_tr_tl_rwl_r_stk, b)) _tr_rwl_read_unlock(b->rw); }
 _TR_XLINK long long _tr_rwlbox_write_get(_TrRWLBox* b) {
     _tr_rwl_write_lock(b->rw); _tr_lstack_push(&_tr_tl_rwl_w_stk, b); return b->data;
 }
 _TR_XLINK void _tr_rwlbox_write_set_unlock(_TrRWLBox* b, long long v) {
-    b->data = v; _tr_lstack_pop(&_tr_tl_rwl_w_stk, b); _tr_rwl_write_unlock(b->rw);
+    if (_tr_lstack_pop(&_tr_tl_rwl_w_stk, b)) { b->data = v; _tr_rwl_write_unlock(b->rw); }
+    else { _tr_rwl_write_lock(b->rw); b->data = v; _tr_rwl_write_unlock(b->rw); }
 }
 _TR_XLINK void _tr_rwlbox_free(_TrRWLBox* b) {
     if (!b) return; _tr_rwl_free(b->rw); TAURARO_FREE(b);
@@ -2046,10 +3588,11 @@ _TR_XLINK void _tr_rwlbox_cleanup_w(_TrRWLBox** bp) {
 typedef struct { void*(*fn)(void*); void* arg; } _TrPoolItem;
 typedef struct {
     _TrChan* queue; _TrThread* workers; int n_workers;
-    _TrWG* wg; volatile int shutdown;
+    _TrWG* wg; _Atomic int shutdown;
 } _TrThreadPool;
 static void* _tr_pool_worker(void* arg) {
     _TrThreadPool* pool = (_TrThreadPool*)arg;
+    _tr_thread_crash_init();
     for (;;) {
         int ok = 0;
         long long item_val = _tr_chan_recv_ok(pool->queue, &ok);
@@ -2113,11 +3656,19 @@ static inline void _tr_async_pool_submit(_TrThreadPool* p, void*(*fn)(void*), vo
 }
 
 /* ── Atomic[T]: lock-free atomic integer (C11 _Atomic) ───────────────── */
-typedef struct { _Atomic long long val; } _TrAtomic;
+/* The box is refcounted (`rc`, 1 at creation): an Atomic local owns one reference and drops it
+ * at scope exit, a class field owns one (released by the owner's drop glue; a non-fresh store
+ * retains), and Thread.spawn hands the worker its own reference. The last release frees it. */
+typedef struct { _Atomic long long val; _Atomic int rc; } _TrAtomic;
 _TR_XLINK _TrAtomic* _tr_atomic_new(long long init) {
     _TrAtomic* a = (_TrAtomic*)TAURARO_ALLOC(sizeof(_TrAtomic));
-    atomic_init(&a->val, init); return a;
+    atomic_init(&a->val, init); atomic_init(&a->rc, 1); return a;
 }
+_TR_XLINK _TrAtomic* _tr_atomic_retain(_TrAtomic* a) { if (a) atomic_fetch_add_explicit(&a->rc, 1, memory_order_relaxed); return a; }
+_TR_XLINK void _tr_atomic_release(_TrAtomic* a) {
+    if (a && atomic_fetch_sub_explicit(&a->rc, 1, memory_order_acq_rel) == 1) TAURARO_FREE(a);
+}
+_TR_XLINK void _tr_atomic_release_v(void* a) { _tr_atomic_release((_TrAtomic*)a); }
 /* Hot-path ops: null-check removed — codegen never emits NULL _TrAtomic* */
 _TR_XLINK long long _tr_atomic_load(_TrAtomic* a)               { return atomic_load(&a->val); }
 _TR_XLINK void _tr_atomic_store(_TrAtomic* a, long long v)  { atomic_store(&a->val, v); }
@@ -2127,7 +3678,8 @@ _TR_XLINK long long _tr_atomic_swap(_TrAtomic* a, long long v)   { return atomic
 _TR_XLINK bool _tr_atomic_cas(_TrAtomic* a, long long expected, long long desired) {
     return atomic_compare_exchange_strong(&a->val, &expected, desired);
 }
-_TR_XLINK void _tr_atomic_free(_TrAtomic* a) { if (a) TAURARO_FREE(a); }
+/* `a.free()` gives up the caller's reference (other owners -- a field, a thread -- keep theirs). */
+_TR_XLINK void _tr_atomic_free(_TrAtomic* a) { _tr_atomic_release(a); }
 
 /* Atomic[T]: explicit memory-order variants (C11 stdatomic) */
 _TR_XLINK long long _tr_atomic_load_relaxed(_TrAtomic* a) { return atomic_load_explicit(&a->val, memory_order_relaxed); }
@@ -2146,6 +3698,26 @@ _TR_XLINK bool _tr_atomic_cas_acqrel(_TrAtomic* a, long long exp, long long des)
     return atomic_compare_exchange_strong_explicit(&a->val, &exp, des, memory_order_acq_rel, memory_order_relaxed);
 }
 
+/* Atomic[T]: ordering passed as a trailing argument, `a.load(Acquire)` / `a.store(v, Release)` /
+ * `a.add(v, Relaxed)` / `a.cas(e, d, AcqRel)` (std.async.thread: Relaxed=0 Acquire=2 Release=3
+ * AcqRel=4 SeqCst=5, the C11 memory_order numbering). An ordering that is invalid for the
+ * operation (a Release load, an Acquire store, an unknown value) is STRENGTHENED to the nearest
+ * valid one, never weakened, so a wrong constant can cost speed but not correctness. Calls
+ * without the argument stay sequentially consistent. */
+static inline memory_order _tr_mo_load(long long o)  { return o == 0 ? memory_order_relaxed : (o == 2 || o == 1) ? memory_order_acquire : o == 4 ? memory_order_acquire : memory_order_seq_cst; }
+static inline memory_order _tr_mo_store(long long o) { return o == 0 ? memory_order_relaxed : (o == 3 || o == 4) ? memory_order_release : memory_order_seq_cst; }
+static inline memory_order _tr_mo_rmw(long long o)   { return o == 0 ? memory_order_relaxed : (o == 1 || o == 2) ? memory_order_acquire : o == 3 ? memory_order_release : o == 4 ? memory_order_acq_rel : memory_order_seq_cst; }
+/* CAS failure ordering: no stronger than the success ordering and never release (C11 rule). */
+static inline memory_order _tr_mo_fail(long long o)  { return o == 5 || (o < 0 || o > 5) ? memory_order_seq_cst : (o == 2 || o == 4 || o == 1) ? memory_order_acquire : memory_order_relaxed; }
+_TR_XLINK long long _tr_atomic_load_ord(_TrAtomic* a, long long o)              { return atomic_load_explicit(&a->val, _tr_mo_load(o)); }
+_TR_XLINK void      _tr_atomic_store_ord(_TrAtomic* a, long long v, long long o) { atomic_store_explicit(&a->val, v, _tr_mo_store(o)); }
+_TR_XLINK long long _tr_atomic_add_ord(_TrAtomic* a, long long v, long long o)   { return atomic_fetch_add_explicit(&a->val, v, _tr_mo_rmw(o)); }
+_TR_XLINK long long _tr_atomic_sub_ord(_TrAtomic* a, long long v, long long o)   { return atomic_fetch_sub_explicit(&a->val, v, _tr_mo_rmw(o)); }
+_TR_XLINK long long _tr_atomic_swap_ord(_TrAtomic* a, long long v, long long o)  { return atomic_exchange_explicit(&a->val, v, _tr_mo_rmw(o)); }
+_TR_XLINK bool _tr_atomic_cas_ord(_TrAtomic* a, long long exp, long long des, long long o) {
+    return atomic_compare_exchange_strong_explicit(&a->val, &exp, des, _tr_mo_rmw(o), _tr_mo_fail(o));
+}
+
 /* ── Thread object: joinable OS-thread handle with panic recovery ──── */
 typedef struct {
     _TrThread     handle;
@@ -2159,7 +3731,7 @@ static inline _TrThread _tr_thread_start_result(void*(*fn)(void*), void* arg, _T
     _TrWin32StartArg* s = (_TrWin32StartArg*)malloc(sizeof(_TrWin32StartArg));
     s->fn = fn; s->arg = arg; s->result = res;
     SIZE_T ss = (SIZE_T)TAURARO_THREAD_STACK_SIZE;
-    return CreateThread(NULL, ss, _tr_thread_start_trampoline, s, 0, NULL);
+    _TR_MT_ON(); return CreateThread(NULL, ss, _tr_thread_start_trampoline, s, 0, NULL);
 }
 #elif !defined(TAURARO_NO_THREADS)
 static inline _TrThread _tr_thread_start_result(void*(*fn)(void*), void* arg, _TrSpawnResult* res) {
@@ -2169,7 +3741,7 @@ static inline _TrThread _tr_thread_start_result(void*(*fn)(void*), void* arg, _T
     if (TAURARO_THREAD_STACK_SIZE > 0)
         pthread_attr_setstacksize(&attr, (size_t)TAURARO_THREAD_STACK_SIZE);
     pthread_attr_setguardsize(&attr, 4096);
-    pthread_t t; pthread_create(&t, &attr, _tr_posix_thread_trampoline, s);
+    _TR_MT_ON(); pthread_t t; pthread_create(&t, &attr, _tr_posix_thread_trampoline, s);
     pthread_attr_destroy(&attr); return t;
 }
 #else
@@ -2185,8 +3757,11 @@ _TR_XLINK _TrThreadObj* _tr_threadobj_spawn(void*(*fn)(void*), void* arg) {
     return t;
 }
 _TR_XLINK void _tr_threadobj_join(_TrThreadObj* t) {
-    if (!t || t->done) return; t->done = 1; _tr_thread_join_wait(t->handle);
+    if (!t || t->done) return; t->done = 2; _tr_thread_join_wait(t->handle);
 }
+/* Scope exit of a Thread local: a joined handle is freed (a running / detached thread still
+ * writes its result into it, so that one is left alone). */
+static inline void _tr_threadobj_release(_TrThreadObj* t) { if (t && t->done == 2) TAURARO_FREE(t); }
 /* Re-raise the thread's panic in the calling thread after join */
 _TR_XLINK bool _tr_threadobj_panicked(_TrThreadObj* t) {
     return t && t->result.panicked;
@@ -2235,6 +3810,12 @@ _TR_XLINK char* _tr_chan_new_h(long long cap)                              { ret
 _TR_XLINK void  _tr_chan_send_h(char* c, long long v)                      { _tr_chan_send((_TrChan*)c, v); }
 _TR_XLINK long long _tr_chan_recv_h(char* c)                               { return _tr_chan_recv((_TrChan*)c); }
 _TR_XLINK bool  _tr_chan_try_send_h(char* c, long long v)                  { return _tr_chan_try_send((_TrChan*)c, v); }
+static inline bool _tr_chan_str_try_send(_TrChan* c, long long box) {
+    bool ok = _tr_chan_try_send(c, box); if (!ok) _tr_str_release(_tr_chan_str_take(box)); return ok;
+}
+static inline bool _tr_chan_str_send_timeout(_TrChan* c, long long box, long long ms) {
+    bool ok = _tr_chan_send_timeout(c, box, ms); if (!ok) _tr_str_release(_tr_chan_str_take(box)); return ok;
+}
 _TR_XLINK long long _tr_chan_try_recv_val_h(char* c)                       { return _tr_chan_try_recv_val((_TrChan*)c); }
 _TR_XLINK bool  _tr_chan_send_timeout_h(char* c, long long v, long long ms){ return _tr_chan_send_timeout((_TrChan*)c, v, ms); }
 _TR_XLINK long long _tr_chan_recv_timeout_val_h(char* c, long long ms)     { return _tr_chan_recv_timeout_val((_TrChan*)c, ms); }
@@ -2292,8 +3873,53 @@ _TR_XLINK void  _tr_barrier_wait_h(char* b)                                { _tr
 _TR_XLINK void  _tr_barrier_free_h(char* b)                                { _tr_barrier_free((_TrBarrier*)b); }
 
 /* Once */
+/* Once — platform-independent state machine over the per-platform wait/set above */
+static bool _tr_once_begin(_TrOnce* o) {
+    if (!o) return false;
+    for (;;) {
+        int st = atomic_load_explicit(&o->state, memory_order_acquire);
+        if (st == 2) return false;
+        if (st == 0) {
+            int z = 0;
+            if (atomic_compare_exchange_strong_explicit(&o->state, &z, 1, memory_order_acquire, memory_order_acquire)) return true;
+            continue;
+        }
+        _tr_once_wait_while(o, 1);   /* RUNNING elsewhere: block until finish/abort */
+    }
+}
+static void _tr_once_finish(_TrOnce* o) { if (o) _tr_once_set(o, 2); }
+static void _tr_once_abort(_TrOnce* o)  { if (o) _tr_once_set(o, 0); }
+static bool _tr_once_is_done(_TrOnce* o) { return o && atomic_load_explicit(&o->state, memory_order_acquire) == 2; }
+static void _tr_once_wait(_TrOnce* o) {
+    if (!o) return;
+    while (atomic_load_explicit(&o->state, memory_order_acquire) != 2) {
+        _tr_once_wait_while(o, 1);
+        if (atomic_load_explicit(&o->state, memory_order_acquire) == 0) _tr_once_wait_while(o, 0);
+    }
+}
+static bool _tr_once_do(_TrOnce* o) {
+    if (!o) return false;
+    for (;;) {
+        int st = atomic_load_explicit(&o->state, memory_order_acquire);
+        if (st == 2) return false;
+        if (st == 0) {
+            int z = 0;
+            if (atomic_compare_exchange_strong_explicit(&o->state, &z, 2, memory_order_acq_rel, memory_order_acquire)) {
+                _tr_once_set(o, 2);   /* wake anyone already blocked in wait() */
+                return true;
+            }
+            continue;
+        }
+        _tr_once_wait_while(o, 1);
+    }
+}
 _TR_XLINK char* _tr_once_new_h(void)                                       { return (char*)_tr_once_new(); }
 _TR_XLINK bool  _tr_once_do_h(char* o)                                     { return _tr_once_do((_TrOnce*)o); }
+_TR_XLINK bool  _tr_once_begin_h(char* o)                                  { return _tr_once_begin((_TrOnce*)o); }
+_TR_XLINK void  _tr_once_finish_h(char* o)                                 { _tr_once_finish((_TrOnce*)o); }
+_TR_XLINK void  _tr_once_abort_h(char* o)                                  { _tr_once_abort((_TrOnce*)o); }
+_TR_XLINK bool  _tr_once_is_done_h(char* o)                                { return _tr_once_is_done((_TrOnce*)o); }
+_TR_XLINK void  _tr_once_wait_h(char* o)                                   { _tr_once_wait((_TrOnce*)o); }
 _TR_XLINK void  _tr_once_free_h(char* o)                                   { _tr_once_free((_TrOnce*)o); }
 
 /* Timer / Ticker */
@@ -4033,11 +5659,20 @@ _TR_XLINK int   _tr_watch_remove_h(char* w, const char* path)
  * member coroutine's own free. */
 #define _TR_MAX_EXC 64
 
+typedef struct _TrExcSaved {
+    int   has_err;
+    char* err_msg;
+} _TrExcSaved;
+
 typedef struct _TrExcChain {
     jmp_buf*         bufs[_TR_MAX_EXC];
     char**           msgs[_TR_MAX_EXC];
     struct _TrCoro*  owner[_TR_MAX_EXC]; /* which coro (or NULL = root) pushed this frame */
     int              sp;
+    int              has_err;            /* error-return ABI: 1 when an exception is unwinding */
+    char*            err_msg;            /* heap-copied message (owned by chain) */
+    _TrExcSaved      del_saved[16];      /* outer exception state saved across __del__ */
+    int              del_sp;
     int              has_panic_buf;
     jmp_buf          panic_jmpbuf;
     char*            panic_message;
@@ -4085,6 +5720,61 @@ static _TrExcChain* _tr_excchain_new(void) {
  * top-level `await`s via `_tr_co_await`'s "outside a coroutine" pump; see
  * `_tr_exc_chain_get()` below). Lazily created on first use. */
 _TR_GLOBAL _TR_THREAD_LOCAL _TrExcChain* _tr_root_exc_chain;
+/* A worker thread's lazily created root chain dies with the thread (the trampolines call this). */
+static void _tr_thread_exc_cleanup(void) {
+    _TrExcChain* ch = _tr_root_exc_chain;
+    if (ch) {
+        _tr_root_exc_chain = NULL;
+        if (--ch->refcount <= 0) {
+            if (ch->err_msg) free(ch->err_msg);
+            free(ch);
+        }
+    }
+}
+
+/* ── Autorelease stack: owned references handed out by Weak[T].upgrade() ──────────────
+ * upgrade() must give the caller a reference that survives the strong owner being
+ * dropped. It retains the object and parks the reference here; the function that
+ * made the upgrade call drains back to its entry mark at exit (cleanup attribute),
+ * so the object lives at least as long as that function's frame. */
+struct _TrDropDesc;
+static void _tr_drop_val(void* p, const struct _TrDropDesc* d);
+typedef struct { void* p; void (*drop)(void*); const struct _TrDropDesc* desc; } _TrArEnt;
+_TR_GLOBAL _TR_THREAD_LOCAL _TrArEnt* _tr_ar_buf;
+_TR_GLOBAL _TR_THREAD_LOCAL size_t _tr_ar_len;
+_TR_GLOBAL _TR_THREAD_LOCAL size_t _tr_ar_cap;
+static inline size_t _tr_ar_mark(void) { return _tr_ar_len; }
+static inline void* _tr_ar_retain(void* p, void (*drop)(void*)) {
+    if (!p) return p;
+    _tr_obj_retain(p);
+    if (_tr_ar_len == _tr_ar_cap) {
+        _tr_ar_cap = _tr_ar_cap ? _tr_ar_cap * 2 : 16;
+        _tr_ar_buf = (_TrArEnt*)realloc(_tr_ar_buf, _tr_ar_cap * sizeof(_TrArEnt));
+    }
+    _tr_ar_buf[_tr_ar_len].p = p; _tr_ar_buf[_tr_ar_len].drop = drop; _tr_ar_buf[_tr_ar_len].desc = NULL; _tr_ar_len++;
+    return p;
+}
+/* Collections: park ONE reference to `p` (described by `d`) until the current frame exits.
+ * _tr_ar_coll takes over a reference the caller already owns (a field's displaced value);
+ * _tr_ar_coll_retain adds one (an alias bound to a local that is not otherwise released). */
+static inline void* _tr_ar_coll(void* p, const struct _TrDropDesc* d) {
+    if (!p || !d) return p;
+    if (_tr_ar_len == _tr_ar_cap) {
+        _tr_ar_cap = _tr_ar_cap ? _tr_ar_cap * 2 : 16;
+        _tr_ar_buf = (_TrArEnt*)realloc(_tr_ar_buf, _tr_ar_cap * sizeof(_TrArEnt));
+    }
+    _tr_ar_buf[_tr_ar_len].p = p; _tr_ar_buf[_tr_ar_len].drop = NULL; _tr_ar_buf[_tr_ar_len].desc = d; _tr_ar_len++;
+    return p;
+}
+static inline void* _tr_ar_coll_retain(void* p, const struct _TrDropDesc* d) {
+    if (!p || !d) return p;
+    _TR_RC_INC(&((size_t*)p)[3]);
+    return _tr_ar_coll(p, d);
+}
+static inline void _tr_ar_drain(size_t mark) {
+    while (_tr_ar_len > mark) { _TrArEnt e = _tr_ar_buf[--_tr_ar_len]; if (e.desc) _tr_drop_val(e.p, e.desc); else _tr_obj_release(e.p, e.drop); }
+}
+static inline void _tr_ar_cleanup(size_t* mark) { _tr_ar_drain(*mark); }
 
 #if !defined(TAURARO_BARE) && !defined(TAURARO_WASM)
 #define _TR_HAS_CORO 1
@@ -4278,19 +5968,34 @@ static void _tr_co_to_coro(_TrCoro* to) {
  * `return` (the OS implicitly calls ExitThread if one does), so this loops
  * forever; a pooled-but-never-reused fiber simply stays parked here for
  * the rest of the worker thread's life, which is fine (it costs no CPU). */
+_TR_XLINK int _tr_exc_is_pending(void);
+_TR_XLINK void _tr_exc_set(const char* msg);
+_TR_XLINK char* _tr_exc_take_cstr(void);
+
 static void CALLBACK _tr_co_entry(LPVOID p) {
     _TrCoro* c = (_TrCoro*)p;
     for (;;) {
         c->result = (long long)(uintptr_t)c->fn(c->arg);
+        if (_tr_exc_is_pending()) {
+            c->failed = 1;
+            c->fail_msg = _tr_exc_take_cstr();
+        }
         c->state = _TRC_DONE;
         if (c->joiner) { _TrCoro* j = c->joiner; c->joiner = NULL; _tr_rpush(j); }
         SwitchToFiber(_tr_g.main_ctx);   /* control returns to the scheduler */
     }
 }
 #else
+_TR_XLINK int _tr_exc_is_pending(void);
+_TR_XLINK void _tr_exc_set(const char* msg);
+_TR_XLINK char* _tr_exc_take_cstr(void);
 static void _tr_co_entry(void) {
     _TrCoro* c = _tr_g.current;
     c->result = (long long)(uintptr_t)c->fn(c->arg);
+    if (_tr_exc_is_pending()) {
+        c->failed = 1;
+        c->fail_msg = _tr_exc_take_cstr();
+    }
     c->state = _TRC_DONE;
     if (c->joiner) { _TrCoro* j = c->joiner; c->joiner = NULL; _tr_rpush(j); }
     /* uc_link returns us to main_ctx automatically. */
@@ -4501,8 +6206,9 @@ static void _tr_co_sleep_ms(long long ms) {
 #if defined(__linux__) && !defined(_WIN32)
 static void _tr_co_reclaim_stack(_TrCoro* c) {
     static int enabled = -1;
-    if (enabled < 0) enabled = (getenv("TAURARO_CORO_NORECLAIM") == NULL) ? 1 : 0;
-    if (!enabled || !c->stack) return;
+    int en = __atomic_load_n(&enabled, __ATOMIC_RELAXED);
+    if (en < 0) { en = (getenv("TAURARO_CORO_NORECLAIM") == NULL) ? 1 : 0; __atomic_store_n(&enabled, en, __ATOMIC_RELAXED); }
+    if (!en || !c->stack) return;
     volatile char probe;
     uintptr_t sp   = (uintptr_t)&probe;
     uintptr_t base = (uintptr_t)c->stack;
@@ -4604,13 +6310,13 @@ static long long _tr_co_await(_TrCoro* target) {
          * exactly like the plain synchronous (non-coroutine) case. If we
          * don't own the top handler either, this call's own cross-
          * coroutine branch continues the same hand-off one hop further. */
-        if (target->failed) _tr_exc_raise(target->fail_msg);
+        if (target->failed) { _tr_exc_set(target->fail_msg); return 0; }
         return target->result;
     }
     while (target->state != _TRC_DONE && !target->failed) {
         if (!_tr_sched_step()) break;
     }
-    if (target->failed) _tr_exc_raise(target->fail_msg);
+    if (target->failed) { _tr_exc_set(target->fail_msg); return 0; }
     return target->result;
 }
 
@@ -4640,7 +6346,7 @@ static int _tr_co_await_timeout(_TrCoro* target, long long ms, long long* out) {
         if (_tr_mono_ms() >= deadline) { if (out) *out = 0; return 0; }
         if (!_tr_sched_step()) break;
     }
-    if (target->failed) _tr_exc_raise(target->fail_msg);
+    if (target->failed) { _tr_exc_set(target->fail_msg); if (out) *out = 0; return 0; }
     if (out) *out = target->result;
     return target->state == _TRC_DONE;
 }
@@ -4664,8 +6370,12 @@ static int _tr_co_await_timeout(_TrCoro* target, long long ms, long long* out) {
  * has no reactor registration or in-flight try-frame to worry about. */
 #define _TR_DEQUE_CAP 1024
 
+/* Slots are relaxed atomics: a thief may read a slot while the owner rewrites it (the CAS on
+ * `top` then discards the stale value), which with plain loads/stores is a C11 data race even
+ * though the algorithm never uses the torn value. Relaxed atomic access costs nothing extra on
+ * x86/arm64; the bottom/top orderings carry the happens-before. */
 typedef struct {
-    void*         buf[_TR_DEQUE_CAP];
+    _Atomic(void*) buf[_TR_DEQUE_CAP];
     _Atomic long long top;    /* thieves CAS this end */
     _Atomic long long bottom; /* owner-only push/pop end */
 } _TrDeque;
@@ -4681,11 +6391,11 @@ static int _tr_deque_push(_TrDeque* dq, void* item) {
     long long b = atomic_load_explicit(&dq->bottom, memory_order_relaxed);
     long long t = atomic_load_explicit(&dq->top, memory_order_acquire);
     if (b - t >= _TR_DEQUE_CAP) return 0;
-    dq->buf[(size_t)b % _TR_DEQUE_CAP] = item;
-    /* Publish the slot write before publishing the new bottom, so a thief
-     * that observes the incremented bottom also sees the slot's contents. */
-    atomic_thread_fence(memory_order_release);
-    atomic_store_explicit(&dq->bottom, b + 1, memory_order_relaxed);
+    atomic_store_explicit(&dq->buf[(size_t)b % _TR_DEQUE_CAP], item, memory_order_relaxed);
+    /* Publish the slot write (and the task it points to) before publishing the new bottom, so a
+     * thief that acquire-loads the incremented bottom also sees them. A release STORE rather than
+     * fence + relaxed store: same cost, and visible to ThreadSanitizer (which ignores fences). */
+    atomic_store_explicit(&dq->bottom, b + 1, memory_order_release);
     return 1;
 }
 
@@ -4705,7 +6415,7 @@ static void* _tr_deque_pop(_TrDeque* dq) {
         atomic_store_explicit(&dq->bottom, t, memory_order_relaxed);
         return NULL;
     }
-    void* item = dq->buf[(size_t)b % _TR_DEQUE_CAP];
+    void* item = atomic_load_explicit(&dq->buf[(size_t)b % _TR_DEQUE_CAP], memory_order_relaxed);
     if (t == b) {
         /* Exactly one element left: races with any concurrent thief for
          * this same slot via CAS on `top`. */
@@ -4728,7 +6438,7 @@ static void* _tr_deque_steal(_TrDeque* dq) {
     atomic_thread_fence(memory_order_seq_cst);
     long long b = atomic_load_explicit(&dq->bottom, memory_order_acquire);
     if (t >= b) return NULL;
-    void* item = dq->buf[(size_t)t % _TR_DEQUE_CAP];
+    void* item = atomic_load_explicit(&dq->buf[(size_t)t % _TR_DEQUE_CAP], memory_order_relaxed);
     long long expected = t;
     if (!atomic_compare_exchange_strong_explicit(&dq->top, &expected, t + 1,
             memory_order_seq_cst, memory_order_relaxed)) {
@@ -4808,8 +6518,9 @@ typedef struct _TrAsyncPool {
     int             n_workers;
     _TrChan*        injector;   /* overflow + external (non-worker-thread) submissions */
     _TrCondMutex    parkcv;     /* idle-worker park/wake */
-    volatile int    shutdown;
+    _Atomic int    shutdown;
     _Atomic long long rr;       /* round-robin submission counter */
+    _Atomic long long epoch;    /* bumped (under parkcv) by every submission: lost-wakeup guard */
 } _TrAsyncPool;
 
 /* One worker's attempt to find ONE runnable task without blocking: its
@@ -4828,20 +6539,24 @@ static _TrAsyncTask* _tr_pool_find_work(_TrAsyncPool* pool, _TrPoolWorker* self)
     return NULL;
 }
 
+static _Thread_local _TrPoolWorker* _tr_tl_pool_worker;
 static void* _tr_pool_worker_main(void* arg) {
     _TrPoolWorker* self = (_TrPoolWorker*)arg;
     _TrAsyncPool* pool = self->pool;
+    _tr_tl_pool_worker = self;
+    _tr_thread_crash_init();
     for (;;) {
+        /* Snapshot the submission epoch BEFORE looking for work: a task submitted after the
+         * snapshot bumps it, so the park below cannot sleep through that task's signal. (The old
+         * loop waited unconditionally: a submission landing between the empty find_work pass and
+         * the lock was a lost wakeup, and with every worker parked the task never ran.) */
+        long long seen = atomic_load_explicit(&pool->epoch, memory_order_acquire);
         _TrAsyncTask* t = _tr_pool_find_work(pool, self);
         if (t) { _tr_asynctask_run_and_complete(t); continue; }
-        if (pool->shutdown) break;
-        /* Nothing anywhere on this pass: park briefly. Re-checked in a
-         * loop (standard condvar usage) since a task can arrive, and a
-         * submitter can signal, between our last empty check and the
-         * lock below - the timeout is just a safety net against a missed
-         * wakeup race, not the primary mechanism. */
+        if (atomic_load(&pool->shutdown)) break;
         _tr_condmutex_lock(&pool->parkcv);
-        if (!pool->shutdown) _tr_condmutex_wait(&pool->parkcv);
+        while (!atomic_load(&pool->shutdown) && atomic_load_explicit(&pool->epoch, memory_order_acquire) == seen)
+            _tr_condmutex_wait(&pool->parkcv);
         _tr_condmutex_unlock(&pool->parkcv);
     }
     return NULL;
@@ -4873,12 +6588,18 @@ static _TrAsyncPool* _tr_asyncpool_new(long long n) {
  * contention on the common un-full case); falls back to the shared
  * injector if the chosen worker's deque is momentarily full. Signals a
  * parked worker either way. */
+/* The worker deque is single-OWNER (Chase-Lev): only its own worker thread may push/pop the
+ * bottom. A submission from any OTHER thread (main, a user thread) therefore goes through the
+ * mutex-protected injector - pushing to a worker's deque from outside raced with that worker's
+ * pop (lost / double-run tasks) and with other submitters. */
 static _TrAsyncTask* _tr_asyncpool_spawn(_TrAsyncPool* pool, _tr_coro_fn fn, void* arg) {
     _TrAsyncTask* t = _tr_asynctask_new(fn, arg);
-    long long i = atomic_fetch_add_explicit(&pool->rr, 1, memory_order_relaxed) % pool->n_workers;
-    if (!_tr_deque_push(&pool->workers[i].dq, t))
-        _tr_chan_try_send(pool->injector, (long long)(uintptr_t)t);
+    _TrPoolWorker* me = _tr_tl_pool_worker;
+    if (!(me && me->pool == pool && _tr_deque_push(&me->dq, t))) {
+        _tr_chan_send(pool->injector, (long long)(uintptr_t)t);
+    }
     _tr_condmutex_lock(&pool->parkcv);
+    atomic_fetch_add_explicit(&pool->epoch, 1, memory_order_release);
     _tr_condmutex_signal(&pool->parkcv);
     _tr_condmutex_unlock(&pool->parkcv);
     return t;
@@ -4886,8 +6607,8 @@ static _TrAsyncTask* _tr_asyncpool_spawn(_TrAsyncPool* pool, _tr_coro_fn fn, voi
 
 static void _tr_asyncpool_free(_TrAsyncPool* pool) {
     if (!pool) return;
-    pool->shutdown = 1;
     _tr_condmutex_lock(&pool->parkcv);
+    atomic_store(&pool->shutdown, 1);   /* under the lock: a worker re-checks it there before waiting */
     /* Wake every parked worker, not just one - shutdown needs all of them
      * to observe `shutdown` and exit, not just whichever one wakes first. */
     for (int i = 0; i < pool->n_workers; i++) _tr_condmutex_signal(&pool->parkcv);
@@ -4905,8 +6626,13 @@ static void _tr_asyncpool_free(_TrAsyncPool* pool) {
  * `AsyncPool.auto()`-without-an-explicit-instance both submit here. */
 _TR_GLOBAL _TrAsyncPool* _tr_global_asyncpool;
 static _TrAsyncPool* _tr_asyncpool_default(void) {
-    if (!_tr_global_asyncpool) _tr_global_asyncpool = _tr_asyncpool_new(_tr_threadpool_auto_n());
-    return _tr_global_asyncpool;
+    _TrAsyncPool* p = __atomic_load_n(&_tr_global_asyncpool, __ATOMIC_ACQUIRE);
+    if (p) return p;
+    _tr_init_lock();
+    p = __atomic_load_n(&_tr_global_asyncpool, __ATOMIC_ACQUIRE);
+    if (!p) { p = _tr_asyncpool_new(_tr_threadpool_auto_n()); __atomic_store_n(&_tr_global_asyncpool, p, __ATOMIC_RELEASE); }
+    _tr_init_unlock();
+    return p;
 }
 static void _tr_asyncpool_default_shutdown(void) {
     if (_tr_global_asyncpool) { _tr_asyncpool_free(_tr_global_asyncpool); _tr_global_asyncpool = NULL; }
@@ -5167,12 +6893,101 @@ static inline long long _tr_file_size(const char* path)                  { (void
 
 /* _tr_c_memset defined above */
 
-static inline void _tr_bounds_check(long long i, size_t len) {
-    if (__builtin_expect(i < 0 || (size_t)i >= len, 0)) {
-        _TR_DIAG("Index %lld out of bounds (length %zu)\n", i, len);
-        _TR_TRAP();
-    }
+/* The failure path is out of line and never returns, so a hot loop's bounds checks do not
+ * look like calls that may modify the collection headers it reads (a header whose refcount is
+ * touched elsewhere in the function would otherwise be reloaded on every iteration). */
+__attribute__((noinline, cold, noreturn)) static void _tr_bounds_fail(long long i, size_t len) {
+    _tr_ice_report("an index was out of range");
+    _TR_DIAG("Index %lld out of bounds (length %zu)\n", i, len);
+    _TR_TRAP();
+    for (;;) {}
 }
+static inline void _tr_bounds_check(long long i, size_t len) {
+    if (__builtin_expect(i < 0 || (size_t)i >= len, 0)) _tr_bounds_fail(i, len);
+}
+/* A tuple read by a run-time index: checked against the tuple's static arity. */
+static inline long long _tr_tuple_ix(long long i, size_t arity) {
+    _tr_bounds_check(i, arity);
+    return i;
+}
+
+/* Bounds-checked byte index of a str: `s[i]` traps (same message as List) instead of reading
+ * outside the buffer. */
+static inline char _tr_str_at(TrStr s, long long i) {
+    _tr_bounds_check(i, s.len);
+    return s.data[i];
+}
+
+/* Defined float -> integer conversion (a plain C cast is UB for NaN / out of range): NaN -> 0,
+ * saturate to the target range. `bits` is the target width (8/16/32/64), `sgn` its signedness. */
+static inline long long _tr_f2i(double x, int bits, int sgn) {
+    if (x != x) return 0;
+    double hi = (double)(1ULL << (sgn ? bits - 1 : (bits < 64 ? bits : 63)));
+    if (!sgn && bits == 64) hi = hi * 2.0;
+    double lo = sgn ? -hi : 0.0;
+    if (x <= lo) return sgn ? (bits == 64 ? (-9223372036854775807LL - 1) : -(1LL << (bits - 1))) : 0;
+    if (x >= hi) return sgn ? (bits == 64 ? 9223372036854775807LL : (1LL << (bits - 1)) - 1) : (bits == 64 ? -1LL : (1LL << bits) - 1);
+    return (long long)x;
+}
+static inline unsigned long long _tr_f2u(double x) {
+    if (x != x || x <= 0.0) return 0;
+    if (x >= 18446744073709551616.0) return ~0ULL;
+    return (unsigned long long)x;
+}
+
+/* --debug (AddressSanitizer) only: raw-pointer offset / index are checked against the heap block the
+ * base pointer points into (alloc[T](n) is a malloc block, so ASan knows its exact extent). Catches the
+ * out-of-bounds access that lands inside ANOTHER valid block (which ASan's redzones alone would miss).
+ * In release builds _TR_PTR_OFF / _TR_PTR_IDX are plain pointer arithmetic: raw Pointer[T] is unchecked.
+ * The block extent comes from a portable alloc table (no ASan internals), so macOS is covered too. */
+#if defined(_TR_PTRTAB)
+static inline void* _tr_dbg_ptr(void* p, long long k, size_t esz, int deref) {
+    void* rb = 0; size_t rs = _tr_pt_find(p, &rb);
+    if (!rs && p) {
+        void* fb = 0; size_t fs = _tr_pt_freed_find(p, &fb);
+        if (fs) {
+            _TR_DIAG("raw pointer %s into an alloc block of %zu bytes that dealloc already released (use after dealloc, byte offset %lld)\n",
+                     deref ? "access" : "offset", fs, (long long)((char*)p - (char*)fb));
+            _TR_TRAP();
+        }
+    }
+    if (rs) {
+        long long off = (long long)((char*)p - (char*)rb) + k * (long long)esz;
+        long long lim = deref ? (long long)rs - (long long)esz : (long long)rs;
+        if (off < 0 || off > lim) {
+            _TR_DIAG("raw pointer %s %lld element(s) from an alloc block of %zu bytes is out of bounds (byte offset %lld)\n", deref ? "access" : "offset", k, rs, off);
+            _TR_TRAP();
+        }
+    }
+    return (char*)p + k * (long long)esz;
+}
+#define _TR_PTR_OFF(p, k) ((__typeof__(p))_tr_dbg_ptr((void*)(p), (long long)(k), sizeof(*(p)), 0))
+#define _TR_PTR_IDX(p, i) (*(__typeof__(p))_tr_dbg_ptr((void*)(p), (long long)(i), sizeof(*(p)), 1))
+#define _TR_PTR_DEREF(p)  (*(__typeof__(p))_tr_dbg_ptr((void*)(p), 0LL, sizeof(*(p)), 1))
+/* dealloc(p): p must be the base of a live alloc block (or untracked memory). A second dealloc of a
+ * released block, or a pointer into the middle of a live block, is reported before free() sees it. */
+static inline void _tr_dbg_dealloc(void* p) {
+    if (p && !_tr_pt_size(p)) {
+        void* b = 0; size_t n = _tr_pt_find(p, &b);
+        if (n) {
+            _TR_DIAG("dealloc of a pointer %lld byte(s) into an alloc block of %zu bytes (dealloc needs the block's base pointer)\n", (long long)((char*)p - (char*)b), n);
+            _TR_TRAP();
+        }
+        n = _tr_pt_freed_find(p, &b);
+        if (n) {
+            _TR_DIAG("dealloc of an alloc block of %zu bytes that was already released (double dealloc)\n", n);
+            _TR_TRAP();
+        }
+    }
+    _tr_free(p);
+}
+#define _TR_DEALLOC(p) _tr_dbg_dealloc((void*)(p))
+#else
+#define _TR_PTR_OFF(p, k) ((p) + (k))
+#define _TR_PTR_IDX(p, i) ((p)[i])
+#define _TR_PTR_DEREF(p)  (*(p))
+#define _TR_DEALLOC(p)    _tr_free((void*)(p))
+#endif
 
 #ifndef _TR_GLOBAL
 #ifdef _TR_MAIN
@@ -5223,7 +7038,8 @@ static inline char*     _tr_get_arg(long long n) { return _tr_str_dup_owned((_tr
 
 /* ── TaskGroup: spawn threads + join all (dynamic, unlimited) ────────── */
 typedef struct { _TrThread* ths; int count; int cap; } _TrTaskGroup;
-_TR_GLOBAL _TrTaskGroup _tr_tg;
+/* per-thread: two threads each running a task_group/await_all must not share one handle table */
+_TR_GLOBAL _TR_THREAD_LOCAL _TrTaskGroup _tr_tg;
 _TR_GLOBAL _TrThreadPool* _tr_global_async_pool;
 /* Shared async worker pool, created LAZILY on first use so pure-compute
    programs (the overwhelming common case) never pay the per-core worker-
@@ -5231,8 +7047,13 @@ _TR_GLOBAL _TrThreadPool* _tr_global_async_pool;
    this was spawned eagerly in every program's main(), which made even
    "hello world" allocate one stack per CPU. */
 static inline _TrThreadPool* _tr_async_pool(void) {
-    if (!_tr_global_async_pool) _tr_global_async_pool = _tr_threadpool_auto();
-    return _tr_global_async_pool;
+    _TrThreadPool* p = __atomic_load_n(&_tr_global_async_pool, __ATOMIC_ACQUIRE);
+    if (p) return p;
+    _tr_init_lock();
+    p = __atomic_load_n(&_tr_global_async_pool, __ATOMIC_ACQUIRE);
+    if (!p) { p = _tr_threadpool_auto(); __atomic_store_n(&_tr_global_async_pool, p, __ATOMIC_RELEASE); }
+    _tr_init_unlock();
+    return p;
 }
 static inline void _tr_async_pool_shutdown(void) {
     if (_tr_global_async_pool) { _tr_threadpool_free(_tr_global_async_pool); _tr_global_async_pool = NULL; }
@@ -5265,7 +7086,7 @@ _TR_XLINK void _tr_taskgroup_wait(void) {
  * cannot nest inside another `await_all` on the same thread - unchanged
  * from before this migration, not a new limitation). */
 typedef struct { _TrAsyncTask** tasks; int count; int cap; } _TrAsyncTaskGroup;
-_TR_GLOBAL _TrAsyncTaskGroup _tr_atg;
+_TR_GLOBAL _TR_THREAD_LOCAL _TrAsyncTaskGroup _tr_atg;
 
 _TR_XLINK void _tr_atg_begin(void) {
     _tr_atg.cap = 16; _tr_atg.count = 0;
@@ -5314,6 +7135,91 @@ _TR_GLOBAL _TR_THREAD_LOCAL char*   _tr_thread_panic_message;
  * a different OS thread than where it suspended (the chain object itself
  * is just heap memory, not thread-local). */
 
+/* ── Error-return ABI (OC-MIR Stage 3b) ─────────────────────────────────
+ * Frame-by-frame unwinding via per-chain pending-error flag. Every raising
+ * call sets has_err = 1 + heap-copied err_msg and returns; callers check
+ * _tr_exc_pending() and unwind through their own scope drops, defer, and
+ * finally blocks cleanly (zero cross-frame longjmp, zero skipped cleanup). */
+static inline int _tr_exc_pending(void) {
+#ifdef _TR_HAS_CORO
+    _TrExcChain* ch = _tr_g.current ? _tr_g.current->exc_chain : _tr_root_exc_chain;
+    return ch ? ch->has_err : 0;
+#else
+    return _tr_root_exc_chain ? _tr_root_exc_chain->has_err : 0;
+#endif
+}
+_TR_XLINK int _tr_exc_is_pending(void) {
+    return _tr_exc_pending();
+}
+_TR_XLINK void _tr_exc_set(const char* msg) {
+    _TrExcChain* ch = _tr_exc_chain_get();
+    if (ch->err_msg) { free(ch->err_msg); ch->err_msg = NULL; }
+    if (msg) {
+        size_t n = strlen(msg);
+        char* cp = (char*)malloc(n + 1);
+        if (cp) { memcpy(cp, msg, n + 1); }
+        ch->err_msg = cp;
+    }
+    ch->has_err = 1;
+}
+_TR_XLINK char* _tr_exc_take_cstr(void) {
+    _TrExcChain* ch = _tr_exc_chain_get();
+    char* m = ch->err_msg;
+    ch->err_msg = NULL;
+    ch->has_err = 0;
+    return m;
+}
+static inline TrStr _tr_exc_take_str(void) {
+    char* m = _tr_exc_take_cstr();
+    size_t n = m ? strlen(m) : 0;
+    TrStr t = _tr_str_new(n);
+    if (n > 0) memcpy(t.data, m, n);
+    if (m) free(m);
+    return t;
+}
+_TR_XLINK void _tr_exc_clear(void) {
+    _TrExcChain* ch = _tr_exc_chain_get();
+    if (ch->err_msg) { free(ch->err_msg); ch->err_msg = NULL; }
+    ch->has_err = 0;
+}
+static inline _TrExcSaved _tr_exc_save_clear(void) {
+    _TrExcChain* ch = _tr_exc_chain_get();
+    _TrExcSaved s;
+    s.has_err = ch->has_err;
+    s.err_msg = ch->err_msg;
+    ch->has_err = 0;
+    ch->err_msg = NULL;
+    return s;
+}
+static inline void _tr_exc_restore(_TrExcSaved s) {
+    _TrExcChain* ch = _tr_exc_chain_get();
+    if (ch->has_err) {
+        /* A new exception was raised inside finally/defer: it supersedes the saved one. */
+        if (s.err_msg) free(s.err_msg);
+    } else if (s.has_err) {
+        ch->has_err = 1;
+        ch->err_msg = s.err_msg;
+    }
+}
+_TR_XLINK void _tr_exc_unhandled(void) {
+    _TrExcChain* ch = _tr_exc_chain_get();
+    if (!ch->has_err) return;
+    char* msg = ch->err_msg;
+    ch->err_msg = NULL;
+    ch->has_err = 0;
+    if (ch->has_panic_buf) {
+        ch->panic_message = msg;
+        longjmp(ch->panic_jmpbuf, 1);
+    }
+    if (_tr_thread_has_panic_buf) {
+        _tr_thread_panic_message = msg;
+        longjmp(_tr_thread_panic_jmpbuf, 1);
+    }
+    _TR_DIAG("Unhandled exception: %s\n", msg ? msg : "(null)");
+    if (msg) free(msg);
+    _TR_TRAP();
+}
+
 static void _tr_exc_push(jmp_buf* b, char** m) {
     _TrExcChain* ch = _tr_exc_chain_get();
     if (ch->sp < _TR_MAX_EXC) {
@@ -5329,6 +7235,13 @@ static void _tr_exc_pop(void) {
 }
 _TR_XLINK void _tr_exc_raise(char* msg) {
     _TrExcChain* ch = _tr_exc_chain_get();
+    if (ch->sp > 0 && !ch->bufs[ch->sp - 1]) {
+        /* A `__del__` barrier (_tr_del_enter): destructors must not raise. Unwinding out
+         * of one would skip the rest of the object's teardown and land in whatever `try`
+         * happened to surround the release, so it is fatal, like a throwing C++ destructor. */
+        _TR_DIAG("fatal: exception escaped __del__ of class %s: %s\n", (const char*)ch->msgs[ch->sp - 1], msg ? msg : "(null)");
+        _TR_TRAP();
+    }
     if (ch->sp > 0) {
 #ifdef _TR_HAS_CORO
         /* The top handler belongs to `ch->owner[ch->sp - 1]` (the
@@ -5445,6 +7358,89 @@ _TR_XLINK void _tr_exc_raise(char* msg) {
     _TR_TRAP();
 }
 
+/* ── User destructors: `def __del__(self)` ───────────────────────────────
+ * A heap class that defines __del__ gets it called from its generated _trdrop_T the
+ * moment the last reference goes away, BEFORE its fields are released (they are then
+ * released in declaration order, as in Rust). While it runs:
+ *   - the object is revived to rc = 1, so a retain/release pair of `self` inside the
+ *     body is balanced and can never re-enter the drop;
+ *   - an exception barrier is on the chain: a raise that escapes __del__ is fatal
+ *     (a `try` inside __del__ still works normally).
+ * Afterwards the count must be back to exactly 1. Anything else means __del__ stored
+ * `self` somewhere that outlives it ("resurrection", [D-2]): a --debug build aborts;
+ * a release build keeps the object alive forever (immortal: fields never released,
+ * never freed), which leaks instead of leaving a dangling reference. */
+static inline void _tr_del_enter(void* p, const char* cls) {
+    *(size_t*)p = 1;
+    _TrExcChain* ch = _tr_exc_chain_get();
+    if (ch->del_sp < 16) {
+        ch->del_saved[ch->del_sp].has_err = ch->has_err;
+        ch->del_saved[ch->del_sp].err_msg = ch->err_msg;
+        ch->del_sp++;
+        ch->has_err = 0;
+        ch->err_msg = NULL;
+    }
+    _tr_exc_push((jmp_buf*)0, (char**)(void*)cls);
+}
+/* The cycle collector's finalizer entry (TrTypeInfo.finalize): `__del__` of a live-counted member of a garbage cycle.
+ * _tr_del_enter pins the count at 1 for the call; the call's net retains/releases of `self` are re-applied on top of
+ * the count the instance had (`saved`), so the collector's re-check sees any resurrection. */
+static void _tr_del_leave_cc(void* p, const char* cls, size_t saved) {
+    _tr_exc_pop();
+    _TrExcChain* ch = _tr_exc_chain_get();
+    if (ch->has_err) {
+        char* em = ch->err_msg;
+        ch->err_msg = NULL;
+        ch->has_err = 0;
+        _TR_DIAG("fatal: exception escaped __del__ of class %s: %s\n", cls, em ? em : "(null)");
+        if (em) free(em);
+        _TR_TRAP();
+    }
+    if (ch->del_sp > 0) {
+        ch->del_sp--;
+        ch->has_err = ch->del_saved[ch->del_sp].has_err;
+        ch->err_msg = ch->del_saved[ch->del_sp].err_msg;
+    }
+    size_t now = _TR_RC_LOAD((size_t*)p);
+    *(size_t*)p = now >= 1 ? saved + (now - 1) : saved;
+}
+static int _tr_del_leave(void* p, const char* cls) {
+    _tr_exc_pop();
+    _TrExcChain* ch = _tr_exc_chain_get();
+    if (ch->has_err) {
+        char* em = ch->err_msg;
+        ch->err_msg = NULL;
+        ch->has_err = 0;
+        _TR_DIAG("fatal: exception escaped __del__ of class %s: %s\n", cls, em ? em : "(null)");
+        if (em) free(em);
+        _TR_TRAP();
+    }
+    if (ch->del_sp > 0) {
+        ch->del_sp--;
+        ch->has_err = ch->del_saved[ch->del_sp].has_err;
+        ch->err_msg = ch->del_saved[ch->del_sp].err_msg;
+    }
+    if (_TR_RC_LOAD((size_t*)p) == 1) { *(size_t*)p = 0; return 0; }
+#ifdef TAURARO_DEBUG
+    _TR_DIAG("fatal: [D-2] __del__ of class %s resurrected the object (stored `self` somewhere that outlives it)\n", cls);
+    _TR_TRAP();
+#else
+    {
+        static int warned = 0;
+        if (!warned) {
+            warned = 1;
+            _TR_DIAG("warning: [D-2] __del__ of class %s resurrected the object; it is kept alive and never freed\n", cls);
+        }
+    }
+#endif
+#if defined(__GNUC__) || defined(__clang__)
+    __atomic_add_fetch((size_t*)p, ((size_t)-1) >> 2, __ATOMIC_RELAXED);   /* immortal */
+#else
+    *(size_t*)p += ((size_t)-1) >> 2;   /* immortal: no release can bring it back to 0 */
+#endif
+    return 1;
+}
+
 /* ── String helpers ─────────────────────────────────────────────────── */
 
 static char* _tr_str_concat(const char* a, const char* b) {
@@ -5545,6 +7541,7 @@ static char* _tr_str_replace(const char* s, const char* old, const char* nw) {
     *dst='\0'; return r;
 }
 _TR_XLINK char* _tr_int_to_str(long long n)   { char* b=(char*)TAURARO_ALLOC(32); snprintf(b,32,"%lld",n); return b; }
+_TR_XLINK char* _tr_uint_to_str(unsigned long long n) { char* b=(char*)TAURARO_ALLOC(32); snprintf(b,32,"%llu",n); return b; }
 /* Thousands grouping for f"{n:,d}": 1234567 -> "1,234,567" (fresh heap C string). */
 static char* _tr_i64_grouped(long long v) {
     char t[24]; int n=0, neg=v<0;
@@ -5555,7 +7552,109 @@ static char* _tr_i64_grouped(long long v) {
     for (int i=n-1,c=0;i>=0;i--,c++) { if (c&&c%3==0) b[w++]=','; b[w++]=t[i]; }
     b[w]=0; return b;
 }
-_TR_XLINK char* _tr_float_to_str(double n)    { char* b=(char*)TAURARO_ALLOC(32); snprintf(b,32,"%g",n);   return b; }
+/* ── Float -> text: shortest representation that parses back to the same value ──────────────
+ * Python's repr rules: 0.1+0.2 -> "0.30000000000000004", 1/3 -> "0.3333333333333333", 100.0 -> "100.0",
+ * fixed notation for decimal exponents -4..15, otherwise "1e+16" / "1.5e-05".  The previous "%g"
+ * kept only 6 significant digits, so printing and re-reading a float silently lost precision.
+ * `f32` selects the float round-trip (0.1f -> "0.1").  Hosted builds only; freestanding keeps %g. */
+#ifndef TAURARO_BARE
+static int _tr_fmt_float(double x, int is_f32, char* out) {
+    if (x != x) { memcpy(out, "nan", 4); return 3; }
+    if (x > 1.7976931348623157e308) { memcpy(out, "inf", 4); return 3; }
+    if (x < -1.7976931348623157e308) { memcpy(out, "-inf", 5); return 4; }
+    if (x == 0.0) {
+        if (signbit(x)) { memcpy(out, "-0.0", 5); return 4; }
+        memcpy(out, "0.0", 4); return 3;
+    }
+    char e[48];
+    int lo = 0, hi = is_f32 ? 8 : 16;      /* precision after the point: 1 + p significant digits */
+    /* round-tripping is monotone in the digit count, so binary-search the smallest that works */
+    while (lo < hi) {
+        int mid = (lo + hi) / 2;
+        snprintf(e, sizeof e, "%.*e", mid, x);
+        int ok = is_f32 ? (strtof(e, NULL) == (float)x) : (strtod(e, NULL) == x);
+        if (ok) hi = mid; else lo = mid + 1;
+    }
+    snprintf(e, sizeof e, "%.*e", lo, x);
+    /* printf rounds to the NEAREST digit string, but a value's rounding interval is asymmetric at a power
+     * of two, so a one-digit-shorter string (the other neighbour) may still round-trip: 2^-24 prints as
+     * 5.960464477539063e-08, though nearest-rounding gives ...062. Try dropping the last digit with and
+     * without rounding up, as Python's repr (shortest string) does. */
+    if (lo > 0) {
+        char m[24]; int nm = 0; const char* q = e; int ng = 0;
+        if (*q == '-') { ng = 1; q++; }
+        while (*q && *q != 'e' && nm < 22) { if (*q != '.') m[nm++] = *q; q++; }
+        const char* exs = q;
+        for (int mode = 0; mode < 2 && nm > 1; mode++) {
+            char t[24]; int len = nm - 1; memcpy(t, m, (size_t)len);
+            if (mode == 1) {
+                int i = len - 1;
+                while (i >= 0) { if (t[i] == '9') { t[i] = '0'; i--; } else { t[i]++; break; } }
+                if (i < 0) continue;
+            }
+            char cand[56]; int w = 0;
+            if (ng) cand[w++] = '-';
+            cand[w++] = t[0];
+            if (len > 1) { cand[w++] = '.'; memcpy(cand + w, t + 1, (size_t)(len - 1)); w += len - 1; }
+            snprintf(cand + w, sizeof cand - (size_t)w, "%s", exs);
+            int ok2 = is_f32 ? (strtof(cand, NULL) == (float)x) : (strtod(cand, NULL) == x);
+            if (ok2) { snprintf(e, sizeof e, "%s", cand); break; }
+        }
+    }
+    char* sp = e; int neg = 0;
+    if (*sp == '-') { neg = 1; sp++; }
+    char digs[24]; int nd = 0;
+    while (*sp && *sp != 'e') { if (*sp != '.') digs[nd++] = *sp; sp++; }
+    int ex = (*sp == 'e') ? atoi(sp + 1) : 0;
+    while (nd > 1 && digs[nd - 1] == '0') nd--;
+    char* o = out;
+    if (neg) *o++ = '-';
+    int i;
+    if (ex >= -4 && ex < 16) {
+        if (ex >= 0) {
+            for (i = 0; i <= ex; i++) *o++ = (i < nd) ? digs[i] : '0';
+            *o++ = '.';
+            if (nd > ex + 1) { for (i = ex + 1; i < nd; i++) *o++ = digs[i]; }
+            else *o++ = '0';
+        } else {
+            *o++ = '0'; *o++ = '.';
+            for (i = 0; i < -ex - 1; i++) *o++ = '0';
+            for (i = 0; i < nd; i++) *o++ = digs[i];
+        }
+    } else {
+        *o++ = digs[0];
+        if (nd > 1) { *o++ = '.'; for (i = 1; i < nd; i++) *o++ = digs[i]; }
+        *o++ = 'e'; *o++ = (ex < 0) ? '-' : '+';
+        int ax = ex < 0 ? -ex : ex;
+        if (ax < 10) *o++ = '0';
+        o += snprintf(o, 8, "%d", ax);
+    }
+    *o = 0;
+    return (int)(o - out);
+}
+/* Non-owning variant for printf-style callers (print, f-strings): a small thread-local ring of
+ * buffers, so several floats can appear in one snprintf call (it is invoked twice per f-string). */
+static const char* _tr_f64_buf(double x) {
+    static _Thread_local char ring[64][40];
+    static _Thread_local unsigned idx;
+    char* b = ring[idx++ & 63u];
+    _tr_fmt_float(x, 0, b);
+    return b;
+}
+static const char* _tr_f32_buf(double x) {
+    static _Thread_local char ring[64][40];
+    static _Thread_local unsigned idx;
+    char* b = ring[idx++ & 63u];
+    _tr_fmt_float(x, 1, b);
+    return b;
+}
+#else
+static const char* _tr_f64_buf(double x) { static _Thread_local char b[40]; snprintf(b, sizeof b, "%g", x); return b; }
+static const char* _tr_f32_buf(double x) { return _tr_f64_buf(x); }
+#endif
+
+_TR_XLINK char* _tr_float_to_str(double n)    { char* b=(char*)TAURARO_ALLOC(40); snprintf(b,40,"%s",_tr_f64_buf(n)); return b; }
+_TR_XLINK char* _tr_f32_to_str(double n)      { char* b=(char*)TAURARO_ALLOC(40); snprintf(b,40,"%s",_tr_f32_buf(n)); return b; }
 _TR_XLINK char* _tr_float_to_c_lit(double n) {
     char* b=(char*)TAURARO_ALLOC(32);
     int len = snprintf(b,32,"%.17g",n);
@@ -5577,7 +7676,7 @@ static char* _tr_bool_to_str(bool b)       { return b ? "true" : "false"; }
  * Uses _Generic so __auto_type variables work without an explicit type annotation.
  * Each branch is a distinct typed helper to avoid cross-type implicit-cast errors. */
 static inline char* _tr__ll_s(long long x)          { return _tr_int_to_str(x); }
-static inline char* _tr__ull_s(unsigned long long x) { return _tr_int_to_str((long long)x); }
+static inline char* _tr__ull_s(unsigned long long x) { return _tr_uint_to_str(x); }
 static inline char* _tr__i32_s(int x)               { return _tr_int_to_str((long long)x); }
 static inline char* _tr__u32_s(unsigned int x)       { return _tr_int_to_str((long long)x); }
 static inline char* _tr__i16_s(short x)              { return _tr_int_to_str((long long)x); }
@@ -5585,9 +7684,9 @@ static inline char* _tr__u16_s(unsigned short x)     { return _tr_int_to_str((lo
 static inline char* _tr__i8_s(signed char x)         { return _tr_int_to_str((long long)x); }
 static inline char* _tr__u8_s(unsigned char x)       { return _tr_int_to_str((long long)x); }
 static inline char* _tr__dbl_s(double x)             { return _tr_float_to_str(x); }
-static inline char* _tr__flt_s(float x)              { return _tr_float_to_str((double)x); }
+static inline char* _tr__flt_s(float x)              { return _tr_f32_to_str((double)x); }
 static inline char* _tr__bool_s(bool x)              { return x ? "true" : "false"; }
-static inline char* _tr__ptr_s(void* x)              { return (char*)x; }
+static inline char* _tr__ptr_s(void* x)              { return x ? (char*)x : (char*)"None"; }
 static inline char* _tr__trstr_s(TrStr x)            { return x.data; }
 #define _TR_AUTO_STR(x) _Generic((x), \
     long long:          _tr__ll_s,  \
@@ -6150,8 +8249,50 @@ static inline void _tr_panic(const char* msg) {
         _tr_thread_panic_message = (char*)msg;
         longjmp(_tr_thread_panic_jmpbuf, 1);
     }
+#if !defined(TAURARO_KERNEL) && !defined(TAURARO_NO_OS)
+    fflush(stdout);   /* output printed before the panic must not be lost with the buffer */
+    _tr_ice_report(msg ? msg : "a runtime panic");
+#endif
     _TR_DIAG("panic: %s\n", msg ? msg : "(null)");
     _TR_TRAP();
+}
+
+/* Integer division: a zero divisor panics; INT_MIN / -1 wraps (the quotient is -INT_MIN == INT_MIN)
+ * and INT_MIN % -1 is 0, instead of the hardware trap C gives for both. */
+/* Integer power by squaring, wrapping like the other integer ops (exact, unlike pow()). A negative
+ * exponent has no integer result: it panics (use a float base: 2.0 ** -1). */
+static inline long long _tr_ipow(long long b, long long e) {
+    if (__builtin_expect(e < 0, 0)) {
+        if (b == 1) return 1;
+        if (b == -1) return (e & 1) ? -1 : 1;
+        _tr_panic("negative exponent in integer power (use a float base, e.g. 2.0 ** -1)");
+    }
+    unsigned long long r = 1, x = (unsigned long long)b;
+    while (e > 0) { if (e & 1) r *= x; x *= x; e >>= 1; }
+    return (long long)r;
+}
+/* --debug / --strict integer overflow trap (release builds wrap). */
+static inline void _tr_overflow_trap(const char* op) {
+    (void)op;
+    _tr_panic("integer overflow (use wrapping_add/_sub/_mul, saturating_* or checked_* for an intended wrap)");
+}
+static inline long long _tr_idiv(long long a, long long b) {
+    if (__builtin_expect(b == 0, 0)) _tr_panic("integer division by zero");
+    if (__builtin_expect(b == -1, 0)) return (long long)(0ULL - (unsigned long long)a);
+    return a / b;
+}
+static inline long long _tr_imod(long long a, long long b) {
+    if (__builtin_expect(b == 0, 0)) _tr_panic("integer modulo by zero");
+    if (__builtin_expect(b == -1, 0)) return 0;
+    return a % b;
+}
+static inline unsigned long long _tr_udiv(unsigned long long a, unsigned long long b) {
+    if (__builtin_expect(b == 0, 0)) _tr_panic("integer division by zero");
+    return a / b;
+}
+static inline unsigned long long _tr_umod(unsigned long long a, unsigned long long b) {
+    if (__builtin_expect(b == 0, 0)) _tr_panic("integer modulo by zero");
+    return a % b;
 }
 
 /* ── Generic contains (for `in` operator on strings) ────────────────── */
@@ -6161,16 +8302,13 @@ static inline bool _tr_contains(const char* haystack, const char* needle) {
 
 /* ── Range iteration helper ──────────────────────────────────────────── */
 /* Note: range() on for-loops is compiled to C for() loops directly.     */
-/* This stub satisfies any residual reference in generic code paths.     */
-static inline long long _tr_range(long long start, long long end, long long step) {
-    (void)start; (void)end; (void)step;
-    return 0LL;
-}
+/* Anywhere else (comprehension source, assigned to a variable) range()  */
+/* is a fresh List[int]; defined after List_i64 below.                   */
 
 /* ── Dict (hash map: str → void*) ───────────────────────────────────── */
 
 typedef struct _DictNode { char* key; void* value; struct _DictNode* next; } _DictNode;
-typedef struct { _DictNode** buckets; size_t cap; size_t len; } Dict;
+typedef struct { _DictNode** buckets; size_t cap; size_t len; size_t __rc; } Dict;
 
 static size_t _dict_hash(const char* k, size_t cap) {
     size_t h=5381; unsigned char c;
@@ -6178,13 +8316,32 @@ static size_t _dict_hash(const char* k, size_t cap) {
     return h%cap;
 }
 static Dict* Dict_new(void) {
-    Dict* d=(Dict*)malloc(sizeof(Dict)); _TR_MEMCOUNT_INC(); _TR_MEMCOUNT_DICT_INC();
+    Dict* d=(Dict*)malloc(sizeof(Dict)); d->__rc=0; _TR_MEMCOUNT_INC(); _TR_MEMCOUNT_DICT_INC();
     /* Lazy buckets: an empty dict allocates no bucket array (cap=0). The 16-slot
        array is created on first insert. Saves one alloc per dict that stays
        empty - e.g. an HttpRequest's headers/params maps when a handler reads no
        headers and the route binds no params. All accessors below guard cap==0. */
     d->cap=0; d->len=0; d->buckets=NULL;
     return d;
+}
+/* Grow the bucket array (x2) once the load factor passes 0.75, so lookups stay O(1)
+ * on average. Without this the 16 initial buckets never grew and a dict with N keys
+ * had chains of N/16 (quadratic bulk inserts). */
+static void _dict_rehash(Dict* d) {
+    size_t ncap = d->cap * 2;
+    _DictNode** nb = (_DictNode**)TAURARO_CALLOC(ncap, sizeof(_DictNode*));
+    if (!nb) return;
+    for (size_t i = 0; i < d->cap; i++) {
+        _DictNode* n = d->buckets[i];
+        while (n) {
+            _DictNode* nx = n->next;
+            size_t j = _dict_hash(n->key, ncap);
+            n->next = nb[j]; nb[j] = n;
+            n = nx;
+        }
+    }
+    _tr_free(d->buckets);
+    d->buckets = nb; d->cap = ncap;
 }
 static void Dict_set(Dict* d, char* key, void* val) {
     if (!d || !key) return;
@@ -6194,6 +8351,7 @@ static void Dict_set(Dict* d, char* key, void* val) {
     while (n) { if (strcmp(n->key,key)==0) { n->value=val; return; } n=n->next; }
     _DictNode* nd=(_DictNode*)malloc(sizeof(_DictNode)); _TR_MEMCOUNT_INC();
     nd->key=strdup(key); _TR_MEMCOUNT_INC(); nd->value=val; nd->next=d->buckets[i]; d->buckets[i]=nd; d->len++;
+    if (d->len > d->cap - (d->cap >> 2)) _dict_rehash(d);
 }
 static void*     Dict_get(Dict* d, char* key) {
     if (!d||!key||d->cap==0) return NULL;
@@ -6230,7 +8388,7 @@ static void      Dict_remove(Dict* d, char* key) {
     }
 }
 static void      Dict_free(Dict* d) {
-    if (!d) return;
+    if (!d || !_tr_coll_last_ref(&d->__rc)) return;
     _TR_MEMCOUNT_DICT_DEC();
     for (size_t i=0; i<d->cap; i++) {
         _DictNode* n=d->buckets[i];
@@ -6242,7 +8400,7 @@ static void      Dict_free(Dict* d) {
    _tr_str_box(TrStr)-allocated boxes (#54): unbox+release the TrStr, then
    free the box itself, before freeing the node/key/buckets/struct. */
 static void      Dict_free_strval(Dict* d) {
-    if (!d) return;
+    if (!d || !_tr_coll_last_ref(&d->__rc)) return;
     _TR_MEMCOUNT_DICT_DEC();
     for (size_t i=0; i<d->cap; i++) {
         _DictNode* n=d->buckets[i];
@@ -6259,7 +8417,7 @@ static void      Dict_free_strval(Dict* d) {
 /* Dict[str, HeapClass]: values are owned refcounted instances (void*); the dict
    co-owns each (insert-retain), so release each before freeing nodes/keys/struct. */
 static void      Dict_free_objval(Dict* d, void(*drop)(void*)) {
-    if (!d) return;
+    if (!d || !_tr_coll_last_ref(&d->__rc)) return;
     _TR_MEMCOUNT_DICT_DEC();
     for (size_t i=0; i<d->cap; i++) {
         _DictNode* n=d->buckets[i];
@@ -6295,7 +8453,7 @@ static inline long long _tr_dict_len(TrMap* d) { return Dict_len(d); }
 
 /* ── Int-keyed Dict (Dict[int, V]) ────────────────────────────────────── */
 typedef struct _TrIDictNode { long long key; void* value; struct _TrIDictNode* next; } _TrIDictNode;
-typedef struct { _TrIDictNode** buckets; size_t cap; size_t len; } TrIDict;
+typedef struct { _TrIDictNode** buckets; size_t cap; size_t len; size_t __rc; } TrIDict;
 static inline TrIDict* _tr_idict_new(long long cap_hint) {
     size_t cap = (size_t)(cap_hint > 8 ? cap_hint : 8);
     TrIDict* d = (TrIDict*)calloc(1, sizeof(TrIDict));
@@ -6310,6 +8468,17 @@ static inline void _tr_idict_set_impl(TrIDict* d, long long k, void* v) {
     _TrIDictNode* nd = (_TrIDictNode*)malloc(sizeof(_TrIDictNode));
     nd->key = k; nd->value = v; nd->next = d->buckets[idx];
     d->buckets[idx] = nd; d->len++;
+    if (d->len > d->cap - (d->cap >> 2)) {   /* keep chains short: grow x2 at 75% load */
+        size_t ncap = d->cap * 2;
+        _TrIDictNode** nb = (_TrIDictNode**)TAURARO_CALLOC(ncap, sizeof(_TrIDictNode*));
+        if (nb) {
+            for (size_t i = 0; i < d->cap; i++) {
+                _TrIDictNode* m = d->buckets[i];
+                while (m) { _TrIDictNode* nx = m->next; size_t j = (size_t)((unsigned long long)m->key % ncap); m->next = nb[j]; nb[j] = m; m = nx; }
+            }
+            free(d->buckets); d->buckets = nb; d->cap = ncap;
+        }
+    }
 }
 #define _tr_idict_set(d, k, v) _tr_idict_set_impl((d), (k), (void*)(uintptr_t)(v))
 static inline void* _tr_idict_get(TrIDict* d, long long k) {
@@ -6319,7 +8488,33 @@ static inline void* _tr_idict_get(TrIDict* d, long long k) {
     while (n) { if (n->key == k) return n->value; n = n->next; }
     return NULL;
 }
-static inline bool   _tr_idict_contains(TrIDict* d, long long k) { return _tr_idict_get(d,k) != NULL; }
+/* Walk the chain itself: a stored 0 / false / NULL value is still present. */
+static inline bool   _tr_idict_contains(TrIDict* d, long long k) {
+    if (!d) return false;
+    _TrIDictNode* n = d->buckets[(size_t)((unsigned long long)k % d->cap)];
+    while (n) { if (n->key == k) return true; n = n->next; }
+    return false;
+}
+/* `d[k]` (index syntax) on a missing key is an error, as in Python (KeyError) and Rust (panic):
+ * it used to read back a silent zero value. `.get_or(k, default)` / `k in d` are the checked forms. */
+static inline void _tr_key_missing(void) {
+    _TR_DIAG("KeyError: the key is not in the dict\n  help: use d.get_or(key, default), or test `key in d` / d.has(key) first\n");
+    _TR_TRAP();
+}
+static inline void* _tr_dict_index(TrMap* d, char* k) {
+    if (__builtin_expect(!_tr_dict_contains(d, k), 0)) {
+        _TR_DIAG("KeyError: key \"%s\" is not in the dict\n  help: use d.get_or(key, default), or test `key in d` / d.has(key) first\n", k ? k : "");
+        _TR_TRAP();
+    }
+    return Dict_get(d, k);
+}
+static inline void* _tr_idict_index(TrIDict* d, long long k) {
+    if (__builtin_expect(!_tr_idict_contains(d, k), 0)) {
+        _TR_DIAG("KeyError: key %lld is not in the dict\n  help: use d.get_or(key, default), or test `key in d` / d.has(key) first\n", k);
+        _TR_TRAP();
+    }
+    return _tr_idict_get(d, k);
+}
 static inline void   _tr_idict_remove(TrIDict* d, long long k) {
     if (!d) return;
     size_t idx = (size_t)((unsigned long long)k % d->cap);
@@ -6348,65 +8543,139 @@ static inline long long _tr_idict_len(TrIDict* d) { return d ? (long long)d->len
  * has no pointer-bit dependency and is portable to every target. */
 typedef struct { void* fn; void* env; } TrFnVal;
 
+/* OC-MIR Stage 3 (Milestone B): Refcounted closure environments.
+ * Every closure env struct starts with TrClosureHdr:
+ *   offset 0: void* __fn           (kept at offset 0 for C-callback trampolines)
+ *   offset 8: size_t __rc          (0 = stack-allocated env, never freed; >=1 = heap RC env)
+ *   offset 16: const TrTypeInfo* __ti  (NULL for stack env; &_trti__closure_N for heap env) */
+typedef struct TrClosureHdr {
+    void* __fn;
+    size_t __rc;
+    const TrTypeInfo* __ti;
+} TrClosureHdr;
+
+static inline void* _tr_closure_alloc(size_t sz, void* fn, const TrTypeInfo* ti) {
+    _TR_HEAPCHK("closure_alloc");
+    void* p = TAURARO_CALLOC(1, sz);
+    if (!p && sz > 0) { _TR_OOM_ABORT(); }
+    if (p) {
+        TrClosureHdr* h = (TrClosureHdr*)p;
+        h->__fn = fn;
+        h->__rc = 1;
+        h->__ti = ti;
+        _TR_MEMCOUNT_INC();
+        if (ti && (ti->flags & TR_TI_CYCLIC)) _tr_cc_register(p, ti);
+    }
+    return p;
+}
+static inline void* _tr_closure_retain_env(void* env) {
+    if (env) {
+        TrClosureHdr* h = (TrClosureHdr*)env;
+        if (h->__ti) _TR_RC_INC(&h->__rc);
+    }
+    return env;
+}
+static inline void _tr_closure_release_env(void* env) {
+    if (!env) return;
+    TrClosureHdr* h = (TrClosureHdr*)env;
+    if (!h->__ti) return;
+#ifdef _TR_CC
+    if (__builtin_expect(__atomic_load_n(&_tr_cc_active, __ATOMIC_ACQUIRE), 0)) {
+        if (_tr_cc_is_white_in_collect(env)) return;
+    }
+#endif
+    if (_TR_RC_DEC1(&h->__rc) == 0) {
+        if (h->__ti->field_drop) h->__ti->field_drop(env);
+#ifdef _TR_CC
+        if (__builtin_expect(__atomic_load_n(&_tr_cc_active, __ATOMIC_ACQUIRE), 0)) {
+            _tr_cc_on_free(env);
+        }
+#endif
+        _TR_MEMCOUNT_DEC();
+        _TR_UBO_KILL(env);
+        TAURARO_FREE(env);
+    }
+#ifdef _TR_CC
+    else if (__builtin_expect(__atomic_load_n(&_tr_cc_active, __ATOMIC_ACQUIRE), 0)) {
+        _tr_cc_possible_root(env);
+    }
+#endif
+}
+static inline TrFnVal _tr_fnval_retain(TrFnVal fv) {
+    if (fv.env) _tr_closure_retain_env(fv.env);
+    return fv;
+}
+static inline void _tr_fnval_release(TrFnVal fv) {
+    if (fv.env) _tr_closure_release_env(fv.env);
+}
+/* A function value handed to another thread (Thread.spawn(f, ..), a spawn argument of a def(...) type):
+ * it does not fit a pointer-sized slot, so it travels boxed; the receiving wrapper unboxes (and frees)
+ * it. A closure's env is the closure's own heap environment (racecheck rejects closures that capture
+ * the spawning frame, [T-6]). */
+static inline void* _tr_fnval_box(TrFnVal v) { TrFnVal* p = (TrFnVal*)_tr_checked_alloc(sizeof(TrFnVal)); *p = v; return (void*)p; }
+static inline TrFnVal _tr_fnval_unbox(void* p) { TrFnVal v = { 0, 0 }; if (p) { v = *(TrFnVal*)p; _tr_free(p); } return v; }
+
 /* List_TrFnVal: vector of function values (Vec[def(...)->R]). Predefined
  * here so codegen needn't lazily emit it (mirrors List_TrTuple below). */
-typedef struct { TrFnVal* data; size_t len; size_t capacity; } List_TrFnVal;
-static inline List_TrFnVal* List_TrFnVal_new(void) { List_TrFnVal* l=(List_TrFnVal*)malloc(sizeof(List_TrFnVal)); l->data=(TrFnVal*)malloc(sizeof(TrFnVal)*8); l->len=0; l->capacity=8; return l; }
-static inline void List_TrFnVal_append(List_TrFnVal* l, TrFnVal val) { if(l->len==l->capacity){ l->capacity*=2; l->data=(TrFnVal*)realloc(l->data,sizeof(TrFnVal)*l->capacity); } l->data[l->len++]=val; }
+typedef struct { TrFnVal* data; size_t len; size_t capacity; size_t __rc; } List_TrFnVal;
+static inline List_TrFnVal* List_TrFnVal_new(void) { List_TrFnVal* l=(List_TrFnVal*)malloc(sizeof(List_TrFnVal)); l->__rc=0; l->data=(TrFnVal*)malloc(sizeof(TrFnVal)*8); _TR_MEMCOUNT_INC(); _TR_MEMCOUNT_INC(); l->len=0; l->capacity=8; return l; }
+static inline void List_TrFnVal_append(List_TrFnVal* l, TrFnVal val) { if(l->len==l->capacity){ l->capacity*=2; l->data=(TrFnVal*)realloc(l->data,sizeof(TrFnVal)*l->capacity); } l->data[l->len++]=_tr_fnval_retain(val); }
+static inline void List_TrFnVal_append_owned(List_TrFnVal* l, TrFnVal val) { if(l->len==l->capacity){ l->capacity*=2; l->data=(TrFnVal*)realloc(l->data,sizeof(TrFnVal)*l->capacity); } l->data[l->len++]=val; }
 static inline TrFnVal List_TrFnVal_get(List_TrFnVal* l, long long i) { _tr_bounds_check(i, l->len); return l->data[i]; }
 static inline TrFnVal List_TrFnVal_pop(List_TrFnVal* l) { if(!l||l->len==0){ TrFnVal z={0}; return z; } l->len--; return l->data[l->len]; }
-static inline void List_TrFnVal_set(List_TrFnVal* l, long long i, TrFnVal v) { if(l&&(size_t)i<l->len) l->data[i]=v; }
-static inline void List_TrFnVal_free(List_TrFnVal* l) { if(l){ _tr_free(l->data); _tr_free(l); } }
+static inline void List_TrFnVal_set(List_TrFnVal* l, long long i, TrFnVal v) { if(l&&(size_t)i<l->len){ TrFnVal _nv=_tr_fnval_retain(v); _tr_fnval_release(l->data[i]); l->data[i]=_nv; } }
+static inline void List_TrFnVal_set_owned(List_TrFnVal* l, long long i, TrFnVal v) { if(l&&(size_t)i<l->len){ _tr_fnval_release(l->data[i]); l->data[i]=v; } }
+static inline void List_TrFnVal_free(List_TrFnVal* l) { if(l && _tr_coll_last_ref(&l->__rc)){ for(size_t i=0;i<l->len;i++) _tr_fnval_release(l->data[i]); _tr_free(l->data); _tr_free(l); } }
 
 /* ── Built-in Tuple (up to 8 elements, all stored as long long) ────────── */
 typedef struct { long long data[8]; } TrTuple;
 
 /* List_TrTuple: vector of builtin tuples (Vec[Tuple]). Predefined here so the
    codegen needn't lazily emit it (which races the types-header global decls). */
-typedef struct { TrTuple* data; size_t len; size_t capacity; } List_TrTuple;
-static inline List_TrTuple* List_TrTuple_new(void) { List_TrTuple* l=(List_TrTuple*)malloc(sizeof(List_TrTuple)); l->data=(TrTuple*)malloc(sizeof(TrTuple)*8); l->len=0; l->capacity=8; return l; }
+typedef struct { TrTuple* data; size_t len; size_t capacity; size_t __rc; } List_TrTuple;
+static inline List_TrTuple* List_TrTuple_new(void) { List_TrTuple* l=(List_TrTuple*)malloc(sizeof(List_TrTuple)); l->__rc=0; l->data=(TrTuple*)malloc(sizeof(TrTuple)*8); _TR_MEMCOUNT_INC(); _TR_MEMCOUNT_INC(); l->len=0; l->capacity=8; return l; }
 static inline void List_TrTuple_append(List_TrTuple* l, TrTuple val) { if(l->len==l->capacity){ l->capacity*=2; l->data=(TrTuple*)realloc(l->data,sizeof(TrTuple)*l->capacity); } l->data[l->len++]=val; }
 static inline TrTuple List_TrTuple_get(List_TrTuple* l, long long i) { _tr_bounds_check(i, l->len); return l->data[i]; }
 static inline TrTuple List_TrTuple_pop(List_TrTuple* l) { if(!l||l->len==0) return (TrTuple){0}; l->len--; return l->data[l->len]; }
 static inline void List_TrTuple_set(List_TrTuple* l, long long i, TrTuple v) { if(l&&(size_t)i<l->len) l->data[i]=v; }
-static inline void List_TrTuple_free(List_TrTuple* l) { if(l){ _tr_free(l->data); _tr_free(l); } }
+static inline void List_TrTuple_free(List_TrTuple* l) { if(l && _tr_coll_last_ref(&l->__rc)){ _tr_free(l->data); _tr_free(l); } }
 
 /* ── List types (bootstrap) ───────────────────────────────────────── */
 
-typedef struct { long long* __restrict__ data; size_t len; size_t capacity; } List_i64;
-static inline List_i64* List_i64_new(void) { List_i64* l=(List_i64*)malloc(sizeof(List_i64)); l->data=(long long*)malloc(sizeof(long long)*8); l->len=0; l->capacity=8; return l; }
+typedef struct { long long* __restrict__ data; size_t len; size_t capacity; size_t __rc; } List_i64;
+static inline List_i64* List_i64_new(void) { List_i64* l=(List_i64*)malloc(sizeof(List_i64)); l->__rc=0; l->data=(long long*)malloc(sizeof(long long)*8); _TR_MEMCOUNT_INC(); _TR_MEMCOUNT_INC(); l->len=0; l->capacity=8; return l; }
 static inline void List_i64_append(List_i64* l, long long val) { if(l->len==l->capacity){ l->capacity*=2; l->data=(long long*)TAURARO_REALLOC(l->data,sizeof(long long)*l->capacity); } l->data[l->len++]=val; }
 static inline bool List_i64_contains(List_i64* l, long long val) { for (size_t i = 0; i < l->len; i++) { if (l->data[i] == val) return true; } return false; }
 static inline long long List_i64_pop(List_i64* l) { if(!l||l->len==0) return 0LL; l->len--; return l->data[l->len]; }
 static inline void List_i64_set(List_i64* l, long long i, long long v) { if(l&&(size_t)i<l->len) l->data[i]=v; }
 static inline long long List_i64_get(List_i64* l, long long i) { if(l&&(size_t)i<l->len) return l->data[i]; return 0LL; }
-static inline void List_i64_free(List_i64* l) { if(l){ _tr_free(l->data); _tr_free(l); } }
+static inline void List_i64_free(List_i64* l) { if(l && _tr_coll_last_ref(&l->__rc)){ _tr_free(l->data); _tr_free(l); } }
 
-typedef struct { double* __restrict__ data; size_t len; size_t capacity; } List_f64;
-static inline List_f64* List_f64_new(void) { List_f64* l=(List_f64*)malloc(sizeof(List_f64)); l->data=(double*)malloc(sizeof(double)*8); l->len=0; l->capacity=8; return l; }
+typedef struct { double* __restrict__ data; size_t len; size_t capacity; size_t __rc; } List_f64;
+static inline List_f64* List_f64_new(void) { List_f64* l=(List_f64*)malloc(sizeof(List_f64)); l->__rc=0; l->data=(double*)malloc(sizeof(double)*8); _TR_MEMCOUNT_INC(); _TR_MEMCOUNT_INC(); l->len=0; l->capacity=8; return l; }
 static inline void List_f64_append(List_f64* l, double val) { if(l->len==l->capacity){ l->capacity*=2; l->data=(double*)realloc(l->data,sizeof(double)*l->capacity); } l->data[l->len++]=val; }
 static inline double List_f64_pop(List_f64* l) { if(!l||l->len==0) return 0.0; l->len--; return l->data[l->len]; }
-static inline void List_f64_free(List_f64* l) { if(l){ _tr_free(l->data); _tr_free(l); } }
+static inline void List_f64_free(List_f64* l) { if(l && _tr_coll_last_ref(&l->__rc)){ _tr_free(l->data); _tr_free(l); } }
 
 /* Undefine the forward-declaration macros before the real typedef */
 #undef List_str
 #undef List_i64
 #undef List_f64
 #undef List_ptr
-typedef struct { char** data; size_t len; size_t capacity; } List_str;
-static inline List_str* List_str_new(void) { List_str* l=(List_str*)malloc(sizeof(List_str)); l->data=(char**)malloc(sizeof(char*)*8); l->len=0; l->capacity=8; return l; }
+typedef struct { char** data; size_t len; size_t capacity; size_t __rc; } List_str;
+static inline List_str* List_str_new(void) { List_str* l=(List_str*)malloc(sizeof(List_str)); l->__rc=0; l->data=(char**)malloc(sizeof(char*)*8); _TR_MEMCOUNT_INC(); _TR_MEMCOUNT_INC(); l->len=0; l->capacity=8; return l; }
 static inline void List_str_append(List_str* l, char* val) { if(l->len==l->capacity){ l->capacity*=2; l->data=(char**)TAURARO_REALLOC(l->data,sizeof(char*)*l->capacity); } l->data[l->len++]=val; }
 static inline char* List_str_pop(List_str* l) { if(!l||l->len==0) return NULL; l->len--; return l->data[l->len]; }
-static inline void List_str_free(List_str* l) { if(l){ _tr_free(l->data); _tr_free(l); } }
+static inline void List_str_free(List_str* l) { if(l && _tr_coll_last_ref(&l->__rc)){ _tr_free(l->data); _tr_free(l); } }
 
 /* ── List_TrStr: refcounted-string element container ──
  * Parallel to List_str (char**); element is the 16-byte TrStr fat
  * pointer. append() retains, free() releases every element. */
-typedef struct { TrStr* data; size_t len; size_t capacity; } List_TrStr;
-static inline List_TrStr* List_TrStr_new(void) { List_TrStr* l=(List_TrStr*)malloc(sizeof(List_TrStr)); _TR_MEMCOUNT_INC(); _TR_MEMCOUNT_LIST_INC(); l->data=(TrStr*)malloc(sizeof(TrStr)*8); _TR_MEMCOUNT_INC(); l->len=0; l->capacity=8; return l; }
+typedef struct { TrStr* data; size_t len; size_t capacity; size_t __rc; } List_TrStr;
+static inline List_TrStr* List_TrStr_new(void) { List_TrStr* l=(List_TrStr*)malloc(sizeof(List_TrStr)); l->__rc=0; _TR_MEMCOUNT_INC(); _TR_MEMCOUNT_LIST_INC(); l->data=(TrStr*)malloc(sizeof(TrStr)*8); _TR_MEMCOUNT_INC(); l->len=0; l->capacity=8; return l; }
 static inline void List_TrStr_append(List_TrStr* l, TrStr val) { if(l->len==l->capacity){ l->capacity*=2; l->data=(TrStr*)realloc(l->data,sizeof(TrStr)*l->capacity); } l->data[l->len++]=_tr_str_retain(val); }
 static inline TrStr List_TrStr_pop(List_TrStr* l) { if(!l||l->len==0) return _tr_str_lit(""); l->len--; return l->data[l->len]; }
-static inline void List_TrStr_free(List_TrStr* l) { if(l){ _TR_MEMCOUNT_LIST_DEC(); for(size_t i=0;i<l->len;i++) _tr_str_release(l->data[i]); _tr_free(l->data); _tr_free(l); } }
+static inline void List_TrStr_free(List_TrStr* l) { if(l && _tr_coll_last_ref(&l->__rc)){ _TR_MEMCOUNT_LIST_DEC(); for(size_t i=0;i<l->len;i++) _tr_str_release(l->data[i]); _tr_free(l->data); _tr_free(l); } }
 /* Append without retaining: transfers ownership of `val`'s existing
  * reference to the list (used when `val` was just allocated with rc=1
  * specifically for this insertion, e.g. _tr_str_split tokens). */
@@ -6460,71 +8729,71 @@ static int64_t _tr_list_all_TrStr(List_TrStr* l, _tr_pred_trstr_fn p) {
     return 1LL;
 }
 
-typedef struct { void** data; size_t len; size_t capacity; } List_ptr;
-static inline List_ptr* List_ptr_new(void) { List_ptr* l=(List_ptr*)malloc(sizeof(List_ptr)); _TR_MEMCOUNT_INC(); _TR_MEMCOUNT_LIST_INC(); l->data=(void**)malloc(sizeof(void*)*8); _TR_MEMCOUNT_INC(); l->len=0; l->capacity=8; return l; }
+typedef struct { void** data; size_t len; size_t capacity; size_t __rc; } List_ptr;
+static inline List_ptr* List_ptr_new(void) { List_ptr* l=(List_ptr*)malloc(sizeof(List_ptr)); l->__rc=0; _TR_MEMCOUNT_INC(); _TR_MEMCOUNT_LIST_INC(); l->data=(void**)malloc(sizeof(void*)*8); _TR_MEMCOUNT_INC(); l->len=0; l->capacity=8; return l; }
 static inline void List_ptr_append(List_ptr* l, void* val) { if(l->len==l->capacity){ l->capacity*=2; l->data=(void**)TAURARO_REALLOC(l->data,sizeof(void*)*l->capacity); } l->data[l->len++]=val; }
 static inline void* List_ptr_pop(List_ptr* l) { if(!l||l->len==0) return NULL; l->len--; return l->data[l->len]; }
-static inline void List_ptr_free(List_ptr* l) { if(l){ _TR_MEMCOUNT_LIST_DEC(); _tr_free(l->data); _tr_free(l); } }
+static inline void List_ptr_free(List_ptr* l) { if(l && _tr_coll_last_ref(&l->__rc)){ _TR_MEMCOUNT_LIST_DEC(); _tr_free(l->data); _tr_free(l); } }
 /* Free a List_ptr whose elements are owned refcounted heap-class instances:
    release each element (via its _trdrop_T) before freeing the buffer. The list
    co-owns each element (append retains), so this balances the count. */
-static inline void List_ptr_free_obj(List_ptr* l, void(*drop)(void*)) { if(l){ for(size_t _i=0;_i<l->len;_i++){ _tr_obj_release(l->data[_i], drop); } _TR_MEMCOUNT_LIST_DEC(); _tr_free(l->data); _tr_free(l); } }
+static inline void List_ptr_free_obj(List_ptr* l, void(*drop)(void*)) { if(l && _tr_coll_last_ref(&l->__rc)){ for(size_t _i=0;_i<l->len;_i++){ _tr_obj_release(l->data[_i], drop); } _TR_MEMCOUNT_LIST_DEC(); _tr_free(l->data); _tr_free(l); } }
 
-typedef struct { _Bool* data; size_t len; size_t capacity; } List_bool;
-static inline List_bool* List_bool_new(void) { List_bool* l=(List_bool*)malloc(sizeof(List_bool)); l->data=(_Bool*)malloc(sizeof(_Bool)*8); l->len=0; l->capacity=8; return l; }
+typedef struct { _Bool* data; size_t len; size_t capacity; size_t __rc; } List_bool;
+static inline List_bool* List_bool_new(void) { List_bool* l=(List_bool*)malloc(sizeof(List_bool)); l->__rc=0; l->data=(_Bool*)malloc(sizeof(_Bool)*8); _TR_MEMCOUNT_INC(); _TR_MEMCOUNT_INC(); l->len=0; l->capacity=8; return l; }
 static inline void List_bool_append(List_bool* l, _Bool val) { if(l->len==l->capacity){ l->capacity*=2; l->data=(_Bool*)realloc(l->data,sizeof(_Bool)*l->capacity); } l->data[l->len++]=val; }
 static inline _Bool List_bool_get(List_bool* l, long long i) { _tr_bounds_check(i, l->len); return l->data[i]; }
 static inline void List_bool_set(List_bool* l, long long i, _Bool v) { _tr_bounds_check(i, l->len); l->data[i] = v; }
-static inline void List_bool_free(List_bool* l) { if(l){ _tr_free(l->data); _tr_free(l); } }
+static inline void List_bool_free(List_bool* l) { if(l && _tr_coll_last_ref(&l->__rc)){ _tr_free(l->data); _tr_free(l); } }
 
-typedef struct { int8_t* data; size_t len; size_t capacity; } List_i8;
-static inline List_i8* List_i8_new(void) { List_i8* l=(List_i8*)malloc(sizeof(List_i8)); l->data=(int8_t*)malloc(sizeof(int8_t)*8); l->len=0; l->capacity=8; return l; }
+typedef struct { int8_t* data; size_t len; size_t capacity; size_t __rc; } List_i8;
+static inline List_i8* List_i8_new(void) { List_i8* l=(List_i8*)malloc(sizeof(List_i8)); l->__rc=0; l->data=(int8_t*)malloc(sizeof(int8_t)*8); _TR_MEMCOUNT_INC(); _TR_MEMCOUNT_INC(); l->len=0; l->capacity=8; return l; }
 static inline void List_i8_append(List_i8* l, int8_t val) { if(l->len==l->capacity){ l->capacity*=2; l->data=(int8_t*)realloc(l->data,sizeof(int8_t)*l->capacity); } l->data[l->len++]=val; }
 static inline int8_t List_i8_get(List_i8* l, long long i) { _tr_bounds_check(i, l->len); return l->data[i]; }
 static inline void List_i8_set(List_i8* l, long long i, int8_t v) { _tr_bounds_check(i, l->len); l->data[i] = v; }
-static inline void List_i8_free(List_i8* l) { if(l){ _tr_free(l->data); _tr_free(l); } }
+static inline void List_i8_free(List_i8* l) { if(l && _tr_coll_last_ref(&l->__rc)){ _tr_free(l->data); _tr_free(l); } }
 
-typedef struct { int* data; size_t len; size_t capacity; } List_i32;
-static inline List_i32* List_i32_new(void) { List_i32* l=(List_i32*)malloc(sizeof(List_i32)); l->data=(int*)malloc(sizeof(int)*8); l->len=0; l->capacity=8; return l; }
+typedef struct { int* data; size_t len; size_t capacity; size_t __rc; } List_i32;
+static inline List_i32* List_i32_new(void) { List_i32* l=(List_i32*)malloc(sizeof(List_i32)); l->__rc=0; l->data=(int*)malloc(sizeof(int)*8); _TR_MEMCOUNT_INC(); _TR_MEMCOUNT_INC(); l->len=0; l->capacity=8; return l; }
 static inline void List_i32_append(List_i32* l, int val) { if(l->len==l->capacity){ l->capacity*=2; l->data=(int*)realloc(l->data,sizeof(int)*l->capacity); } l->data[l->len++]=val; }
 static inline int List_i32_get(List_i32* l, long long i) { _tr_bounds_check(i, l->len); return l->data[i]; }
 static inline void List_i32_set(List_i32* l, long long i, int v) { _tr_bounds_check(i, l->len); l->data[i] = v; }
-static inline void List_i32_free(List_i32* l) { if(l){ _tr_free(l->data); _tr_free(l); } }
+static inline void List_i32_free(List_i32* l) { if(l && _tr_coll_last_ref(&l->__rc)){ _tr_free(l->data); _tr_free(l); } }
 
-typedef struct { uint64_t* data; size_t len; size_t capacity; } List_u64;
-static inline List_u64* List_u64_new(void) { List_u64* l=(List_u64*)malloc(sizeof(List_u64)); l->data=(uint64_t*)malloc(sizeof(uint64_t)*8); l->len=0; l->capacity=8; return l; }
+typedef struct { uint64_t* data; size_t len; size_t capacity; size_t __rc; } List_u64;
+static inline List_u64* List_u64_new(void) { List_u64* l=(List_u64*)malloc(sizeof(List_u64)); l->__rc=0; l->data=(uint64_t*)malloc(sizeof(uint64_t)*8); _TR_MEMCOUNT_INC(); _TR_MEMCOUNT_INC(); l->len=0; l->capacity=8; return l; }
 static inline void List_u64_append(List_u64* l, uint64_t val) { if(l->len==l->capacity){ l->capacity*=2; l->data=(uint64_t*)realloc(l->data,sizeof(uint64_t)*l->capacity); } l->data[l->len++]=val; }
 static inline uint64_t List_u64_get(List_u64* l, long long i) { _tr_bounds_check(i, l->len); return l->data[i]; }
 static inline void List_u64_set(List_u64* l, long long i, uint64_t v) { _tr_bounds_check(i, l->len); l->data[i] = v; }
-static inline void List_u64_free(List_u64* l) { if(l){ _tr_free(l->data); _tr_free(l); } }
+static inline void List_u64_free(List_u64* l) { if(l && _tr_coll_last_ref(&l->__rc)){ _tr_free(l->data); _tr_free(l); } }
 
-typedef struct { uint16_t* data; size_t len; size_t capacity; } List_u16;
-static inline List_u16* List_u16_new(void) { List_u16* l=(List_u16*)malloc(sizeof(List_u16)); l->data=(uint16_t*)malloc(sizeof(uint16_t)*8); l->len=0; l->capacity=8; return l; }
+typedef struct { uint16_t* data; size_t len; size_t capacity; size_t __rc; } List_u16;
+static inline List_u16* List_u16_new(void) { List_u16* l=(List_u16*)malloc(sizeof(List_u16)); l->__rc=0; l->data=(uint16_t*)malloc(sizeof(uint16_t)*8); _TR_MEMCOUNT_INC(); _TR_MEMCOUNT_INC(); l->len=0; l->capacity=8; return l; }
 static inline void List_u16_append(List_u16* l, uint16_t val) { if(l->len==l->capacity){ l->capacity*=2; l->data=(uint16_t*)realloc(l->data,sizeof(uint16_t)*l->capacity); } l->data[l->len++]=val; }
 static inline uint16_t List_u16_get(List_u16* l, long long i) { _tr_bounds_check(i, l->len); return l->data[i]; }
 static inline void List_u16_set(List_u16* l, long long i, uint16_t v) { _tr_bounds_check(i, l->len); l->data[i] = v; }
-static inline void List_u16_free(List_u16* l) { if(l){ _tr_free(l->data); _tr_free(l); } }
+static inline void List_u16_free(List_u16* l) { if(l && _tr_coll_last_ref(&l->__rc)){ _tr_free(l->data); _tr_free(l); } }
 
-typedef struct { short* data; size_t len; size_t capacity; } List_i16;
-static inline List_i16* List_i16_new(void) { List_i16* l=(List_i16*)malloc(sizeof(List_i16)); l->data=(short*)malloc(sizeof(short)*8); l->len=0; l->capacity=8; return l; }
+typedef struct { short* data; size_t len; size_t capacity; size_t __rc; } List_i16;
+static inline List_i16* List_i16_new(void) { List_i16* l=(List_i16*)malloc(sizeof(List_i16)); l->__rc=0; l->data=(short*)malloc(sizeof(short)*8); _TR_MEMCOUNT_INC(); _TR_MEMCOUNT_INC(); l->len=0; l->capacity=8; return l; }
 static inline void List_i16_append(List_i16* l, short val) { if(l->len==l->capacity){ l->capacity*=2; l->data=(short*)realloc(l->data,sizeof(short)*l->capacity); } l->data[l->len++]=val; }
 static inline short List_i16_get(List_i16* l, long long i) { _tr_bounds_check(i, l->len); return l->data[i]; }
 static inline void List_i16_set(List_i16* l, long long i, short v) { _tr_bounds_check(i, l->len); l->data[i] = v; }
-static inline void List_i16_free(List_i16* l) { if(l){ _tr_free(l->data); _tr_free(l); } }
+static inline void List_i16_free(List_i16* l) { if(l && _tr_coll_last_ref(&l->__rc)){ _tr_free(l->data); _tr_free(l); } }
 
-typedef struct { float* data; size_t len; size_t capacity; } List_f32;
-static inline List_f32* List_f32_new(void) { List_f32* l=(List_f32*)malloc(sizeof(List_f32)); l->data=(float*)malloc(sizeof(float)*8); l->len=0; l->capacity=8; return l; }
+typedef struct { float* data; size_t len; size_t capacity; size_t __rc; } List_f32;
+static inline List_f32* List_f32_new(void) { List_f32* l=(List_f32*)malloc(sizeof(List_f32)); l->__rc=0; l->data=(float*)malloc(sizeof(float)*8); _TR_MEMCOUNT_INC(); _TR_MEMCOUNT_INC(); l->len=0; l->capacity=8; return l; }
 static inline void List_f32_append(List_f32* l, float val) { if(l->len==l->capacity){ l->capacity*=2; l->data=(float*)realloc(l->data,sizeof(float)*l->capacity); } l->data[l->len++]=val; }
 static inline float List_f32_get(List_f32* l, long long i) { _tr_bounds_check(i, l->len); return l->data[i]; }
 static inline void List_f32_set(List_f32* l, long long i, float v) { _tr_bounds_check(i, l->len); l->data[i] = v; }
-static inline void List_f32_free(List_f32* l) { if(l){ _tr_free(l->data); _tr_free(l); } }
+static inline void List_f32_free(List_f32* l) { if(l && _tr_coll_last_ref(&l->__rc)){ _tr_free(l->data); _tr_free(l); } }
 
-typedef struct { char* data; size_t len; size_t capacity; } List_char;
-static inline List_char* List_char_new(void) { List_char* l=(List_char*)malloc(sizeof(List_char)); l->data=(char*)malloc(sizeof(char)*8); l->len=0; l->capacity=8; return l; }
+typedef struct { char* data; size_t len; size_t capacity; size_t __rc; } List_char;
+static inline List_char* List_char_new(void) { List_char* l=(List_char*)malloc(sizeof(List_char)); l->__rc=0; l->data=(char*)malloc(sizeof(char)*8); _TR_MEMCOUNT_INC(); _TR_MEMCOUNT_INC(); l->len=0; l->capacity=8; return l; }
 static inline void List_char_append(List_char* l, char val) { if(l->len==l->capacity){ l->capacity*=2; l->data=(char*)realloc(l->data,sizeof(char)*l->capacity); } l->data[l->len++]=val; }
 static inline char List_char_get(List_char* l, long long i) { _tr_bounds_check(i, l->len); return l->data[i]; }
 static inline void List_char_set(List_char* l, long long i, char v) { _tr_bounds_check(i, l->len); l->data[i] = v; }
-static inline void List_char_free(List_char* l) { if(l){ _tr_free(l->data); _tr_free(l); } }
+static inline void List_char_free(List_char* l) { if(l && _tr_coll_last_ref(&l->__rc)){ _tr_free(l->data); _tr_free(l); } }
 
 /* ── Dict[str,V] key/value iteration (after List types are defined) ─────── */
 /* Returns keys as TrStr's whose `.data` is shallow-aliased to the Dict's
@@ -6540,7 +8809,7 @@ static inline List_TrStr* _tr_dict_keys(TrMap* d) {
            freeing the list (List_TrStr_free -> _tr_str_release) doesn't free
            the dict's own key storage (which would dangle d's keys -> a later
            d.get() / d[key] would miss). */
-        while (n) { if (n->key && n->value) List_TrStr_append_owned(out, _tr_str_wrap(strdup(n->key))); n = n->next; }
+        while (n) { if (n->key) List_TrStr_append_owned(out, _tr_str_wrap(strdup(n->key))); n = n->next; }
     }
     return out;
 }
@@ -6549,7 +8818,7 @@ static inline List_ptr* _tr_dict_values(TrMap* d) {
     if (!d) return out;
     for (size_t i = 0; i < d->cap; i++) {
         _DictNode* n = d->buckets[i];
-        while (n) { if (n->key && n->value) List_ptr_append(out, n->value); n = n->next; }
+        while (n) { if (n->key) List_ptr_append(out, n->value); n = n->next; }
     }
     return out;
 }
@@ -6558,8 +8827,34 @@ static inline List_i64* _tr_idict_keys(TrIDict* d) {
     if (!d) return out;
     for (size_t i = 0; i < d->cap; i++) {
         _TrIDictNode* n = d->buckets[i];
-        while (n) { if (n->value) List_i64_append(out, n->key); n = n->next; }
+        while (n) { List_i64_append(out, n->key); n = n->next; }
     }
+    return out;
+}
+/* values() for Dict[K,int] / Dict[K,float]: scalar values live in the void* slot (floats as their
+ * bit pattern), so build a properly TYPED list instead of a List_ptr the caller cannot use. */
+static inline List_i64* _tr_dict_values_i64(TrMap* d) {
+    List_i64* out = List_i64_new();
+    if (!d) return out;
+    for (size_t i = 0; i < d->cap; i++) { _DictNode* n = d->buckets[i]; while (n) { if (n->key) List_i64_append(out, (long long)(uintptr_t)n->value); n = n->next; } }
+    return out;
+}
+static inline List_i64* _tr_idict_values_i64(TrIDict* d) {
+    List_i64* out = List_i64_new();
+    if (!d) return out;
+    for (size_t i = 0; i < d->cap; i++) { _TrIDictNode* n = d->buckets[i]; while (n) { List_i64_append(out, (long long)(uintptr_t)n->value); n = n->next; } }
+    return out;
+}
+static inline List_f64* _tr_dict_values_f64(TrMap* d) {
+    List_f64* out = List_f64_new();
+    if (!d) return out;
+    for (size_t i = 0; i < d->cap; i++) { _DictNode* n = d->buckets[i]; while (n) { if (n->key) List_f64_append(out, _tr_ptr_to_f64(n->value)); n = n->next; } }
+    return out;
+}
+static inline List_f64* _tr_idict_values_f64(TrIDict* d) {
+    List_f64* out = List_f64_new();
+    if (!d) return out;
+    for (size_t i = 0; i < d->cap; i++) { _TrIDictNode* n = d->buckets[i]; while (n) { List_f64_append(out, _tr_ptr_to_f64(n->value)); n = n->next; } }
     return out;
 }
 static inline List_ptr* _tr_idict_values(TrIDict* d) {
@@ -6567,7 +8862,7 @@ static inline List_ptr* _tr_idict_values(TrIDict* d) {
     if (!d) return out;
     for (size_t i = 0; i < d->cap; i++) {
         _TrIDictNode* n = d->buckets[i];
-        while (n) { if (n->value) List_ptr_append(out, n->value); n = n->next; }
+        while (n) { List_ptr_append(out, n->value); n = n->next; }
     }
     return out;
 }
@@ -6579,7 +8874,7 @@ static inline List_TrStr* _tr_dict_values_strval(TrMap* d) {
     if (!d) return out;
     for (size_t i = 0; i < d->cap; i++) {
         _DictNode* n = d->buckets[i];
-        while (n) { if (n->key && n->value) List_TrStr_append(out, _tr_str_unbox(n->value)); n = n->next; }
+        while (n) { if (n->key) List_TrStr_append(out, _tr_str_unbox(n->value)); n = n->next; }
     }
     return out;
 }
@@ -6588,7 +8883,7 @@ static inline List_TrStr* _tr_idict_values_strval(TrIDict* d) {
     if (!d) return out;
     for (size_t i = 0; i < d->cap; i++) {
         _TrIDictNode* n = d->buckets[i];
-        while (n) { if (n->value) List_TrStr_append(out, _tr_str_unbox(n->value)); n = n->next; }
+        while (n) { List_TrStr_append(out, _tr_str_unbox(n->value)); n = n->next; }
     }
     return out;
 }
@@ -6624,15 +8919,15 @@ static inline List_ptr* _tr_idict_items(TrIDict* d) {
     return out;
 }
 
-typedef struct { uint8_t* data; size_t len; size_t capacity; } List_u8;
-static inline List_u8* List_u8_new(void) { List_u8* l=(List_u8*)malloc(sizeof(List_u8)); l->data=(uint8_t*)malloc(sizeof(uint8_t)*8); l->len=0; l->capacity=8; return l; }
+typedef struct { uint8_t* data; size_t len; size_t capacity; size_t __rc; } List_u8;
+static inline List_u8* List_u8_new(void) { List_u8* l=(List_u8*)malloc(sizeof(List_u8)); l->__rc=0; l->data=(uint8_t*)malloc(sizeof(uint8_t)*8); _TR_MEMCOUNT_INC(); _TR_MEMCOUNT_INC(); l->len=0; l->capacity=8; return l; }
 static inline void List_u8_append(List_u8* l, uint8_t val) { if(l->len==l->capacity){ l->capacity*=2; l->data=(uint8_t*)realloc(l->data,sizeof(uint8_t)*l->capacity); } l->data[l->len++]=val; }
 static inline uint8_t List_u8_get(List_u8* l, long long i) { _tr_bounds_check(i, l->len); return l->data[i]; }
 static inline void List_u8_set(List_u8* l, long long i, uint8_t v) { _tr_bounds_check(i, l->len); l->data[i] = v; }
-static inline void List_u8_free(List_u8* l) { if(l){ _tr_free(l->data); _tr_free(l); } }
+static inline void List_u8_free(List_u8* l) { if(l && _tr_coll_last_ref(&l->__rc)){ _tr_free(l->data); _tr_free(l); } }
 
 static inline List_u8* _tr_bytes_new(const uint8_t* data, size_t len) {
-    List_u8* l = (List_u8*)malloc(sizeof(List_u8));
+    List_u8* l = (List_u8*)malloc(sizeof(List_u8)); l->__rc = 0;
     l->len = len;
     l->capacity = len > 0 ? len : 8;
     l->data = (uint8_t*)TAURARO_ALLOC(l->capacity);
@@ -6640,10 +8935,10 @@ static inline List_u8* _tr_bytes_new(const uint8_t* data, size_t len) {
     return l;
 }
 
-typedef struct { uint32_t* data; size_t len; size_t capacity; } List_u32;
-static inline List_u32* List_u32_new(void) { List_u32* l=(List_u32*)malloc(sizeof(List_u32)); l->data=(uint32_t*)malloc(sizeof(uint32_t)*8); l->len=0; l->capacity=8; return l; }
+typedef struct { uint32_t* data; size_t len; size_t capacity; size_t __rc; } List_u32;
+static inline List_u32* List_u32_new(void) { List_u32* l=(List_u32*)malloc(sizeof(List_u32)); l->__rc=0; l->data=(uint32_t*)malloc(sizeof(uint32_t)*8); _TR_MEMCOUNT_INC(); _TR_MEMCOUNT_INC(); l->len=0; l->capacity=8; return l; }
 static inline void List_u32_append(List_u32* l, uint32_t val) { if(l->len==l->capacity){ l->capacity*=2; l->data=(uint32_t*)realloc(l->data,sizeof(uint32_t)*l->capacity); } l->data[l->len++]=val; }
-static inline void List_u32_free(List_u32* l) { if(l){ _tr_free(l->data); _tr_free(l); } }
+static inline void List_u32_free(List_u32* l) { if(l && _tr_coll_last_ref(&l->__rc)){ _tr_free(l->data); _tr_free(l); } }
 /* Pre-size a List to an EXACT capacity in one allocation (grows only; never shrinks).
  * Mirrors C's calloc for known-size arrays (e.g. a sieve): reserving up front means the
  * fill loop never reallocs, so peak memory == the final buffer — no doubling slack and
@@ -6666,6 +8961,30 @@ _TR_LIST_RESERVE(List_u64)
 _TR_LIST_RESERVE(List_u16)
 _TR_LIST_RESERVE(List_i16)
 _TR_LIST_RESERVE(List_f32)
+/* list.insert(i, v): shift the tail up and place v at i (i is clamped to 0..len, like Python). The
+ * append step does the element-type-specific work (e.g. retaining a TrStr). */
+#define _TR_LIST_INSERT(LT) static inline void LT##_insert(LT* l, long long i, __typeof__(*((LT*)0)->data) v){ \
+    if(!l) return; if(i<0) i=0; if((size_t)i>l->len) i=(long long)l->len; \
+    LT##_append(l, v); \
+    for(size_t j=l->len-1;j>(size_t)i;j--) l->data[j]=l->data[j-1]; \
+    l->data[i]=v; }
+_TR_LIST_INSERT(List_bool)
+_TR_LIST_INSERT(List_char)
+_TR_LIST_INSERT(List_f64)
+_TR_LIST_INSERT(List_i32)
+_TR_LIST_INSERT(List_i64)
+_TR_LIST_INSERT(List_i8)
+_TR_LIST_INSERT(List_ptr)
+_TR_LIST_INSERT(List_str)
+_TR_LIST_INSERT(List_TrStr)
+_TR_LIST_INSERT(List_TrTuple)
+_TR_LIST_INSERT(List_TrFnVal)
+_TR_LIST_INSERT(List_u32)
+_TR_LIST_INSERT(List_u8)
+_TR_LIST_INSERT(List_u64)
+_TR_LIST_INSERT(List_u16)
+_TR_LIST_INSERT(List_i16)
+_TR_LIST_INSERT(List_f32)
 /* ── Extended Vec/List operations: remove, swap, clear, is_empty, extend ──── */
 static inline void List_i64_remove(List_i64* l, long long i) { if(!l||(size_t)i>=l->len) return; for(size_t j=(size_t)i;j<l->len-1;j++) l->data[j]=l->data[j+1]; l->len--; }
 static inline void List_i64_swap(List_i64* l, long long a, long long b) { if(!l||(size_t)a>=l->len||(size_t)b>=l->len) return; long long t=l->data[a]; l->data[a]=l->data[b]; l->data[b]=t; }
@@ -6717,9 +9036,9 @@ static inline long long List_bool_pop(List_bool* l) { if(!l||l->len==0) return 0
  * Emitter[T] (Vec[def(T)->void] listener storage) -- mirrors every other
  * List_<sfx> family's "extended ops" block exactly; no existing function
  * signature touched. */
-static inline void List_TrFnVal_remove(List_TrFnVal* l, long long i) { if(!l||(size_t)i>=l->len) return; for(size_t j=(size_t)i;j<l->len-1;j++) l->data[j]=l->data[j+1]; l->len--; }
+static inline void List_TrFnVal_remove(List_TrFnVal* l, long long i) { if(!l||(size_t)i>=l->len) return; _tr_fnval_release(l->data[i]); for(size_t j=(size_t)i;j<l->len-1;j++) l->data[j]=l->data[j+1]; l->len--; }
 static inline void List_TrFnVal_swap(List_TrFnVal* l, long long a, long long b) { if(!l||(size_t)a>=l->len||(size_t)b>=l->len) return; TrFnVal t=l->data[a]; l->data[a]=l->data[b]; l->data[b]=t; }
-static inline void List_TrFnVal_clear(List_TrFnVal* l) { if(l) l->len=0; }
+static inline void List_TrFnVal_clear(List_TrFnVal* l) { if(!l) return; for(size_t i=0;i<l->len;i++) _tr_fnval_release(l->data[i]); l->len=0; }
 static inline bool List_TrFnVal_is_empty(List_TrFnVal* l) { return !l||l->len==0; }
 static inline void List_TrFnVal_extend(List_TrFnVal* l, List_TrFnVal* o) { if(!l||!o) return; for(size_t i=0;i<o->len;i++) List_TrFnVal_append(l,o->data[i]); }
 static inline void List_i8_remove(List_i8* l, long long i) { if(!l||(size_t)i>=l->len) return; for(size_t j=(size_t)i;j<l->len-1;j++) l->data[j]=l->data[j+1]; l->len--; }
@@ -6738,39 +9057,45 @@ static inline bool List_i32_contains(List_i32* l, int v) { if(!l) return false; 
 static inline int List_i32_pop(List_i32* l) { if(!l||l->len==0) return 0; l->len--; return l->data[l->len]; }
 
 
-typedef struct { long long* data; size_t len; size_t capacity; } Set_i64;
-static inline Set_i64* Set_i64_new(void) { Set_i64* l=(Set_i64*)malloc(sizeof(Set_i64)); l->data=(long long*)malloc(sizeof(long long)*8); l->len=0; l->capacity=8; return l; }
+typedef struct { long long* data; size_t len; size_t capacity; size_t __rc; } Set_i64;
+static inline Set_i64* Set_i64_new(void) { Set_i64* l=(Set_i64*)malloc(sizeof(Set_i64)); l->__rc=0; l->data=(long long*)malloc(sizeof(long long)*8); l->len=0; l->capacity=8; return l; }
 static inline void Set_i64_add(Set_i64* l, long long val) { 
     for (size_t i = 0; i < l->len; i++) { if (l->data[i] == val) return; }
     if(l->len==l->capacity){ l->capacity*=2; l->data=(long long*)TAURARO_REALLOC(l->data,sizeof(long long)*l->capacity); } l->data[l->len++]=val; 
 }
-static inline void Set_i64_free(Set_i64* l) { if(l){ _tr_free(l->data); _tr_free(l); } }
+static inline void Set_i64_free(Set_i64* l) { if(l && _tr_coll_last_ref(&l->__rc)){ _tr_free(l->data); _tr_free(l); } }
 static inline _Bool Set_i64_contains(Set_i64* l, long long v) { if(!l) return 0; for(size_t i=0;i<l->len;i++) if(l->data[i]==v) return 1; return 0; }
 static inline long long Set_i64_len(Set_i64* l) { return l ? (long long)l->len : 0LL; }
 static inline _Bool Set_i64_is_empty(Set_i64* l) { return !l || l->len==0; }
 static inline void Set_i64_remove(Set_i64* l, long long v) { if(!l) return; for(size_t i=0;i<l->len;i++) if(l->data[i]==v){ for(size_t j=i;j+1<l->len;j++) l->data[j]=l->data[j+1]; l->len--; return; } }
 
-typedef struct { void** data; size_t len; size_t capacity; } Set_ptr;
-static inline Set_ptr* Set_ptr_new(void) { Set_ptr* l=(Set_ptr*)malloc(sizeof(Set_ptr)); l->data=(void**)malloc(sizeof(void*)*8); l->len=0; l->capacity=8; return l; }
+typedef struct { void** data; size_t len; size_t capacity; size_t __rc; } Set_ptr;
+static inline Set_ptr* Set_ptr_new(void) { Set_ptr* l=(Set_ptr*)malloc(sizeof(Set_ptr)); l->__rc=0; l->data=(void**)malloc(sizeof(void*)*8); l->len=0; l->capacity=8; return l; }
 static inline void Set_ptr_add(Set_ptr* l, void* val) { 
     for (size_t i = 0; i < l->len; i++) { if (l->data[i] == val) return; }
     if(l->len==l->capacity){ l->capacity*=2; l->data=(void**)TAURARO_REALLOC(l->data,sizeof(void*)*l->capacity); } l->data[l->len++]=val; 
 }
-static inline void Set_ptr_free(Set_ptr* l) { if(l){ _tr_free(l->data); _tr_free(l); } }
+static inline void Set_ptr_free(Set_ptr* l) { if(l && _tr_coll_last_ref(&l->__rc)){ _tr_free(l->data); _tr_free(l); } }
 
-typedef struct { char** data; size_t len; size_t capacity; } Set_str;
-static inline Set_str* Set_str_new(void) { Set_str* l=(Set_str*)malloc(sizeof(Set_str)); l->data=(char**)malloc(sizeof(char*)*8); l->len=0; l->capacity=8; return l; }
+typedef struct { char** data; size_t len; size_t capacity; size_t __rc; } Set_str;
+static inline Set_str* Set_str_new(void) { Set_str* l=(Set_str*)malloc(sizeof(Set_str)); l->__rc=0; l->data=(char**)malloc(sizeof(char*)*8); l->len=0; l->capacity=8; return l; }
 static inline void Set_str_add(Set_str* l, char* val) { 
     for (size_t i = 0; i < l->len; i++) { if (strcmp(l->data[i], val) == 0) return; }
     if(l->len==l->capacity){ l->capacity*=2; l->data=(char**)TAURARO_REALLOC(l->data,sizeof(char*)*l->capacity); } l->data[l->len++]=val; 
 }
-static inline void Set_str_free(Set_str* l) { if(l){ _tr_free(l->data); _tr_free(l); } }
+static inline void Set_str_free(Set_str* l) { if(l && _tr_coll_last_ref(&l->__rc)){ _tr_free(l->data); _tr_free(l); } }
 static inline _Bool Set_str_contains(Set_str* l, const char* v) { if(!l||!v) return 0; for(size_t i=0;i<l->len;i++) if(l->data[i]&&strcmp(l->data[i],v)==0) return 1; return 0; }
 static inline long long Set_str_len(Set_str* l) { return l ? (long long)l->len : 0LL; }
 static inline _Bool Set_str_is_empty(Set_str* l) { return !l || l->len==0; }
 static inline void Set_str_remove(Set_str* l, const char* v) { if(!l||!v) return; for(size_t i=0;i<l->len;i++) if(l->data[i]&&strcmp(l->data[i],v)==0){ for(size_t j=i;j+1<l->len;j++) l->data[j]=l->data[j+1]; l->len--; return; } }
 
 /* ── Bounds-checked list access ─────────────────────────────────────────── */
+static inline List_i64* _tr_range(long long start, long long end, long long step) {
+    List_i64* l = List_i64_new();
+    if (step > 0) { for (long long i = start; i < end; i += step) List_i64_append(l, i); }
+    else if (step < 0) { for (long long i = start; i > end; i += step) List_i64_append(l, i); }
+    return l;
+}
 static inline List_i64* _tr_range_new(long long start, long long stop, bool inclusive) {
     List_i64* l = List_i64_new();
     long long end = inclusive ? stop : stop - 1;
@@ -7021,6 +9346,36 @@ static inline List_TrStr* _tr_str_splitv(TrStr s, TrStr sep) {
     }
     return l;
 }
+/* s.split_exact(sep): Python's str.split(sep) -- `sep` is matched as a whole
+ * substring and empty parts are kept ("a,,b" -> ["a", "", "b"], "" -> [""]).
+ * (split() treats sep as a SET of delimiter bytes and drops empty parts.) */
+static inline List_TrStr* _tr_str_split_exactv(TrStr s, TrStr sep) {
+    List_TrStr* l = List_TrStr_new();
+    size_t sl = s.data ? s.len : 0, pl = sep.data ? sep.len : 0, i = 0, start = 0;
+    if (pl == 0) {
+        TrStr whole = _tr_str_new(sl);
+        if (sl) memcpy(whole.data, s.data, sl);
+        List_TrStr_append_owned(l, whole);
+        return l;
+    }
+    while (i + pl <= sl) {
+        if (memcmp(s.data + i, sep.data, pl) == 0) {
+            TrStr tok = _tr_str_new(i - start);
+            if (i > start) memcpy(tok.data, s.data + start, i - start);
+            List_TrStr_append_owned(l, tok);
+            i += pl;
+            start = i;
+        } else {
+            i++;
+        }
+    }
+    {
+        TrStr last = _tr_str_new(sl - start);
+        if (sl > start) memcpy(last.data, s.data + start, sl - start);
+        List_TrStr_append_owned(l, last);
+    }
+    return l;
+}
 static inline List_TrStr* _tr_str_linesv(TrStr s) { return _tr_str_splitv(s, _tr_str_lit("\n")); }
 static inline List_TrStr* _tr_str_wordsv(TrStr s) { return _tr_str_splitv(s, _tr_str_lit(" ")); }
 static inline List_TrStr* _tr_str_charsv(TrStr s) {
@@ -7090,8 +9445,15 @@ static void _tr_run_test(const char* name, void(*fn)(void)) {
     if (setjmp(_buf) == 0) {
         fn();
         _tr_exc_pop();
-        _tr_tests_passed++;
-        printf("\033[32mPASS\033[0m %s\n", name);
+        if (_tr_exc_pending()) {
+            char* _em = _tr_exc_take_cstr();
+            _tr_tests_failed++;
+            printf("\033[31mFAIL\033[0m %s: %s\n", name, _em ? _em : "panic");
+            if (_em) free(_em);
+        } else {
+            _tr_tests_passed++;
+            printf("\033[32mPASS\033[0m %s\n", name);
+        }
     } else {
         _tr_tests_failed++;
         printf("\033[31mFAIL\033[0m %s: %s\n", name, _msg ? _msg : "panic");
@@ -7198,7 +9560,7 @@ static inline void StringBuilder_append_int(StringBuilder* sb, long long n) {
     StringBuilder_append(sb, _tr_str_lit_len(tmp, (size_t)tl));
 }
 static inline void StringBuilder_append_float(StringBuilder* sb, double f) {
-    char tmp[32]; int tl = snprintf(tmp, sizeof(tmp), "%g", f);
+    const char* tmp = _tr_f64_buf(f); int tl = (int)strlen(tmp);
     StringBuilder_append(sb, _tr_str_lit_len(tmp, (size_t)tl));
 }
 static inline long long StringBuilder_length(StringBuilder* sb) { return sb->buf->len; }
@@ -7287,7 +9649,21 @@ static inline unsigned char _tr_mmio_read8  (unsigned long long a)              
 
 
 #ifdef _WIN32
+#if !defined(_TR_NO_CRASH_HANDLER) && !defined(TAURARO_BARE) && !defined(_TR_CRASH_COMPILER)
+static LONG WINAPI _tr_win_crash_filter(PEXCEPTION_POINTERS ep) {
+    DWORD code = ep->ExceptionRecord->ExceptionCode;
+    const char* m = 0;
+    if (code == EXCEPTION_STACK_OVERFLOW) m = "tauraro: fatal: stack overflow (runaway or too-deep recursion, or a very large local).\n";
+    else if (code == EXCEPTION_ACCESS_VIOLATION) m = "tauraro: fatal: invalid memory access (access violation) - a raw Pointer was used out of bounds, after dealloc, or from an invalid address.\n";
+    if (m) { DWORD w; const char* e = m; DWORD n = 0; while (e[n]) n++; WriteFile(GetStdHandle(STD_ERROR_HANDLE), m, n, &w, 0); }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+static void _tr_install_crash_handlers(void) { AddVectoredExceptionHandler(1, _tr_win_crash_filter); }
+#else
+static void _tr_install_crash_handlers(void) {}
+#endif
 static inline void _tr_init_console(void) {
+    _tr_install_crash_handlers();
     SetConsoleOutputCP(65001);
     SetConsoleCP(65001);
 }
@@ -7297,9 +9673,19 @@ static inline void _tr_init_console(void) {
 #endif
 /* POSIX: a write()/send() to a peer-closed socket or pipe must surface as an error
  * return (EPIPE), not kill the whole process with SIGPIPE (bug log #13). */
+#if !defined(TAURARO_BARE) && !defined(__wasi__) && !defined(TAURARO_KERNEL) && !defined(TAURARO_NO_OS)
+/* Flush stdout before the sanitizers' exit hooks run: under --debug, a leak report ends the process
+ * with _exit() and would otherwise drop buffered program output. atexit handlers run last-in-first-out,
+ * so registering here (after the sanitizer's own hook) makes this one run first. */
+static void _tr_flush_stdout_at_exit(void) { fflush(stdout); }
+#endif
 static inline void _tr_init_console(void) {
+    _tr_install_crash_handlers();
 #if !defined(TAURARO_BARE) && !defined(__wasi__) && defined(SIGPIPE)
     signal(SIGPIPE, SIG_IGN);
+#endif
+#if !defined(TAURARO_BARE) && !defined(__wasi__) && !defined(TAURARO_KERNEL) && !defined(TAURARO_NO_OS)
+    atexit(_tr_flush_stdout_at_exit);
 #endif
 }
 #endif
@@ -7869,7 +10255,7 @@ _TR_XLINK char* _tr_exe_dir(void) {
     if(!realpath(tmp,buf)){strcpy(buf,".");return buf;}
     for(int i=(int)strlen(buf)-1;i>0;i--){if(buf[i]=='/'){buf[i]='\0';break;}}
     return buf;
-#elif defined(__linux__)
+#elif defined(__linux__) && !defined(TAURARO_KERNEL) && !defined(TAURARO_BARE)
     char* buf=(char*)_tr_c_malloc(4096);
     ssize_t n=readlink("/proc/self/exe",buf,4095);
     if(n<=0){buf[0]='.';buf[1]='\0';return buf;}
@@ -8217,7 +10603,7 @@ static const _tr_gf _tr_gf0={0}, _tr_gf1={1},
   _tr_edY={0x6658,0x6666,0x6666,0x6666,0x6666,0x6666,0x6666,0x6666,0x6666,0x6666,0x6666,0x6666,0x6666,0x6666,0x6666,0x6666},
   _tr_edI={0xa0b0,0x4a0e,0x1b27,0xc4ee,0xe478,0xad2f,0x1806,0x2f43,0xd7a7,0x3dfb,0x0099,0x2b4d,0xdf0b,0x4fc1,0x2480,0x2b83};
 static void _tr_edset(_tr_gf r,const _tr_gf a){ int i; for(i=0;i<16;i++) r[i]=a[i]; }
-static void _tr_edcar(_tr_gf o){ int i; int64_t c; for(i=0;i<16;i++){ o[i]+=(1LL<<16); c=o[i]>>16; o[(i+1)*(i<15)]+=c-1+37*(c-1)*(i==15); o[i]-=c<<16; } }
+static void _tr_edcar(_tr_gf o){ int i; int64_t c; for(i=0;i<16;i++){ o[i]+=(1LL<<16); c=o[i]>>16; o[(i+1)*(i<15)]+=c-1+37*(c-1)*(i==15); o[i]-=(int64_t)((uint64_t)c<<16); } }
 static void _tr_edsel(_tr_gf p,_tr_gf q,int b){ int64_t t,i,c=~(b-1); for(i=0;i<16;i++){ t=c&(p[i]^q[i]); p[i]^=t; q[i]^=t; } }
 static void _tr_edpack25519(uint8_t*o,const _tr_gf n){
   int i,j,b; _tr_gf m,t;
@@ -8370,11 +10756,24 @@ static inline char* _tr_ed25519_sign(char* msg, int ilen, char* seed_hex){
     _tr_edsign(sm,&smlen,(const uint8_t*)(msg?msg:""),(uint64_t)ilen,sk);
     char* out=_tr_ed_tohex(sm,64); TAURARO_FREE(sm); return out;
 }
-/* Verify a detached signature. Returns 1 if valid, 0 otherwise. */
+/* True when the first n chars of h are all hex digits (_tr_ed_hexval alone maps garbage to 0). */
+static int _tr_ed_hexok(const char*h,size_t n){ size_t i; for(i=0;i<n;i++){ char c=h[i]; if(!((c>='0'&&c<='9')||(c>='a'&&c<='f')||(c>='A'&&c<='F'))) return 0; } return 1; }
+/* RFC 8032 section 5.1.7: a signature is only valid when its scalar S < L (the group order,
+ * 2^252 + 27742317777372353535851937790883648493), else S and S+L would both verify. */
+static int _tr_ed_s_below_L(const uint8_t s[32]){
+    static const uint8_t L[32]={0xed,0xd3,0xf5,0x5c,0x1a,0x63,0x12,0x58,0xd6,0x9c,0xf7,0xa2,0xde,0xf9,0xde,0x14,
+                                0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0x10};
+    int i; for(i=31;i>=0;i--){ if(s[i]<L[i]) return 1; if(s[i]>L[i]) return 0; } return 0;
+}
+/* Verify a detached signature. Returns 1 if valid, 0 otherwise. The signature must be exactly
+ * 128 hex chars (64 bytes) and the key exactly 64 hex chars, with S < L (no trailing garbage,
+ * no malleable S+kL forms). */
 static inline int _tr_ed25519_verify(char* msg, int ilen, char* sig_hex, char* pk_hex){
     uint8_t sig[64],pk[32];
-    if(!sig_hex||strlen(sig_hex)<128||!pk_hex||strlen(pk_hex)<64) return 0;
+    if(!sig_hex||strlen(sig_hex)!=128||!pk_hex||strlen(pk_hex)!=64) return 0;
+    if(!_tr_ed_hexok(sig_hex,128)||!_tr_ed_hexok(pk_hex,64)) return 0;
     _tr_ed_unhex(sig_hex,sig,64); _tr_ed_unhex(pk_hex,pk,32);
+    if(!_tr_ed_s_below_L(sig+32)) return 0;
     if(ilen<0) ilen=0;
     uint8_t* sm=(uint8_t*)TAURARO_ALLOC((size_t)ilen+64);
     uint8_t* mo=(uint8_t*)TAURARO_ALLOC((size_t)ilen+64);
@@ -9173,7 +11572,7 @@ static void _tr_idict_clear(TrIDict* m) {
    the struct itself. Mirrors Dict_free() but for the int-keyed node layout
    (whose key is a long long, not a heap string). */
 static void _tr_idict_free(TrIDict* d) {
-    if (!d) return;
+    if (!d || !_tr_coll_last_ref(&d->__rc)) return;
     for (size_t i=0;i<d->cap;i++) {
         _TrIDictNode* n=d->buckets[i];
         while(n){ _TrIDictNode* nx=n->next; _tr_free(n); n=nx; }
@@ -9184,7 +11583,7 @@ static void _tr_idict_free(TrIDict* d) {
    _tr_str_box(TrStr)-allocated boxes (#54): unbox+release the TrStr, then
    free the box itself, before freeing the node/buckets/struct. */
 static void _tr_idict_free_strval(TrIDict* d) {
-    if (!d) return;
+    if (!d || !_tr_coll_last_ref(&d->__rc)) return;
     for (size_t i=0;i<d->cap;i++) {
         _TrIDictNode* n=d->buckets[i];
         while(n){
@@ -9199,7 +11598,7 @@ static void _tr_idict_free_strval(TrIDict* d) {
 /* Dict[int, HeapClass]: values are owned refcounted instances stored directly as
    void* (the dict co-owns each via insert-retain) — release each before teardown. */
 static void _tr_idict_free_objval(TrIDict* d, void(*drop)(void*)) {
-    if (!d) return;
+    if (!d || !_tr_coll_last_ref(&d->__rc)) return;
     for (size_t i=0;i<d->cap;i++) {
         _TrIDictNode* n=d->buckets[i];
         while(n){ _TrIDictNode* nx=n->next; _tr_obj_release(n->value, drop); _tr_free(n); n=nx; }
@@ -9207,12 +11606,124 @@ static void _tr_idict_free_objval(TrIDict* d, void(*drop)(void*)) {
     _tr_free(d->buckets); _tr_free(d);
 }
 
+/* Dict[K, HeapClass|str] mutation helpers: the dict CO-OWNS each value (insert retains), so an
+   overwrite / remove / clear must release the value it displaces (it leaked before). The new
+   value is stored BEFORE the old one is released, so `d[k] = d[k]` stays valid. */
+static inline void _tr_dict_set_obj(TrMap* d, char* k, void* v, void(*drop)(void*)) {
+    if (!d) return;
+    void* old = Dict_get(d, k); Dict_set(d, k, v); if (old) _tr_obj_release(old, drop);
+}
+static inline void _tr_dict_set_str(TrMap* d, char* k, void* bv) {
+    if (!d) return;
+    void* old = Dict_get(d, k); Dict_set(d, k, bv);
+    if (old) { _tr_str_release(*(TrStr*)old); _tr_free(old); }
+}
+static inline void _tr_dict_remove_obj(TrMap* d, char* k, void(*drop)(void*)) {
+    if (!d) return;
+    void* old = Dict_get(d, k); Dict_remove(d, k); if (old) _tr_obj_release(old, drop);
+}
+static inline void _tr_dict_remove_str(TrMap* d, char* k) {
+    if (!d) return;
+    void* old = Dict_get(d, k); Dict_remove(d, k);
+    if (old) { _tr_str_release(*(TrStr*)old); _tr_free(old); }
+}
+static inline void _tr_dict_clear_obj(TrMap* d, void(*drop)(void*)) {
+    if (!d) return;
+    for (size_t i=0;i<d->cap;i++) for (_DictNode* n=d->buckets[i]; n; n=n->next) { _tr_obj_release(n->value, drop); n->value = NULL; }
+    Dict_clear_entries(d);
+}
+static inline void _tr_dict_clear_str(TrMap* d) {
+    if (!d) return;
+    for (size_t i=0;i<d->cap;i++) for (_DictNode* n=d->buckets[i]; n; n=n->next) { if (n->value) { _tr_str_release(*(TrStr*)n->value); _tr_free(n->value); n->value = NULL; } }
+    Dict_clear_entries(d);
+}
+static inline void _tr_idict_set_obj(TrIDict* d, long long k, void* v, void(*drop)(void*)) {
+    if (!d) return;
+    void* old = _tr_idict_get(d, k); _tr_idict_set(d, k, v); if (old) _tr_obj_release(old, drop);
+}
+static inline void _tr_idict_set_str(TrIDict* d, long long k, void* bv) {
+    if (!d) return;
+    void* old = _tr_idict_get(d, k); _tr_idict_set(d, k, bv);
+    if (old) { _tr_str_release(*(TrStr*)old); _tr_free(old); }
+}
+static inline void _tr_idict_remove_obj(TrIDict* d, long long k, void(*drop)(void*)) {
+    if (!d) return;
+    void* old = _tr_idict_get(d, k); _tr_idict_remove(d, k); if (old) _tr_obj_release(old, drop);
+}
+static inline void _tr_idict_remove_str(TrIDict* d, long long k) {
+    if (!d) return;
+    void* old = _tr_idict_get(d, k); _tr_idict_remove(d, k);
+    if (old) { _tr_str_release(*(TrStr*)old); _tr_free(old); }
+}
+static inline void _tr_idict_clear_obj(TrIDict* d, void(*drop)(void*)) {
+    if (!d) return;
+    for (size_t i=0;i<d->cap;i++) for (_TrIDictNode* n=d->buckets[i]; n; n=n->next) { _tr_obj_release(n->value, drop); n->value = NULL; }
+    _tr_idict_clear(d);
+}
+static inline void _tr_idict_clear_str(TrIDict* d) {
+    if (!d) return;
+    for (size_t i=0;i<d->cap;i++) for (_TrIDictNode* n=d->buckets[i]; n; n=n->next) { if (n->value) { _tr_str_release(*(TrStr*)n->value); _tr_free(n->value); n->value = NULL; } }
+    _tr_idict_clear(d);
+}
+
+/* update(other) for a Dict whose values are co-owned: every copied value gets its OWN reference
+   (retained obj / re-boxed retained str); a displaced value is released. Copying the raw
+   pointers (the old behaviour) left two owners sharing one reference -> double release. */
+static inline void _tr_dict_update_obj(TrMap* dst, TrMap* src, void(*drop)(void*)) {
+    if (!dst || !src || dst == src) return;
+    for (size_t i=0;i<src->cap;i++) for (_DictNode* n=src->buckets[i]; n; n=n->next) {
+        if (n->key) _tr_dict_set_obj(dst, n->key, _tr_obj_retain(n->value), drop);
+    }
+}
+static inline void _tr_dict_update_str(TrMap* dst, TrMap* src) {
+    if (!dst || !src || dst == src) return;
+    for (size_t i=0;i<src->cap;i++) for (_DictNode* n=src->buckets[i]; n; n=n->next) {
+        if (n->key && n->value) _tr_dict_set_str(dst, n->key, _tr_str_box(_tr_str_retain(*(TrStr*)n->value)));
+    }
+}
+static inline void _tr_idict_update_plain(TrIDict* dst, TrIDict* src) {
+    if (!dst || !src || dst == src) return;
+    for (size_t i=0;i<src->cap;i++) for (_TrIDictNode* n=src->buckets[i]; n; n=n->next) _tr_idict_set(dst, n->key, n->value);
+}
+static inline void _tr_idict_update_obj(TrIDict* dst, TrIDict* src, void(*drop)(void*)) {
+    if (!dst || !src || dst == src) return;
+    for (size_t i=0;i<src->cap;i++) for (_TrIDictNode* n=src->buckets[i]; n; n=n->next) _tr_idict_set_obj(dst, n->key, _tr_obj_retain(n->value), drop);
+}
+static inline void _tr_idict_update_str(TrIDict* dst, TrIDict* src) {
+    if (!dst || !src || dst == src) return;
+    for (size_t i=0;i<src->cap;i++) for (_TrIDictNode* n=src->buckets[i]; n; n=n->next) if (n->value) _tr_idict_set_str(dst, n->key, _tr_str_box(_tr_str_retain(*(TrStr*)n->value)));
+}
+
+/* Give every slot at index >= from its OWN handle (used after a bulk copy of handle slots). */
+static inline void List_ptr_clone_shared_from(List_ptr* l, size_t from) {
+    if (!l) return;
+    for (size_t i=from;i<l->len;i++) _tr_shared_clone((_TrSharedBox*)l->data[i]);
+}
+static inline void List_ptr_clone_weak_from(List_ptr* l, size_t from) {
+    if (!l) return;
+    for (size_t i=from;i<l->len;i++) l->data[i] = (void*)_tr_weak_clone((_TrWeakBox*)l->data[i]);
+}
+/* List[Shared[T]]: every slot owns one strong handle. */
+static inline void List_ptr_free_shared(List_ptr* l) {
+    if (!l || !_tr_coll_last_ref(&l->__rc)) return;
+    l->__rc = 0;   /* last reference: List_ptr_free below frees */
+    for (size_t i=0;i<l->len;i++) _tr_shared_drop((_TrSharedBox*)l->data[i]);
+    List_ptr_free(l);
+}
+/* List[Weak[T]]: every slot owns one weak handle. */
+static inline void List_ptr_free_weak(List_ptr* l) {
+    if (!l || !_tr_coll_last_ref(&l->__rc)) return;
+    l->__rc = 0;   /* last reference: List_ptr_free below frees */
+    for (size_t i=0;i<l->len;i++) _tr_weak_drop((_TrWeakBox*)l->data[i]);
+    List_ptr_free(l);
+}
+
 /* Set[HeapClass] — hash set of heap instances keyed by POINTER IDENTITY. The set
    OWNS each element (add retains); _tr_pset_free_obj releases them on teardown. */
 typedef struct _TrPSetNode { void* elem; struct _TrPSetNode* next; } _TrPSetNode;
-typedef struct { _TrPSetNode** buckets; size_t cap; size_t len; } _TrPtrSet;
+typedef struct { _TrPSetNode** buckets; size_t cap; size_t len; size_t __rc; } _TrPtrSet;
 static inline _TrPtrSet* _tr_pset_new(int64_t cap) {
-    _TrPtrSet* s=(_TrPtrSet*)_tr_checked_alloc(sizeof(_TrPtrSet));
+    _TrPtrSet* s=(_TrPtrSet*)_tr_checked_alloc(sizeof(_TrPtrSet)); s->__rc=0;
     s->cap = cap>0?(size_t)cap:16; s->len=0;
     s->buckets=(_TrPSetNode**)_tr_checked_alloc(sizeof(_TrPSetNode*)*s->cap);
     for(size_t i=0;i<s->cap;i++) s->buckets[i]=NULL;
@@ -9241,12 +11752,12 @@ static inline void _tr_pset_clear(_TrPtrSet* s) {
     s->len=0;
 }
 static inline void _tr_pset_free(_TrPtrSet* s) {
-    if(!s) return;
+    if(!s || !_tr_coll_last_ref(&s->__rc)) return;
     for(size_t i=0;i<s->cap;i++){ _TrPSetNode* n=s->buckets[i]; while(n){ _TrPSetNode* nx=n->next; _tr_free(n); n=nx; } }
     _tr_free(s->buckets); _tr_free(s);
 }
 static inline void _tr_pset_free_obj(_TrPtrSet* s, void(*drop)(void*)) {
-    if(!s) return;
+    if(!s || !_tr_coll_last_ref(&s->__rc)) return;
     for(size_t i=0;i<s->cap;i++){ _TrPSetNode* n=s->buckets[i]; while(n){ _TrPSetNode* nx=n->next; _tr_obj_release(n->elem, drop); _tr_free(n); n=nx; } }
     _tr_free(s->buckets); _tr_free(s);
 }
@@ -9330,7 +11841,183 @@ static int64_t _tr_iset_is_subset(_TrISet* a, _TrISet* b) {
  * All List_T / Set_T headers share the same {data; size_t len; size_t cap}
  * layout, so a generic header view + element-size + per-element formatter
  * is enough to render "[1, 2, 3]" / "{'a': 1}" style output for any T. */
-typedef struct { void* data; size_t len; size_t capacity; } _TrListHdr;
+typedef struct { void* data; size_t len; size_t capacity; size_t __rc; } _TrListHdr;
+
+/* A plain update/copy just copied every value pointer of `d`: give each copy its own reference
+ * (values that are collections). */
+static inline void _tr_dict_retain_vals(Dict* d) {
+    if (!d) return;
+    for (size_t i = 0; i < d->cap; i++) for (_DictNode* n = d->buckets[i]; n; n = n->next) _tr_coll_retain(n->value);
+}
+static inline void _tr_idict_retain_vals(TrIDict* d) {
+    if (!d) return;
+    for (size_t i = 0; i < d->cap; i++) for (_TrIDictNode* n = d->buckets[i]; n; n = n->next) _tr_coll_retain(n->value);
+}
+
+/* ── Deep collection release (drop glue for every collection type) ──────────
+ * Codegen describes a collection type with a static descriptor tree and calls
+ * _tr_drop_val(p, desc) to release ONE reference. When it was the last one, every
+ * owned element / value is released recursively (nested collections, class
+ * instances, boxed strs, Shared/Weak handles) before the header is freed. */
+typedef struct _TrDropDesc {
+    int k;                              /* _TR_DK_* */
+    const struct _TrDropDesc* e;        /* element (list/set) or value (dict) descriptor; NULL = nothing owned */
+    void (*fn)(void*);                  /* _TR_DK_OBJ: the class's _trdrop_T (may be NULL) */
+} _TrDropDesc;
+enum {
+    _TR_DK_OBJ = 1,      /* refcounted class instance */
+    _TR_DK_STRBOX,       /* heap box holding a TrStr (dict str values) */
+    _TR_DK_LIST_FLAT,    /* list of scalars (any List_<prim>): header + buffer */
+    _TR_DK_LIST_STR,     /* List_TrStr */
+    _TR_DK_LIST_FNVAL,   /* List_TrFnVal */
+    _TR_DK_LIST_PTR,     /* List_ptr: elements are pointers described by e */
+    _TR_DK_DICT,         /* Dict/TrMap/_TrSet (str keys): values described by e */
+    _TR_DK_IDICT,        /* TrIDict/_TrISet (int keys): values described by e */
+    _TR_DK_PSET,         /* _TrPtrSet: elements described by e */
+    _TR_DK_SHARED,       /* Shared[T] handle */
+    _TR_DK_WEAK          /* Weak[T] handle */
+};
+static void _tr_drop_val(void* p, const _TrDropDesc* d) {
+    if (!p || !d) return;
+    switch (d->k) {
+    case _TR_DK_OBJ: _tr_obj_release(p, d->fn); return;
+    case _TR_DK_STRBOX: _tr_str_release(*(TrStr*)p); _tr_free(p); return;
+    case _TR_DK_SHARED: _tr_shared_drop((_TrSharedBox*)p); return;
+    case _TR_DK_WEAK: _tr_weak_drop((_TrWeakBox*)p); return;
+    case _TR_DK_LIST_STR: List_TrStr_free((List_TrStr*)p); return;
+    case _TR_DK_LIST_FNVAL: List_TrFnVal_free((List_TrFnVal*)p); return;
+    case _TR_DK_LIST_FLAT: {
+        _TrListHdr* l = (_TrListHdr*)p;
+        if (!_tr_coll_last_ref(&l->__rc)) return;
+        _tr_free(l->data); _tr_free(l); return; }
+    case _TR_DK_LIST_PTR: {
+        List_ptr* l = (List_ptr*)p;
+        if (!_tr_coll_last_ref(&l->__rc)) return;
+        if (d->e) for (size_t i = 0; i < l->len; i++) _tr_drop_val(l->data[i], d->e);
+        l->__rc = 0; List_ptr_free(l); return; }
+    case _TR_DK_DICT: {
+        Dict* m = (Dict*)p;
+        if (!_tr_coll_last_ref(&m->__rc)) return;
+        if (d->e) for (size_t i = 0; i < m->cap; i++) for (_DictNode* n = m->buckets[i]; n; n = n->next) { _tr_drop_val(n->value, d->e); n->value = NULL; }
+        m->__rc = 0; Dict_free(m); return; }
+    case _TR_DK_IDICT: {
+        TrIDict* m = (TrIDict*)p;
+        if (!_tr_coll_last_ref(&m->__rc)) return;
+        if (d->e) for (size_t i = 0; i < m->cap; i++) for (_TrIDictNode* n = m->buckets[i]; n; n = n->next) { _tr_drop_val(n->value, d->e); n->value = NULL; }
+        m->__rc = 0; _tr_idict_free(m); return; }
+    case _TR_DK_PSET: {
+        _TrPtrSet* s = (_TrPtrSet*)p;
+        if (!_tr_coll_last_ref(&s->__rc)) return;
+        if (d->e) for (size_t i = 0; i < s->cap; i++) for (_TrPSetNode* n = s->buckets[i]; n; n = n->next) _tr_drop_val(n->elem, d->e);
+        s->__rc = 0; _tr_pset_free(s); return; }
+    default: return;
+    }
+}
+
+/* ── OC-MIR Stage 3 (Milestone C): TrTypeInfo for builtin heap types ─────────
+ * Uniform dup/drop/trace descriptors for str, List, Dict, Set, Shared, and Weak
+ * (Box[T] erases to T and uses T's own TrTypeInfo). Preserves existing C-interop
+ * struct layouts intact so FFI and bootstrap code remain untouched. */
+static void* _tr_ti_strbox_dup(void* p) {
+    if (!p) return NULL;
+    return _tr_str_box(_tr_str_retain(*(TrStr*)p));
+}
+static void _tr_ti_strbox_drop(void* p) {
+    if (!p) return;
+    _tr_str_release(*(TrStr*)p);
+    _tr_free(p);
+}
+static void _tr_ti_list_flat_drop(void* p) {
+    if (!p) return;
+    _TrListHdr* l = (_TrListHdr*)p;
+    if (_tr_coll_last_ref(&l->__rc)) { _tr_free(l->data); _tr_free(l); }
+}
+static void _tr_ti_list_str_drop(void* p) { if (p) List_TrStr_free((List_TrStr*)p); }
+static void _tr_ti_list_fnval_drop(void* p) { if (p) List_TrFnVal_free((List_TrFnVal*)p); }
+static void _tr_ti_list_fnval_trace(void* p, _TrTraceVisit visit, void* ctx) {
+    if (!p || !visit) return;
+    List_TrFnVal* l = (List_TrFnVal*)p;
+    for (size_t i = 0; i < l->len; i++) {
+        if (l->data[i].env) {
+            TrClosureHdr* h = (TrClosureHdr*)l->data[i].env;
+            if (h->__ti) visit(ctx, l->data[i].env, (int)TR_TI_CLOSURE);
+        }
+    }
+}
+static void _tr_ti_list_ptr_drop(void* p) { if (p) List_ptr_free((List_ptr*)p); }
+static void _tr_ti_list_ptr_trace(void* p, _TrTraceVisit visit, void* ctx) {
+    if (!p || !visit) return;
+    List_ptr* l = (List_ptr*)p;
+    for (size_t i = 0; i < l->len; i++) if (l->data[i]) visit(ctx, l->data[i], 0);
+}
+static void _tr_ti_dict_drop(void* p) { if (p) Dict_free((Dict*)p); }
+static void _tr_ti_dict_trace(void* p, _TrTraceVisit visit, void* ctx) {
+    if (!p || !visit) return;
+    Dict* m = (Dict*)p;
+    for (size_t i = 0; i < m->cap; i++)
+        for (_DictNode* n = m->buckets[i]; n; n = n->next)
+            if (n->value) visit(ctx, n->value, 0);
+}
+static void _tr_ti_idict_drop(void* p) { if (p) _tr_idict_free((TrIDict*)p); }
+static void _tr_ti_idict_trace(void* p, _TrTraceVisit visit, void* ctx) {
+    if (!p || !visit) return;
+    TrIDict* m = (TrIDict*)p;
+    for (size_t i = 0; i < m->cap; i++)
+        for (_TrIDictNode* n = m->buckets[i]; n; n = n->next)
+            if (n->value) visit(ctx, n->value, 0);
+}
+static void _tr_ti_set_i64_drop(void* p) { if (p) Set_i64_free((Set_i64*)p); }
+static void _tr_ti_set_str_drop(void* p) { if (p) Set_str_free((Set_str*)p); }
+static void _tr_ti_set_ptr_drop(void* p) { if (p) Set_ptr_free((Set_ptr*)p); }
+static void _tr_ti_set_ptr_trace(void* p, _TrTraceVisit visit, void* ctx) {
+    if (!p || !visit) return;
+    Set_ptr* s = (Set_ptr*)p;
+    for (size_t i = 0; i < s->len; i++) if (s->data[i]) visit(ctx, s->data[i], 0);
+}
+static void _tr_ti_pset_drop(void* p) { if (p) _tr_pset_free((_TrPtrSet*)p); }
+static void _tr_ti_pset_trace(void* p, _TrTraceVisit visit, void* ctx) {
+    if (!p || !visit) return;
+    _TrPtrSet* s = (_TrPtrSet*)p;
+    for (size_t i = 0; i < s->cap; i++)
+        for (_TrPSetNode* n = s->buckets[i]; n; n = n->next)
+            if (n->elem) visit(ctx, n->elem, 0);
+}
+static void* _tr_ti_shared_dup(void* p) { return p ? (void*)_tr_shared_clone((_TrSharedBox*)p) : NULL; }
+static void  _tr_ti_shared_drop(void* p) { if (p) _tr_shared_drop((_TrSharedBox*)p); }
+static void* _tr_ti_weak_dup(void* p) { return p ? (void*)_tr_weak_clone((_TrWeakBox*)p) : NULL; }
+static void  _tr_ti_weak_drop(void* p) { if (p) _tr_weak_drop((_TrWeakBox*)p); }
+
+static const TrTypeInfo _trti_str        = { "str",          _tr_ti_strbox_dup, _tr_ti_strbox_drop,     NULL, NULL,                    TR_TI_BUILTIN,               (uint32_t)sizeof(TrStr) };
+static const TrTypeInfo _trti_list_flat  = { "List_flat",    _tr_coll_retain,   _tr_ti_list_flat_drop,  NULL, NULL,                    TR_TI_BUILTIN,               (uint32_t)sizeof(_TrListHdr) };
+static const TrTypeInfo _trti_list_str   = { "List_TrStr",   _tr_coll_retain,   _tr_ti_list_str_drop,   NULL, NULL,                    TR_TI_BUILTIN,               (uint32_t)sizeof(List_TrStr) };
+static const TrTypeInfo _trti_list_fnval = { "List_TrFnVal", _tr_coll_retain,   _tr_ti_list_fnval_drop, NULL, _tr_ti_list_fnval_trace, TR_TI_BUILTIN | TR_TI_CYCLIC, (uint32_t)sizeof(List_TrFnVal) };
+static const TrTypeInfo _trti_list_ptr   = { "List_ptr",     _tr_coll_retain,   _tr_ti_list_ptr_drop,   NULL, _tr_ti_list_ptr_trace,   TR_TI_BUILTIN | TR_TI_CYCLIC, (uint32_t)sizeof(List_ptr) };
+static const TrTypeInfo _trti_dict       = { "Dict",         _tr_coll_retain,   _tr_ti_dict_drop,       NULL, _tr_ti_dict_trace,       TR_TI_BUILTIN | TR_TI_CYCLIC, (uint32_t)sizeof(Dict) };
+static const TrTypeInfo _trti_idict      = { "TrIDict",      _tr_coll_retain,   _tr_ti_idict_drop,      NULL, _tr_ti_idict_trace,      TR_TI_BUILTIN | TR_TI_CYCLIC, (uint32_t)sizeof(TrIDict) };
+static const TrTypeInfo _trti_set_i64    = { "Set_i64",      _tr_coll_retain,   _tr_ti_set_i64_drop,    NULL, NULL,                    TR_TI_BUILTIN,               (uint32_t)sizeof(Set_i64) };
+static const TrTypeInfo _trti_set_str    = { "Set_str",      _tr_coll_retain,   _tr_ti_set_str_drop,    NULL, NULL,                    TR_TI_BUILTIN,               (uint32_t)sizeof(Set_str) };
+static const TrTypeInfo _trti_set_ptr    = { "Set_ptr",      _tr_coll_retain,   _tr_ti_set_ptr_drop,    NULL, _tr_ti_set_ptr_trace,    TR_TI_BUILTIN | TR_TI_CYCLIC, (uint32_t)sizeof(Set_ptr) };
+static const TrTypeInfo _trti_pset       = { "_TrPtrSet",    _tr_coll_retain,   _tr_ti_pset_drop,       NULL, _tr_ti_pset_trace,       TR_TI_BUILTIN | TR_TI_CYCLIC, (uint32_t)sizeof(_TrPtrSet) };
+static const TrTypeInfo _trti_shared     = { "Shared",       _tr_ti_shared_dup, _tr_ti_shared_drop,     NULL, NULL,                    TR_TI_BUILTIN | TR_TI_CYCLIC, (uint32_t)sizeof(_TrSharedBox) };
+static const TrTypeInfo _trti_weak       = { "Weak",         _tr_ti_weak_dup,   _tr_ti_weak_drop,       NULL, NULL,                    TR_TI_BUILTIN,               (uint32_t)sizeof(_TrWeakBox) };
+
+static inline const TrTypeInfo* _tr_ti_for_drop_desc(const _TrDropDesc* d) {
+    if (!d) return NULL;
+    switch (d->k) {
+    case _TR_DK_STRBOX:     return &_trti_str;
+    case _TR_DK_LIST_FLAT:  return &_trti_list_flat;
+    case _TR_DK_LIST_STR:   return &_trti_list_str;
+    case _TR_DK_LIST_FNVAL: return &_trti_list_fnval;
+    case _TR_DK_LIST_PTR:   return &_trti_list_ptr;
+    case _TR_DK_DICT:       return &_trti_dict;
+    case _TR_DK_IDICT:      return &_trti_idict;
+    case _TR_DK_PSET:       return &_trti_pset;
+    case _TR_DK_SHARED:     return &_trti_shared;
+    case _TR_DK_WEAK:       return &_trti_weak;
+    default:                return NULL;
+    }
+}
+
 typedef char* (*_TrElemFmt)(const void* elem);
 
 static char* _tr_sb_init(size_t* cap) { *cap = 64; char* b = (char*)_tr_checked_alloc(*cap); b[0] = '\0'; return b; }
@@ -9340,11 +12027,34 @@ static char* _tr_sb_append(char* buf, size_t* len, size_t* cap, const char* s) {
         while (*len + sl + 1 > *cap) *cap *= 2;
         char* nb = (char*)_tr_checked_alloc(*cap);
         memcpy(nb, buf, *len + 1);
+        _tr_free(buf);
         buf = nb;
     }
     memcpy(buf + *len, s, sl);
     *len += sl;
     buf[*len] = '\0';
+    return buf;
+}
+static char* _tr_fmt_i64(const void* p); static char* _tr_fmt_i32(const void* p); static char* _tr_fmt_i16(const void* p);
+static char* _tr_fmt_i8(const void* p); static char* _tr_fmt_u8(const void* p); static char* _tr_fmt_u16(const void* p);
+static char* _tr_fmt_u32(const void* p); static char* _tr_fmt_u64(const void* p); static char* _tr_fmt_f64(const void* p);
+static char* _tr_fmt_bool(const void* p); static char* _tr_fmt_char(const void* p); static char* _tr_fmt_str(const void* p);
+static char* _tr_fmt_str_box(const void* p); static char* _tr_fmt_str_raw(const void* p);
+/* True for the runtime's own element formatters, which always return a fresh heap string the
+   caller must free (user-class / nested formatters may return literals or borrowed text). */
+/* 0 = not owned (literal / borrowed: bool, nested collections, user classes); 1 = TAURARO_ALLOC'd
+   (ints, floats); 2 = _tr_checked_alloc'd (char, str forms). The count differs only for MEMCOUNT. */
+static int _tr_fmt_owns_result(_TrElemFmt f) {
+    if (f == _tr_fmt_i64 || f == _tr_fmt_i32 || f == _tr_fmt_i16 || f == _tr_fmt_i8 || f == _tr_fmt_u8 ||
+        f == _tr_fmt_u16 || f == _tr_fmt_u32 || f == _tr_fmt_u64 || f == _tr_fmt_f64) return 1;
+    if (f == _tr_fmt_char || f == _tr_fmt_str || f == _tr_fmt_str_box || f == _tr_fmt_str_raw) return 2;
+    return 0;
+}
+static char* _tr_sb_append_fmt(char* buf, size_t* len, size_t* cap, _TrElemFmt f, const void* ep) {
+    char* t = f(ep);
+    buf = _tr_sb_append(buf, len, cap, t);
+    int own = _tr_fmt_owns_result(f);
+    if (own == 1) TAURARO_FREE(t); else if (own == 2) _tr_free(t);
     return buf;
 }
 static char* _tr_collection_to_str(const void* data, size_t len, size_t elem_size, _TrElemFmt fmt, const char* open, const char* close, const char* sep) {
@@ -9354,7 +12064,7 @@ static char* _tr_collection_to_str(const void* data, size_t len, size_t elem_siz
     for (size_t i = 0; i < len; i++) {
         if (i > 0) buf = _tr_sb_append(buf, &blen, &cap, sep);
         const char* ep = (const char*)data + i * elem_size;
-        buf = _tr_sb_append(buf, &blen, &cap, fmt(ep));
+        buf = _tr_sb_append_fmt(buf, &blen, &cap, fmt, ep);
     }
     buf = _tr_sb_append(buf, &blen, &cap, close);
     return buf;
@@ -9368,9 +12078,9 @@ static char* _tr_dict_to_str(const void* kdata, const void* vdata, size_t len, s
         if (i > 0) buf = _tr_sb_append(buf, &blen, &cap, ", ");
         const char* kp = (const char*)kdata + i * sizeof(TrStr);
         const char* vp = (const char*)vdata + i * vsize;
-        buf = _tr_sb_append(buf, &blen, &cap, kfmt(kp));
+        buf = _tr_sb_append_fmt(buf, &blen, &cap, kfmt, kp);
         buf = _tr_sb_append(buf, &blen, &cap, ": ");
-        buf = _tr_sb_append(buf, &blen, &cap, vfmt(vp));
+        buf = _tr_sb_append_fmt(buf, &blen, &cap, vfmt, vp);
     }
     buf = _tr_sb_append(buf, &blen, &cap, "}");
     return buf;
@@ -9385,9 +12095,9 @@ static char* _tr_dict_to_str_ks(const void* kdata, const void* vdata, size_t len
         if (i > 0) buf = _tr_sb_append(buf, &blen, &cap, ", ");
         const char* kp = (const char*)kdata + i * ksize;
         const char* vp = (const char*)vdata + i * vsize;
-        buf = _tr_sb_append(buf, &blen, &cap, kfmt(kp));
+        buf = _tr_sb_append_fmt(buf, &blen, &cap, kfmt, kp);
         buf = _tr_sb_append(buf, &blen, &cap, ": ");
-        buf = _tr_sb_append(buf, &blen, &cap, vfmt(vp));
+        buf = _tr_sb_append_fmt(buf, &blen, &cap, vfmt, vp);
     }
     buf = _tr_sb_append(buf, &blen, &cap, "}");
     return buf;
@@ -10159,6 +12869,7 @@ _TR_XLINK void _tr_prof_cpu_start(long long interval_us) {
     DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(),
                      &_tr_prof_target_thread, 0, FALSE, DUPLICATE_SAME_ACCESS);
     _tr_prof_running = 1;
+    _TR_MT_ON();   /* the sampler is a second thread: switch refcounting to atomic before it starts */
     _tr_prof_sampler_thread = CreateThread(NULL, 0, _tr_prof_sampler_fn, NULL, 0, NULL);
 }
 _TR_XLINK void _tr_prof_cpu_stop(void) {
@@ -10216,7 +12927,7 @@ _TR_XLINK void _tr_prof_cpu_stop(void) {
 }
 static char* _tr_prof_symbolize(void* pc) {
     Dl_info info;
-    if (dladdr(pc, &info) && info.dli_sname) return _tr_strdup(info.dli_sname);
+    if (dladdr(pc, &info) && info.dli_sname) return _tr_strdup((char*)info.dli_sname);
     return NULL;
 }
 #endif

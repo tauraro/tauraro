@@ -1,0 +1,6 @@
+# EXPECT: [G-1]
+# No type in the program has a method 'frobnicate', so no call of pr could compile.
+def pr[T](v: T) -> int:
+    return v.frobnicate()
+def main():
+    print(1)

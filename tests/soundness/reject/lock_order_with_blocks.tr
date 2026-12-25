@@ -1,0 +1,17 @@
+# EXPECT: [T-9]
+# G-12: nested `with m.lock()` blocks in opposite orders in two spawned functions.
+mut ma = Mutex[int].init(0)
+mut mb = Mutex[int].init(0)
+def w1() -> void:
+    with ma.lock() as a:
+        with mb.lock() as b:
+            print("w1")
+def w2() -> void:
+    with mb.lock() as b:
+        with ma.lock() as a:
+            print("w2")
+async def main():
+    task_group:
+        spawn w1()
+        spawn w2()
+    print("done")

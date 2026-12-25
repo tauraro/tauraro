@@ -6,6 +6,10 @@
 #              `# EXPECT: [CODE]` header naming the diagnostic that must fire. The
 #              runner asserts the compile fails AND that exact code is emitted, so
 #              a safety check silently regressing to non-fatal is caught.
+#              A syntax error has no rule code: write `# EXPECT: parse-error` instead
+#              (the compile must fail with an `error` that is not a late [C-1]/[ICE]).
+#              Optional `# EXPECT-TEXT: <text>` lines pin wording: each text must also
+#              appear in the diagnostics (`# EXPECT-NO-TEXT: <text>`: must not appear).
 #   accept/  - safe programs that MUST compile under --strict, build, and run
 #              (exit 0). Guards the "safe patterns keep working" half of the claim.
 #
@@ -65,14 +69,36 @@ echo "== REJECT corpus (must fail under --strict with the expected code) =="
 for src in tests/soundness/reject/*.tr; do
     [ -f "$src" ] || continue
     name="$(basename "$src" .tr)"
-    want="$(grep -oE '\[[A-Z]-[0-9]+\]' "$src" | head -1)"
+    want="$(grep -oE '\[[A-Z]+-[0-9]+\]' "$src" | head -1)"
+    # `# EXPECT: parse-error`: a syntax error (they carry no rule code) - must fail with an
+    # `error:` diagnostic that is not a late [C-1]/[ICE]
+    if [ -z "$want" ] && grep -q '^# EXPECT: parse-error' "$src"; then
+        out="$("$TAURAROC" "$src" --strict --check 2>&1)"; rc=$?
+        if [ "$rc" -ne 0 ] && echo "$out" | grep -q '^error' && ! echo "$out" | grep -qE '\[C-1\]|\[ICE\]'; then
+            echo "PASS  $name (parse error)"; rej_pass=$((rej_pass+1))
+        else
+            echo "FAIL  $name (expected a parse error)"; rej_fail=$((rej_fail+1))
+        fi
+        continue
+    fi
     if [ -z "$want" ]; then echo "FAIL  $name (missing '# EXPECT: [CODE]' header)"; rej_fail=$((rej_fail+1)); continue; fi
     out="$("$TAURAROC" "$src" --strict --check 2>&1)"; rc=$?
     if [ "$rc" -eq 0 ]; then echo "FAIL  $name (compiled clean; expected $want)"; rej_fail=$((rej_fail+1)); continue; fi
     case "$out" in
-        *"$want"*) echo "PASS  $name ($want)"; rej_pass=$((rej_pass+1)) ;;
-        *)         echo "FAIL  $name (failed, but not with $want)"; rej_fail=$((rej_fail+1)) ;;
+        *"$want"*) ;;
+        *)         echo "FAIL  $name (failed, but not with $want)"; rej_fail=$((rej_fail+1)); continue ;;
     esac
+    # optional `# EXPECT-TEXT: <text>` lines: each text must appear in the diagnostics too
+    # (pins diagnostic wording, e.g. the line a move error cites)
+    txt_bad=""
+    while IFS= read -r t; do
+        case "$out" in *"$t"*) ;; *) txt_bad="$t" ;; esac
+    done < <(sed -n 's/^# EXPECT-TEXT: //p' "$src")
+    while IFS= read -r t; do
+        case "$out" in *"$t"*) txt_bad="(unwanted) $t" ;; esac
+    done < <(sed -n 's/^# EXPECT-NO-TEXT: //p' "$src")
+    if [ -n "$txt_bad" ]; then echo "FAIL  $name ($want fired, but the text check failed: $txt_bad)"; rej_fail=$((rej_fail+1)); continue; fi
+    echo "PASS  $name ($want)"; rej_pass=$((rej_pass+1))
 done
 
 # Build one accept source into build/<exe> with the given extra tauraroc flag and
@@ -124,6 +150,27 @@ for src in tests/soundness/accept/*.tr; do
         echo "      pure-arc: $(echo "$out_ne" | tr '\n' '|')"
         acc_fail=$((acc_fail+1))
     fi
+done
+rm -rf build
+
+echo
+echo "== ORACLE corpus (default-mode emitted C must contain each ORACLE-GREP pattern) =="
+# tests/soundness/oracle/*.tr: each `# ORACLE-GREP: <ERE>` line must match the C that a
+# DEFAULT-mode (no --strict) compile emits — e.g. roadmap 0.1: a `ref` field store
+# retains. The program must then also build and run cleanly (sanitized when ASAN=1).
+for src in tests/soundness/oracle/*.tr; do
+    [ -f "$src" ] || continue
+    name="$(basename "$src" .tr)"
+    rm -rf build
+    if ! "$TAURAROC" "$src" --emit c >/dev/null 2>&1; then echo "FAIL  $name (oracle emit)"; acc_fail=$((acc_fail+1)); continue; fi
+    miss=""
+    while IFS= read -r pat; do
+        cat build/*.c build/*.h 2>/dev/null | grep -Eq -- "$pat" || miss="$miss [$pat]"
+    done < <(sed -n 's/^# ORACLE-GREP: //p' "$src")
+    if [ -n "$miss" ]; then echo "FAIL  $name (emitted C lacks:$miss)"; acc_fail=$((acc_fail+1)); continue; fi
+    out_o="$(build_and_run "$src" "build/${name}_or.exe" "" "$SAN")"; rc_o=$?
+    if [ "$rc_o" -ne 0 ]; then echo "FAIL  $name (oracle build/run exit $rc_o)"; acc_fail=$((acc_fail+1)); continue; fi
+    echo "PASS  $name (oracle)"; acc_pass=$((acc_pass+1))
 done
 rm -rf build
 

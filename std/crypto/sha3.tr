@@ -23,7 +23,9 @@ def _sha3_n(bits: int, data: str) -> str:
     mut n = bits / 8
     mut p = _cn_alloc(n)
     mut dp = data as Pointer[char]
-    trc_sha3(bits, dp, data.len(), p)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_sha3(bits, dp, data.len(), p)
     return _cn_take(p, n)
 
 def _shake_n(bits: int, data: str, outlen: int) -> str:
@@ -31,7 +33,9 @@ def _shake_n(bits: int, data: str, outlen: int) -> str:
     if n < 0: n = 0
     mut p = _cn_alloc(n)
     mut dp = data as Pointer[char]
-    trc_shake(bits, dp, data.len(), p, n)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_shake(bits, dp, data.len(), p, n)
     return _cn_take(p, n)
 
 pub class Sha3:
@@ -80,7 +84,9 @@ extend Sha3Stream:
         mut s = Sha3Stream()
         s.kind = kind
         s._st = _cn_alloc(trc_keccak_state_size())
-        trc_keccak_begin(s._st, kind)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_keccak_begin(s._st, kind)
         s._live = true
         return s
 
@@ -97,13 +103,17 @@ extend Sha3Stream:
     pub def update(self, data: str) throws str:
         if not self._live: raise("Sha3Stream: already disposed")
         mut dp = data as Pointer[char]
-        if trc_keccak_update(self._st, dp, data.len()) != 0:
-            raise("Sha3Stream: cannot absorb after squeezing")
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_keccak_update(self._st, dp, data.len()) != 0:
+                raise("Sha3Stream: cannot absorb after squeezing")
 
     # The next n output bytes (SHAKE), continuing the same stream.
     pub def squeeze(self, n: int) -> str:
         mut p = _cn_alloc(n)
-        if self._live: trc_keccak_squeeze(self._st, p, n)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if self._live: trc_keccak_squeeze(self._st, p, n)
         return _cn_take(p, n)
 
     # The SHA-3 digest; disposes the stream.

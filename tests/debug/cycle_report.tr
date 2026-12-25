@@ -1,0 +1,32 @@
+# --debug exit report (roadmap 1.5): a two-node strong cycle is reported (the Stage 6 cycle
+# collector then reclaims it at exit, running each __del__ once); a plain chain is destroyed normally; an object still held by a global at
+# exit is live, not a cycle, and is not reported. Checked by scripts/debug_runtime_check.sh.
+class Node:
+    pub name: str
+    pub next: Option[Node]
+extend Node:
+    pub def __del__(self):
+        print("del " + self.name)
+
+mut root: Node = Node()
+
+def make_cycle():
+    mut a = Node()
+    mut b = Node()
+    a.name = "a"
+    b.name = "b"
+    a.next = Some(b)
+    b.next = Some(a)
+
+def make_chain():
+    mut c = Node()
+    c.name = "c"
+    mut d = Node()
+    d.name = "d"
+    c.next = Some(d)
+
+def main():
+    root.name = "root"
+    make_cycle()
+    make_chain()
+    print("end")

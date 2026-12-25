@@ -25,7 +25,10 @@ extend Dns:
         mut digit = 0
         mut i     = 0
         while True:
-            mut c = p.offset(i).read() as int
+            mut c: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = p.offset(i).read() as int
             if c == 0: break
             if c == 46:
                 if digit == 0: return false

@@ -1,0 +1,8 @@
+# EXPECT: [E-1]
+# Nightly-fuzz-found: an unknown static name on a user enum (was a late C-1 error).
+enum Lv:
+    A
+    B
+
+def main():
+    print(Lv.Bname())

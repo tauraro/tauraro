@@ -31,7 +31,7 @@ def _ntp_ms(s: str, i: int) -> int:
     mut frac = _n32(s, i + 4)
     return (secs - NTP_UNIX_DELTA) * 1000 + (frac * 1000) / 4294967296
 
-def _put_ntp(sb: StringBuilder, ms: int):
+def _put_ntp(sb: ref StringBuilder, ms: int):
     mut secs = ms / 1000 + NTP_UNIX_DELTA
     mut frac = ((ms % 1000) * 4294967296) / 1000
     sb.append_char((secs >> 24) & 255)
@@ -132,6 +132,6 @@ extend Ntp:
             i = i + 1
         return best
 
-def _ntp_send(u: UdpEndpoint, pkt: str, server: str, port: int) throws str -> bool:
+def _ntp_send(u: ref UdpEndpoint, pkt: str, server: str, port: int) throws str -> bool:
     u.send_to(pkt, server, port)?
     return true

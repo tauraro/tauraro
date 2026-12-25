@@ -52,23 +52,38 @@ pub class TiffInfo:
     pub photometric: int
     pub compression: int
 
-def _tf_err(h: Pointer[char]) -> str:
+# A decode handle from _tf_open is non-null with trc_tiff_ok(h) == 1 and is freed exactly
+# once by its user (trc_tiff_free).
+
+# The decoder's error text (trc_tiff_error writes at most 200 bytes and returns how many).
+# SAFETY contract: `h` is a live (possibly failed) decode handle.
+unsafe def _tf_err(h: Pointer[char]) -> str:
     mut out = _tr_c_malloc(201)
     mut n = trc_tiff_error(h, out, 200)
-    unsafe: out.offset(n).write('\0')
+    out.offset(n).write('\0')
     return _tr_str_wrap_len(out, n)
 
-def _tf_open(data: str, len_: int, page: int) throws str -> Pointer[char]:
-    mut dp = data as Pointer[char]
-    mut h = trc_tiff_decode(dp, len_, page)
-    if (h as usize) == (0 as usize): raise("TIFF: out of memory")
-    if trc_tiff_ok(h) != 1:
-        mut e = _tf_err(h)
-        trc_tiff_free(h)
-        raise(e)
-    return h
+# min(len_, data.len()): the decoder never reads past the string.
+def _tf_len(data: str, len_: int) -> int:
+    if len_ < 0 or len_ > data.len(): return data.len()
+    return len_
 
-def _tf_image(h: Pointer[char]) -> Image:
+def _tf_open(data: str, len_: int, page: int) throws str -> Pointer[char]:
+    mut n = _tf_len(data, len_)
+    unsafe:
+        # SAFETY: the decoder reads n <= data.len() bytes of the live `data`; a failed handle is
+        # freed (after its error text is copied) before raising, so only a good handle escapes.
+        mut h = trc_tiff_decode(data as Pointer[char], n, page)
+        if (h as usize) == (0 as usize): raise("TIFF: out of memory")
+        if trc_tiff_ok(h) != 1:
+            mut e = _tf_err(h)
+            trc_tiff_free(h)
+            raise(e)
+        return h
+
+# The decoded page as an Image.
+# SAFETY contract: `h` is a good decode handle from _tf_open (not yet freed).
+unsafe def _tf_image(h: Pointer[char]) -> Image:
     mut img = _im_alloc(trc_tiff_w(h), trc_tiff_h(h))
     trc_tiff_copy(h, img.pixels.data)
     return img
@@ -76,9 +91,11 @@ def _tf_image(h: Pointer[char]) -> Image:
 # Page `page` (0-based), raising with the reason on failure.
 pub def decode_tiff_page(data: str, len_: int, page: int) throws str -> Image:
     mut h = _tf_open(data, len_, page)?
-    mut img = _tf_image(h)
-    trc_tiff_free(h)
-    return img
+    unsafe:
+        # SAFETY: `h` is a good handle from _tf_open, copied out, then freed once.
+        mut img = _tf_image(h)
+        trc_tiff_free(h)
+        return img
 
 # First page; width == -1 on malformed or unsupported input.
 pub def decode_tiff(data: str, len_: int) -> Image:
@@ -91,24 +108,29 @@ pub def decode_tiff_checked(data: str, len_: int) throws str -> Image:
 
 # Number of pages (image file directories); 0 when the file is not a readable TIFF.
 pub def tiff_page_count(data: str, len_: int) -> int:
-    mut dp = data as Pointer[char]
-    mut h = trc_tiff_decode(dp, len_, 0)
-    if (h as usize) == (0 as usize): return 0
-    mut n = trc_tiff_npages(h)
-    trc_tiff_free(h)
-    return n
+    mut len2 = _tf_len(data, len_)
+    unsafe:
+        # SAFETY: the decoder reads len2 <= data.len() bytes; `h` is queried only when non-null
+        # and freed once.
+        mut h = trc_tiff_decode(data as Pointer[char], len2, 0)
+        if (h as usize) == (0 as usize): return 0
+        mut n = trc_tiff_npages(h)
+        trc_tiff_free(h)
+        return n
 
 pub def tiff_info(data: str, len_: int, page: int) throws str -> TiffInfo:
     mut h = _tf_open(data, len_, page)?
     mut i = TiffInfo()
-    i.width = trc_tiff_w(h)
-    i.height = trc_tiff_h(h)
-    i.pages = trc_tiff_npages(h)
-    i.bits_per_sample = trc_tiff_info(h, 0)
-    i.samples_per_pixel = trc_tiff_info(h, 1)
-    i.photometric = trc_tiff_info(h, 2)
-    i.compression = trc_tiff_info(h, 3)
-    trc_tiff_free(h)
+    unsafe:
+        # SAFETY: `h` is a good handle from _tf_open, only queried, then freed once.
+        i.width = trc_tiff_w(h)
+        i.height = trc_tiff_h(h)
+        i.pages = trc_tiff_npages(h)
+        i.bits_per_sample = trc_tiff_info(h, 0)
+        i.samples_per_pixel = trc_tiff_info(h, 1)
+        i.photometric = trc_tiff_info(h, 2)
+        i.compression = trc_tiff_info(h, 3)
+        trc_tiff_free(h)
     return i
 
 # Multi-page writer. compression: TIFF_NONE or TIFF_LZW.
@@ -126,7 +148,11 @@ extend TiffEncoder:
     pub def add_page(self, img: Image, compression: int) throws str -> bool:
         if (self._h as usize) == (0 as usize): raise("TIFF: encoder already finished")
         if compression != 1 and compression != 5: raise("TIFF: compression must be TIFF_NONE or TIFF_LZW")
-        if trc_tiff_enc_add(self._h, img.pixels.data, img.width, img.height, compression) != 0: raise("TIFF: encoding failed")
+        if img.width <= 0 or img.height <= 0 or img.pixels.len < img.width * img.height * 4: raise("TIFF: page pixel buffer is too short")
+        unsafe:
+            # SAFETY: `_h` is this encoder's live handle (non-null; finish() nulls it) and the page
+            # holds width*height RGBA bytes (checked above).
+            if trc_tiff_enc_add(self._h, img.pixels.data, img.width, img.height, compression) != 0: raise("TIFF: encoding failed")
         self.pages = self.pages + 1
         return true
 
@@ -134,15 +160,19 @@ extend TiffEncoder:
         if (self._h as usize) == (0 as usize): return ("", 0)
         mut lenbox = [0]
         mut lp = lenbox as Pointer[int]
-        mut p = trc_tiff_enc_finish(self._h, lp)
-        self._h = 0 as Pointer[char]
-        if (p as usize) == (0 as usize): return ("", 0)
-        mut n = lenbox[0]
-        mut out = _tr_c_malloc(n + 1)
-        _tr_c_memcpy(out, p, n)
-        unsafe: out.offset(n).write('\0')
-        trc_tiff_buf_free(p)
-        return (_tr_str_wrap_len(out, n), n)
+        unsafe:
+            # SAFETY: `_h` is live (checked above) and consumed by trc_tiff_enc_finish, so it is
+            # nulled right after; `lp` points at lenbox[0]; the returned buffer holds lenbox[0]
+            # bytes, is copied into an n+1-byte block (NUL at out[n]) and freed once.
+            mut p = trc_tiff_enc_finish(self._h, lp)
+            self._h = 0 as Pointer[char]
+            if (p as usize) == (0 as usize): return ("", 0)
+            mut n = lenbox[0]
+            mut out = _tr_c_malloc(n + 1)
+            _tr_c_memcpy(out, p, n)
+            out.offset(n).write('\0')
+            trc_tiff_buf_free(p)
+            return (_tr_str_wrap_len(out, n), n)
 
 # One page. Returns (bytes, length); length 0 on failure.
 pub def encode_tiff(img: Image, compression: int) -> (str, int):

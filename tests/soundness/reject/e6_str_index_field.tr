@@ -1,0 +1,5 @@
+# EXPECT: [E-6]
+# Nightly fuzz: reading a field of a str (here an indexed str) reached the C compiler as [C-1].
+def main():
+    mut vs = "s"
+    print(vs[0].name)

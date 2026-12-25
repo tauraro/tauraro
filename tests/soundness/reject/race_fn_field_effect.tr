@@ -1,0 +1,23 @@
+# EXPECT: [T-8]
+# Roadmap 3.2: a call through a `def` field resolves to the functions ever stored in that field
+# (here through `Job.init`'s parameter): `bump` writes the unsynchronised global `counter`.
+mut counter = 0
+def bump() -> void:
+    counter = counter + 1
+def quiet() -> void:
+    pass
+class Job implements Sendable, UnsafeSendable:
+    pub cb: def() -> void
+extend Job:
+    pub def init(f: def() -> void) -> Job:
+        mut j = Job()
+        j.cb = f
+        return j
+def worker(j: Job) -> void:
+    j.cb()
+async def main():
+    mut a = Job.init(quiet)
+    mut b = Job.init(bump)
+    task_group:
+        spawn worker(a)
+    print(counter)

@@ -14,42 +14,45 @@ extern "C":
     def _tr_checked_alloc(size: int) -> Pointer[char]
 
 # -- Raw helpers (used internally by std.core.*) ---------------------------
+#
+# Every helper below is an `unsafe def`: it hands a raw pointer straight to libc, so the CALLER
+# upholds libc's contract (a live block from this allocator, `n` bytes in bounds of both blocks,
+# no use after free) and calls it from `unsafe:` with its own `# SAFETY:` note ([U-3]).
 
-pub def raw_alloc(size: int) -> Pointer[char]:
+pub unsafe def raw_alloc(size: int) -> Pointer[char]:
     return _tr_checked_alloc(size)
 
-pub def raw_realloc(ptr: Pointer[char], size: int) -> Pointer[char]:
+pub unsafe def raw_realloc(ptr: Pointer[char], size: int) -> Pointer[char]:
     return _tr_c_realloc(ptr, size)
 
-pub def raw_free(ptr: Pointer[char]):
+pub unsafe def raw_free(ptr: Pointer[char]):
     _tr_c_free(ptr)
 
-pub def raw_copy(dst: Pointer[char], src: Pointer[char], n: int):
+pub unsafe def raw_copy(dst: Pointer[char], src: Pointer[char], n: int):
     _tr_c_memcpy(dst, src, n)
 
-pub def raw_zero(ptr: Pointer[char], n: int):
+pub unsafe def raw_zero(ptr: Pointer[char], n: int):
     _tr_c_memset(ptr, 0, n)
 
-pub def raw_move(dst: Pointer[char], src: Pointer[char], n: int):
+pub unsafe def raw_move(dst: Pointer[char], src: Pointer[char], n: int):
     _tr_c_memmove(dst, src, n)
 
 # -- Generic allocators (used by src/*.tr: alloc[T], dealloc[T], etc.) ----
+# The compiler intercepts these calls (they are `unsafe:`-only builtins, [U-1]); the bodies are
+# the library fallback and carry the same contract as the raw helpers above.
 
-pub def alloc[T](n_elems: int) -> Pointer[T]:
-    unsafe:
-        sz = sizeof(T)
-        mut ptr = _tr_c_calloc(n_elems, sz) as Pointer[T]
-        return ptr
+pub unsafe def alloc[T](n_elems: int) -> Pointer[T]:
+    sz = sizeof(T)
+    mut ptr = _tr_c_calloc(n_elems, sz) as Pointer[T]
+    return ptr
 
-pub def dealloc[T](ptr: Pointer[T]):
+pub unsafe def dealloc[T](ptr: Pointer[T]):
     _tr_c_free(ptr as Pointer[char])
 
-pub def resize[T](ptr: Pointer[T], new_count: int) -> Pointer[T]:
-    unsafe:
-        sz = sizeof(T)
-        return _tr_c_realloc(ptr as Pointer[char], new_count * sz) as Pointer[T]
+pub unsafe def resize[T](ptr: Pointer[T], new_count: int) -> Pointer[T]:
+    sz = sizeof(T)
+    return _tr_c_realloc(ptr as Pointer[char], new_count * sz) as Pointer[T]
 
-pub def copy[T](dst: Pointer[T], src: Pointer[T], n_elems: int):
-    unsafe:
-        sz = sizeof(T)
-        _tr_c_memcpy(dst as Pointer[char], src as Pointer[char], n_elems * sz)
+pub unsafe def copy[T](dst: Pointer[T], src: Pointer[T], n_elems: int):
+    sz = sizeof(T)
+    _tr_c_memcpy(dst as Pointer[char], src as Pointer[char], n_elems * sz)

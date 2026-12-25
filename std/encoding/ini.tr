@@ -141,7 +141,9 @@ extend IniParser:
 
     pub def cur(self) -> int:
         if self.pos >= self.len: return 0
-        return (self.src as Pointer[char]).offset(self.pos).read() as int
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            return (self.src as Pointer[char]).offset(self.pos).read() as int
 
     pub def advance(self):
         self.pos = self.pos + 1
@@ -214,7 +216,7 @@ extend IniParser:
 
     # Parse a "key = value" or "key: value" line (already stripped of its
     # trailing newline) and, if valid, set it on `doc`/`section`.
-    pub def parse_kv_line(self, doc: IniDoc, section: str, line: str):
+    pub def parse_kv_line(self, doc: mut ref IniDoc, section: str, line: str):
         mut n = _tr_strlen(line)
         if n == 0: return
         mut p = line as Pointer[char]
@@ -223,7 +225,10 @@ extend IniParser:
         mut sep = -1
         mut in_quote = 0   # 0 = not in quote, else holds the quote char
         while i < n:
-            mut c = p.offset(i).read() as int
+            mut c: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = p.offset(i).read() as int
             if in_quote != 0:
                 if c == in_quote: in_quote = 0
             else:
@@ -252,12 +257,18 @@ pub def _ini_trim(s: str) -> str:
     mut p = s as Pointer[char]
     mut start = 0
     while start < n:
-        mut c = p.offset(start).read() as int
+        mut c: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            c = p.offset(start).read() as int
         if c == 32 or c == 9 or c == 13: start = start + 1
         else: break
     mut end = n
     while end > start:
-        mut c = p.offset(end - 1).read() as int
+        mut c: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            c = p.offset(end - 1).read() as int
         if c == 32 or c == 9 or c == 13: end = end - 1
         else: break
     if start == 0 and end == n: return s
@@ -274,7 +285,10 @@ pub def _ini_parse_value(rest: str) -> str:
     mut n = _tr_strlen(trimmed)
     if n == 0: return ""
     mut p = trimmed as Pointer[char]
-    mut first = p.offset(0).read() as int
+    mut first: int = 0
+    unsafe:
+        # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+        first = p.offset(0).read() as int
     if (first == 34 or first == 39) and n >= 2:
         # Fully-quoted value: find the matching closing quote, take
         # everything between as the literal value (ignore anything after —
@@ -282,7 +296,10 @@ pub def _ini_parse_value(rest: str) -> str:
         mut close = -1
         mut i = 1
         while i < n:
-            mut c = p.offset(i).read() as int
+            mut c: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = p.offset(i).read() as int
             if c == first:
                 close = i
                 break
@@ -298,7 +315,10 @@ pub def _ini_parse_value(rest: str) -> str:
     mut i = 0
     mut cut = n
     while i < n:
-        mut c = p.offset(i).read() as int
+        mut c: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            c = p.offset(i).read() as int
         if c == 59 or c == 35:
             cut = i
             break
@@ -316,25 +336,37 @@ pub def _ini_needs_quote(s: str) -> bool:
     mut n = _tr_strlen(s)
     if n == 0: return false
     mut p = s as Pointer[char]
-    mut first = p.offset(0).read() as int
-    mut last = p.offset(n - 1).read() as int
+    mut first: int = 0
+    unsafe:
+        # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+        first = p.offset(0).read() as int
+    mut last: int = 0
+    unsafe:
+        # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+        last = p.offset(n - 1).read() as int
     if first == 32 or first == 9: return true
     if last == 32 or last == 9: return true
     mut i = 0
     while i < n:
-        mut c = p.offset(i).read() as int
+        mut c: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            c = p.offset(i).read() as int
         if c == 59 or c == 35 or c == 10 or c == 13: return true
         i = i + 1
     return false
 
-pub def _ini_write_value(s: str, sb: StringBuilder):
+pub def _ini_write_value(s: str, sb: mut ref StringBuilder):
     if _ini_needs_quote(s):
         sb.append("\"")
         mut n = _tr_strlen(s)
         mut p = s as Pointer[char]
         mut i = 0
         while i < n:
-            mut c = p.offset(i).read() as int
+            mut c: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = p.offset(i).read() as int
             if c == 34: sb.append("\\\"")
             else: sb.append_char(c)
             i = i + 1

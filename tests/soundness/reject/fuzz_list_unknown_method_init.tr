@@ -1,0 +1,5 @@
+# EXPECT: [E-6]
+# An unknown method on `mut xs = List[int].init()` (no recorded certain family) reached C ([C-1]).
+def main():
+    mut xs = List[int].init()
+    xs.extend_zz(xs)

@@ -171,7 +171,7 @@ def _cf_cmp(a: str, b: str) -> int:
     if a.len() > b.len(): return 1
     return 0
 
-def _cf_contains(xs: List[str], s: str) -> bool:
+def _cf_contains(xs: ref List[str], s: str) -> bool:
     mut i = 0
     while i < len(xs):
         if xs[i] == s: return true
@@ -220,7 +220,7 @@ def _cf_bool_val(s: str) -> int:
     if l == "false" or l == "no" or l == "off" or l == "0": return 0
     return -1
 
-def _cf_json_escape(s: str, sb: StringBuilder):
+def _cf_json_escape(s: str, sb: mut ref StringBuilder):
     mut i = 0
     while i < s.len():
         mut c = _cf_byte(s, i)
@@ -369,14 +369,6 @@ extend Config:
         return -1
 
     def _put(self, key: str, value: str, items: List[str], is_list: bool, kind: int, layer: int, source: str):
-        mut e = ConfigEntry()
-        e.key = key
-        e.value = value
-        e.items = items
-        e.is_list = is_list
-        e.kind = kind
-        e.layer = layer
-        e.source = source
         mut i = self._slot(key, layer)
         if i >= 0:
             self.entries[i].value = value
@@ -385,6 +377,14 @@ extend Config:
             self.entries[i].kind = kind
             self.entries[i].source = source
             return
+        mut e = ConfigEntry()
+        e.key = key
+        e.value = value
+        e.items = items
+        e.is_list = is_list
+        e.kind = kind
+        e.layer = layer
+        e.source = source
         self.entries.append(e)
 
     # Set a scalar on any layer with an explicit source label.
@@ -507,7 +507,7 @@ extend Config:
 
     # ── interpolation ──
 
-    def _interp(self, text: str, stack: List[str]) throws str -> str:
+    def _interp(self, text: str, stack: ref List[str]) throws str -> str:
         if not text.contains("$"): return text
         mut sb = StringBuilder.init(text.len() + 16)
         mut i = 0
@@ -875,7 +875,7 @@ extend Config:
             return "false"
         return v.s_val
 
-    def _json_text(doc: JsonDoc, idx: int) -> str:
+    def _json_text(doc: ref JsonDoc, idx: int) -> str:
         mut tag = doc.tag_at(idx)
         if tag == 1:
             if doc.bool_at(idx): return "true"
@@ -885,7 +885,7 @@ extend Config:
         if tag == 4: return doc.str_at(idx)
         return ""
 
-    def _flatten_json(self, doc: JsonDoc, idx: int, prefix: str, src: str):
+    def _flatten_json(self, doc: ref JsonDoc, idx: int, prefix: str, src: str):
         mut tag = doc.tag_at(idx)
         if tag == 6:
             mut child = doc.kids.get(idx)
@@ -1044,8 +1044,14 @@ extend Config:
             mut len_i = trc_cfg_env_len(i)
             if len_i > 0:
                 mut buf = _tr_c_malloc(len_i + 1)
-                mut got = trc_cfg_env_copy(i, buf, len_i)
-                mut entry = _tr_str_wrap_len(buf, got)
+                mut got: int = 0
+                unsafe:
+                    # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                    got = trc_cfg_env_copy(i, buf, len_i)
+                mut entry: str = ""
+                unsafe:
+                    # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                    entry = _tr_str_wrap_len(buf, got)
                 mut eq = entry.index_of("=")
                 if eq > 0:
                     mut name = entry.slice(0, eq)
@@ -1154,7 +1160,7 @@ extend Config:
         s.hi = 0.0
         s.is_secret = false
         self.specs.append(s)
-        return s
+        return self.specs[len(self.specs) - 1]
 
     pub def mark_secret(self, key: str):
         self.secrets.append(key)
@@ -1167,7 +1173,7 @@ extend Config:
             i = i + 1
         return _cf_secret_name(key)
 
-    def _check_one(self, s: ConfigSpec, key: str, errs: List[str]):
+    def _check_one(self, s: ref ConfigSpec, key: str, errs: mut ref List[str]):
         mut where = self._where(key)
         if s.kind == "list":
             mut lr: Result[List[str], str] = self.require_list(key)
@@ -1298,7 +1304,7 @@ extend Config:
             i = i + 1
         return ""
 
-    def _json_scalar(self, key: str, sb: StringBuilder):
+    def _json_scalar(self, key: str, sb: ref StringBuilder):
         mut i = self._find(key)
         mut e = self.entries[i]
         mut stack: List[str] = []
@@ -1320,7 +1326,7 @@ extend Config:
         if r.is_ok: v = r.ok
         self._json_value(v, e.kind, self._declared_kind(key), sb)
 
-    def _json_value(self, v: str, kind: int, declared: str, sb: StringBuilder):
+    def _json_value(self, v: str, kind: int, declared: str, sb: mut ref StringBuilder):
         if kind == CFG_NULL:
             sb.append("null")
             return
@@ -1346,7 +1352,7 @@ extend Config:
             _cf_json_escape(v, sb)
             sb.append_char(34)
 
-    def _json_obj(self, prefix: str, keys: List[str], sb: StringBuilder):
+    def _json_obj(self, prefix: str, keys: ref List[str], sb: mut ref StringBuilder):
         # direct children names of `prefix`, in sorted order
         mut names: List[str] = []
         mut pre = ""
@@ -1448,7 +1454,6 @@ def _cf_base_of(path: str) -> str:
 extend ConfigWatcher:
     pub def init(cfg: Config, debounce_ms: int) -> ConfigWatcher:
         mut cw = ConfigWatcher()
-        cw.cfg = cfg
         cw.w = Watcher.new()
         cw.names = []
         cw.active = false
@@ -1461,6 +1466,7 @@ extend ConfigWatcher:
                 dirs.append(d)
                 if cw.w.watch(d, false, debounce_ms): cw.active = true
             i = i + 1
+        cw.cfg = cfg
         return cw
 
     # Wait up to timeout_ms; when a watched file changed, reload and return

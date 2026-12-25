@@ -1,0 +1,8 @@
+# EXPECT: [E-5]
+# `a and UserId(3)` on a newtype (a struct, not a truth value) reached C ([C-1]).
+newtype UserId = int
+
+def main():
+    a = UserId(3)
+    if a and UserId(3):
+        print("yes")

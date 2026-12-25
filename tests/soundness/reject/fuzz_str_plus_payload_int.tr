@@ -1,0 +1,13 @@
+# EXPECT: [E-5]
+# `s + v` with `v` an int bound by a `match` payload reached C ([C-1]).
+def drain(o: Option[int]) -> int:
+    mut s = "s"
+    match o:
+        case Option.Some(v):
+            s = s + v
+        case Option.None:
+            pass
+    return 0
+
+def main():
+    print(drain(Option.Some(1)))

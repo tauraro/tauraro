@@ -1,0 +1,45 @@
+# tests/lang/251_fixed_array.tr - fixed-size arrays `[T; N]`: an inline value (no heap),
+# built from a list literal with exactly N elements, iterated with `for x in a`, sized
+# with a.len() / a.len (the compile-time N), indexed with a bounds check, passed by value.
+
+from std.test import TestRunner
+
+def total(a: [int; 4]) -> int:
+    mut s = 0
+    for x in a:
+        s = s + x
+    return s
+
+def make() -> [int; 3]:
+    r: [int; 3] = [7, 8, 9]
+    return r
+
+def main():
+    mut t = TestRunner.init("251_fixed_array")
+    mut a: [int; 4] = [1, 2, 3, 4]
+    t.assert_eq_int(a.len(), 4, "a.len() is the compile-time N")
+    t.assert_eq_int(a.len, 4, "a.len is the compile-time N")
+    mut s = 0
+    for x in a:
+        s = s + x
+    t.assert_eq_int(s, 10, "for x in a walks every element")
+    a[2] = 10
+    t.assert_eq_int(total(a), 17, "an element write, then pass by value")
+    t.assert_eq_int(a[3], 4, "an element read")
+    fs: [float; 2] = [1.5, 2.5]
+    mut fsum = 0.0
+    for f in fs:
+        fsum = fsum + f
+    t.assert_true(fsum == 4.0, "the loop variable has the element type (float)")
+    mut ms = 0
+    for y in make():
+        ms = ms + y
+    t.assert_eq_int(ms, 24, "for over an array-returning call")
+    mut z: [u8; 8]
+    t.assert_eq_int(z[5] as int, 0, "an array declared without a value starts zeroed")
+    mut cs: [char; 3] = ['a', 'b', 'c']
+    mut n = 0
+    for c in cs:
+        if c == 'b': n = n + 1
+    t.assert_eq_int(n, 1, "an array of char")
+    t.summary()

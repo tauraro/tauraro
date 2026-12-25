@@ -1,0 +1,3 @@
+# audit fixture package: no unsafe code
+pub def vend_sum(n: int) -> int:
+    return n + n

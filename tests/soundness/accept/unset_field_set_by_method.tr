@@ -1,0 +1,27 @@
+# EXPECT: pass
+# A field initialised only through a method call is not reported ([I-2] summary sees the
+# write before any read), and fields set before the escaping call are fine.
+class A:
+    pub x: int
+class B:
+    pub a: A
+    pub items: List[int]
+    pub def setup(self):
+        self.a = A()
+        self.items = []
+    pub def total(self) -> int:
+        return self.a.x + self.items.len()
+def fill(b: mut ref B):
+    b.items = [1, 2]
+    b.a = A()
+def main():
+    mut b = B()
+    b.setup()
+    print(b.total())
+    mut c = B()
+    fill(c)
+    print(c.total())
+    mut d = B()
+    d.a = A()
+    d.items = [4]
+    print(d.total())

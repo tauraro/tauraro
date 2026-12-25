@@ -82,14 +82,14 @@ extend BigInt:
     # so callers that need strict validation should pre-validate the string
     # themselves (e.g. with a regex) before calling from_str.
     pub def from_str(s: str) -> BigInt:
-        mut p   = s as Pointer[char]
         mut n   = 0
-        while p.offset(n).read() as int != 0: n = n + 1
+        while n < s.len() and s.char_at(n) != 0: n = n + 1
         if n == 0: return BigInt.zero()
 
         mut start = 0
         mut sign  = 1
-        mut c0 = p.offset(0).read() as int
+        mut c0 = 0
+        c0 = s.char_at(0)
         if c0 == 45:            # '-'
             sign  = -1
             start = 1
@@ -102,16 +102,17 @@ extend BigInt:
         # non-digit, bail out to zero rather than parse garbage silently.
         mut i = start
         while i < n:
-            mut c = p.offset(i).read() as int
+            mut c: int = 0
+            c = s.char_at(i)
             if c < 48 or c > 57: return BigInt.zero()
             i = i + 1
 
         # Skip leading zeros (but keep at least one digit) so the magnitude
         # we build below is already normalized.
         mut ds = start
-        while ds < n - 1 and (p.offset(ds).read() as int) == 48:
+        while ds < n - 1 and s.char_at(ds) == 48:
             ds = ds + 1
-        if ds == n - 1 and (p.offset(ds).read() as int) == 48:
+        if ds == n - 1 and s.char_at(ds) == 48:
             return BigInt.zero()    # all zeros, e.g. "000" or "-0"
 
         mut digit_count = n - ds
@@ -129,7 +130,7 @@ extend BigInt:
             mut val = 0
             mut k = wstart
             while k < end:
-                val = val * 10 + ((p.offset(k).read() as int) - 48)
+                val = val * 10 + (s.char_at(k) - 48)
                 k = k + 1
             l.set(limb_idx, val)
             limb_idx = limb_idx + 1
@@ -232,7 +233,7 @@ extend BigInt:
     # ── Magnitude helpers (unsigned compare/add/sub on limb vectors) ────────
 
     # -1 / 0 / 1 comparing |a| vs |b|, ignoring sign.
-    def _cmp_mag(a: Vec[int], b: Vec[int]) -> int:
+    def _cmp_mag(a: ref Vec[int], b: ref Vec[int]) -> int:
         if a.len != b.len:
             if a.len < b.len: return -1
             return 1
@@ -309,7 +310,7 @@ extend BigInt:
     pub def sub(self, other: BigInt) -> BigInt:
         return self.add(other.negate())
 
-    pub def mul(self, other: BigInt) -> BigInt:
+    pub def mul(self, other: ref BigInt) -> BigInt:
         if self.sign == 0 or other.sign == 0: return BigInt.zero()
         mut a = self.limbs
         mut b = other.limbs

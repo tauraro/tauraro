@@ -1,0 +1,6 @@
+# EXPECT: [E-5]
+# alloc[T](n) needs an int element count (fuzz-found: a str count was a late [C-1]).
+def main():
+    unsafe:
+        p = alloc[int]("str")
+        dealloc(p)

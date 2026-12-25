@@ -168,13 +168,15 @@ pub def get_window(name: str, n: int, sym: bool) throws str -> List[float]:
 
 # ── convolution ─────────────────────────────────────────────────────────────
 
-def _conv_full(a: List[float], b: List[float], method: int) throws str -> List[float]:
+def _conv_full(a: ref List[float], b: ref List[float], method: int) throws str -> List[float]:
     if len(a) == 0 or len(b) == 0: raise("convolve: inputs must not be empty")
     mut out = fft_zeros(len(a) + len(b) - 1)
     mut ap = a as Pointer[float]
     mut bp = b as Pointer[float]
     mut op = out as Pointer[float]
-    if trc_dsp_convolve(ap, len(a), bp, len(b), op, method) < 0: raise("convolve: out of memory")
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        if trc_dsp_convolve(ap, len(a), bp, len(b), op, method) < 0: raise("convolve: out of memory")
     return out
 
 def _conv_mode(full: List[float], la: int, lb: int, mode: str) throws str -> List[float]:
@@ -229,7 +231,7 @@ pub def correlate(a: List[float], v: List[float], mode: str) throws str -> List[
 
 # ── IIR / FIR filtering ─────────────────────────────────────────────────────
 
-def _state_len(b: List[float], a: List[float]) -> int:
+def _state_len(b: ref List[float], a: ref List[float]) -> int:
     mut m = len(b)
     if len(a) > m: m = len(a)
     return m - 1
@@ -255,7 +257,9 @@ pub def lfilter_state(b: List[float], a: List[float], x: List[float], zi: List[f
     mut xp = x as Pointer[float]
     mut zp = zi as Pointer[float]
     mut yp = y as Pointer[float]
-    if trc_dsp_lfilter(bp, len(b), ap, len(a), xp, len(x), zp, yp) != 0: raise("lfilter: out of memory")
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        if trc_dsp_lfilter(bp, len(b), ap, len(a), xp, len(x), zp, yp) != 0: raise("lfilter: out of memory")
     return y
 
 # Steady-state state for a unit-step input (scipy.signal.lfilter_zi).
@@ -266,7 +270,9 @@ pub def lfilter_zi(b: List[float], a: List[float]) throws str -> List[float]:
     mut bp = b as Pointer[float]
     mut ap = a as Pointer[float]
     mut zp = zi as Pointer[float]
-    if trc_dsp_lfilter_zi(bp, len(b), ap, len(a), zp) != 0: raise("lfilter_zi: singular system (pole at z = 1?)")
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        if trc_dsp_lfilter_zi(bp, len(b), ap, len(a), zp) != 0: raise("lfilter_zi: singular system (pole at z = 1?)")
     mut out = fft_zeros(_state_len(b, a))
     mut i = 0
     while i < len(out):
@@ -276,7 +282,7 @@ pub def lfilter_zi(b: List[float], a: List[float]) throws str -> List[float]:
 
 # Zero-phase forward-backward filtering with odd extension of `padlen`
 # samples at each end (scipy.signal.filtfilt, padtype="odd").
-pub def filtfilt_pad(b: List[float], a: List[float], x: List[float], padlen: int) throws str -> List[float]:
+pub def filtfilt_pad(b: ref List[float], a: ref List[float], x: List[float], padlen: int) throws str -> List[float]:
     if len(b) == 0 or len(a) == 0: raise("filtfilt: b and a must not be empty")
     if a[0] == 0.0: raise("filtfilt: a[0] must be nonzero")
     if len(x) <= padlen: raise(f"filtfilt: the signal must be longer than padlen ({padlen})")
@@ -285,7 +291,9 @@ pub def filtfilt_pad(b: List[float], a: List[float], x: List[float], padlen: int
     mut ap = a as Pointer[float]
     mut xp = x as Pointer[float]
     mut yp = y as Pointer[float]
-    if trc_dsp_filtfilt(bp, len(b), ap, len(a), xp, len(x), padlen, yp) != 0: raise("filtfilt: filter failed (singular initial-state system)")
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        if trc_dsp_filtfilt(bp, len(b), ap, len(a), xp, len(x), padlen, yp) != 0: raise("filtfilt: filter failed (singular initial-state system)")
     return y
 
 # filtfilt with SciPy's default padlen = 3 * max(len(a), len(b)).
@@ -331,7 +339,7 @@ def _poly_at(c: List[float], w: float) -> List[float]:
     return out
 
 # Complex response of b/a at one frequency.
-pub def response_at(b: List[float], a: List[float], freq: float, fs: float) -> List[float]:
+pub def response_at(b: ref List[float], a: ref List[float], freq: float, fs: float) -> List[float]:
     mut w = 2.0 * _DSP_PI * freq / fs
     mut nb = _poly_at(b, w)
     mut da = _poly_at(a, w)
@@ -628,7 +636,9 @@ pub def stft(x: List[float], window: List[float], hop: int, nfft: int, center: b
     mut xp = x as Pointer[float]
     mut wp = s.window as Pointer[float]
     mut op = s.data as Pointer[float]
-    if trc_dsp_stft(xp, len(x), wp, nwin, hop, nfft, pad, frames, op) != 0: raise("stft: out of memory")
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        if trc_dsp_stft(xp, len(x), wp, nwin, hop, nfft, pad, frames, op) != 0: raise("stft: out of memory")
     return s
 
 # Inverse STFT by weighted overlap-add; `length` output samples. Exact when
@@ -639,7 +649,9 @@ pub def istft(s: Stft, length: int) throws str -> List[float]:
     mut dp = s.data as Pointer[float]
     mut wp = s.window as Pointer[float]
     mut op = out as Pointer[float]
-    if trc_dsp_istft(dp, s.frames, wp, len(s.window), s.hop, s.nfft, s.pad, op, length) != 0: raise("istft: out of memory")
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        if trc_dsp_istft(dp, s.frames, wp, len(s.window), s.hop, s.nfft, s.pad, op, length) != 0: raise("istft: out of memory")
     return out
 
 # Real-valued time-frequency image: frames x bins, row-major.
@@ -716,7 +728,10 @@ pub def welch_window(x: List[float], fs: float, window: List[float], noverlap: i
     mut xp = x as Pointer[float]
     mut wp = window as Pointer[float]
     mut op = p.values as Pointer[float]
-    mut segs = trc_dsp_welch(xp, len(x), wp, nwin, nwin - noverlap, nfft, dt, sc, fs, op)
+    mut segs: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        segs = trc_dsp_welch(xp, len(x), wp, nwin, nwin - noverlap, nfft, dt, sc, fs, op)
     if segs < 0: raise("welch: out of memory")
     p.segments = segs
     p.freqs = rfftfreq(nfft, 1.0 / fs)
@@ -734,7 +749,9 @@ pub def goertzel(x: List[float], freq: float, fs: float) -> List[float]:
     mut out: List[float] = [0.0, 0.0]
     mut xp = x as Pointer[float]
     mut op = out as Pointer[float]
-    trc_dsp_goertzel(xp, len(x), 2.0 * _DSP_PI * freq / fs, op)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_dsp_goertzel(xp, len(x), 2.0 * _DSP_PI * freq / fs, op)
     return out
 
 pub def goertzel_power(x: List[float], freq: float, fs: float) -> float:
@@ -812,7 +829,7 @@ pub def resample_poly(x: List[float], up: int, down: int) throws str -> List[flo
 # ── peaks ───────────────────────────────────────────────────────────────────
 
 # Local maxima (plateaus report their middle sample, as scipy.signal.find_peaks).
-pub def local_maxima(x: List[float]) -> List[int]:
+pub def local_maxima(x: ref List[float]) -> List[int]:
     mut peaks: List[int] = []
     mut n = len(x)
     mut i = 1
@@ -827,7 +844,7 @@ pub def local_maxima(x: List[float]) -> List[int]:
     return peaks
 
 # Prominence of each peak (scipy.signal.peak_prominences, unlimited window).
-pub def peak_prominences(x: List[float], peaks: List[int]) -> List[float]:
+pub def peak_prominences(x: List[float], peaks: ref List[int]) -> List[float]:
     mut out = fft_zeros(len(peaks))
     mut p = 0
     while p < len(peaks):

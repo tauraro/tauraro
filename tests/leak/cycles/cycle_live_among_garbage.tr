@@ -1,0 +1,71 @@
+# OC-MIR Stage 6: soundness of the cycle collector. A cycle that stays reachable from a live local (and one only
+# reachable through a second live local's Option field) must survive every collection that reclaims the garbage
+# cycles built around it; reading it afterwards (under ASan) proves nothing live was freed.
+
+class Ring:
+    pub id: int
+    pub name: str
+    pub other: Option[Ring]
+    pub back: Option[Ring]
+    def __del__(self):
+        dead.append(self.id)
+
+mut dead: List[int] = []
+
+def make_ring(id: int) -> Ring:
+    mut n = Ring()
+    n.id = id
+    n.name = "ring_" + id.to_str()
+    n.other = None
+    n.back = None
+    return n
+
+def link_pair(a: Ring, b: Ring):
+    a.other = Some(b)
+    b.back = Some(a)
+    b.other = Some(a)
+    a.back = Some(b)
+
+def garbage_pair(base: int):
+    mut a = make_ring(base)
+    mut b = make_ring(base + 1)
+    link_pair(a, b)
+
+def main():
+    # live cycle 1: held by two locals; live cycle 2: its only owner is the first cycle's Option field chain
+    mut live_a = make_ring(1000000)
+    mut live_b = make_ring(1000001)
+    link_pair(live_a, live_b)
+    mut hang = make_ring(1000002)
+    mut hang2 = make_ring(1000003)
+    link_pair(hang, hang2)
+    live_a.other.unwrap().other = Some(hang)       # live_b.other := hang; hang <-> hang2 is a second live cycle
+    hang = make_ring(1000004)                       # drop the local owner of the old `hang`; only live_b keeps it
+    hang2 = make_ring(1000005)
+    mut r = 0
+    while r < 1500:
+        garbage_pair(r * 2)
+        # the live cycle keeps being touched (retains / releases push it as a candidate root too)
+        mut peek = live_a.other.unwrap()
+        assert peek.id == 1000001
+        r = r + 1
+    assert dead.len() > 500
+    mut k = 0
+    while k < dead.len():
+        assert dead[k] < 3000                       # no live ring (id >= 1000000) was ever finalized
+        k = k + 1
+    # everything reachable from the live locals is intact
+    assert live_a.id == 1000000
+    assert live_a.name == "ring_1000000"
+    assert live_a.other.unwrap().id == 1000001
+    assert live_a.other.unwrap().name == "ring_1000001"
+    assert live_a.back.unwrap().id == 1000001
+    # live_b.other was re-pointed at the (1000002, 1000003) cycle, which only live_b keeps alive now
+    assert live_b.other.unwrap().id == 1000002
+    assert live_b.other.unwrap().name == "ring_1000002"
+    assert live_b.other.unwrap().other.unwrap().id == 1000003
+    assert live_b.other.unwrap().back.unwrap().name == "ring_1000003"
+    assert live_b.other.unwrap().other.unwrap().other.unwrap().id == 1000002
+    assert hang.id == 1000004
+    assert hang2.name == "ring_1000005"
+    print("cycle_live_among_garbage: PASS")

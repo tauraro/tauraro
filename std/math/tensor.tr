@@ -51,7 +51,7 @@ def _ts_new(n: int) -> TensorStorage:
         i = i + 1
     return s
 
-def _prod(shape: List[int]) -> int:
+def _prod(shape: ref List[int]) -> int:
     mut n = 1
     mut i = 0
     while i < len(shape):
@@ -59,7 +59,7 @@ def _prod(shape: List[int]) -> int:
         i = i + 1
     return n
 
-def _row_major(shape: List[int]) -> List[int]:
+def _row_major(shape: ref List[int]) -> List[int]:
     mut st: List[int] = []
     mut i = 0
     while i < len(shape):
@@ -73,7 +73,7 @@ def _row_major(shape: List[int]) -> List[int]:
         d = d - 1
     return st
 
-def _copy_ints(xs: List[int]) -> List[int]:
+def _copy_ints(xs: ref List[int]) -> List[int]:
     mut out: List[int] = []
     mut i = 0
     while i < len(xs):
@@ -118,9 +118,11 @@ extend Tensor:
         t.offset = offset
         return t
 
-    def _fresh(shape: List[int]) -> Tensor:
+    def _fresh(shape: ref List[int]) -> Tensor:
         mut sh = _copy_ints(shape)
-        return Tensor._view(_ts_new(_prod(sh)), sh, _row_major(sh), 0)
+        mut st = _ts_new(_prod(sh))
+        mut strides = _row_major(sh)
+        return Tensor._view(st, sh, strides, 0)
 
     pub def zeros(shape: List[int]) -> Tensor: return Tensor._fresh(shape)
 
@@ -297,7 +299,9 @@ extend Tensor:
         mut op_ = out.store.buf as Pointer[float]
         mut ap = self.store.buf as Pointer[float]
         mut stp = self.strides as Pointer[int]
-        trc_t_unary(op, len(self.shape), sp, op_, ap, self.offset, stp, p)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_t_unary(op, len(self.shape), sp, op_, ap, self.offset, stp, p)
         return out
 
     # A contiguous copy (detached from shared storage).
@@ -337,7 +341,8 @@ extend Tensor:
             sh[neg] = self.size() / known
         if _prod(sh) != self.size(): raise(f"Tensor.reshape: {_shape_str(self.shape)} has {self.size()} elements, not {_prod(sh)}")
         mut base = self.contiguous()
-        return Tensor._view(base.store, sh, _row_major(sh), base.offset)
+        mut strides = _row_major(sh)
+        return Tensor._view(base.store, sh, strides, base.offset)
 
     pub def flatten(self) -> Tensor:
         mut r: Result[Tensor, str] = self.reshape([-1])
@@ -441,7 +446,7 @@ extend Tensor:
         return Tensor._view(self.store, sh, st, self.offset)
 
     # A view with `shape` (stride 0 along broadcast axes).
-    pub def broadcast_to(self, shape: List[int]) throws str -> Tensor:
+    pub def broadcast_to(self, shape: ref List[int]) throws str -> Tensor:
         mut nd = len(shape)
         if nd < len(self.shape): raise("Tensor.broadcast_to: target has fewer dimensions")
         mut st: List[int] = []
@@ -489,7 +494,9 @@ extend Tensor:
         mut ast = av.strides as Pointer[int]
         mut bp = bv.store.buf as Pointer[float]
         mut bst = bv.strides as Pointer[int]
-        trc_t_binary(op, len(sh), sp, op_, ap, av.offset, ast, bp, bv.offset, bst)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_t_binary(op, len(sh), sp, op_, ap, av.offset, ast, bp, bv.offset, bst)
         return out
 
     pub def add(self, o: Tensor) throws str -> Tensor: return self._binop(o, _OP_ADD)?
@@ -575,7 +582,9 @@ extend Tensor:
         mut sp = self.shape as Pointer[int]
         mut ap = self.store.buf as Pointer[float]
         mut stp = self.strides as Pointer[int]
-        return trc_t_reduce_all(op, len(self.shape), sp, ap, self.offset, stp)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return trc_t_reduce_all(op, len(self.shape), sp, ap, self.offset, stp)
 
     def _raxis(self, op: int, axis: int, keepdims: bool) throws str -> Tensor:
         mut a = self._axis(axis)?
@@ -590,7 +599,9 @@ extend Tensor:
         mut op_ = out.store.buf as Pointer[float]
         mut ap = self.store.buf as Pointer[float]
         mut stp = self.strides as Pointer[int]
-        trc_t_reduce_axis(op, len(self.shape), sp, a, op_, ap, self.offset, stp)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_t_reduce_axis(op, len(self.shape), sp, a, op_, ap, self.offset, stp)
         return out
 
     pub def sum(self) -> float: return self._rall(0)
@@ -803,7 +814,7 @@ extend Tensor:
         return Tensor.concat(ex, axis)?
 
     # ── formatting ───────────────────────────────────────────────────────
-    def _fmt_into(self, sb: StringBuilder, dim: int, off: int):
+    def _fmt_into(self, sb: mut ref StringBuilder, dim: int, off: int):
         if dim == len(self.shape):
             mut s = _fmt_num(self.store.buf[off])
             sb.append(s)

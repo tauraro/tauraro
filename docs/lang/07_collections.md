@@ -8,6 +8,7 @@ Tauraro provides four built-in collection types. All heap-allocated collections 
 | `Dict` / `Dict[K, V]` | Key-to-value lookup by string or numeric key |
 | `Set[T]` | Unordered collection of unique values |
 | `(a, b, c)` | Fixed-size group of heterogeneous values, function multi-return |
+| `[T; N]` | Fixed-size array of `N` values, stored inline (no heap) |
 
 ---
 
@@ -17,6 +18,7 @@ Tauraro provides four built-in collection types. All heap-allocated collections 
 2. [Dict — Hash Map](#dict--hash-map)
 3. [Set\[T\] — Unique Collection](#sett--unique-collection)
 4. [Tuples](#tuples)
+   - [Fixed-Size Arrays `[T; N]`](#fixed-size-arrays-t-n)
 5. [List Comprehensions](#list-comprehensions)
 6. [Built-in Iteration Helpers](#built-in-iteration-helpers)
 7. [Ownership and Collections](#ownership-and-collections)
@@ -336,16 +338,20 @@ def count_words_typed(words: List[str]) -> Dict[str, int]:
 
 ### Common Mistakes
 
-**Calling `.get()` without checking `.has()` first:**
+**Reading a missing key:**
 ```python
-mut cfg: Dict = {}
-mut val = cfg.get("host")    # undefined behavior if "host" was never set
+mut cfg: Dict[str, str] = {}
+mut val = cfg["host"]        # panics: KeyError: key "host" is not in the dict
+mut v2 = cfg.get("host")     # undefined value if "host" was never set
 ```
 Fix:
 ```python
-if cfg.has("host"):
-    mut val = cfg.get("host")
+mut val = cfg.get_or("host", "localhost")
+if "host" in cfg:            # or cfg.has("host")
+    val = cfg["host"]
 ```
+Indexing (`d[k]`) on a missing key stops the program with a `KeyError` message, like Python's
+`KeyError` and Rust's `HashMap` index panic (it used to return a silent zero value).
 
 **Storing numbers in untyped `Dict` without converting to string:**
 ```python
@@ -530,6 +536,36 @@ print(result)       # prints the raw tuple — probably not what you want
 print(result[0])    # ERROR: tuple element access by index not supported
 ```
 Fix: Unpack: `mut lo, hi = min_max(items)`
+
+### Fixed-Size Arrays `[T; N]`
+
+`[T; N]` is an array of exactly `N` values of type `T`, where `N` is an integer literal. It is
+a value: it lives inline in its variable, field or parameter (a C `T data[N]` inside a struct),
+is never heap-allocated, and is copied when passed or returned. Use it for small buffers,
+lookup tables and register layouts; use `List[T]` when the length changes.
+
+```python
+def total(a: [int; 4]) -> int:
+    mut s = 0
+    for x in a:          # x has the element type, int
+        s = s + x
+    return s
+
+def main():
+    mut a: [int; 4] = [1, 2, 3, 4]   # exactly N elements
+    a[2] = 10                        # bounds-checked index
+    print(a.len())                   # 4: the compile-time N (a.len works too)
+    print(total(a))                  # 17
+    mut buf: [u8; 16]                # no value: starts zeroed
+    p = buf.as_ptr()                 # Pointer[u8] to element 0, for FFI
+```
+
+A list literal given to a `[T; N]` must have exactly `N` elements, each of type `T`;
+otherwise it is a compile error:
+
+```
+error: [E-5] Type mismatch: the initializer of 'a' is a [int; 4] but this list literal has 3 element(s); a fixed-size array literal must give exactly 4.
+```
 
 ### Best Practices
 
@@ -781,10 +817,10 @@ Fix: Convert explicitly: `for x in floats: ints.append(x as int)`
 ### Dict missing key
 
 ```python
-mut cfg: Dict = {}
-mut val = cfg.get("host")    # undefined behavior if "host" not set
+mut cfg: Dict[str, str] = {}
+mut val = cfg["host"]        # panics: KeyError: key "host" is not in the dict
 ```
-Fix: `if cfg.has("host"): val = cfg.get("host")`
+Fix: `val = cfg.get_or("host", "")`, or `if "host" in cfg: val = cfg["host"]`
 
 ### Out-of-bounds list access
 

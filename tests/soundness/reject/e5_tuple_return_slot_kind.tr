@@ -1,0 +1,8 @@
+# EXPECT: [E-5]
+# Nightly fuzz: a str list element returned into an int tuple slot compiled and printed a pointer.
+def f(xs: List[str]) -> (int, int):
+    return (xs[0], 1)
+def main():
+    mut xs: List[str] = ["a"]
+    mut t = f(xs)
+    print(t)

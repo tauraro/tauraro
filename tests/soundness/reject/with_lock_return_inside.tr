@@ -1,0 +1,9 @@
+# EXPECT: [T-9]
+# Leaving a `with m.lock()` block early would skip the unlock.
+def first(m: Mutex[int]) -> int:
+    with m.lock() as g:
+        return g
+    return 0
+def main():
+    mut m: Mutex[int] = Mutex.init(3)
+    print(first(m))

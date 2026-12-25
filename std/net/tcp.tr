@@ -81,7 +81,9 @@ extend TcpStream:
     # Send data (blocking, or cooperative non-blocking in async_mode).
     # Returns bytes sent, or -1 on error.
     pub def send(self, data: str) -> int:
-        if (self.tls as usize) != 0: return _tr_tls_send(self.tls, data)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if (self.tls as usize) != 0: return _tr_tls_send(self.tls, data)
         if self.async_mode: return self.send_async(data)
         if not self.connected: return -1
         mut n = data.len()      # real length: binary data may contain NUL bytes
@@ -89,18 +91,27 @@ extend TcpStream:
 
     # Receive up to cap bytes (blocking, or cooperative non-blocking in async_mode).
     pub def recv(self, cap: int) -> str:
-        if (self.tls as usize) != 0: return _tr_tls_recv(self.tls, cap)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if (self.tls as usize) != 0: return _tr_tls_recv(self.tls, cap)
         if self.async_mode: return self.recv_async(cap)
         if not self.connected: return ""
         mut buf = _tr_c_malloc(cap + 1)
-        mut n   = _tr_tcp_recv(self.fd, buf, cap)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = _tr_tcp_recv(self.fd, buf, cap)
         if n <= 0:
             self.connected = false
-            _tr_free(buf)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                _tr_free(buf)
             return ""
         unsafe:
             buf.offset(n).write('\0')
-        return _tr_str_wrap_len(buf, n)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_str_wrap_len(buf, n)
 
     # ── Non-blocking API (use with IOPoll) ────────────────────────────────────
 
@@ -128,18 +139,27 @@ extend TcpStream:
         self._wb = false
         if not self.connected: return ""
         mut buf = _tr_c_malloc(cap + 1)
-        mut n   = _tr_tcp_recv_nb(self.fd, buf, cap)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = _tr_tcp_recv_nb(self.fd, buf, cap)
         if n == -2:
             self._wb = true
-            _tr_free(buf)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                _tr_free(buf)
             return ""
         if n <= 0:
             self.connected = false
-            _tr_free(buf)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                _tr_free(buf)
             return ""
         unsafe:
             buf.offset(n).write('\0')
-        return _tr_str_wrap_len(buf, n)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_str_wrap_len(buf, n)
 
     # Non-blocking send.  Returns -2 (WOULD_BLOCK) if the send buffer is full.
     pub def send_nb(self, data: str) -> int:
@@ -171,17 +191,24 @@ extend TcpStream:
         # owns it); on close/error it is freed here.
         mut buf = _tr_c_malloc(cap + 1)
         while true:
-            mut n = _tr_tcp_recv_nb(self.fd, buf, cap)
+            mut n: int = 0
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                n = _tr_tcp_recv_nb(self.fd, buf, cap)
             if n == -2:
                 # Would block: park until readable, then retry into the same buf.
                 _tr_co_await_fd_h(self.fd, 1)
             elif n <= 0:
                 self.connected = false
-                _tr_free(buf)
+                unsafe:
+                    # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                    _tr_free(buf)
                 return ""
             else:
                 unsafe: buf.offset(n).write('\0')
-                return _tr_str_wrap_len(buf, n)
+                unsafe:
+                    # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                    return _tr_str_wrap_len(buf, n)
         return ""   # unreachable (loop only exits via return); satisfies F-3
 
     # Send all of `data`, awaiting writability as the send buffer drains.
@@ -215,7 +242,10 @@ extend TcpStream:
     # awaiting readability first if needed).
     pub def recv_into(self, buf: Pointer[char], cap: int) -> int:
         while true:
-            mut n = _tr_tcp_recv_nb(self.fd, buf, cap)
+            mut n: int = 0
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                n = _tr_tcp_recv_nb(self.fd, buf, cap)
             if n == -2:
                 _tr_co_await_fd_h(self.fd, 1)
             else:
@@ -229,10 +259,15 @@ extend TcpStream:
         # TLS can't take a raw fd buffer; hand the (NUL-terminated) buffer to the
         # TLS layer as a str. Callers that build into a StringBuilder always
         # NUL-terminate, so this is correct for text/JSON/HTML responses.
-        if (self.tls as usize) != 0: return _tr_tls_send(self.tls, buf as str)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if (self.tls as usize) != 0: return _tr_tls_send(self.tls, buf as str)
         mut sent = 0
         while sent < n:
-            mut r = _tr_tcp_send_raw(self.fd, buf.offset(sent), n - sent)
+            mut r: int = 0
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                r = _tr_tcp_send_raw(self.fd, buf.offset(sent), n - sent)
             if r == -2:
                 _tr_co_await_fd_h(self.fd, 2)
             elif r <= 0:
@@ -245,7 +280,9 @@ extend TcpStream:
 
     pub def close(self):
         if (self.tls as usize) != 0:
-            _tr_tls_close(self.tls)   # also closes the underlying fd
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                _tr_tls_close(self.tls)   # also closes the underlying fd
             self.tls       = 0 as Pointer[char]
             self.connected = false
             self.fd        = -1

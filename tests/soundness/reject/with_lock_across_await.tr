@@ -1,0 +1,14 @@
+# EXPECT: [T-9]
+# A `with m.lock()` block that suspends at `await` holds the lock while other tasks run (an error
+# under --strict, a warning by default).
+async def slow() -> int:
+    return 1
+async def task(m: Mutex[int]) -> int:
+    mut r = 0
+    with m.lock() as g:
+        r = await slow()
+    return r
+async def main():
+    mut m: Mutex[int] = Mutex.init(0)
+    mut r = await task(m)
+    print(r)

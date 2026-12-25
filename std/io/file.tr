@@ -36,15 +36,26 @@ extend File:
     # Read the entire file into self.content and return it.
     pub def read(self) -> str:
         if self._fp as int == 0: return ""
-        _tr_c_fseek(self._fp, 0, 2)
-        mut size = _tr_c_ftell(self._fp)
-        _tr_c_fseek(self._fp, 0, 0)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fseek(self._fp, 0, 2)
+        mut size: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            size = _tr_c_ftell(self._fp)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fseek(self._fp, 0, 0)
         if size <= 0: return ""
         mut buf = _tr_c_malloc(size + 1)
-        _tr_c_fread(buf, 1, size, self._fp)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fread(buf, 1, size, self._fp)
         unsafe:
             buf.offset(size).write('\0')
-        self.content = _tr_str_wrap_len(buf, size)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            self.content = _tr_str_wrap_len(buf, size)
         return self.content
 
     # Read all lines split on "\n".
@@ -57,7 +68,9 @@ extend File:
         if self._fp as int == 0: return
         mut p = data as Pointer[char]
         mut n = data.len()
-        _tr_c_fwrite(p, 1, n, self._fp)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fwrite(p, 1, n, self._fp)
         self.content = data
 
     # Append data through the open file handle.
@@ -65,7 +78,9 @@ extend File:
         if self._fp as int == 0: return
         mut p = data as Pointer[char]
         mut n = data.len()
-        _tr_c_fwrite(p, 1, n, self._fp)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fwrite(p, 1, n, self._fp)
         self.content = self.content + data
 
     # Write a line followed by a newline.
@@ -76,32 +91,56 @@ extend File:
     # Seek to absolute byte offset (whence: 0=start, 1=current, 2=end).
     pub def seek(self, offset: int, whence: int):
         if self._fp as int == 0: return
-        _tr_c_fseek(self._fp, offset, whence)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fseek(self._fp, offset, whence)
 
     # Return current byte position in the file.
     pub def tell(self) -> int:
         if self._fp as int == 0: return -1
-        return _tr_c_ftell(self._fp)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_c_ftell(self._fp)
 
     # Return file size in bytes.
     pub def size(self) -> int:
         if self._fp as int == 0: return -1
-        mut pos  = _tr_c_ftell(self._fp)
-        _tr_c_fseek(self._fp, 0, 2)
-        mut sz   = _tr_c_ftell(self._fp)
-        _tr_c_fseek(self._fp, pos, 0)
+        mut pos: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            pos = _tr_c_ftell(self._fp)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fseek(self._fp, 0, 2)
+        mut sz: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            sz = _tr_c_ftell(self._fp)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fseek(self._fp, pos, 0)
         return sz
 
-    # Close the underlying file handle.
+    # Close the underlying file handle. Safe to call more than once.
     pub def close(self):
         if self._fp as int != 0:
-            _tr_c_fclose(self._fp)
+            unsafe:
+                # SAFETY: FFI call on the FILE* this object owns (cleared right after, so it is closed once).
+                _tr_c_fclose(self._fp)
+            self._fp = 0 as Pointer[char]
+
+    # RAII: a File that is still open when its last reference goes away is closed
+    # (and its buffered writes flushed) automatically.
+    pub def __del__(self):
+        self.close()
 
     # True when self.path names a file that can be opened for reading.
     pub def exists(self) -> bool:
         mut fp = _tr_c_fopen(self.path, "rb")
         if fp as int != 0:
-            _tr_c_fclose(fp)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                _tr_c_fclose(fp)
             return true
         return false
 
@@ -110,18 +149,33 @@ extend File:
     pub def read_text(path: str) -> str:
         mut fp = _tr_c_fopen(path, "rb")
         if fp as int == 0: return ""
-        _tr_c_fseek(fp, 0, 2)
-        mut size = _tr_c_ftell(fp)
-        _tr_c_fseek(fp, 0, 0)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fseek(fp, 0, 2)
+        mut size: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            size = _tr_c_ftell(fp)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fseek(fp, 0, 0)
         if size <= 0:
-            _tr_c_fclose(fp)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                _tr_c_fclose(fp)
             return ""
         mut buf = _tr_c_malloc(size + 1)
-        _tr_c_fread(buf, 1, size, fp)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fread(buf, 1, size, fp)
         unsafe:
             buf.offset(size).write('\0')
-        _tr_c_fclose(fp)
-        return _tr_str_wrap_len(buf, size)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fclose(fp)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_str_wrap_len(buf, size)
 
     # Read all lines of a file directly.
     pub def lines(path: str) -> Vec[str]:
@@ -133,8 +187,12 @@ extend File:
         if fp as int == 0: return false
         mut p = data as Pointer[char]
         mut n = data.len()
-        _tr_c_fwrite(p, 1, n, fp)
-        _tr_c_fclose(fp)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fwrite(p, 1, n, fp)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fclose(fp)
         return true
 
     pub def append_text(path: str, data: str) -> bool:
@@ -142,14 +200,20 @@ extend File:
         if fp as int == 0: return false
         mut p = data as Pointer[char]
         mut n = data.len()
-        _tr_c_fwrite(p, 1, n, fp)
-        _tr_c_fclose(fp)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fwrite(p, 1, n, fp)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fclose(fp)
         return true
 
     pub def file_exists(path: str) -> bool:
         mut fp = _tr_c_fopen(path, "rb")
         if fp as int != 0:
-            _tr_c_fclose(fp)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                _tr_c_fclose(fp)
             return true
         return false
 
@@ -160,9 +224,16 @@ extend File:
     pub def file_size(path: str) -> int:
         mut fp = _tr_c_fopen(path, "rb")
         if fp as int == 0: return -1
-        _tr_c_fseek(fp, 0, 2)
-        mut sz = _tr_c_ftell(fp)
-        _tr_c_fclose(fp)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fseek(fp, 0, 2)
+        mut sz: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            sz = _tr_c_ftell(fp)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fclose(fp)
         return sz
 
 # ── Module-level standalone helpers (mirrors core.io interface) ───────────────

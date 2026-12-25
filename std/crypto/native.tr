@@ -74,10 +74,14 @@ pub def _cn_alloc(n: int) -> Pointer[char]:
 # Adopt the first n bytes of a _cn_alloc buffer as an owned str.
 pub def _cn_take(p: Pointer[char], n: int) -> str:
     unsafe: p.offset(n).write('\0')
-    return _tr_str_wrap_len(p, n)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(p, n)
 
 pub def _cn_free(p: Pointer[char]):
-    _tr_c_free(p)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        _tr_c_free(p)
 
 # Digest size in bytes for an ALG_* id, or -1.
 pub def _cn_md_size(alg: int) -> int:
@@ -92,7 +96,9 @@ pub def _cn_hex(data: str) -> str:
     mut n = data.len()
     mut p = _cn_alloc(2 * n)
     mut dp = data as Pointer[char]
-    trc_hex_encode(dp, n, p)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_hex_encode(dp, n, p)
     return _cn_take(p, 2 * n)
 
 # Hex -> bytes; raises on odd length or a non-hex digit.
@@ -100,7 +106,10 @@ pub def _cn_unhex(h: str) throws str -> str:
     mut n = h.len()
     mut p = _cn_alloc(n / 2 + 1)
     mut hp = h as Pointer[char]
-    mut r = trc_hex_decode(hp, n, p)
+    mut r: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        r = trc_hex_decode(hp, n, p)
     if r < 0:
         _cn_free(p)
         raise("hex: invalid hex string")
@@ -113,14 +122,20 @@ pub def _cn_b64(kind: int, pad: bool, data: str) -> str:
     mut padi = 0
     if pad: padi = 1
     mut dp = data as Pointer[char]
-    mut r = trc_b64_encode(kind, padi, dp, n, p)
+    mut r: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        r = trc_b64_encode(kind, padi, dp, n, p)
     return _cn_take(p, r)
 
 pub def _cn_unb64(kind: int, s: str) throws str -> str:
     mut n = s.len()
     mut p = _cn_alloc(3 * (n / 4 + 1))
     mut sp = s as Pointer[char]
-    mut r = trc_b64_decode(kind, sp, n, p)
+    mut r: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        r = trc_b64_decode(kind, sp, n, p)
     if r < 0:
         _cn_free(p)
         raise("base64: invalid input")

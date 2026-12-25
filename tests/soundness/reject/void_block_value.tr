@@ -1,0 +1,9 @@
+# EXPECT: [E-5]
+# CI fuzz seed 910056: `a = if 17` (no colon) took the next line, a call returning nothing, as the
+# value of an if-expression; the generated C declared a void variable (late [C-1]).
+def g():
+    pass
+def main():
+    a =  if 17
+    g()
+    print(a)

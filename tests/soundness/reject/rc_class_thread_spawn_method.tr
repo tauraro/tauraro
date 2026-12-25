@@ -16,4 +16,5 @@ def worker(j: Job):
 def main():
     mut j = Job.init(1)
     mut t = Thread.spawn(worker, j)
+    print(j.id)               # still used: shared with the thread, not handed over
     t.detach()

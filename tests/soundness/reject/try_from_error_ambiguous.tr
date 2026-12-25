@@ -1,0 +1,26 @@
+# EXPECT: [F-6]
+# Two `from_*` hooks both take the source error type: `?` will not guess.
+class AppErr:
+    pub code: int
+
+extend AppErr:
+    pub def from_text(e: str) -> AppErr:
+        mut a = AppErr()
+        a.code = 1
+        return a
+    pub def from_msg(e: str) -> AppErr:
+        mut a = AppErr()
+        a.code = 2
+        return a
+
+def f(s: str) throws str -> int:
+    if s == "": raise("empty")
+    return 1
+
+def g(s: str) throws AppErr -> int:
+    return f(s)? + 1
+
+def main():
+    match g(""):
+        case Result.Ok(v): print(v)
+        case Result.Err(e): print(e.code)

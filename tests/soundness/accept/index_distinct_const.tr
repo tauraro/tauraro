@@ -1,0 +1,7 @@
+# EXPECT: pass
+# Roadmap 2.3: per-index places - writing xs[1] while xs[0] is borrowed is fine.
+def main():
+    mut xs: List[str] = ["a", "b"]
+    r: ref str = xs[0]
+    xs[1] = "z"
+    print(r)

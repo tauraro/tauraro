@@ -44,7 +44,7 @@
 from std.core.string import StringBuilder
 from std.io.file import File
 from std.io.dir import Dir
-from std.sys.datetime import DateTime, TimeZone, TimeDelta
+from std.sys.datetime import DateTime, TimeZone, TimeDelta, _tz_intern
 from std.sys.tz_table import tz_table_chunks, tz_table_chunk, TZ_TABLE_VERSION
 
 extern "C":
@@ -663,10 +663,16 @@ extend Tz:
                 return Tz.load_file(v, Tz._name_from_path(v))?
             return Tz.load(v)?
         mut wbuf = _tr_c_malloc(1024)
-        mut wn = trc_tz_win_local(wbuf, 1000)
+        mut wn: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            wn = trc_tz_win_local(wbuf, 1000)
         if wn >= 0:
             unsafe: wbuf.offset(wn).write('\0')
-            mut w = _tr_str_wrap_len(wbuf, wn)
+            mut w: str = ""
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                w = _tr_str_wrap_len(wbuf, wn)
             mut nl = w.index_of("\n")
             if nl > 0:
                 mut key = w.slice(0, nl)
@@ -675,10 +681,16 @@ extend Tz:
         if File.file_exists("/etc/localtime"):
             mut name = ""
             mut lbuf = _tr_c_malloc(4100)
-            mut ln = trc_tz_readlink("/etc/localtime" as Pointer[char], lbuf, 4096)
+            mut ln: int = 0
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                ln = trc_tz_readlink("/etc/localtime" as Pointer[char], lbuf, 4096)
             if ln < 0: ln = 0
             unsafe: lbuf.offset(ln).write('\0')
-            mut target = _tr_str_wrap_len(lbuf, ln)
+            mut target: str = ""
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                target = _tr_str_wrap_len(lbuf, ln)
             if target.len() > 0: name = Tz._name_from_path(target)
             if name.len() == 0 or name.starts_with("/"):
                 mut tzf = File.read_text("/etc/timezone").trim()
@@ -752,11 +764,11 @@ extend Tz:
     # zone = this zone's name).
     pub def zone_at(self, ts: int) -> TimeZone:
         mut off, dst, abbr = self.offset_at(ts)
-        mut z = TimeZone.fixed(0, 0)
+        mut z = TimeZone()
         z.offset_seconds = off
         z.is_dst = dst
-        z.name = abbr
-        z.zone = self.name
+        z.name = _tz_intern(abbr)
+        z.zone = _tz_intern(self.name)
         return z
 
     pub def utc_offset_at(self, ts: int) -> int:

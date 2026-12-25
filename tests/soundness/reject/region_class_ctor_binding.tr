@@ -1,0 +1,16 @@
+# EXPECT: [B-1]
+# Roadmap 2.2: 'class C from r' binds the instance's region to its constructor arguments: p borrows doc.
+class Parser from src:
+    text: ref str from src
+    pos: int
+extend Parser:
+    pub def init(t: str) -> Parser:
+        mut p = Parser()
+        p.text = t
+        p.pos = 0
+        return p
+def main():
+    mut doc = "hello" + " world"
+    mut p = Parser.init(doc)
+    doc = "other"
+    print(p.text)

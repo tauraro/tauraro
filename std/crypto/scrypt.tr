@@ -93,7 +93,10 @@ extend Scrypt:
         mut out = _cn_alloc(dklen)
         mut pp = password as Pointer[char]
         mut sp = salt as Pointer[char]
-        mut rc = trc_scrypt(pp, password.len(), sp, salt.len(), n, r, p, out, dklen)
+        mut rc: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            rc = trc_scrypt(pp, password.len(), sp, salt.len(), n, r, p, out, dklen)
         if rc != 0:
             _cn_free(out)
             if rc == -2: raise("scrypt: out of memory")
@@ -164,7 +167,9 @@ extend Scrypt:
         mut g = got.ok
         mut gp = g as Pointer[char]
         mut hp = h.hash as Pointer[char]
-        return trc_ct_eq(gp, g.len(), hp, h.hash.len()) == 1
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return trc_ct_eq(gp, g.len(), hp, h.hash.len()) == 1
 
     pub def needs_rehash(encoded: str, params: ScryptParams) -> bool:
         mut r: Result[ScryptHash, str] = Scrypt.decode(encoded)

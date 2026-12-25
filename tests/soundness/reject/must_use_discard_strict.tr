@@ -1,0 +1,15 @@
+# EXPECT: [F-8]
+# Roadmap 4.4: a guard class marked @must_use that is created and dropped on the spot
+# protects nothing. A warning in default mode, an error under --strict.
+@must_use
+class Guard:
+    pub held: bool
+
+def acquire() -> Guard:
+    mut g = Guard()
+    g.held = true
+    return g
+
+def main():
+    acquire()
+    print("done")

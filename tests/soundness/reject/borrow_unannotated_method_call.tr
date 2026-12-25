@@ -1,0 +1,15 @@
+# EXPECT: [B-1]
+# Roadmap 2.1 for method calls: `r = p.first(xs)` borrows xs because `first` returns
+# `ref str from xs`; clearing xs while r is live is rejected.
+class Picker:
+    pub n: int
+    pub def first(self, xs: ref List[str]) -> ref str from xs:
+        return xs[0]
+def main():
+    mut p = Picker()
+    p.n = 0
+    mut xs: List[str] = ["a" + "b", "c" + "d"]
+    r = p.first(xs)
+    xs.clear()
+    mut t = r + "!"
+    print(t)

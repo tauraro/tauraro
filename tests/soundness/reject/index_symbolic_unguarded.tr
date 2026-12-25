@@ -1,0 +1,10 @@
+# EXPECT: [B-1]
+# Roadmap 2.3 (G-23): two unrelated symbolic indices may be equal, so they conflict.
+def touch(xs: mut ref List[str], i: int, j: int):
+    r: ref str = xs[i]
+    xs[j] = "z"
+    print(r)
+
+def main():
+    mut xs: List[str] = ["a", "b", "c"]
+    touch(xs, 0, 1)

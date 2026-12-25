@@ -1,0 +1,46 @@
+# `?` converts a layered error through the target type's `from_error` hook (roadmap 4.4).
+class IoErr:
+    pub code: int
+
+class AppErr:
+    pub kind: int
+    pub detail: int
+
+extend AppErr:
+    pub def from_error(e: IoErr) -> AppErr:
+        mut a = AppErr()
+        a.kind = 1
+        a.detail = e.code
+        return a
+
+    pub def from_code(c: int) -> AppErr:
+        mut a = AppErr()
+        a.kind = 2
+        a.detail = c
+        return a
+
+def read_block(n: int) throws IoErr -> int:
+    if n < 0:
+        mut e = IoErr()
+        e.code = 5
+        raise(e)
+    return n * 2
+
+def parse_num(n: int) throws int -> int:
+    if n > 100: raise(n)
+    return n + 1
+
+def load(n: int) throws AppErr -> int:
+    mut a = read_block(n)?
+    mut b = parse_num(a)?
+    return a + b
+
+def show(n: int):
+    match load(n):
+        case Result.Ok(v): print(f"ok {v}")
+        case Result.Err(e): print(f"err kind={e.kind} detail={e.detail}")
+
+def main():
+    show(3)
+    show(-1)
+    show(60)

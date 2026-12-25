@@ -1,18 +1,39 @@
-# std.async.once — Run a block of code exactly once across all threads.
+# std.async.once — Run initialisation exactly once across all threads.
 #
-# do_once() returns true the first time any thread calls it, false on all
-# subsequent calls — even from concurrent threads.
+# A Once has three states: incomplete, running (one thread is initialising) and
+# complete. `call(f)` runs `f` on exactly one thread; every other thread that calls
+# `call` (or `wait`, or `do_once`) while `f` is running BLOCKS until it has finished,
+# so no thread ever observes half-initialised state. This is Rust's
+# `std::sync::Once::call_once`.
 #
 # Usage:
-#   let init_once = Once.new()
-#   if init_once.do_once():
+#   mut init_once = Once.new()
+#   init_once.call(heavy_global_init)        # blocks losers until init is done
+#
+#   # or, when the initialiser needs local state, the explicit form:
+#   if init_once.begin():                    # true for exactly one thread
 #       heavy_global_init()
+#       init_once.finish()                   # releases every waiting thread
+#
+# `do_once()` is the older claim-only API: it returns true exactly once and does not
+# run anything, so threads that get `false` do NOT wait for the winner's initialiser
+# (they only wait for a `call`/`begin` initialiser that is already running). Use it
+# only for "first caller does X, nobody depends on X having finished"; otherwise use
+# `call` or `begin`/`finish`.
+#
+# The initialiser must not call `call`/`begin`/`wait` on the same Once (that waits
+# for itself and deadlocks, as Rust's Once does).
 
 from std.async.send import Sendable, UnsafeSendable
 
 extern "C":
     def _tr_once_new_h() -> Pointer[char]
     def _tr_once_do_h(o: Pointer[char]) -> bool
+    def _tr_once_begin_h(o: Pointer[char]) -> bool
+    def _tr_once_finish_h(o: Pointer[char])
+    def _tr_once_abort_h(o: Pointer[char])
+    def _tr_once_is_done_h(o: Pointer[char]) -> bool
+    def _tr_once_wait_h(o: Pointer[char])
     def _tr_once_free_h(o: Pointer[char])
 
 pub class Once implements Sendable, UnsafeSendable:
@@ -24,10 +45,56 @@ extend Once:
         o.handle = _tr_once_new_h()
         return o
 
-    # Returns true exactly once across all threads.
-    # Use the return value to gate one-time initialisation.
+    # Run the initialiser exactly once across all threads. Callers that lose the race block
+    # until it has returned; after that, `call` is a single atomic load.
+    pub def call(self, f: def() -> void):
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if _tr_once_begin_h(self.handle):
+                f()
+                _tr_once_finish_h(self.handle)
+
+    # Explicit form of `call`: returns true to exactly one thread, which must run the
+    # initialiser and then call `finish()` (or `abort()` if it failed). Every other
+    # caller blocks until `finish()` and then gets false.
+    pub def begin(self) -> bool:
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_once_begin_h(self.handle)
+
+    # Mark the initialiser complete and wake every waiting thread.
+    pub def finish(self):
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_once_finish_h(self.handle)
+
+    # The initialiser failed: return to the incomplete state and wake the waiters,
+    # so the next `call`/`begin` caller retries.
+    pub def abort(self):
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_once_abort_h(self.handle)
+
+    # True once the initialiser has completed (never true while it is running).
+    pub def is_completed(self) -> bool:
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_once_is_done_h(self.handle)
+
+    # Block until the initialiser has completed.
+    pub def wait(self):
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_once_wait_h(self.handle)
+
+    # Claim-only: returns true exactly once across all threads, and does not wait for
+    # anything the winner does afterwards (see the module comment).
     pub def do_once(self) -> bool:
-        return _tr_once_do_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_once_do_h(self.handle)
 
     pub def free(self):
-        _tr_once_free_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_once_free_h(self.handle)

@@ -1,0 +1,10 @@
+# EXPECT: [T-6]
+# Roadmap 3.2: a closure handed to a function whose parameter runs on another thread captures the
+# spawning frame by reference; only named functions (with a thread-safe effect) may cross.
+from std.async.thread import Thread
+def run_bg(f: def() -> void) -> Thread:
+    return Thread.spawn(f)
+def main():
+    mut n = 0
+    mut t = run_bg(lambda: print(n))
+    t.join()

@@ -1,0 +1,9 @@
+# EXPECT: [M-7]
+# A variable that only ever holds None, returned as a class handle.
+class A:
+    pub x: int
+def mk() -> A:
+    o = None
+    return o
+def main():
+    print(mk().x)

@@ -1,0 +1,20 @@
+# EXPECT: pass
+# `with m.lock() as g:` locks for the block and unlocks at its end; plain data copied out of the
+# guard may outlive it.
+def push(m: Mutex[List[int]], v: int) -> void:
+    mut i = 0
+    while i < 100:
+        with m.lock() as l:
+            l.push(v)
+        i = i + 1
+async def main():
+    mut l0: List[int] = []
+    mut m: Mutex[List[int]] = Mutex.init(l0)
+    task_group:
+        spawn push(m, 1)
+        spawn push(m, 2)
+    mut n = 0
+    with m.lock() as l:
+        n = len(l)
+    assert_eq(n, 200)
+    print("ok")

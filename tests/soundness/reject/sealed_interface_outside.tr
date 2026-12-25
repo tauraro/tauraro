@@ -1,0 +1,13 @@
+# EXPECT: [V-3]
+# `@sealed interface Shape` (privmods/shapes.tr): only classes in that module may implement it.
+from privmods.shapes import Shape, total
+
+class Hex implements Shape:
+    pub n: int
+
+extend Hex:
+    pub def area(self) -> int:
+        return 6
+
+def main():
+    print(total(Hex()))

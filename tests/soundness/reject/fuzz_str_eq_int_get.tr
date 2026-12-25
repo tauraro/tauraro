@@ -1,0 +1,9 @@
+# EXPECT: [E-5]
+# A str element compared with an int literal (was a late [C-1] on _tr_str_eqv).
+def fields(line: str) -> Vec[str]:
+    return line.split("|")
+
+def main():
+    f = fields("a|b")
+    mut valid = f.get(1) == 42
+    print(valid)

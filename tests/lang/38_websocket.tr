@@ -27,6 +27,7 @@ from std.string.str import Str
 
 extern "C":
     def _tr_c_malloc(size: int) -> Pointer[char]
+    def _tr_c_free(p: Pointer[char])
 
 # ── Result codes reported back from each thread via Atomic[int] counters ───
 # Each flag is 0 (not reached / failed) or 1 (passed) so the main thread can
@@ -105,6 +106,7 @@ def client_thread(port: int, r_connect: Atomic[int], r_accept_hdr: Atomic[int],
         unsafe: buf.offset(i).write((i + 10) as char)
         i = i + 1
     conn.send_binary_ptr(buf, 5)
+    unsafe: _tr_c_free(buf)   # the frame was copied out: the test's own raw buffer goes back
     mut echo = conn.recv()
     if echo.ok and echo.is_binary() and echo.len == 5:
         mut all_match = true

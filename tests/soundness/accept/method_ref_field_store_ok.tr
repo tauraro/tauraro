@@ -1,0 +1,18 @@
+# EXPECT: pass
+# Roadmap 2.2: a region class binds its receiver to the argument stored in its `ref` field;
+# the source may change after the receiver's last use.
+class Cursor from src:
+    pub text: ref str from src
+    pub pos: int
+extend Cursor:
+    pub def attach(self, t: ref str):
+        self.text = t
+        self.pos = 0
+def main():
+    mut c = Cursor()
+    c.pos = 0
+    mut s = "ab" + "c"
+    c.attach(s)
+    print(c.text)
+    s = "other"
+    print(s)

@@ -1,0 +1,16 @@
+# 7D: short-lived small strings (int->str, concat), one TrStr data+rc pair each.
+from std.sys.time import Clock
+extern "C":
+    def _tr_int_to_str(n: int) -> str
+
+def main():
+    mut clock = Clock.init()
+    mut total = 0
+    mut i = 0
+    while i < 5000000:
+        mut s = _tr_int_to_str(i % 1000) + "-x"
+        total = total + len(s)
+        i = i + 1
+    mut ms = clock.elapsed_ms()
+    print(total)
+    print("TIME_MS:" + _tr_int_to_str(ms))

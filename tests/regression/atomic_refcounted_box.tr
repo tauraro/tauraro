@@ -1,0 +1,68 @@
+# Atomic[T] boxes are refcounted: a local from a fresh Atomic.new(..) drops its reference at scope
+# exit, a class field owns one (a non-fresh store retains, an overwrite releases the old box, the
+# owner's drop releases the last), and Thread.spawn gives the worker its own reference. Every box
+# below must be freed exactly once (LSan: no leak; ASan: no double free / use after free).
+
+class Counter:
+    pub hits: Atomic[int]
+
+class Pair:
+    pub a: Counter
+    pub b: Counter
+
+def bump(c: Atomic[int]):
+    mut i = 0
+    while i < 1000:
+        c.add(1)
+        i = i + 1
+
+# The Atomic local is dropped at this function's end; the worker holds its own reference.
+def spawn_and_join() -> int:
+    mut local = Atomic.new(0)
+    mut th = Thread.spawn(bump, local)
+    th.join()
+    return local.load()
+
+def shared_by_two() -> int:
+    mut x = Atomic.new(5)
+    mut c1 = Counter()
+    c1.hits = x
+    mut c2 = Counter()
+    c2.hits = x
+    c1.hits.add(1)
+    return c2.hits.load()
+
+def overwritten() -> int:
+    mut c = Counter()
+    c.hits = Atomic.new(1)
+    c.hits = Atomic.new(2)
+    mut other = Atomic.new(40)
+    c.hits = other
+    c.hits.add(2)
+    return other.load()
+
+def main():
+    mut total = Atomic.new(0)
+    mut t1 = Thread.spawn(bump, total)
+    mut t2 = Thread.spawn(bump, total)
+    t1.join()
+    t2.join()
+    assert total.load() == 2000
+
+    assert spawn_and_join() == 1000
+
+    assert shared_by_two() == 6
+    assert overwritten() == 42
+
+    mut p = Pair()
+    p.a = Counter()
+    p.a.hits = Atomic.new(3)
+    p.b = Counter()
+    p.b.hits = p.a.hits
+    p.b.hits.add(4)
+    assert p.a.hits.load() == 7
+
+    mut f = Atomic.new(9)
+    assert f.load() == 9
+    f.free()
+    print("atomic_refcounted_box: ok")

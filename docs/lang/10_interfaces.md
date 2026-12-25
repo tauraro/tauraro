@@ -631,4 +631,36 @@ See `examples/19_generic_interfaces.tr` for a runnable generic interface demonst
 
 ---
 
+## 11. Sealed Interfaces (`@sealed`)
+
+`@sealed` closes an interface to outside implementations: only classes declared in the
+interface's own file may `implements` it. Every other module can still use the interface as a
+type and call its methods - it just cannot add implementations. This is Rust's sealed-trait
+pattern (Kotlin spells it `sealed interface`), and it lets a module rely on knowing every
+implementation, for example to keep an invariant that its own `unsafe:` code depends on.
+
+```python
+# shapes.tr
+@sealed
+pub interface Shape:
+    def area(self) -> int
+
+pub class Sq implements Shape:
+    pub s: int
+```
+
+```python
+# main.tr
+from shapes import Shape
+
+class Hex implements Shape:   # ERROR [V-3]: Shape is sealed to shapes.tr
+    pub n: int
+```
+
+Pair it with a private constructor (a non-`pub` `init`, or private fields so `C()` is rejected
+outside the module, see [Modules → Private constructors](15_modules.md#private-constructors)) to
+control both which implementations exist and how their values are made.
+
+---
+
 Next: [Generics →](11_generics.md)

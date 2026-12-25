@@ -239,7 +239,9 @@ extend LogBridge:
         return false
 
     pub def uninstall():
-        trc_otel_slot_set(OT_SLOT_LOGS, 0 as Pointer[void], 0 as Pointer[char], 0)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_otel_slot_set(OT_SLOT_LOGS, 0 as Pointer[void], 0 as Pointer[char], 0)
 
     pub def is_installed() -> bool:
         mut p = trc_otel_slot_ptr(OT_SLOT_LOGS)

@@ -45,15 +45,25 @@ pub def dylib_read_cstr(p: int) -> str:
     if p == 0: return ""
     mut n = trc_dl_strlen(p)
     mut buf = _tr_c_malloc(n + 1)
-    trc_dl_memcpy(buf, p, n)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_dl_memcpy(buf, p, n)
     unsafe: buf.offset(n).write('\0')
-    return _tr_str_wrap_len(buf, n)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(buf, n)
 
 # Address of a str's bytes, to pass as a `const char*` argument through
 # call_int. Valid while `s` is alive and unchanged.
-pub def dylib_cstr_addr(s: str) -> int: return trc_dl_addr(s as Pointer[char])
+pub def dylib_cstr_addr(s: str) -> int:
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return trc_dl_addr(s as Pointer[char])
 
-def _dl_err() -> str: return dylib_read_cstr(trc_dl_addr(trc_dl_error()))
+def _dl_err() -> str:
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return dylib_read_cstr(trc_dl_addr(trc_dl_error()))
 
 # Platform file name for a library base name: "libNAME.so", "libNAME.dylib" or "NAME.dll".
 pub def dylib_filename(name: str) -> str:
@@ -74,13 +84,17 @@ pub def dylib_call_int_ptr(fn_: int, args: List[int]) throws str -> int:
     if fn_ == 0: raise("dylib: null function pointer")
     if len(args) > 8: raise("dylib: at most 8 integer arguments")
     mut ap = args as Pointer[int]
-    return trc_dl_call_i(fn_, len(args), ap)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return trc_dl_call_i(fn_, len(args), ap)
 
 pub def dylib_call_float_ptr(fn_: int, args: List[float]) throws str -> float:
     if fn_ == 0: raise("dylib: null function pointer")
     if len(args) > 6: raise("dylib: at most 6 float arguments")
     mut ap = args as Pointer[float]
-    return trc_dl_call_d(fn_, len(args), ap)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return trc_dl_call_d(fn_, len(args), ap)
 
 pub class DynLib:
     pub path:   str
@@ -93,7 +107,10 @@ extend DynLib:
 
     pub def open_with(path: str, flags: int) throws str -> DynLib:
         if path.len() == 0: raise("dylib: empty path")
-        mut h = trc_dl_open(path as Pointer[char], flags)
+        mut h: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            h = trc_dl_open(path as Pointer[char], flags)
         if h == 0: raise("dylib: " + _dl_err())
         mut d = DynLib()
         d.path = path
@@ -104,7 +121,10 @@ extend DynLib:
     # of every library it loaded with global visibility, e.g. libc.
     pub def self_process() throws str -> DynLib:
         if trc_dl_platform() == 3: raise("dylib: self_process is not available on Windows")
-        mut h = trc_dl_open("" as Pointer[char], DL_LOCAL)
+        mut h: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            h = trc_dl_open("" as Pointer[char], DL_LOCAL)
         if h == 0: raise("dylib: " + _dl_err())
         mut d = DynLib()
         d.path = ""
@@ -116,13 +136,18 @@ extend DynLib:
     # Address of an exported symbol.
     pub def symbol(self, name: str) throws str -> int:
         if self.handle == 0: raise("dylib: library is closed")
-        mut p = trc_dl_sym(self.handle, name as Pointer[char])
+        mut p: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            p = trc_dl_sym(self.handle, name as Pointer[char])
         if p == 0: raise("dylib: " + name + ": " + _dl_err())
         return p
 
     pub def has(self, name: str) -> bool:
         if self.handle == 0: return false
-        return trc_dl_sym(self.handle, name as Pointer[char]) != 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return trc_dl_sym(self.handle, name as Pointer[char]) != 0
 
     pub def call_int(self, name: str, args: List[int]) throws str -> int:
         mut f = self.symbol(name)?
@@ -132,7 +157,9 @@ extend DynLib:
         mut f = self.symbol(name)?
         if len(args) > 8: raise("dylib: at most 8 integer arguments")
         mut ap = args as Pointer[int]
-        trc_dl_call_v(f, len(args), ap)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_dl_call_v(f, len(args), ap)
 
     pub def call_float(self, name: str, args: List[float]) throws str -> float:
         mut f = self.symbol(name)?

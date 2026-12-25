@@ -65,6 +65,28 @@ pub def _nth_source_line(src: str, n: int) -> str:
         i = i + 1
     return sb.to_string().as_str()
 
+# Very long source lines (minified or generated code) are clipped to a window around the caret column
+# so a diagnostic stays readable; _clip_col maps the caret column into the clipped text.
+pub def _clip_start(line: str, col: int) -> int:
+    if line.len() <= 160: return 0
+    if col > 100: return col - 61
+    return 0
+
+pub def _clip_line(line: str, col: int) -> str:
+    if line.len() <= 160: return line
+    mut st = _clip_start(line, col)
+    mut en = st + 150
+    if en > line.len(): en = line.len()
+    mut out = line.slice(st, en)
+    if st > 0: out = "..." + out
+    if en < line.len(): out = out + "..."
+    return out
+
+pub def _clip_col(line: str, col: int) -> int:
+    mut st = _clip_start(line, col)
+    if st > 0: return col - st + 3
+    return col
+
 # A string of `n` spaces (for aligning a caret under a source column).
 pub def _spaces(n: int) -> str:
     mut sb = StringBuilder.init(n + 1)
@@ -83,7 +105,9 @@ pub class Parser:
     pub cols: Vec[int]     # parallel 1-based columns (from lexer.token_cols); may be empty
     pub src_text: str      # full source text, for source-snippet diagnostics ("" if unknown)
     pub error_count: int   # number of parse errors emitted (0 = clean parse)
+    pub aug_ctr: int       # counter for compound-assignment temporaries
     pub current_file: str  # source path, for diagnostic messages ("" if unknown)
+    pub decl_lines: Vec[int]  # source line of each top-level decl, parallel to Program.decls (for fmt)
     # `from module import name as alias` — bug #10 (nebula bugs.txt): a plain
     # Tauraro free function's alias silently did nothing (item.alias was only
     # ever READ back by fmt.tr's source formatter, never applied). Tauraro's
@@ -97,6 +121,9 @@ pub class Parser:
     # every identifier reference) so a local variable/parameter that happens
     # to share a name with some OTHER file's alias is never rewritten.
     pub import_aliases: Map[str, str]
+    pub user_box: bool          # this file declares its own `class/enum/type Box` (then Box[T] is not the builtin unique owner)
+    pub pending_unsafe: bool    # an `unsafe` modifier was consumed before the next `def` (see take_unsafe_def)
+    pub pub_globals: Vec[str]   # module-level `pub mut x = ...` / `pub x = ...` names (visible to other modules)
 
 extend Parser:
     pub def init(tokens: Vec[Token], lines: Vec[int]) -> Parser:
@@ -107,9 +134,38 @@ extend Parser:
         p.src_text = ""
         p.pos = 0
         p.error_count = 0
+        p.aug_ctr = 0
         p.current_file = ""
         p.import_aliases = Map[str, str].init(8)
+        p.pub_globals = Vec[str].init(0)
+        p.pending_unsafe = false
+        p.user_box = false
+        mut ubi = 0
+        while ubi + 1 < tokens.len:
+            match tokens.get(ubi):
+                case Token.KwClass | Token.KwEnum:
+                    match tokens.get(ubi + 1):
+                        case Token.Ident(ubn):
+                            if ubn == "Box": p.user_box = true
+                        case _: pass
+                case Token.Ident(ubt):
+                    if ubt == "type":
+                        match tokens.get(ubi + 1):
+                            case Token.Ident(ubn2):
+                                if ubn2 == "Box": p.user_box = true
+                            case _: pass
+                case _: pass
+            ubi = ubi + 1
+        p.decl_lines = Vec[int].init(16)
         return p
+
+    # `unsafe def`: consume the `unsafe` modifier when a `def` follows; the next
+    # parse_function_def marks its function is_unsafe.
+    pub def take_unsafe_def(self):
+        if self.peek() == Token.KwUnsafe and self.pos + 1 < self.tokens.len:
+            if self.tokens.get(self.pos + 1) == Token.KwDef:
+                self.pos = self.pos + 1
+                self.pending_unsafe = true
 
     pub def peek(self) -> Token:
         if self.pos < self.tokens.len:
@@ -148,8 +204,46 @@ extend Parser:
         match self.peek():
             case Token.Newline | Token.Semicolon:
                 self.pos = self.pos + 1
-            case _:
+            case Token.Eof | Token.Dedent | Token.Indent | Token.RBrace | Token.RParen | Token.RBracket | Token.Comma:
+                pass   # block / argument list closed right after an inline body
+            case Token.KwElse | Token.KwElif | Token.KwExcept | Token.KwFinally | Token.KwCase:
+                pass   # an inline body followed by its clause on the same line: `if c: a else: b`
+            case Token.Error(_):
                 pass
+            case _:
+                # A nested block expression (`mut x = if c: a else: b`) already consumed this
+                # statement's newline: the next token starts the following statement.
+                if self.pos > 0 and self.pos <= self.tokens.len:
+                    match self.tokens.get(self.pos - 1):
+                        case Token.Newline | Token.Dedent | Token.Semicolon: return
+                        case _: pass
+                # Something follows a complete statement on the same line (`mut b = 5 7`,
+                # `print(1) 2`): that is never valid, and silently starting a new statement
+                # here would hide typos.
+                self.emit_diag("unexpected token after the end of the statement", "each statement goes on its own line (or separate them with ';') - check for a missing operator, comma or ')' before this token.")
+                while True:
+                    match self.peek():
+                        case Token.Newline | Token.Eof | Token.Dedent | Token.Semicolon:
+                            break
+                        case _: self.pos = self.pos + 1
+
+    # Consume the ')' that closes a parameter list; anything else is a diagnostic (previously
+    # `def f(self] -> int:` was silently accepted).
+    pub def close_params(self):
+        if self.peek() == Token.RParen:
+            self.pos = self.pos + 1
+        else:
+            self.emit_diag("expected ')' to close the parameter list", "check for a missing ')' or a stray character in the parameters (a parameter is written 'name: Type').")
+
+    # Like emit_diag but anchored on the token BEFORE the cursor (a missing item is reported at the
+    # end of the line that lacks it, not on the next line).
+    pub def emit_diag_prev(self, msg: str, hint: str):
+        if self.pos > 0:
+            self.pos = self.pos - 1
+            self.emit_diag(msg, hint)
+            self.pos = self.pos + 1
+        else:
+            self.emit_diag(msg, hint)
 
     pub def at_end(self) -> bool:
         match self.peek():
@@ -197,11 +291,14 @@ extend Parser:
         # Source snippet + caret, when we have both the text and a column.
         if self.src_text.len() > 0 and ln > 0:
             mut srcline = _nth_source_line(self.src_text, ln)
+            mut full_col = col
+            mut col1 = _clip_col(srcline, full_col)
+            srcline = _clip_line(srcline, full_col)
             if srcline.len() > 0:
                 mut gnum = "   " + str(ln) + " | "       # plain — used for width math
                 mut gbar = _spaces(gnum.len() - 2) + "| "
                 print(c_dim(gnum) + srcline)
-                if col > 0:
+                if col1 > 0:
                     # Underline a span as wide as the offending token (distance to
                     # the next token on the same line), falling back to a single ^.
                     mut width = 1
@@ -210,7 +307,7 @@ extend Parser:
                             mut d = self.cols.get(self.pos + 1) - col
                             if d > 0 and d < 200:
                                 width = d
-                    print(c_dim(gbar) + _spaces(col - 1) + c_red(repeat_char("^", width)))
+                    print(c_dim(gbar) + _spaces(col1 - 1) + c_red(repeat_char("^", width)))
         if hint.len() > 0:
             print("  " + c_green("= help") + ": " + hint)
         self.error_count = self.error_count + 1
@@ -495,11 +592,14 @@ extend Parser:
                 # Tuple type: (T1, T2, ...) -> AstType{ name="Tuple", args=[T1,T2,...] }
                 self.pos = self.pos + 1
                 mut tup_t = AstType.init("Tuple")
-                while self.peek() != Token.RParen and self.peek() != Token.Eof:
+                while self.peek() != Token.RParen and self.peek() != Token.Eof and self.peek() != Token.Newline:
+                    mut tpos0 = self.pos
                     mut elem_t = self.parse_type()
                     tup_t.args.push(box_asttype(elem_t))
                     if self.peek() == Token.Comma: self.pos = self.pos + 1
+                    if self.pos == tpos0: break   # no progress (a stray `]`): the error is already reported
                 if self.peek() == Token.RParen: self.pos = self.pos + 1
+                else: self.emit_diag("unclosed '(' in a tuple type", "add the matching ')' after the element types, e.g. (int, str).")
                 return tup_t
             case Token.LBracket:
                 # Fixed-size array type: [T; N] -> AstType{name="Array", args=[T], array_size=N}
@@ -514,6 +614,8 @@ extend Parser:
                             arr_t.array_size = arr_sz
                             self.pos = self.pos + 1
                         case _: pass
+                elif self.peek() == Token.RBracket:
+                    self.emit_diag("an array type needs a length", "write a fixed-size array as '[T; N]' (e.g. '[u8; 16]'), or use List[T] for a growable list.")
                 if self.peek() == Token.RBracket: self.pos = self.pos + 1
                 return arr_t
             case Token.KwDef:
@@ -525,9 +627,11 @@ extend Parser:
                 if self.peek() == Token.LParen:
                     self.pos = self.pos + 1
                     while self.peek() != Token.RParen and self.peek() != Token.Eof:
+                        mut dpos0 = self.pos
                         mut dpt = self.parse_type()
                         dfn_t.args.push(box_asttype(dpt))
                         if self.peek() == Token.Comma: self.pos = self.pos + 1
+                        if self.pos == dpos0: break   # no progress (e.g. a stray `]`): the error is already reported
                     if self.peek() == Token.RParen: self.pos = self.pos + 1
                 # `def(T) throws E -> R`: the call result is a Result[R, E], exactly the
                 # call-site type of a `throws` function.
@@ -553,12 +657,18 @@ extend Parser:
                     mr_inner.is_borrow = true
                     mr_inner.is_mut_borrow = true
                     return mr_inner
-                # Malformed - just return void
+                # Malformed: `mut` in a type position must be followed by `ref`
+                self.emit_diag_prev("'mut' in a type must be followed by 'ref'", "write 'mut ref T' for an exclusive borrow, or just 'T' for an owned value (mutability is declared on the variable, not the type).")
                 return AstType.init("void")
             case _:
                 name = self.consume_ident()
 
         if name == "":
+            self.emit_diag_prev("expected a type here", "write a type name such as 'int', 'str', 'List[int]' or a class name.")
+            # always make progress: the callers loop until a closing bracket and would spin forever
+            match self.peek():
+                case Token.Eof | Token.RParen | Token.RBracket: pass
+                case _: self.pos = self.pos + 1
             return AstType.init("void")
 
         # "ref T" - immutable (shared) borrow / region view. ERASES to the inner
@@ -575,6 +685,8 @@ extend Parser:
             case Token.LBracket:
                 self.pos = self.pos + 1
                 mut t = AstType.init(name)
+                if self.peek() == Token.RBracket:
+                    self.emit_diag("empty type argument list in '" + name + "[]'", "name the type argument(s), e.g. " + name + "[int].")
                 mut going = True
                 while going:
                     match self.peek():
@@ -588,6 +700,8 @@ extend Parser:
                         match self.peek():
                             case Token.Comma:
                                 self.pos = self.pos + 1
+                                if self.peek() == Token.RBracket:
+                                    self.emit_diag("a type argument is missing after ',' in '" + name + "[...]'", "name the missing type argument, or drop the trailing ',' (e.g. Dict[str, int]).")
                             case Token.Semicolon:
                                 # `Name[T; N]` — an int size after `;` (mirrors the fixed-array
                                 # `[T; N]` form). Used by Bits[T; N] (bitfield width) and
@@ -605,7 +719,15 @@ extend Parser:
                     case Token.RBracket:
                         self.pos = self.pos + 1
                     case _:
-                        pass
+                        self.emit_diag("unclosed '[' in the type '" + name + "[...]'", "add the matching ']' after the type arguments.")
+                # Roadmap 2.5: the builtin unique owner `Box[T]` erases to T (same representation
+                # and ARC drop) with is_unique set; --strict checks that a Box is fed only fresh or
+                # moved values and lets [S-2] skip its edges. A file that declares its own
+                # `class Box` keeps it.
+                if name == "Box" and t.args.len == 1 and not self.user_box:
+                    mut ub = t.args.get(0).read()
+                    ub.is_unique = true
+                    return ub
                 return t
             case _:
                 pass
@@ -966,6 +1088,8 @@ extend Parser:
                 case _:
                     pass
             finally_b = self.parse_block()
+        elif catches.len == 0:
+            self.emit_diag("'try' block has no 'except' or 'finally' clause", "add 'except:' (or 'except Type as e:') after the try block, or a 'finally:' block.")
         return box_stmt(Stmt.STry(try_body, catches, finally_b))
 
     pub def parse_assert_stmt(self) -> Pointer[Stmt]:
@@ -1201,6 +1325,8 @@ extend Parser:
                 val_ptr = self.parse_expr()
             case _:
                 pass
+        if ty_ptr as usize == 0 as usize and val_ptr as usize == 0 as usize:
+            self.emit_diag_prev("variable '" + name + "' has neither a type nor an initial value", "write 'mut " + name + ": Type' or 'mut " + name + " = value'.")
         self.expect_newline()
         return box_stmt(Stmt.SLet(name, Ownership.Own, is_mut, false, false, ty_ptr, val_ptr))
 
@@ -1246,15 +1372,21 @@ extend Parser:
         self.expect_newline()
         return box_stmt(Stmt.SLet(name, Ownership.Own, false, true, false, ty_ptr, val_ptr))
 
-    pub def parse_if_stmt(self) -> Pointer[Stmt]:
-        self.pos = self.pos + 1
-        cond = self.parse_expr()
+    # After the condition of `if` / `elif` / `while`: the ':' that opens the block.
+    pub def require_colon_after_cond(self, kw: str):
+        mut _cc_ln = self.cur_line()
+        if self.pos > 0 and self.pos - 1 < self.lines.len: _cc_ln = self.lines.get(self.pos - 1)
         self.skip_newlines()
         match self.peek():
             case Token.Colon:
                 self.pos = self.pos + 1
             case _:
-                pass
+                self.emit_diag_at(_cc_ln, 0, "expected ':' after the condition of '" + kw + "'", "write '" + kw + " condition:' followed by an indented block.")
+
+    pub def parse_if_stmt(self) -> Pointer[Stmt]:
+        self.pos = self.pos + 1
+        cond = self.parse_expr()
+        self.require_colon_after_cond("if")
         then_b = self.parse_block()
         mut elifs = Vec[ElifClause].init(2)
         mut else_b = Block.init()
@@ -1266,12 +1398,7 @@ extend Parser:
                 case Token.KwElif:
                     self.pos = self.pos + 1
                     ec = self.parse_expr()
-                    self.skip_newlines()
-                    match self.peek():
-                        case Token.Colon:
-                            self.pos = self.pos + 1
-                        case _:
-                            pass
+                    self.require_colon_after_cond("elif")
                     eb = self.parse_block()
                     unsafe:
                         mut eb_ptr = alloc[Block](1)
@@ -1294,12 +1421,7 @@ extend Parser:
     pub def parse_while_stmt(self) -> Pointer[Stmt]:
         self.pos = self.pos + 1
         cond = self.parse_expr()
-        self.skip_newlines()
-        match self.peek():
-            case Token.Colon:
-                self.pos = self.pos + 1
-            case _:
-                pass
+        self.require_colon_after_cond("while")
         body = self.parse_block()
         return box_stmt(Stmt.SWhile(cond, body, Vec[Decorator].init(0)))
 
@@ -1449,16 +1571,28 @@ extend Parser:
                             case Token.LParen:
                                 self.pos = self.pos + 1
                                 mut fields = Vec[str].init(4)
+                                mut subs = Vec[Pattern].init(4)
+                                mut nested = false
                                 while self.peek() != Token.RParen and self.peek() != Token.Eof:
-                                    mut fname = self.consume_ident()
-                                    if fname == "":
+                                    mut sp_start = self.pos
+                                    mut sp = self.parse_sub_pattern()
+                                    if self.pos == sp_start:
+                                        # not a binder / nested pattern / literal (e.g. `case E.V(lambda m)`)
+                                        self.emit_diag("unexpected token in a variant pattern", "a payload position takes a name to bind, `_`, a literal or a nested variant pattern, e.g. `case Result.Err(m):`.")
                                         self.pos = self.pos + 1
                                     else:
-                                        fields.push(fname)
+                                        match sp:
+                                            case Pattern.PBind(fname): fields.push(fname)
+                                            case _:
+                                                nested = true
+                                                fields.push("_")
+                                        subs.push(sp)
                                     if self.peek() == Token.Comma:
                                         self.pos = self.pos + 1
                                 if self.peek() == Token.RParen:
                                     self.pos = self.pos + 1
+                                if nested:
+                                    return Pattern.PVariantNested(type_name, variant, subs)
                                 if fields.len == 1:
                                     return Pattern.PVariantBind(type_name, variant, fields.get(0))
                                 return Pattern.PVariantBindMany(type_name, variant, fields)
@@ -1484,8 +1618,172 @@ extend Parser:
                 pass
         return Pattern.PWild
 
+    # One payload position of a variant pattern: a binder (`v`, `_`), a nested variant pattern
+    # (`Option.Some(v)`, `Color.Red`) or a literal (`0`, `-1`, `"x"`, `true`). Consumes nothing
+    # when the token cannot start a pattern (the caller then skips it).
+    pub def parse_sub_pattern(self) -> Pattern:
+        match self.peek():
+            case Token.Ident(_):
+                if self.pos + 1 < self.tokens.len and self.tokens.get(self.pos + 1) == Token.Dot:
+                    return self.parse_pattern()
+                mut nm = self.consume_ident()
+                return Pattern.PBind(nm)
+            case Token.Minus:
+                if self.pos + 1 < self.tokens.len:
+                    match self.tokens.get(self.pos + 1):
+                        case Token.IntLit(nv):
+                            self.pos = self.pos + 2
+                            return Pattern.PLitInt(0 - nv)
+                        case _: pass
+                return Pattern.PWild
+            case Token.IntLit(_): return self.parse_pattern()
+            case Token.StrLit(_, _): return self.parse_pattern()
+            case Token.KwTrue: return self.parse_pattern()
+            case Token.KwFalse: return self.parse_pattern()
+            case _: pass
+        mut nm2 = self.consume_ident()
+        if nm2 != "": return Pattern.PBind(nm2)
+        return Pattern.PWild
+
+    # An expression whose evaluation runs no code and has no side effects.
+    pub def _ast_simple(self, e: Pointer[Expr]) -> bool:
+        if e as usize == 0 as usize: return true
+        match e.read():
+            case Expr.EIdent(_): return true
+            case Expr.ELitInt(_): return true
+            case Expr.ELitStr(_, _): return true
+            case Expr.ELitBool(_): return true
+            case Expr.EPropAccess(o, _): return self._ast_simple(o)
+            case Expr.EIndex(o, i): return self._ast_simple(o) and self._ast_simple(i)
+            case Expr.EBinOp(_, a, b): return self._ast_simple(a) and self._ast_simple(b)
+            case Expr.EUnaryOp(_, a): return self._ast_simple(a)
+            case _: return false
+
+    # `target op= rhs`. Lowered as `target = target op rhs`, but the target's own
+    # sub-expressions must be evaluated ONCE (`xs[next()] += 1` must call next() once; Python:
+    # container and index first, then the load, then the right-hand side). When the target's
+    # object / index run code, bind them to temporaries inside a scoped block first.
+    pub def mk_aug(self, lhs: Pointer[Expr], op: str, rhs: Pointer[Expr]) -> Pointer[Stmt]:
+        mut plain = box_stmt(Stmt.SAssign(lhs, box_expr(Expr.EBinOp(op, lhs, rhs))))
+        mut stmts = Vec[Pointer[Stmt]].init(4)
+        match lhs.read():
+            case Expr.EIndex(o, i):
+                if self._ast_simple(o) and self._ast_simple(i): return plain
+                mut o2 = o
+                mut i2 = i
+                if not self._ast_simple(o):
+                    self.aug_ctr = self.aug_ctr + 1
+                    mut on = "_aug" + str(self.aug_ctr)
+                    stmts.push(box_stmt(Stmt.SLet(on, Ownership.Own, True, false, false, Pointer[AstType](0), o)))
+                    o2 = box_expr(Expr.EIdent(on))
+                if not self._ast_simple(i):
+                    self.aug_ctr = self.aug_ctr + 1
+                    mut inm = "_aug" + str(self.aug_ctr)
+                    stmts.push(box_stmt(Stmt.SLet(inm, Ownership.Own, True, false, false, Pointer[AstType](0), i)))
+                    i2 = box_expr(Expr.EIdent(inm))
+                mut t_node = box_expr(Expr.EIndex(o2, i2))
+                mut r_node = box_expr(Expr.EIndex(o2, i2))
+                stmts.push(box_stmt(Stmt.SAssign(t_node, box_expr(Expr.EBinOp(op, r_node, rhs)))))
+            case Expr.EPropAccess(o, f):
+                if self._ast_simple(o): return plain
+                self.aug_ctr = self.aug_ctr + 1
+                mut pn = "_aug" + str(self.aug_ctr)
+                stmts.push(box_stmt(Stmt.SLet(pn, Ownership.Own, True, false, false, Pointer[AstType](0), o)))
+                mut o3 = box_expr(Expr.EIdent(pn))
+                mut t_node2 = box_expr(Expr.EPropAccess(o3, f))
+                mut r_node2 = box_expr(Expr.EPropAccess(o3, f))
+                stmts.push(box_stmt(Stmt.SAssign(t_node2, box_expr(Expr.EBinOp(op, r_node2, rhs)))))
+            case _: return plain
+        mut blk = Block.init()
+        mut si = 0
+        while si < stmts.len:
+            blk.stmts.push(stmts.get(si))
+            si = si + 1
+        return box_stmt(Stmt.SIf(box_expr(Expr.ELitBool(true)), blk, Vec[ElifClause].init(0), Block.init()))
+
+    # Generator clauses of a comprehension: `for x in it [if c] ...` (shared by list/dict/set forms).
+    pub def parse_comp_generators(self) -> Vec[Pointer[Comprehension]]:
+        mut generators = Vec[Pointer[Comprehension]].init(2)
+        while self.peek() == Token.KwFor:
+            self.pos = self.pos + 1
+            mut target = self.consume_ident()
+            match self.peek():
+                case Token.KwIn:
+                    self.pos = self.pos + 1
+                case _:
+                    pass
+            mut iter = self.parse_or_expr()
+            mut ifs = Vec[Pointer[Expr]].init(2)
+            while self.peek() == Token.KwIf:
+                self.pos = self.pos + 1
+                ifs.push(self.parse_or_expr())
+            mut c = Comprehension.init(target, iter)
+            c.ifs = ifs
+            unsafe:
+                mut c_ptr = alloc[Comprehension](1)
+                c_ptr.write(c)
+                generators.push(c_ptr)
+        return generators
+
+    # `{k: v for ...}` / `{e for ...}`: a `do:` block that fills an (inferred-type) empty
+    # dict/set in nested for/if statements and yields it.
+    pub def desugar_collection_comp(self, key: Pointer[Expr], val: Pointer[Expr], gens: Vec[Pointer[Comprehension]]) -> Pointer[Expr]:
+        mut tmp = "__comp" + self.pos.to_str()
+        mut body_stmt = box_stmt(Stmt.SPass)
+        mut empty = box_expr(Expr.ESet(Vec[Pointer[Expr]].init(0)))
+        if val as usize != 0 as usize:
+            empty = box_expr(Expr.EDict(Vec[Pointer[Expr]].init(0), Vec[Pointer[Expr]].init(0)))
+            body_stmt = box_stmt(Stmt.SAssign(box_expr(Expr.EIndex(box_expr(Expr.EIdent(tmp)), key)), val))
+        else:
+            mut margs = Vec[Pointer[Expr]].init(1)
+            margs.push(key)
+            body_stmt = box_stmt(Stmt.SExpr(box_expr(Expr.EMethodCall(box_expr(Expr.EIdent(tmp)), "add", margs))))
+        mut gi = gens.len - 1
+        while gi >= 0:
+            mut g = gens.get(gi).read()
+            mut inner = Block.init()
+            inner.push(body_stmt)
+            mut cur = box_stmt(Stmt.SPass)
+            mut ci = g.ifs.len - 1
+            mut guarded = inner
+            while ci >= 0:
+                mut outer = Block.init()
+                outer.push(box_stmt(Stmt.SIf(g.ifs.get(ci), guarded, Vec[ElifClause].init(0), Block.init())))
+                guarded = outer
+                ci = ci - 1
+            cur = box_stmt(Stmt.SFor(g.target, g.iter, guarded, Vec[Decorator].init(0), false))
+            body_stmt = cur
+            gi = gi - 1
+        mut blk = Block.init()
+        blk.push(box_stmt(Stmt.SLet(tmp, Ownership.Own, True, false, false, Pointer[AstType](0), empty)))
+        blk.push(body_stmt)
+        blk.push(box_stmt(Stmt.SExpr(box_expr(Expr.EIdent(tmp)))))
+        return box_expr(Expr.EDo(blk))
+
     pub def parse_assign_or_expr_stmt(self) -> Pointer[Stmt]:
         lhs = self.parse_expr()
+        # `a, b = expr` / `a, b = b, a`: tuple unpacking / swap without `mut`.
+        if self.peek() == Token.Comma:
+            match lhs.read():
+                case Expr.EIdent(mn0):
+                    mut mnames = Vec[str].init(4)
+                    mnames.push(mn0)
+                    while self.peek() == Token.Comma:
+                        self.pos = self.pos + 1
+                        mnames.push(self.consume_ident())
+                    if self.peek() == Token.Eq:
+                        self.pos = self.pos + 1
+                        mut mrhs = self.parse_expr()
+                        if self.peek() == Token.Comma:
+                            mut mitems = Vec[Pointer[Expr]].init(4)
+                            mitems.push(mrhs)
+                            while self.peek() == Token.Comma:
+                                self.pos = self.pos + 1
+                                mitems.push(self.parse_expr())
+                            mrhs = box_expr(Expr.ETuple(mitems))
+                        self.expect_newline()
+                        return box_stmt(Stmt.SMultiLet(mnames, False, mrhs))
+                case _: pass
         match self.peek():
             case Token.Colon:
                 # Type declaration: name: type = val
@@ -1509,62 +1807,62 @@ extend Parser:
                 self.pos = self.pos + 1
                 mut rhs = self.parse_expr()
                 self.expect_newline()
-                return box_stmt(Stmt.SAssign(lhs, box_expr(Expr.EBinOp("+", lhs, rhs))))
+                return self.mk_aug(lhs, "+", rhs)
             case Token.MinusEq:
                 self.pos = self.pos + 1
                 mut rhs = self.parse_expr()
                 self.expect_newline()
-                return box_stmt(Stmt.SAssign(lhs, box_expr(Expr.EBinOp("-", lhs, rhs))))
+                return self.mk_aug(lhs, "-", rhs)
             case Token.StarEq:
                 self.pos = self.pos + 1
                 mut rhs = self.parse_expr()
                 self.expect_newline()
-                return box_stmt(Stmt.SAssign(lhs, box_expr(Expr.EBinOp("*", lhs, rhs))))
+                return self.mk_aug(lhs, "*", rhs)
             case Token.SlashEq:
                 self.pos = self.pos + 1
                 mut rhs = self.parse_expr()
                 self.expect_newline()
-                return box_stmt(Stmt.SAssign(lhs, box_expr(Expr.EBinOp("/", lhs, rhs))))
+                return self.mk_aug(lhs, "/", rhs)
             case Token.PercentEq:
                 self.pos = self.pos + 1
                 mut rhs = self.parse_expr()
                 self.expect_newline()
-                return box_stmt(Stmt.SAssign(lhs, box_expr(Expr.EBinOp("%", lhs, rhs))))
+                return self.mk_aug(lhs, "%", rhs)
             case Token.FloorDivEq:
                 self.pos = self.pos + 1
                 mut rhs = self.parse_expr()
                 self.expect_newline()
-                return box_stmt(Stmt.SAssign(lhs, box_expr(Expr.EBinOp("//", lhs, rhs))))
+                return self.mk_aug(lhs, "//", rhs)
             case Token.StarStarEq:
                 self.pos = self.pos + 1
                 mut rhs = self.parse_expr()
                 self.expect_newline()
-                return box_stmt(Stmt.SAssign(lhs, box_expr(Expr.EBinOp("**", lhs, rhs))))
+                return self.mk_aug(lhs, "**", rhs)
             case Token.AmpEq:
                 self.pos = self.pos + 1
                 mut rhs = self.parse_expr()
                 self.expect_newline()
-                return box_stmt(Stmt.SAssign(lhs, box_expr(Expr.EBinOp("&", lhs, rhs))))
+                return self.mk_aug(lhs, "&", rhs)
             case Token.PipeEq:
                 self.pos = self.pos + 1
                 mut rhs = self.parse_expr()
                 self.expect_newline()
-                return box_stmt(Stmt.SAssign(lhs, box_expr(Expr.EBinOp("|", lhs, rhs))))
+                return self.mk_aug(lhs, "|", rhs)
             case Token.CaretEq:
                 self.pos = self.pos + 1
                 mut rhs = self.parse_expr()
                 self.expect_newline()
-                return box_stmt(Stmt.SAssign(lhs, box_expr(Expr.EBinOp("^", lhs, rhs))))
+                return self.mk_aug(lhs, "^", rhs)
             case Token.LtLtEq:
                 self.pos = self.pos + 1
                 mut rhs = self.parse_expr()
                 self.expect_newline()
-                return box_stmt(Stmt.SAssign(lhs, box_expr(Expr.EBinOp("<<", lhs, rhs))))
+                return self.mk_aug(lhs, "<<", rhs)
             case Token.GtGtEq:
                 self.pos = self.pos + 1
                 mut rhs = self.parse_expr()
                 self.expect_newline()
-                return box_stmt(Stmt.SAssign(lhs, box_expr(Expr.EBinOp(">>", lhs, rhs))))
+                return self.mk_aug(lhs, ">>", rhs)
             case _:
                 pass
         self.expect_newline()
@@ -1622,6 +1920,7 @@ extend Parser:
         mut subj = self.parse_expr()
         self.skip_newlines()
         if self.peek() == Token.Colon: self.pos = self.pos + 1
+        else: self.emit_diag("expected ':' after the subject of a match expression", "write 'match value:' followed by an indented block of 'case' arms.")
         mut arms = self.parse_match_arms()
         return box_expr(Expr.EMatch(subj, arms))
 
@@ -1789,29 +2088,30 @@ extend Parser:
         return left
 
     pub def parse_multiplicative(self) -> Pointer[Expr]:
-        mut left = self.parse_power()
+        mut left = self.parse_unary()
         while True:
             match self.peek():
                 case Token.Star:
                     self.pos = self.pos + 1
-                    left = box_expr(Expr.EBinOp("*", left, self.parse_power()))
+                    left = box_expr(Expr.EBinOp("*", left, self.parse_unary()))
                 case Token.Slash:
                     self.pos = self.pos + 1
-                    left = box_expr(Expr.EBinOp("/", left, self.parse_power()))
+                    left = box_expr(Expr.EBinOp("/", left, self.parse_unary()))
                 case Token.Percent:
                     self.pos = self.pos + 1
-                    left = box_expr(Expr.EBinOp("%", left, self.parse_power()))
+                    left = box_expr(Expr.EBinOp("%", left, self.parse_unary()))
                 case Token.FloorDiv:
                     self.pos = self.pos + 1
-                    left = box_expr(Expr.EBinOp("//", left, self.parse_power()))
+                    left = box_expr(Expr.EBinOp("//", left, self.parse_unary()))
                 case _: break
         return left
 
     pub def parse_power(self) -> Pointer[Expr]:
-        mut base = self.parse_unary()
+        mut base = self.parse_postfix()
         if self.peek() == Token.StarStar:
             self.pos = self.pos + 1
-            mut exp = self.parse_power()
+            # right-associative; the exponent may carry a sign: 2 ** -1, 2 ** 3 ** 2
+            mut exp = self.parse_unary()
             return box_expr(Expr.EBinOp("**", base, exp))
         return base
 
@@ -1831,7 +2131,7 @@ extend Parser:
                 return box_expr(Expr.EUnaryOp("*", self.parse_unary()))
             case _:
                 pass
-        return self.parse_postfix()
+        return self.parse_power()
 
     pub def parse_postfix(self) -> Pointer[Expr]:
         mut e = self.parse_primary()
@@ -1840,6 +2140,8 @@ extend Parser:
                 case Token.Dot:
                     self.pos = self.pos + 1
                     mut attr = self.consume_method_ident()
+                    if attr == "":
+                        self.emit_diag("expected a field or method name after '.'", "write the member name right after the dot, e.g. 'value.len' or 'value.method()'.")
                     match self.peek():
                         case Token.LParen:
                             self.pos = self.pos + 1
@@ -1922,12 +2224,15 @@ extend Parser:
         print("  " + c_cyan("-->") + " " + head)
         if self.src_text.len() > 0 and ln > 0:
             mut srcline = _nth_source_line(self.src_text, ln)
+            mut full_col2 = col
+            mut col2 = _clip_col(srcline, full_col2)
+            srcline = _clip_line(srcline, full_col2)
             if srcline.len() > 0:
                 mut gnum = "   " + str(ln) + " | "
                 mut gbar = _spaces(gnum.len() - 2) + "| "
                 print(c_dim(gnum) + srcline)
                 if col > 0:
-                    print(c_dim(gbar) + _spaces(col - 1) + c_red("^"))
+                    print(c_dim(gbar) + _spaces(col2 - 1) + c_red("^"))
         if hint.len() > 0:
             print("  " + c_green("= help") + ": " + hint)
         self.error_count = self.error_count + 1
@@ -2190,10 +2495,20 @@ extend Parser:
                 if self.peek() != Token.RBrace:
                     mut first = self.parse_expr()
                     self.skip_newlines()
+                    if self.peek() == Token.KwFor:
+                        mut sgens = self.parse_comp_generators()
+                        self.skip_newlines()
+                        self.expect_rbrace(br_oln, br_ocol, "this set comprehension")
+                        return self.desugar_collection_comp(first, Pointer[Expr](0), sgens)
                     if self.peek() == Token.Colon:
                         self.pos = self.pos + 1
                         self.skip_newlines()
                         mut value = self.parse_expr()
+                        if self.peek() == Token.KwFor:
+                            mut dgens = self.parse_comp_generators()
+                            self.skip_newlines()
+                            self.expect_rbrace(br_oln, br_ocol, "this dict comprehension")
+                            return self.desugar_collection_comp(first, value, dgens)
                         keys.push(first)
                         vals.push(value)
                         self.skip_newlines()
@@ -2268,8 +2583,7 @@ extend Parser:
                     case _:
                         pass
                 mut params = self.parse_param_list()
-                if self.peek() == Token.RParen:
-                    self.pos = self.pos + 1
+                self.close_params()
                 mut return_type = Pointer[AstType](0)
                 mut clo_throws = Pointer[AstType](0)
                 if self.peek() == Token.KwThrows:
@@ -2354,7 +2668,8 @@ extend Parser:
                 case Token.Error(em):
                     # A lexer-level error (unknown char, inconsistent indentation):
                     # report its own message verbatim rather than "unexpected token".
-                    self.emit_diag(em, "")
+                    # (an unknown character was already reported by parse_program)
+                    if em != "?": self.emit_diag(em, "")
                     self.pos = self.pos + 1
                     return box_expr(Expr.ELitNone)
                 case _: pass
@@ -2523,8 +2838,66 @@ extend Parser:
 
         return box_expr(Expr.EFString(fl))
 
+    # Reject absurdly deep nesting (brackets, indentation blocks, runs of prefix operators) BEFORE
+    # the recursive-descent parser and the later passes recurse on it and overflow the stack.
+    # Returns the token index of the offending token, or -1 when the nesting is reasonable.
+    pub def nesting_too_deep(self) -> int:
+        mut depth = 0
+        mut indent = 0
+        mut run = 0
+        mut lam = 0
+        mut prev_colon = False
+        mut i = 0
+        while i < self.tokens.len:
+            mut is_prefix = False
+            match self.tokens.get(i):
+                case Token.KwLambda:
+                    if prev_colon: lam = lam + 1
+                    else: lam = 0
+                case Token.Colon: pass
+                case Token.Newline | Token.Comma | Token.RParen | Token.RBracket | Token.RBrace: lam = 0
+                case _: pass
+            prev_colon = self.tokens.get(i) == Token.Colon
+            match self.tokens.get(i):
+                case Token.LParen | Token.LBracket | Token.LBrace:
+                    depth = depth + 1
+                case Token.RParen | Token.RBracket | Token.RBrace:
+                    if depth > 0: depth = depth - 1
+                case Token.Indent:
+                    indent = indent + 1
+                case Token.Dedent:
+                    if indent > 0: indent = indent - 1
+                case Token.Minus | Token.Tilde | Token.KwNot | Token.KwAwait | Token.Bang:
+                    is_prefix = True
+                case _:
+                    pass
+            if is_prefix: run = run + 1
+            else: run = 0
+            if depth > 120 or indent > 100 or run > 120 or lam > 100: return i
+            i = i + 1
+        return -1
+
     pub def parse_program(self) -> Program:
         mut prog = Program.init()
+        mut deep_at = self.nesting_too_deep()
+        if deep_at >= 0:
+            self.pos = deep_at
+            self.emit_diag("this construct is nested too deeply", "the compiler supports at most 120 nested brackets, 100 nested blocks or 120 chained prefix operators - split the expression or move the inner part into a helper function.")
+            self.pos = self.tokens.len
+            return prog
+        # A character the lexer does not know (a stray non-ASCII byte outside a string, `$`, ...)
+        # is an error wherever it appears: some positions (a field's `:`) used to skip it silently.
+        mut ue_saved = self.pos
+        mut ue = 0
+        while ue < self.tokens.len:
+            match self.tokens.get(ue):
+                case Token.Error(uem):
+                    if uem == "?":
+                        self.pos = ue
+                        self.emit_diag("[LEX-2] unexpected character in the source", "remove it, or check the encoding (a stray byte from a bad copy/paste is the usual cause); only identifiers, operators and punctuation may appear outside strings and comments.")
+                case _: pass
+            ue = ue + 1
+        self.pos = ue_saved
         self.skip_newlines_and_indent()
         while not self.at_end():
             # Skip blank lines and block-closing dedents between top-level items.
@@ -2545,6 +2918,7 @@ extend Parser:
                     case _:
                         pass
             if not self.at_end():
+                self.decl_lines.push(self.cur_line())
                 prog.push(self.parse_decl())
         return prog
 
@@ -2579,12 +2953,22 @@ extend Parser:
                     _scan_mods = True
                 case _:
                     pass
+        self.take_unsafe_def()
         match self.peek():
             case Token.KwFrom:
                 return self.parse_from_import()
             case Token.KwImport:
                 return self.parse_import()
             case Token.Ident(type_kw):
+                # `newtype Name = T` - a zero-cost DISTINCT named type (roadmap 4.5): a
+                # single-field `@value_type` class with a `value` field, a constructor
+                # `Name(x)` and, over a builtin scalar, ==/!= (and <, <=, >, >= when ordered).
+                if type_kw == "newtype" and self.pos + 2 < self.tokens.len:
+                    match self.tokens.get(self.pos + 1):
+                        case Token.Ident(_ntpk):
+                            if self.tokens.get(self.pos + 2) == Token.Eq:
+                                return self.parse_newtype_decl(is_public, decorators)
+                        case _: pass
                 # `type Name = ExistingType` - type alias declaration
                 if type_kw == "type":
                     self.pos = self.pos + 1
@@ -2596,7 +2980,15 @@ extend Parser:
                         return box_decl(Decl.DTypeAlias(alias_name, box_asttype(target_ty)))
             case Token.KwDef:
                 mut _fline = self.cur_line()
+                mut _fpos = self.pos + 1
                 mut f = self.parse_function_def(False)
+                if f.body.stmts.len == 0 and f.name != "":
+                    # A declaration without a body is only meaningful inside `extern "C":`; elsewhere it
+                    # would compile to an empty function that silently returns 0.
+                    mut _fend = self.pos
+                    self.pos = _fpos
+                    self.emit_diag("function '" + f.name + "' has no body", "add ':' and an indented body (use 'pass' for an empty one), or declare it inside an 'extern \"C\":' block if it is defined in C.")
+                    self.pos = _fend
                 f.line = _fline
                 f.is_public = is_public
                 f.is_export = is_export
@@ -2687,7 +3079,16 @@ extend Parser:
                         pass
             case _:
                 pass
-        return box_decl(Decl.DTopLevelStmt(self.parse_stmt()))
+        mut tl_stmt = self.parse_stmt()
+        if is_public and tl_stmt as usize != 0 as usize:
+            match tl_stmt.read():
+                case Stmt.SLet(pg_name, _, _, _, _, _, _): self.pub_globals.push(pg_name)
+                case Stmt.SAssign(pg_t, _):
+                    match pg_t.read():
+                        case Expr.EIdent(pg_n): self.pub_globals.push(pg_n)
+                        case _: pass
+                case _: pass
+        return box_decl(Decl.DTopLevelStmt(tl_stmt))
 
     # Parse:
     #   from module import Name
@@ -2709,7 +3110,8 @@ extend Parser:
             case Token.KwImport:
                 self.pos = self.pos + 1
             case _:
-                pass
+                # `from std.test TestRunner` (no `import`) used to be accepted silently
+                self.emit_diag("expected 'import' after the module path in a 'from' import", "write `from " + path + " import Name`.")
         mut il     = Vec[ImportItem].init(4)
         mut multi  = false
         match self.peek():
@@ -2810,23 +3212,34 @@ extend Parser:
 
     pub def parse_function_def(self, is_method: bool) -> FunctionDef:
         self.pos = self.pos + 1
+        if not is_method:
+            match self.peek():
+                case Token.Ident(_): pass
+                case _:
+                    self.emit_diag("expected a function name after 'def'", "write 'def name(params) -> Type:' - the name must be an identifier, not a keyword or symbol.")
         mut name = if is_method: self.consume_method_ident() else: self.consume_ident()
         mut f = FunctionDef.init(name)
+        f.is_unsafe = self.pending_unsafe
+        self.pending_unsafe = false
         if self.peek() == Token.LBracket:
             self.pos = self.pos + 1
-            while self.peek() != Token.RBracket:
+            while self.peek() != Token.RBracket and self.peek() != Token.Eof and self.peek() != Token.Newline and self.peek() != Token.LParen:
                 mut _gpn = self.consume_ident()
+                if _gpn == "":
+                    self.emit_diag("expected a generic parameter name", "write generics as 'def f[T](...)'.")
+                    break
                 f.generics.push(_gpn)
                 self.parse_generic_bound(_gpn, f.constraints)
                 if self.peek() == Token.Comma:
                     self.pos = self.pos + 1
             if self.peek() == Token.RBracket:
                 self.pos = self.pos + 1
+            else:
+                self.emit_diag("unclosed '[' in the generic parameter list of '" + name + "'", "add the matching ']'.")
         if self.peek() == Token.LParen:
             self.pos = self.pos + 1
             f.params = self.parse_param_list()
-            if self.peek() == Token.RParen:
-                self.pos = self.pos + 1
+            self.close_params()
         match self.peek():
             case Token.KwThrows:
                 self.pos = self.pos + 1
@@ -2910,24 +3323,97 @@ extend Parser:
             self.pos = self.pos + 1
             f.body = self.parse_block()
         else:
+            if self.peek() == Token.Newline and self.pos + 1 < self.tokens.len and self.tokens.get(self.pos + 1) == Token.Indent:
+                self.emit_diag_prev("missing ':' at the end of this function header", "add ':' after the parameter list / return type, e.g. `def " + f.name + "(...) -> int:`.")
             self.expect_newline()
             f.body = Block.init()
         return f
 
+    # `newtype Name = T`: desugared here into `@value_type @newtype class Name: pub value: T`
+    # plus synthesized methods (fmt prints it back as the one-line `newtype`; see fmt.emit_class).
+    pub def parse_newtype_decl(self, is_public: bool, decorators: Vec[Decorator]) -> Pointer[Decl]:
+        mut ntl = self.cur_line()
+        self.pos = self.pos + 1   # 'newtype'
+        mut nn = self.consume_ident()
+        self.pos = self.pos + 1   # '='
+        mut nty = self.parse_type()
+        self.expect_newline()
+        mut c = ClassDef.init(nn)
+        c.line = ntl
+        c.is_public = is_public
+        c.is_class = false
+        mut ndi = 0
+        while ndi < decorators.len:
+            c.decorators.push(decorators.get(ndi))
+            ndi = ndi + 1
+        c.decorators.push(Decorator.init("value_type"))
+        c.decorators.push(Decorator.init("newtype"))
+        mut fld = FieldDef.init("value", box_asttype(nty))
+        fld.is_public = true
+        c.fields.push(fld)
+        # init(value: T) -> Name   (`Name(x)` is `Name.init(x)`)
+        mut fi = FunctionDef.init("init")
+        fi.line = ntl
+        fi.is_public = is_public
+        fi.params.push(Param.init("value", box_asttype(nty)))
+        fi.ret_ty = box_asttype(AstType.init(nn))
+        fi.body.stmts.push(box_stmt(Stmt.SLet("_nt", Ownership.Own, true, false, false, Pointer[AstType](0), box_expr(Expr.ECall(box_expr(Expr.EIdent(nn)), Vec[Pointer[Expr]].init(0))))))
+        fi.body.stmts.push(box_stmt(Stmt.SAssign(box_expr(Expr.EPropAccess(box_expr(Expr.EIdent("_nt")), "value")), box_expr(Expr.EIdent("value")))))
+        fi.body.stmts.push(box_stmt(Stmt.SReturn(box_expr(Expr.EIdent("_nt")))))
+        c.methods.push(fi)
+        mut tn = nty.name
+        mut is_num = nty.args.len == 0 and (tn == "int" or tn == "i8" or tn == "i16" or tn == "i32" or tn == "i64" or tn == "u8" or tn == "u16" or tn == "u32" or tn == "u64" or tn == "usize" or tn == "isize" or tn == "float" or tn == "f32" or tn == "f64" or tn == "char")
+        mut ops = Vec[str].init(6)
+        if is_num or (nty.args.len == 0 and tn == "bool"):
+            ops.push("==")
+            ops.push("!=")
+        if is_num:
+            ops.push("<")
+            ops.push("<=")
+            ops.push(">")
+            ops.push(">=")
+        mut oi = 0
+        while oi < ops.len:
+            mut op = ops.get(oi)
+            mut dn = "__eq__"
+            if op == "!=": dn = "__ne__"
+            if op == "<": dn = "__lt__"
+            if op == "<=": dn = "__le__"
+            if op == ">": dn = "__gt__"
+            if op == ">=": dn = "__ge__"
+            mut fm = FunctionDef.init(dn)
+            fm.line = ntl
+            fm.is_public = is_public
+            fm.params.push(Param.init("self", Pointer[AstType](0)))
+            fm.params.push(Param.init("other", box_asttype(AstType.init(nn))))
+            fm.ret_ty = box_asttype(AstType.init("bool"))
+            mut lhs = box_expr(Expr.EPropAccess(box_expr(Expr.EIdent("self")), "value"))
+            mut rhs = box_expr(Expr.EPropAccess(box_expr(Expr.EIdent("other")), "value"))
+            fm.body.stmts.push(box_stmt(Stmt.SReturn(box_expr(Expr.EBinOp(op, lhs, rhs)))))
+            c.methods.push(fm)
+            oi = oi + 1
+        return box_decl(Decl.DClass(c))
+
     pub def parse_class_decl(self) -> Pointer[Decl]:
         self.pos = self.pos + 1
         mut name = self.consume_ident()
+        if name == "": self.emit_diag("expected a class name after 'class'", "write 'class Name:'.")
         mut c = ClassDef.init(name)
         if self.peek() == Token.LBracket:
             self.pos = self.pos + 1
-            while self.peek() != Token.RBracket:
+            while self.peek() != Token.RBracket and self.peek() != Token.Eof and self.peek() != Token.Newline and self.peek() != Token.Colon:
                 mut _cgpn = self.consume_ident()
+                if _cgpn == "":
+                    self.emit_diag("expected a generic parameter name", "write generics as 'class Box[T]:'.")
+                    break
                 c.generics.push(_cgpn)
                 self.parse_generic_bound(_cgpn, c.constraints)
                 if self.peek() == Token.Comma:
                     self.pos = self.pos + 1
             if self.peek() == Token.RBracket:
                 self.pos = self.pos + 1
+            else:
+                self.emit_diag("unclosed '[' in the generic parameter list of class '" + name + "'", "add the matching ']'.")
         # Region (lifetime) parameters: `class Parser from src:` — names the region
         # this type's `ref`-typed fields borrow for. Parsed and accepted; field-level
         # borrows + the M-2 move-while-borrowed check provide conservative enforcement.
@@ -2937,6 +3423,15 @@ extend Parser:
             while self.peek() == Token.Comma:
                 self.pos = self.pos + 1
                 c.region_params.push(self.consume_ident())
+        # `class Dog(Animal):` is the documented spelling of `class Dog extends Animal:`
+        if self.peek() == Token.LParen:
+            self.pos = self.pos + 1
+            c.base_classes.push(self.consume_ident())
+            while self.peek() == Token.Comma:
+                self.pos = self.pos + 1
+                c.base_classes.push(self.consume_ident())
+            if self.peek() == Token.RParen:
+                self.pos = self.pos + 1
         if self.peek() == Token.KwExtends:
             self.pos = self.pos + 1
             c.base_classes.push(self.consume_ident())
@@ -2952,9 +3447,12 @@ extend Parser:
                 if self.peek() == Token.LBracket:
                     self.pos = self.pos + 1
                     while self.peek() != Token.RBracket and self.peek() != Token.Eof:
+                        mut _impos0 = self.pos
                         _im_ty.args.push(box_asttype(self.parse_type()))
                         if self.peek() == Token.Comma: self.pos = self.pos + 1
+                        if self.pos == _impos0: break   # no progress (a stray `)`): the error is already reported
                     if self.peek() == Token.RBracket: self.pos = self.pos + 1
+                    else: self.emit_diag("unclosed '[' in the type arguments of an 'implements' clause", "add the matching ']'.")
                 c.iface_targs.push(box_asttype(_im_ty))
                 if self.peek() == Token.Comma:
                     self.pos = self.pos + 1
@@ -2971,6 +3469,12 @@ extend Parser:
                     pass
                 case _:
                     inline_body = True
+        else:
+            self.emit_diag("expected ':' after the header of class '" + name + "'", "a class header is 'class Name[T]:' (optionally followed by '(Base)'), with the members indented on the following lines.")
+            while True:
+                match self.peek():
+                    case Token.Newline | Token.Eof | Token.Colon: break
+                    case _: self.pos = self.pos + 1
         if inline_body:
             mut inl = True
             while inl:
@@ -2996,7 +3500,9 @@ extend Parser:
                         if self.peek() == Token.Colon:
                             self.pos = self.pos + 1
                             ity = box_asttype(self.parse_type())
-                        c.fields.push(FieldDef.init(ifn, ity))
+                        mut ifd = FieldDef.init(ifn, ity)
+                        ifd.is_public = in_pub
+                        c.fields.push(ifd)
                     case _:
                         inl = False
                 match self.peek():
@@ -3044,6 +3550,7 @@ extend Parser:
                     self.pos = self.pos + 1
                 case _:
                     pass
+            self.take_unsafe_def()
             match self.peek():
                 case Token.Dedent | Token.Eof:
                     going = False
@@ -3088,7 +3595,13 @@ extend Parser:
                                 fty.from_regions.push(frgn2)
                         ty_ptr = box_asttype(fty)
                     mut fld = FieldDef.init(fname, ty_ptr)
+                    fld.is_public = is_p
                     c.fields.push(fld)
+                    match self.peek():
+                        case Token.RParen | Token.RBracket | Token.RBrace:
+                            # `items: Vec)int]`: a closing bracket cannot end a field declaration
+                            self.emit_diag("unexpected closing bracket in a field type", "write the field as `name: Type[Arg]` on its own line.")
+                        case _: pass
                     self.expect_newline()
                 case Token.KwPass:
                     self.pos = self.pos + 1
@@ -3142,8 +3655,7 @@ extend Parser:
                         if self.peek() == Token.LParen:
                             self.pos = self.pos + 1
                             evd.fields = self.parse_param_list()
-                            if self.peek() == Token.RParen:
-                                self.pos = self.pos + 1
+                            self.close_params()
                         e.variants.push(evd)
                     case _:
                         einl = False
@@ -3182,6 +3694,7 @@ extend Parser:
                     self.pos = self.pos + 1
                 case _:
                     pass
+            self.take_unsafe_def()
             match self.peek():
                 case Token.Dedent | Token.Eof:
                     going = False
@@ -3191,8 +3704,7 @@ extend Parser:
                     if self.peek() == Token.LParen:
                         self.pos = self.pos + 1
                         vd.fields = self.parse_param_list()
-                        if self.peek() == Token.RParen:
-                            self.pos = self.pos + 1
+                        self.close_params()
                     e.variants.push(vd)
                     self.expect_newline()
                 case Token.KwDef:
@@ -3216,11 +3728,15 @@ extend Parser:
         # Generic type parameters: interface Container[T]:
         if self.peek() == Token.LBracket:
             self.pos = self.pos + 1
-            while self.peek() != Token.RBracket and self.peek() != Token.Eof:
+            while self.peek() != Token.RBracket and self.peek() != Token.Eof and self.peek() != Token.Newline and self.peek() != Token.Colon:
                 mut gname = self.consume_ident()
-                if gname != "": i.generics.push(gname)
+                if gname == "":
+                    self.emit_diag("expected a generic parameter name", "write generics as 'interface Iter[T]:'.")
+                    break
+                i.generics.push(gname)
                 if self.peek() == Token.Comma: self.pos = self.pos + 1
             if self.peek() == Token.RBracket: self.pos = self.pos + 1
+            else: self.emit_diag("unclosed '[' in the generic parameter list of interface '" + name + "'", "add the matching ']'.")
         # Region (lifetime) parameters: `interface View from r:` — method signatures
         # may return `ref T from r`. Erased for codegen; drives the L-2 check.
         if self.peek() == Token.KwFrom:
@@ -3282,6 +3798,7 @@ extend Parser:
                     self.pos = self.pos + 1
                 case _:
                     pass
+            self.take_unsafe_def()
             match self.peek():
                 case Token.Dedent | Token.Eof:
                     going = False
@@ -3313,6 +3830,8 @@ extend Parser:
                 _erg = self.consume_ident()
         if self.peek() == Token.Colon:
             self.pos = self.pos + 1
+        elif self.peek() != Token.LBracket:
+            self.emit_diag_at(self.cur_line(), 0, "expected ':' after 'extend " + target + "'", "write 'extend " + target + ":' followed by an indented block of methods.")
         self.skip_newlines()
         match self.peek():
             case Token.Indent:
@@ -3341,6 +3860,7 @@ extend Parser:
                     self.pos = self.pos + 1
                 case _:
                     pass
+            self.take_unsafe_def()
             match self.peek():
                 case Token.Dedent | Token.Eof:
                     going = False
@@ -3374,6 +3894,10 @@ extend Parser:
                 case Token.KwPass:
                     self.pos = self.pos + 1
                     self.expect_newline()
+                case Token.Ident(_xn):
+                    if is_p:
+                        self.emit_diag("expected 'def' to declare a method of '" + target + "', found '" + _xn + "'", "write 'pub def " + _xn + "(self, ...)'; an extend block holds only methods.")
+                    self.pos = self.pos + 1
                 case _:
                     self.pos = self.pos + 1
         if self.peek() == Token.Dedent:
@@ -3386,8 +3910,10 @@ extend Parser:
         mut abi = "C"
         match self.peek():
             case Token.StrLit(s, _):
-                self.pos = self.pos + 1
                 abi = s
+                if abi != "C" and abi != "C++" and abi != "CPP" and abi != "c" and abi != "cpp":
+                    self.emit_diag("unknown extern ABI \"" + abi + "\"", "only extern \"C\" (and \"C++\"/\"CPP\", which also bind through C) are supported - expose the function with a C ABI.")
+                self.pos = self.pos + 1
             case _:
                 pass
         if self.peek() == Token.Colon:
@@ -3409,6 +3935,7 @@ extend Parser:
                     self.pos = self.pos + 1
                 case _:
                     pass
+            self.take_unsafe_def()
             match self.peek():
                 case Token.Dedent | Token.Eof:
                     going = False
@@ -3424,8 +3951,16 @@ extend Parser:
                             m.params.pop()
                             m.is_variadic = true
                     fl.push(m)
-                case _:
+                case Token.StrLit(_, _):
                     self.pos = self.pos + 1
+                case Token.KwPass | Token.Newline | Token.Indent:
+                    self.pos = self.pos + 1
+                case _:
+                    # A stray token after a declaration (`def getpid()) -> int`) used to be skipped,
+                    # silently dropping the rest of the signature (the return type became void).
+                    self.emit_diag("[LEX-3] unexpected token in an `extern` block", "each line declares one C function: `def name(param: Type, ...) -> Type` - check for an extra ')' or a missing ':'.")
+                    while self.peek() != Token.Newline and self.peek() != Token.Dedent and self.peek() != Token.Eof:
+                        self.pos = self.pos + 1
         if self.peek() == Token.Dedent:
             self.pos = self.pos + 1
         return box_decl(Decl.DExtern(abi, fl))

@@ -1,0 +1,18 @@
+# Regression: a List handle aliased by assignment (`l0 = l1`) shares the list, so growing it
+# through one name must not be reported as a dangling raw pointer through the other ([M-6]
+# used to reject this valid program; fuzz-found by run2 seed 1610015).
+from std.test import TestRunner
+
+def show(a: List[int], b: List[int]) -> str:
+    return str(len(a)) + " " + str(len(b))
+
+def main():
+    mut t = TestRunner.init("list_alias_grow_no_m6")
+    mut l0: List[int] = [5, 5]
+    mut l1: List[int] = [7, 9]
+    if len(l1) == 2:
+        l0 = l1
+    if len(l0) == 2:
+        l0.append(1)
+    t.assert_eq_str(show(l0, l1), "3 3", "both names see the grown list")
+    t.summary()

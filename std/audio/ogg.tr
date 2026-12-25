@@ -38,16 +38,26 @@ extern "C":
 
 def _og_err(h: int) -> str:
     mut out = _tr_c_malloc(161)
-    mut n = trc_ogg_error(h, out, 160)
+    mut n: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        n = trc_ogg_error(h, out, 160)
     unsafe: out.offset(n).write('\0')
-    return _tr_str_wrap_len(out, n)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(out, n)
 
 def _og_comment(h: int, i: int) -> str:
     mut n = trc_ogg_comment_len(h, i)
     mut out = _tr_c_malloc(n + 1)
-    mut got = trc_ogg_comment(h, i, out, n)
+    mut got: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        got = trc_ogg_comment(h, i, out, n)
     unsafe: out.offset(got).write('\0')
-    return _tr_str_wrap_len(out, got)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(out, got)
 
 def _og_codec_name(c: int) -> str:
     if c == 1: return "vorbis"
@@ -127,9 +137,14 @@ def _og_info(h: int, frames: int) -> OggInfo:
         mut s = OggStreamInfo()
         s.serial = trc_ogg_stream_serial(h, i)
         mut buf = _tr_c_malloc(17)
-        mut cn = trc_ogg_stream_codec(h, i, buf, 16)
+        mut cn: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            cn = trc_ogg_stream_codec(h, i, buf, 16)
         unsafe: buf.offset(cn).write('\0')
-        s.codec = _tr_str_wrap_len(buf, cn)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            s.codec = _tr_str_wrap_len(buf, cn)
         inf.streams.append(s)
         i = i + 1
     inf.bad_pages = trc_ogg_bad_pages(h)
@@ -141,8 +156,10 @@ def _og_buffer(h: int, rate: int, ch: int, frames: int, seekable: bool) -> Audio
     mut b = AudioBuffer.init(rate, ch, frames)
     mut sp = b.samples as Pointer[float]
     mut got = 0
-    if seekable: got = trc_oggr_read(h, sp, frames)
-    else: got = trc_ogg_pull(h, sp, frames)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        if seekable: got = trc_oggr_read(h, sp, frames)
+        else: got = trc_ogg_pull(h, sp, frames)
     if got < frames:
         mut t = AudioBuffer.init(rate, ch, got)
         mut i = 0
@@ -215,7 +232,10 @@ extend OggFile:
     # Parse headers and the page index of the first Vorbis or Opus stream.
     pub def open(data: str, len_: int) throws str -> OggReader:
         mut dp = data as Pointer[char]
-        mut h = trc_oggr_open(dp, len_, 0)
+        mut h: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            h = trc_oggr_open(dp, len_, 0)
         if h == 0: raise("Ogg: out of memory")
         if trc_ogg_failed(h) != 0:
             mut e = _og_err(h)
@@ -247,12 +267,17 @@ extend OggFile:
                 out.offset(i).write(p.offset(i).read())
                 i = i + 1
             out.offset(n).write('\0')
-        return _tr_str_wrap_len(out, n)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_str_wrap_len(out, n)
 
     # Every CRC-valid page (corrupt data between pages is skipped).
     pub def pages(data: str, len_: int) -> List[OggPage]:
         mut dp = data as Pointer[char]
-        mut h = trc_ogg_raw(dp, len_, -1)
+        mut h: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            h = trc_ogg_raw(dp, len_, -1)
         mut out: List[OggPage] = []
         if h == 0: return out
         mut n = trc_ogg_raw_pages(h)
@@ -275,7 +300,10 @@ extend OggFile:
     # streams when serial < 0.
     pub def packets(data: str, len_: int, serial: int) -> List[OggPacket]:
         mut dp = data as Pointer[char]
-        mut h = trc_ogg_raw(dp, len_, serial)
+        mut h: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            h = trc_ogg_raw(dp, len_, serial)
         mut out: List[OggPacket] = []
         if h == 0: return out
         mut n = trc_ogg_raw_packets(h)
@@ -313,7 +341,9 @@ extend OggDecoder:
 
     pub def feed(self, data: str, len_: int) throws str -> int:
         mut dp = data as Pointer[char]
-        if trc_ogg_feed(self.handle, dp, len_) != 0: raise(_og_err(self.handle))
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_ogg_feed(self.handle, dp, len_) != 0: raise(_og_err(self.handle))
         return self.available()
 
     pub def finish(self) throws str:

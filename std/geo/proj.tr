@@ -189,7 +189,7 @@ pub class Ecef:
     _dummy: int
 
 extend Ecef:
-    pub def from_geodetic(e: Ellipsoid, lat: float, lon: float, h: float) -> Vec3:
+    pub def from_geodetic(e: ref Ellipsoid, lat: float, lon: float, h: float) -> Vec3:
         mut e2 = e.e2()
         mut p = lat * GEO_DEG
         mut l = lon * GEO_DEG
@@ -259,7 +259,7 @@ extend Enu:
         mut up = cp * cl * dx + cp * sl * dy + sp * dz
         return Vec3.init(east, north, up)
 
-    pub def to_ecef(e: Ellipsoid, lat0: float, lon0: float, h0: float, east: float, north: float, up: float) -> Vec3:
+    pub def to_ecef(e: ref Ellipsoid, lat0: float, lon0: float, h0: float, east: float, north: float, up: float) -> Vec3:
         mut o = Ecef.from_geodetic(e, lat0, lon0, h0)
         mut sp = sin(lat0 * GEO_DEG)
         mut cp = cos(lat0 * GEO_DEG)
@@ -270,7 +270,7 @@ extend Enu:
         mut dz = cp * north + sp * up
         return Vec3.init(o.x + dx, o.y + dy, o.z + dz)
 
-    pub def from_geodetic(e: Ellipsoid, lat0: float, lon0: float, h0: float, lat: float, lon: float, h: float) -> Vec3:
+    pub def from_geodetic(e: ref Ellipsoid, lat0: float, lon0: float, h0: float, lat: float, lon: float, h: float) -> Vec3:
         mut p = Ecef.from_geodetic(e, lat, lon, h)
         return Enu.from_ecef(e, lat0, lon0, h0, p.x, p.y, p.z)
 

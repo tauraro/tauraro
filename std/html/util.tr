@@ -74,7 +74,7 @@ extend _TX:
             if i < n:
                 self.space = true
 
-def _walk_text(d: HtmlDocument, id: int, tx: _TX, ol_index: int):
+def _walk_text(d: ref HtmlDocument, id: int, tx: mut ref _TX, ol_index: int):
     mut k = d.nodes[id].kind
     if k == HTML_TEXT:
         tx.text(d.nodes[id].data)
@@ -404,13 +404,13 @@ def _remove_words(set: str, words: str) -> str:
 
 # Copy the allowed parts of src subtree children (of sid) under parent pid
 # in dst.
-def _san_children(src: HtmlDocument, sid: int, dst: HtmlDocument, pid: int, pol: HtmlPolicy):
+def _san_children(src: HtmlDocument, sid: int, dst: ref HtmlDocument, pid: int, pol: HtmlPolicy):
     mut c = src.nodes[sid].first
     while c >= 0:
         _san_node(src, c, dst, pid, pol)
         c = src.nodes[c].next
 
-def _san_node(src: HtmlDocument, id: int, dst: HtmlDocument, pid: int, pol: HtmlPolicy):
+def _san_node(src: ref HtmlDocument, id: int, dst: HtmlDocument, pid: int, pol: ref HtmlPolicy):
     mut k = src.nodes[id].kind
     if k == HTML_TEXT:
         mut t = dst._new_node(HTML_TEXT, 0, "#text", src.nodes[id].data)

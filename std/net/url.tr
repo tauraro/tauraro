@@ -36,8 +36,6 @@ extend Url:
         self.fragment = fragment
         return self
 
-    pub def free(self):
-        unsafe: _tr_c_free(self as Pointer[char])
 
     # ── Parsing ───────────────────────────────────────────────────────────────
 
@@ -73,7 +71,6 @@ extend Url:
         elif slash_pos >= 0:
             authority  = Str.slice(rest, 0, slash_pos)
             after_auth = Str.slice(rest, slash_pos, rlen)
-        unsafe: _tr_c_free(rest as Pointer[char])
         # Split authority by ':' for port
         mut colon = Str.index_of(authority, ":")
         if colon >= 0:
@@ -96,7 +93,6 @@ extend Url:
                 u.fragment = Str.slice(after_q, h_in_q + 1, aq_len)
             else:
                 u.query = after_q
-            unsafe: _tr_c_free(after_q as Pointer[char])
         elif h_pos >= 0:
             u.path     = Str.slice(after_auth, 0, h_pos)
             u.fragment = Str.slice(after_auth, h_pos + 1, alen)
@@ -162,7 +158,10 @@ extend Url:
         mut p    = s as Pointer[char]
         mut i    = 0
         while i < slen:
-            mut c          = p.offset(i).read() as int
+            mut c: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = p.offset(i).read() as int
             mut unreserved = false
             if c >= 65 and c <= 90:  unreserved = true
             if c >= 97 and c <= 122: unreserved = true
@@ -190,10 +189,19 @@ extend Url:
         mut p    = s as Pointer[char]
         mut i    = 0
         while i < slen:
-            mut c = p.offset(i).read() as int
+            mut c: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = p.offset(i).read() as int
             if c == 37 and i + 2 < slen:
-                mut h1 = p.offset(i + 1).read() as int
-                mut h2 = p.offset(i + 2).read() as int
+                mut h1: int = 0
+                unsafe:
+                    # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                    h1 = p.offset(i + 1).read() as int
+                mut h2: int = 0
+                unsafe:
+                    # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                    h2 = p.offset(i + 2).read() as int
                 mut v1 = 0
                 mut v2 = 0
                 if h1 >= 48 and h1 <= 57:   v1 = h1 - 48

@@ -1,7 +1,20 @@
 # std.io.path — Cross-platform path manipulation via the Path class.
+#
+# Safe code only: bytes are read with the bounds-checked `char_at` (-1 past the end), and a
+# path ends at its first NUL byte, as with the C strings the OS hands back.
 
 pub class Path:
     pub value: str
+
+# Length of `s` up to its first NUL byte.
+def _path_len(s: str) -> int:
+    mut n = 0
+    mut lim = s.len()
+    while n < lim and s.char_at(n) != 0: n = n + 1
+    return n
+
+def _is_sep(c: int) -> bool:
+    return c == 47 or c == 92
 
 extend Path:
     # Create a Path wrapping the given string.
@@ -12,62 +25,40 @@ extend Path:
 
     # Normalise: replace every '\' with '/'.
     pub def normalize(self) -> str:
-        mut n = 0
-        mut ptr = self.value as Pointer[char]
-        while ptr.offset(n).read() as int != 0: n = n + 1
-        mut buf = self.value.slice(0, n)
-        mut bp = buf as Pointer[char]
-        mut i = 0
-        while i < n:
-            if bp.offset(i).read() as int == 92:
-                unsafe: bp.offset(i).write(47 as char)
-            i = i + 1
-        return buf
+        return self.value.slice(0, _path_len(self.value)).replace("\\", "/")
 
     # Join self with another segment, inserting exactly one '/' between them.
     pub def join(self, other: str) -> str:
-        mut an = 0
-        mut ap = self.value as Pointer[char]
-        while ap.offset(an).read() as int != 0: an = an + 1
+        mut an = _path_len(self.value)
         if an == 0: return other
-        mut bn = 0
-        mut bp = other as Pointer[char]
-        while bp.offset(bn).read() as int != 0: bn = bn + 1
+        mut bn = _path_len(other)
         if bn == 0: return self.value
-        mut last_a  = ap.offset(an - 1).read() as int
-        mut first_b = bp.offset(0).read() as int
-        if (last_a == 47 or last_a == 92) and (first_b == 47 or first_b == 92):
+        mut a_sep = _is_sep(self.value.char_at(an - 1))
+        mut b_sep = _is_sep(other.char_at(0))
+        if a_sep and b_sep:
             return self.value + other.slice(1, bn)
-        if last_a == 47 or last_a == 92:
-            return self.value + other
-        if first_b == 47 or first_b == 92:
+        if a_sep or b_sep:
             return self.value + other
         return self.value + "/" + other
 
     # Return the directory portion: "dir/sub/file.txt" → "dir/sub/".
     pub def dirname(self) -> str:
-        mut n = 0
-        mut ptr = self.value as Pointer[char]
-        while ptr.offset(n).read() as int != 0: n = n + 1
+        mut n = _path_len(self.value)
         mut last_sep = -1
         mut i = 0
         while i < n:
-            mut c = ptr.offset(i).read() as int
-            if c == 47 or c == 92: last_sep = i
+            if _is_sep(self.value.char_at(i)): last_sep = i
             i = i + 1
         if last_sep < 0: return "./"
         return self.value.slice(0, last_sep + 1)
 
     # Return the filename portion: "dir/sub/file.txt" → "file.txt".
     pub def basename(self) -> str:
-        mut n = 0
-        mut ptr = self.value as Pointer[char]
-        while ptr.offset(n).read() as int != 0: n = n + 1
+        mut n = _path_len(self.value)
         mut last_sep = -1
         mut i = 0
         while i < n:
-            mut c = ptr.offset(i).read() as int
-            if c == 47 or c == 92: last_sep = i
+            if _is_sep(self.value.char_at(i)): last_sep = i
             i = i + 1
         if last_sep < 0: return self.value
         return self.value.slice(last_sep + 1, n)
@@ -75,37 +66,30 @@ extend Path:
     # Return the file extension including dot: "file.tar.gz" → ".gz".
     pub def extension(self) -> str:
         mut base = self.basename()
-        mut n = 0
-        mut ptr = base as Pointer[char]
-        while ptr.offset(n).read() as int != 0: n = n + 1
+        mut n = _path_len(base)
         mut last_dot = -1
         mut i = 0
         while i < n:
-            if ptr.offset(i).read() as int == 46: last_dot = i
+            if base.char_at(i) == 46: last_dot = i
             i = i + 1
         if last_dot <= 0: return ""
         return base.slice(last_dot, n)
 
     # Strip the extension: "a.b.c" → "a.b".
     pub def strip_extension(self) -> str:
-        mut n = 0
-        mut ptr = self.value as Pointer[char]
-        while ptr.offset(n).read() as int != 0: n = n + 1
+        mut n = _path_len(self.value)
         mut last_dot = -1
         mut i = 0
         while i < n:
-            if ptr.offset(i).read() as int == 46: last_dot = i
+            if self.value.char_at(i) == 46: last_dot = i
             i = i + 1
         if last_dot <= 0: return self.value
         return self.value.slice(0, last_dot)
 
     # True when the path is absolute (starts with '/' or a Windows drive letter).
     pub def is_absolute(self) -> bool:
-        mut ptr = self.value as Pointer[char]
-        mut c0 = ptr.offset(0).read() as int
-        if c0 == 47: return true
-        mut c1 = ptr.offset(1).read() as int
-        if c1 == 58: return true
+        if self.value.char_at(0) == 47: return true
+        if self.value.char_at(1) == 58: return true
         return false
 
     # Return the underlying string.

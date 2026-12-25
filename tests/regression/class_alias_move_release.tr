@@ -1,0 +1,55 @@
+# tests/regression/class_alias_move_release.tr
+# `best = v` / `mut w = v` between plain refcounted class locals (the class has a collection field, so it is not
+# a Copy class): the language treats it as a move of `v`, but the code generator builds the alias by RETAINING, so
+# `v` still owns its own reference and must be released at its scope exit. The sema move mark made `v` look
+# transferred and its reference leaked (a std Version parser loop kept 100s of instances).
+# Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+mut dels: List[int] = []
+
+pub class Item:
+    pub v: int
+    pub names: List[str]
+    pub def __del__(self):
+        dels.append(self.v)
+
+extend Item:
+    pub def make(v: int) -> Item:
+        mut i = Item()
+        i.v = v
+        i.names = []
+        return i
+
+def mk(n: int) throws str -> Item:
+    if n < 0:
+        raise("neg")
+    return Item.make(n)
+
+def pick() -> int:
+    mut best = Item.make(0)
+    mut i = 1
+    while i < 4:
+        mut r: Result[Item, str] = mk(i)
+        if r.is_ok:
+            mut v = r.ok
+            if v.v > best.v:
+                best = v
+        i = i + 1
+    return best.v
+
+def chain() -> int:
+    mut best = Item.make(100)
+    if best.v == 100:
+        mut v = Item.make(7)
+        mut w = v
+        best = w
+    return best.v
+
+def main():
+    mut t = TestRunner.init("class_alias_move_release")
+    t.assert_eq_int(pick(), 3, "the largest kept")
+    t.assert_eq_int(chain(), 7, "alias chain")
+    # pick: Item(0) replaced twice + the loser instances + the winner at exit; chain: 100 and 7
+    t.assert_eq_int(len(dels), 4 + 2, "every instance released exactly once")
+    t.summary()

@@ -1,0 +1,24 @@
+# An `Option[T]` field of a fresh instance that was never assigned reads as None. Option_Some used to be tag 0,
+# so the zero-filled field read as Some(NULL) and `match` / `.value` dereferenced NULL (a segfault in safe code).
+pub class T:
+    pub v: int
+    pub left: Option[T]
+    pub name: Option[str]
+
+def depth(t: T) -> int:
+    match t.left:
+        case Option.Some(l):
+            return 1 + depth(l)
+        case Option.None:
+            return 1
+
+def main():
+    mut t = T()
+    t.v = 3
+    assert t.left.is_none
+    assert t.name.is_none
+    assert depth(t) == 1
+    mut c = T()
+    t.left = Option.Some(c)
+    assert depth(t) == 2
+    print("option_unset_field_none: ok")

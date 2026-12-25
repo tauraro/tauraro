@@ -1,0 +1,15 @@
+# EXPECT: [L-4]
+# Roadmap 2.2 (probe p16): as p15 for a ref List[int] field (type-generic).
+class Holder:
+    pub r: ref List[int]
+def mk(s: ref List[int]) -> Holder:
+    mut h = Holder()
+    h.r = s
+    return h
+def outer() -> Holder:
+    mut t: List[int] = [1, 2, 3]
+    return mk(t)
+def main():
+    mut h = outer()
+    mut u = h.r.len() + h.r[2]
+    print(u)

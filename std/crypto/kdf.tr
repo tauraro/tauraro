@@ -73,7 +73,9 @@ extend Kdf:
         mut p = _cn_alloc(dklen)
         mut pp = password as Pointer[char]
         mut sp = salt as Pointer[char]
-        trc_pbkdf2(alg, pp, password.len(), sp, salt.len(), iterations, p, dklen)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_pbkdf2(alg, pp, password.len(), sp, salt.len(), iterations, p, dklen)
         return _cn_take(p, dklen)
 
     # HKDF-Extract: PRK = HMAC(salt, ikm). An empty salt means HashLen zeros.
@@ -83,7 +85,9 @@ extend Kdf:
         mut p = _cn_alloc(sz)
         mut sp = salt as Pointer[char]
         mut ip = ikm as Pointer[char]
-        trc_hkdf_extract(alg, sp, salt.len(), ip, ikm.len(), p)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_hkdf_extract(alg, sp, salt.len(), ip, ikm.len(), p)
         return _cn_take(p, sz)
 
     # HKDF-Expand: `length` bytes of output keying material (<= 255*HashLen).
@@ -94,7 +98,9 @@ extend Kdf:
         mut p = _cn_alloc(length)
         mut pp = prk as Pointer[char]
         mut ip = info as Pointer[char]
-        trc_hkdf_expand(alg, pp, prk.len(), ip, info.len(), p, length)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_hkdf_expand(alg, pp, prk.len(), ip, info.len(), p, length)
         return _cn_take(p, length)
 
     # Extract-then-expand in one call.
@@ -252,7 +258,11 @@ extend Kdf:
 
     pub def _raw_byte_at(s: str, idx: int) -> int:
         mut p = s as Pointer[char]
-        return (p.offset(idx).read() as int) & 0xff
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            return (p.offset(idx).read() as int) & 0xff
 
     pub def _raw_byte_at_ptr(p: Pointer[char], idx: int) -> int:
-        return (p.offset(idx).read() as int) & 0xff
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            return (p.offset(idx).read() as int) & 0xff

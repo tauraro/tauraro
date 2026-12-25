@@ -32,12 +32,16 @@ extend Timer:
     pub def new(ms: int, ch: Channel) -> Timer:
         mut t = Timer()
         t.channel = ch
-        t.handle  = _tr_timer_new_h(ms, ch.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            t.handle  = _tr_timer_new_h(ms, ch.handle)
         return t
 
     # Stop the timer.  Also closes the channel so recv() unblocks.
     pub def stop(self):
-        _tr_timer_stop_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_timer_stop_h(self.handle)
 
 pub class Ticker:
     pub handle:  Pointer[char]
@@ -48,9 +52,13 @@ extend Ticker:
     pub def new(ms: int, ch: Channel) -> Ticker:
         mut tk = Ticker()
         tk.channel = ch
-        tk.handle  = _tr_ticker_new_h(ms, ch.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            tk.handle  = _tr_ticker_new_h(ms, ch.handle)
         return tk
 
     # Stop the ticker.  Also closes the channel so recv() unblocks.
     pub def stop(self):
-        _tr_timer_stop_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_timer_stop_h(self.handle)

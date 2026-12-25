@@ -1,0 +1,29 @@
+# A parameter handed to a method that frees its receiver raw (`unsafe: _tr_c_free(self as Pointer[char])`)
+# is consumed by that call: the caller of the function must not release it again (double free in 144_acme
+# after the field-store consumption rule was refined).
+class Resp:
+    pub status: int
+    pub body: str
+extend Resp:
+    pub def init(st: int, b: str) -> Resp:
+        mut r = Resp()
+        r.status = st
+        r.body = b
+        return r
+    pub def dispose(self):
+        unsafe: _tr_c_free(self.body as Pointer[char])
+        unsafe: _tr_c_free(self as Pointer[char])
+class Conn:
+    pub n: int
+extend Conn:
+    pub def send_response(self, resp: Resp):
+        self.n = resp.status
+        resp.dispose()
+def send(c: Conn, st: int):
+    mut resp = Resp.init(st, "hello" + str(st))
+    c.send_response(resp)
+def main():
+    mut c = Conn()
+    send(c, 200)
+    assert c.n == 200
+    print("method_frees_self_param: ok")

@@ -1,0 +1,7 @@
+# EXPECT: [E-7]
+# A Set method named without a call (`st.add`) used to fail in C as a missing struct member.
+def main():
+    st = set()
+    st.add(5)
+    st.add
+    print(1)

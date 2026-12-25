@@ -1,0 +1,34 @@
+# Roadmap 3.2 under TSan/ASan: function values handed to threads -- Thread.spawn(f) through a wrapper,
+# a ThreadPool task through a local function value, and a function value as a scoped spawn argument.
+from std.async.thread import Thread, Atomic, ThreadPool
+
+def add_one(a: Atomic[int]) -> void:
+    a.add(1)
+
+def add_n(a: Atomic[int], n: int) -> void:
+    a.add(n)
+
+def run_bg(f: def(Atomic[int]) -> void, a: Atomic[int]) -> Thread:
+    return Thread.spawn(f, a)
+
+def call_with(f: def(Atomic[int]) -> void, a: Atomic[int]) -> void:
+    f(a)
+
+async def main():
+    mut hits = Atomic[int].init(0)
+    mut t1 = run_bg(add_one, hits)
+    mut t2 = run_bg(add_one, hits)
+    t1.join()
+    t2.join()
+    mut pool = ThreadPool.new(2)
+    mut g = add_n
+    pool.spawn(g, hits, 10)
+    pool.spawn(g, hits, 20)
+    pool.wait()
+    task_group:
+        spawn call_with(add_one, hits)
+        spawn call_with(add_one, hits)
+    if hits.load() == 34:
+        print("OK")
+    else:
+        print("FAIL", hits.load())

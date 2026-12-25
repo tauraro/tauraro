@@ -73,11 +73,16 @@ extend BloomFilter:
     # ── Internal: hashing ────────────────────────────────────────────────────
 
     pub def _fnv1a(self, item: str) -> int:
-        mut p = item as Pointer[char]
+        # Bounds-checked byte reads (char_at); a byte >= 128 is sign-extended exactly as the
+        # former raw `char` read did, so the hash values are unchanged. Stops at a NUL byte.
         mut h: u64 = 14695981039346656037 as u64
+        mut n = item.len()
         mut i = 0
-        while p.offset(i).read() as int != 0:
-            mut c = p.offset(i).read() as u64
+        while i < n:
+            mut b = item.char_at(i)
+            if b == 0: break
+            if b >= 128: b = b - 256
+            mut c = b as u64
             h = (h ^ c) * 1099511628211 as u64
             i = i + 1
         # Clear the sign bit rather than negating: negating a value whose
@@ -91,11 +96,16 @@ extend BloomFilter:
     # djb2-style second hash (different mixing from FNV-1a -> independent
     # enough for double-hashing purposes).
     pub def _djb2(self, item: str) -> int:
-        mut p = item as Pointer[char]
+        # Bounds-checked byte reads (char_at); a byte >= 128 is sign-extended exactly as the
+        # former raw `char` read did, so the hash values are unchanged. Stops at a NUL byte.
         mut h: u64 = 5381 as u64
+        mut n = item.len()
         mut i = 0
-        while p.offset(i).read() as int != 0:
-            mut c = p.offset(i).read() as u64
+        while i < n:
+            mut b = item.char_at(i)
+            if b == 0: break
+            if b >= 128: b = b - 256
+            mut c = b as u64
             h = ((h * 33 as u64) + c)
             i = i + 1
         return (h as int) & 9223372036854775807
@@ -132,7 +142,11 @@ extend BloomFilter:
         mut i = 0
         while i < self.k:
             mut idx = self._probe(h1, h2, i)
-            if self.bits.offset(idx).read() as int == 0:
+            mut bit = 0
+            unsafe:
+                # SAFETY: 0 <= idx < self.m (_probe reduces mod m) and `bits` holds m bytes.
+                bit = self.bits.offset(idx).read() as int
+            if bit == 0:
                 return false
             i = i + 1
         return true
@@ -149,3 +163,10 @@ extend BloomFilter:
     # Number of hash probes (k) performed per add/might_contain.
     pub def hash_count(self) -> int:
         return self.k
+
+    # The bit array is freed with the filter.
+    pub def __del__(self):
+        unsafe:
+            # SAFETY: `bits` came from _tr_checked_alloc in init and nothing else frees it.
+            if self.bits as int != 0: _tr_c_free(self.bits)
+            self.bits = 0 as Pointer[char]

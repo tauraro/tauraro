@@ -1,0 +1,69 @@
+# tests/regression/coll_rc_nested.tr
+# Nested collections are co-owned by their container (roadmap 1.2): every insert / copy retains
+# the inner collection, and the outer collection's drop releases it, so `List[List[int]]`,
+# `Dict[str, List[int]]` and friends are freed without double-freeing a sh_row inner list.
+# Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+class Grid:
+    pub rows: List[List[int]]
+    pub index: Dict[str, List[str]]
+
+def row(n: int) -> List[int]:
+    mut r = List[int].init()
+    mut i = 0
+    while i < n:
+        r.push(i)
+        i = i + 1
+    return r
+
+def build() -> Grid:
+    mut g = Grid()
+    g.rows = []
+    g.index = {}
+    mut sh_row = row(2)
+    g.rows.push(sh_row)
+    g.rows.push(sh_row)
+    g.rows.append(row(3))
+    mut names: List[str] = ["a"]
+    g.index.set("k", names)
+    g.index["j"] = ["b", "c"]
+    return g
+
+def main():
+    mut t = TestRunner.init("coll_rc_nested")
+    mut grid = List[List[int]].init()
+    mut r1 = [1, 2]
+    grid.push(r1)
+    grid.push(r1)
+    grid.insert(0, row(4))
+    grid.set(2, [7])
+    grid[1] = row(1)
+    r1.push(3)
+    t.assert_eq_int(len(grid[0]), 4, "insert")
+    t.assert_eq_int(len(grid[1]), 1, "index assign")
+    t.assert_eq_int(len(grid[2]), 1, "set")
+    mut lit = [r1, row(2), r1]
+    t.assert_eq_int(len(lit[2]), 3, "literal shares the list")
+    mut comp = [row(i) for i in range(3)]
+    t.assert_eq_int(len(comp[2]), 2, "comprehension")
+    mut c1 = lit.copy()
+    mut c2 = lit.reversed()
+    mut c3 = lit.slice(0, 2)
+    mut c4 = lit + comp
+    mut c5 = list(lit)
+    mut ext = List[List[int]].init()
+    ext.extend(lit)
+    lit.clear()
+    t.assert_eq_int(len(c1[0]) + len(c2[0]) + len(c3[1]) + len(c4[4]) + len(c5[0]) + len(ext[1]), 3 + 3 + 2 + 1 + 3 + 2, "copies survive clear")
+    mut d: Dict[str, List[int]] = {}
+    d.set("a", r1)
+    d["b"] = row(5)
+    mut vs = d.values()
+    mut d2 = d.copy()
+    mut d3: Dict[str, List[int]] = {"z": row(1)}
+    d3.update(d)
+    t.assert_eq_int(len(vs) + len(d2.get("b")) + len(d3.get("a")), 2 + 5 + 3, "dict values / copy / update")
+    mut g = build()
+    t.assert_eq_int(len(g.rows) + len(g.rows[2]) + len(g.index.get("j")), 3 + 3 + 2, "class fields of nested collections")
+    t.summary()

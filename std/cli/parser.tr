@@ -100,7 +100,7 @@ pub class CliArgs:
     pub positional_names: Vec[str]
     pub positional_values: Vec[str]
     pub subcommand_name:  str        # "" when no subcommand matched
-    pub sub_holder:       Vec[CliArgs]   # 0 or 1 elements: nested parsed result for the matched subcommand
+    pub sub_holder:       Vec[Box[CliArgs]]   # 0 or 1 elements: the nested parsed result it owns (Box: a unique owner)
     pub help_requested:   bool
     pub version_requested: bool
 
@@ -191,12 +191,18 @@ pub def _cli_is_valid_int(s: str) -> bool:
     if n == 0: return false
     mut p = s as Pointer[char]
     mut i = 0
-    mut c = p.offset(0).read() as int
+    mut c: int = 0
+    unsafe:
+        # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+        c = p.offset(0).read() as int
     if c == 45 or c == 43:
         i = 1
         if n == 1: return false
     while i < n:
-        mut ci = p.offset(i).read() as int
+        mut ci: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            ci = p.offset(i).read() as int
         if ci < 48 or ci > 57: return false
         i = i + 1
     return true
@@ -206,13 +212,19 @@ pub def _cli_is_valid_float(s: str) -> bool:
     if n == 0: return false
     mut p = s as Pointer[char]
     mut i = 0
-    mut c = p.offset(0).read() as int
+    mut c: int = 0
+    unsafe:
+        # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+        c = p.offset(0).read() as int
     if c == 45 or c == 43: i = 1
     if i >= n: return false
     mut seen_digit = false
     mut seen_dot   = false
     while i < n:
-        mut ci = p.offset(i).read() as int
+        mut ci: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            ci = p.offset(i).read() as int
         if ci >= 48 and ci <= 57:
             seen_digit = true
         elif ci == 46 and not seen_dot:
@@ -241,7 +253,7 @@ pub class Cli:
     pub options:      Vec[CliOptionSpec]
     pub positionals:  Vec[CliPositionalSpec]
     pub sub_names:    Vec[str]
-    pub sub_apps:     Vec[Cli]
+    pub sub_apps:     Vec[Box[Cli]]   # subcommand apps this one owns (Box: unique owners)
 
 extend Cli:
     # Create a new CLI app. name is used in --help/usage text and error messages.
@@ -486,7 +498,7 @@ extend Cli:
 
         return result
 
-    pub def _store_option(self, result: CliArgs, oidx: int, val: str):
+    pub def _store_option(self, result: mut ref CliArgs, oidx: int, val: str):
         mut spec = self.options.get(oidx)
         mut k    = 0
         while k < result.option_names.len:
@@ -498,7 +510,7 @@ extend Cli:
         result.option_values.push(val)
 
     # Return "" if val matches spec's declared kind, else a human-readable error.
-    pub def _check_typed(self, spec: CliOptionSpec, val: str) -> str:
+    pub def _check_typed(self, spec: ref CliOptionSpec, val: str) -> str:
         if spec.kind == CLI_INT():
             if not _cli_is_valid_int(val):
                 return "invalid value '" + val + "' for '--" + spec.name + "': expected an integer"

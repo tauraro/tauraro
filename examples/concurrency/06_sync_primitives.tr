@@ -30,6 +30,16 @@ def once_worker(once: Once, winners: Atomic[int]) -> void:
     if once.do_once():
         winners.increment()
 
+# Once.call: the initialiser runs on exactly one thread, and every other caller BLOCKS
+# until it has returned, so all of them see the initialised state.
+mut config_loaded: Atomic[int] = Atomic.new(0)
+def load_config() -> void:
+    config_loaded.store(1)
+def call_worker(once: Once, ready: Atomic[int]) -> void:
+    once.call(load_config)
+    if config_loaded.load() == 1:
+        ready.increment()
+
 async def main():
     print("=== WaitGroup (wait for N workers) ===")
     mut wg    = WaitGroup.new()
@@ -68,6 +78,15 @@ async def main():
     print("  do_once() winners = " + winners.load().to_str())     # 1
     once.free()
     winners.free()
+    mut init_once = Once.new()
+    mut ready: Atomic[int] = Atomic.new(0)
+    task_group:
+        spawn call_worker(init_once, ready)
+        spawn call_worker(init_once, ready)
+        spawn call_worker(init_once, ready)
+    print("  call() saw init done = " + ready.load().to_str())    # 3
+    init_once.free()
+    ready.free()
 
     print("=== Barrier (3 threads rendezvous) ===")
     mut bar     = Barrier.new(3)

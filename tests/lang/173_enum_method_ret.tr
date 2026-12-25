@@ -1,0 +1,48 @@
+# tests/lang/173_enum_method_ret.tr - an `extend E:` instance method of a user enum has
+# its DECLARED return type (bug log T1-2: `a.text() != b.text()` with `text(self) -> str`
+# compared `.tag` fields - "'TrStr' has no member named 'tag'" - and `mut d = tok.text()`
+# typed the local as the enum).
+
+from std.test import TestRunner
+from std.core.vec import Vec
+
+enum Tok:
+    A(v: int)
+    B
+
+extend Tok:
+    pub def text(self) -> str:
+        match self:
+            case Tok.A(v):
+                return "a" + v.to_str()
+            case Tok.B:
+                return "b"
+
+    pub def weight(self) -> int:
+        match self:
+            case Tok.A(v):
+                return v
+            case Tok.B:
+                return 100
+
+    pub def is_b(self) -> bool:
+        match self:
+            case Tok.A(v):
+                return false
+            case Tok.B:
+                return true
+
+def main():
+    mut t = TestRunner.init("173_enum_method_ret")
+    mut xs = Vec[Tok].init(2)
+    xs.push(Tok.A(7))
+    xs.push(Tok.B)
+    t.assert_true(xs.get(0).text() != xs.get(1).text(), "str results of two enum method calls compare as strings")
+    t.assert_true(xs.get(1).text() == "b", "enum method str result == literal")
+    mut d = xs.get(0).text()
+    t.assert_eq_int(d.len(), 2, "a local bound to an enum method result is a str")
+    mut a = Tok.A(3)
+    mut w = a.weight() + xs.get(1).weight()
+    t.assert_eq_int(w, 103, "int-returning enum methods add as ints")
+    t.assert_true(xs.get(1).is_b() and not a.is_b(), "bool-returning enum methods")
+    t.summary()

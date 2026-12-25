@@ -3,13 +3,13 @@
 from std.core.map import Map
 
 pub class Counter:
-    pub counts:      Map[int]
+    pub counts:      Map[str, int]
     pub total_count: int
 
 extend Counter:
     pub def init() -> Counter:
         mut c = Counter()
-        c.counts      = Map[int].init(16)
+        c.counts      = Map[str, int].init(16)
         c.total_count = 0
         return c
 

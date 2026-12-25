@@ -1,0 +1,5 @@
+# EXPECT: [N-4]
+# `List[Nope[int]].init()`: the unknown type nested in a type argument reached C ([C-1]).
+def main():
+    mut g = List[Nope[int]].init()
+    print(len(g))

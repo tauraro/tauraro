@@ -1,0 +1,12 @@
+# EXPECT: [B-1]
+# Roadmap 0.2: a deferred statement runs at the function exit, so the borrow `cb`
+# it reads is live across the mutation of `counter`.
+class Counter:
+    pub n: int
+    pub def bump(self):
+        self.n = self.n + 1
+def main():
+    mut counter = Counter()
+    cb: ref Counter = counter
+    defer print(cb.n)
+    counter.bump()

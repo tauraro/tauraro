@@ -1,0 +1,32 @@
+# tests/lang/159_raii_file.tr - RAII on std handles (roadmap 1.5): a File that is still open
+# when its last reference goes away is closed by its __del__ (buffered writes reach disk),
+# and close() is idempotent, so an explicit close() followed by the implicit one is safe.
+
+from std.test import TestRunner
+from std.io.file import File
+from std.sys.fs import Fs
+
+def write_without_close(path: str):
+    f = File.init(path, "wb")
+    f.write("written by a File that was never closed")
+
+def close_twice(path: str):
+    mut f = File.init(path, "wb")
+    f.write("closed by hand")
+    f.close()
+    f.close()
+
+def main():
+    mut t = TestRunner.init("159_raii_file")
+    mut p = "_raii_file_test.txt"
+    write_without_close(p)
+    t.assert_eq_str(File.read_text(p), "written by a File that was never closed", "__del__ closed and flushed the file")
+    close_twice(p)
+    t.assert_eq_str(File.read_text(p), "closed by hand", "close() is idempotent; __del__ after close() is a no-op")
+    mut i = 0
+    while i < 300:
+        write_without_close(p)
+        i = i + 1
+    t.assert_eq_str(File.read_text(p), "written by a File that was never closed", "no FILE* exhaustion over 300 scoped opens")
+    Fs.delete(p)
+    t.summary()

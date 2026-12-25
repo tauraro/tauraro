@@ -1,0 +1,8 @@
+# EXPECT: [E-6]
+# Nightly fuzz: an unknown method on a `Dict[str, T]` parameter of a generic function reached C.
+def store_kv[T](d: Dict[str, T], key: str, item: T):
+    d.set_zz(key, item)
+def main():
+    mut d: Dict[str, int] = {}
+    store_kv(d, "a", 1)
+    print(d.len())

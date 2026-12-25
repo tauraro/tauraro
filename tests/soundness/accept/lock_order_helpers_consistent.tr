@@ -1,0 +1,21 @@
+# G-12: two threads take m1 then m2 (via a helper) in the same order: no inversion.
+from std.async.thread import Mutex
+def bump(m: Mutex[int]) -> void:
+    mut v = m.get()
+    m.set(v + 1)
+def lock_then(a: Mutex[int], b: Mutex[int]) -> void:
+    mut x = a.get()
+    bump(b)
+    a.set(x + 1)
+async def main():
+    mut m1: Mutex[int] = Mutex.init(0)
+    mut m2: Mutex[int] = Mutex.init(0)
+    task_group:
+        spawn lock_then(m1, m2)
+        spawn lock_then(m1, m2)
+    mut a = m1.get()
+    m1.unlock()
+    mut b = m2.get()
+    m2.unlock()
+    if a == 2 and b == 2:
+        print("OK")

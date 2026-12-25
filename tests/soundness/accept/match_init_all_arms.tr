@@ -1,0 +1,17 @@
+# EXPECT: pass
+# Every arm of an exhaustive match (wildcard, both bools, every Option variant) sets the variable.
+class A:
+    pub x: int
+def main():
+    x = 3
+    mut a: A
+    match x:
+        case 1: a = A()
+        case _: a = A()
+    print(a.x)
+    o: Option[int] = Option.Some(2)
+    mut n: int
+    match o:
+        case Option.Some(v): n = v
+        case Option.None: n = 0
+    print(n)

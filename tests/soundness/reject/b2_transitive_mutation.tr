@@ -1,0 +1,19 @@
+# EXPECT: [B-1]
+# Roadmap 2.4: reset2() clears self.items only through reset(); r borrows an element
+# of b.items, so calling it while r is live is rejected.
+class Bag:
+    pub items: List[str]
+    pub def add(self, x: str):
+        self.items.append(x)
+    pub def reset(self):
+        self.items.clear()
+    pub def reset2(self):
+        self.reset()
+def main():
+    mut b = Bag()
+    b.items = []
+    b.add("a" + "b")
+    r: ref str = b.items[0]
+    b.reset2()
+    mut t = r + "!"
+    print(t)

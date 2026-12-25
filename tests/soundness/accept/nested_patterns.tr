@@ -1,0 +1,51 @@
+# EXPECT: pass
+# Nested payload patterns (Option/Result/user enums, literals, guards), exhaustive by the
+# pattern-matrix check, statement and expression forms; Result.Ok(..) / Result.Err(..) as arguments.
+enum Shape:
+    Circle(r: int)
+    Rect(w: int, h: int)
+    Empty
+
+def h(o: Option[Option[int]]) -> int:
+    match o:
+        case Option.Some(Option.Some(v)):
+            return v
+        case Option.Some(Option.None):
+            return -1
+        case Option.None:
+            return 0
+    return 9
+
+def r(x: Result[Option[int], str]) -> str:
+    return match x:
+        case Result.Ok(Option.Some(v)) if v > 10: "big " + v.to_str()
+        case Result.Ok(Option.Some(v)): "some " + v.to_str()
+        case Result.Ok(Option.None): "none"
+        case Result.Err(e): "err " + e
+
+def s(x: Option[Shape]) -> str:
+    match x:
+        case Option.Some(Shape.Rect(1, hh)):
+            return "unit-wide rect " + hh.to_str()
+        case Option.Some(Shape.Rect(w, _)):
+            return "rect " + w.to_str()
+        case Option.Some(Shape.Circle(_)):
+            return "circle"
+        case Option.Some(Shape.Empty):
+            return "empty"
+        case Option.None:
+            return "nothing"
+    return "?"
+
+def f(res: Result[int, str]) -> int:
+    match res:
+        case Result.Ok(v): return v
+        case Result.Err(_): return -1
+    return -2
+
+def main():
+    print(h(Option.Some(Option.Some(4))), h(Option.Some(Option.None)), h(Option.None))
+    print(r(Result.Ok(Option.Some(42))), r(Result.Ok(Option.Some(3))))
+    print(r(Result.Ok(Option.None)), r(Result.Err("bad")))
+    print(s(Option.Some(Shape.Rect(1, 5))), s(Option.Some(Shape.Rect(2, 5))), s(Option.Some(Shape.Circle(3))), s(Option.Some(Shape.Empty)), s(Option.None))
+    print(f(Result.Ok(5)), f(Result.Err("x")))

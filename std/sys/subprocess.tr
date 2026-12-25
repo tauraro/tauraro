@@ -78,9 +78,14 @@ pub const SP_SIGTERM = 15
 
 def _sp_error() -> str:
     mut p = _tr_c_malloc(601)
-    mut n = trc_sp_last_error(p, 600)
+    mut n: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        n = trc_sp_last_error(p, 600)
     unsafe: p.offset(n).write('\0')
-    return _tr_str_wrap_len(p, n)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(p, n)
 
 # True on Windows.
 pub def subprocess_is_windows() -> bool: return trc_sp_platform() == 3
@@ -171,7 +176,9 @@ extend Child:
     pub def write_stdin(self, data: str) throws str:
         self.check()?
         mut dp = data as Pointer[char]
-        if trc_sp_write(self.handle, dp, data.len()) < 0: raise(_sp_error())
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_sp_write(self.handle, dp, data.len()) < 0: raise(_sp_error())
 
     # Close our end of stdin so the child sees end of input.
     pub def close_stdin(self):
@@ -182,15 +189,24 @@ extend Child:
         mut n0 = cap
         if n0 < 1: n0 = 1
         mut buf = _tr_c_malloc(n0 + 1)
-        mut n = trc_sp_read(self.handle, which, buf, n0, timeout_ms)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_sp_read(self.handle, which, buf, n0, timeout_ms)
         if n == -2:
-            _tr_c_free(buf)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                _tr_c_free(buf)
             return ""
         if n < 0:
-            _tr_c_free(buf)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                _tr_c_free(buf)
             raise(_sp_error())
         unsafe: buf.offset(n).write('\0')
-        return _tr_str_wrap_len(buf, n)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_str_wrap_len(buf, n)
 
     def read_all_from(self, which: int) throws str -> str:
         mut sb = StringBuilder.init(4096)
@@ -258,9 +274,13 @@ extend Child:
     def take_buf(self, k: int) -> str:
         mut n = trc_sp_buf_len(self.handle, k)
         mut p = _tr_c_malloc(n + 1)
-        trc_sp_buf_take(self.handle, k, p)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_sp_buf_take(self.handle, k, p)
         unsafe: p.offset(n).write('\0')
-        return _tr_str_wrap_len(p, n)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_str_wrap_len(p, n)
 
     # Send `input` to stdin (when piped, then close it), collect stdout and
     # stderr (when piped) without deadlocking, and wait for exit. timeout_ms < 0
@@ -269,7 +289,10 @@ extend Child:
     pub def communicate(self, input: str, timeout_ms: int) throws str -> Output:
         self.check()?
         mut ip = input as Pointer[char]
-        mut r = trc_sp_communicate(self.handle, ip, input.len(), timeout_ms)
+        mut r: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            r = trc_sp_communicate(self.handle, ip, input.len(), timeout_ms)
         if r == -2:
             trc_sp_kill(self.handle)
             trc_sp_wait(self.handle, -1)
@@ -434,7 +457,9 @@ extend Command:
         if (k == SP_STDIO_FILE or k == SP_STDIO_APPEND) and s.path.len() == 0: raise("subprocess: empty file path for redirection")
         if k == SP_STDIO_APPEND and which == 0: k = SP_STDIO_FILE
         mut pp = s.path as Pointer[char]
-        trc_sp_cmd_stdio(h, which, k, pp, s.path.len())
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_sp_cmd_stdio(h, which, k, pp, s.path.len())
 
     def launch(self, d_in: int, d_out: int, d_err: int) throws str -> Child:
         if self.program.len() == 0: raise("subprocess: empty program name")
@@ -455,12 +480,16 @@ extend Command:
     def configure(self, h: int, d_in: int, d_out: int, d_err: int) throws str -> bool:
         for a in self.argv:
             mut ap = a as Pointer[char]
-            if trc_sp_cmd_arg(h, ap, a.len()) < 0: raise(_sp_error())
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                if trc_sp_cmd_arg(h, ap, a.len()) < 0: raise(_sp_error())
         if self.use_shell:
             # cmd.exe parses its own command line: pass it through verbatim
             mut line = "cmd.exe /d /s /c \"" + self.shell_line + "\""
             mut lp = line as Pointer[char]
-            trc_sp_cmd_raw_cmdline(h, lp, line.len())
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_sp_cmd_raw_cmdline(h, lp, line.len())
         if self.env_cleared: trc_sp_cmd_env_clear(h)
         mut i = 0
         while i < len(self.env_keys):
@@ -468,14 +497,20 @@ extend Command:
             mut v = self.env_vals[i]
             mut kp = k as Pointer[char]
             mut vp = v as Pointer[char]
-            if trc_sp_cmd_env(h, kp, k.len(), vp, v.len()) < 0: raise(_sp_error())
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                if trc_sp_cmd_env(h, kp, k.len(), vp, v.len()) < 0: raise(_sp_error())
             i = i + 1
         for x in self.env_removed:
             mut xp = x as Pointer[char]
-            trc_sp_cmd_env_remove(h, xp, x.len())
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_sp_cmd_env_remove(h, xp, x.len())
         if self.cwd.len() > 0:
             mut cp = self.cwd as Pointer[char]
-            trc_sp_cmd_cwd(h, cp, self.cwd.len())
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_sp_cmd_cwd(h, cp, self.cwd.len())
         self.put_stdio(h, 0, self.in_cfg, d_in)?
         self.put_stdio(h, 1, self.out_cfg, d_out)?
         self.put_stdio(h, 2, self.err_cfg, d_err)?
@@ -528,27 +563,40 @@ pub def run_output(argv: List[str]) throws str -> Output:
 # Write `data` to this process's stdout exactly as given.
 pub def subprocess_write_stdout(data: str) throws str:
     mut dp = data as Pointer[char]
-    if trc_sp_std_write(1, dp, data.len()) < 0: raise("subprocess: write to stdout failed")
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        if trc_sp_std_write(1, dp, data.len()) < 0: raise("subprocess: write to stdout failed")
 
 # Write `data` to this process's stderr exactly as given.
 pub def subprocess_write_stderr(data: str) throws str:
     mut dp = data as Pointer[char]
-    if trc_sp_std_write(2, dp, data.len()) < 0: raise("subprocess: write to stderr failed")
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        if trc_sp_std_write(2, dp, data.len()) < 0: raise("subprocess: write to stderr failed")
 
 # Read this process's stdin until end of input.
 pub def subprocess_read_stdin_all() throws str -> str:
     mut sb = StringBuilder.init(4096)
     while true:
         mut buf = _tr_c_malloc(65537)
-        mut n = trc_sp_std_read(0, buf, 65536)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_sp_std_read(0, buf, 65536)
         if n < 0:
-            _tr_c_free(buf)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                _tr_c_free(buf)
             raise("subprocess: read from stdin failed")
         if n == 0:
-            _tr_c_free(buf)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                _tr_c_free(buf)
             break
         unsafe: buf.offset(n).write('\0')
-        sb.append(_tr_str_wrap_len(buf, n))
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            sb.append(_tr_str_wrap_len(buf, n))
     mut out = sb.to_owned()
     sb.free()
     return out

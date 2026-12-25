@@ -1,0 +1,51 @@
+# tests/regression/method_vs_free_owned_key.tr
+# Return-ownership was keyed by the bare name for a class method listed with the free functions, so a method
+# `Link.connect` shared one verdict with a free function `connect` that returns a borrowed element. The method's
+# fresh result was then judged "borrowed" and retained again when stored into a field: one reference leaked per
+# call (std SmtpClient.connect leaked its TcpStream). Methods are keyed `Class.method`.
+# Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+mut dels: List[int] = []
+
+pub class Link:
+    pub fd: int
+    pub def __del__(self):
+        dels.append(self.fd)
+
+extend Link:
+    pub def connect(fd: int) -> Link:
+        mut s = Link()
+        s.fd = fd
+        return s
+
+pub class Holder:
+    pub link: Link
+    pub ok: bool
+    pub def __del__(self):
+        dels.append(100)
+
+extend Holder:
+    pub def open(fd: int) -> Holder:
+        mut h = Holder()
+        h.link = Link.connect(fd)
+        h.ok = h.link.fd >= 0
+        return h
+
+# a free function with the same name returning a borrowed element
+def connect(pool: List[Link], i: int) -> ref Link:
+    return pool.get(i)
+
+def run() -> int:
+    mut pool: List[Link] = []
+    pool.append(Link.connect(7))
+    mut b = connect(pool, 0)
+    mut h = Holder.open(3)
+    if h.ok: return b.fd + h.link.fd
+    return 0
+
+def main():
+    mut t = TestRunner.init("method_vs_free_owned_key")
+    t.assert_eq_int(run(), 10, "both objects usable")
+    t.assert_eq_int(dels.len(), 3, "pool link, holder and its link were each destroyed once")
+    t.summary()

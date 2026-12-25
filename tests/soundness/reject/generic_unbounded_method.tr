@@ -1,0 +1,13 @@
+# EXPECT: [G-1]
+# The body calls .frob() on T; an int argument has no such method (was an [ICE]).
+class Gadget:
+    pub n: int
+    pub def frob(self) -> int:
+        return self.n
+def pr[T](v: T) -> int:
+    return v.frob()
+def main():
+    mut g = Gadget()
+    g.n = 2
+    print(pr(g))
+    print(pr(3))

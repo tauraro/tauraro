@@ -1,0 +1,9 @@
+# EXPECT: [E-5]
+# Pushing an enum value into a List[int] (fuzz-found: a late [C-1]).
+enum Tok:
+    A(v: int)
+    B
+
+def main():
+    mut xs = [1, 2]
+    xs.push(Tok.A(7))

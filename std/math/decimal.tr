@@ -259,7 +259,7 @@ extend Decimal:
         return Decimal.make(self.coef.mul(other.coef), self.exp + other.exp)
 
     # Exact quotient rounded to `places` decimals. Raises on division by zero.
-    pub def div(self, other: Decimal, places: int, mode: int) throws str -> Decimal:
+    pub def div(self, other: ref Decimal, places: int, mode: int) throws str -> Decimal:
         if other.coef.is_zero(): raise("Decimal: division by zero")
         # self/other * 10^places = (ca * 10^(ea - eb + places)) / cb
         mut shift = self.exp - other.exp + places
@@ -363,7 +363,7 @@ extend Decimal:
         return x
 
     # -1, 0, 1
-    pub def cmp(self, other: Decimal) -> int:
+    pub def cmp(self, other: ref Decimal) -> int:
         mut e = self.exp
         if other.exp < e: e = other.exp
         return self._at_exp(e).cmp(other._at_exp(e))

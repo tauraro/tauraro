@@ -1,0 +1,64 @@
+# A Result local bound to a `throws` call and only handed to BORROWING parameters is still released
+# (its payload box and str); a returned str that IS the payload stays valid (the call retains it).
+# A refcounted class read out of a Result (`x = r.ok`) is released even when the class has a
+# dispose() that only frees a resource it holds (not the object itself).
+
+class Sess:
+    pub id: int
+    _buf: Pointer[char]
+    _live: bool
+
+extend Sess:
+    pub def open(id: int) throws str -> Sess:
+        if id < 0: raise("bad id " + str(id))
+        mut s = Sess()
+        s.id = id
+        s._buf = _tr_c_malloc(16)
+        s._live = true
+        return s
+    pub def close(self) -> int:
+        if self._live:
+            unsafe: _tr_c_free(self._buf)
+            self._live = false
+        return self.id
+    pub def dispose(self):
+        if self._live:
+            unsafe: _tr_c_free(self._buf)
+            self._live = false
+
+def mk(n: int) throws str -> str:
+    if n < 0: raise("neg" + str(n))
+    return "value-" + str(n) + "-" + str(n * 7)
+
+def text_of(r: Result[str, str]) -> str:
+    if r.is_err:
+        return r.err
+    return r.ok
+
+def len_of(r: Result[str, str]) -> int:
+    if r.is_err: return -1
+    return r.ok.len()
+
+def via_call(n: int) -> str:
+    mut r: Result[str, str] = mk(n)
+    return text_of(r)
+
+def via_branch(n: int) -> int:
+    if n > 1:
+        mut r: Result[str, str] = mk(n)
+        return len_of(r)
+    return 0
+
+def main():
+    mut i = -2
+    mut total = 0
+    while i < 4:
+        mut a = via_call(i)
+        total = total + a.len() + via_branch(i)
+        mut h: Result[Sess, str] = Sess.open(i)
+        if h.is_ok:
+            mut s = h.ok
+            total = total + s.close()
+        i = i + 1
+    assert total > 0
+    print("result_borrowed_arg_drop: ok")

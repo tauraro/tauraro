@@ -1,0 +1,11 @@
+# EXPECT: [M-5]
+# Moved in the try body; the catch handler may see it moved or not.
+def take(s: List[int]):
+    print(s)
+def main():
+    mut s = [1, 2]
+    try:
+        take(s)
+        raise("x")
+    except e:
+        print(s)

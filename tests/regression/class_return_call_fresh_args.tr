@@ -1,0 +1,57 @@
+# tests/regression/class_return_call_fresh_args.tr
+# `return r.mul(Big.from_int(k))` / `return Big.make(sign, qr.limbs)`: the returned call reads class locals
+# (the receiver `r`, the local `qr`) and is fed freshly built temporaries or field reads. Its result carries a
+# reference of its own (whatever the callee keeps it retained), so the call is evaluated into a temporary
+# first and the locals it read are released before returning. They used to be kept alive and leaked (std
+# BigInt / Decimal arithmetic: 118k allocations in 112_decimal_rational).
+# Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+pub class Big:
+    pub sign: int
+    pub limbs: List[int]
+
+pub class QR:
+    pub q: List[int]
+    pub r: List[int]
+
+extend Big:
+    pub def make(sign: int, limbs: List[int]) -> Big:
+        mut b = Big()
+        b.sign = sign
+        b.limbs = limbs
+        return b
+    pub def from_int(n: int) -> Big:
+        mut l: List[int] = []
+        l.append(n)
+        return Big.make(1, l)
+    pub def mul(self, other: Big) -> Big:
+        mut l: List[int] = []
+        l.append(self.limbs[0] * other.limbs[0])
+        return Big.make(self.sign * other.sign, l)
+
+def divmod(a: Big) -> QR:
+    mut r = QR()
+    r.q = [a.limbs[0] / 2]
+    r.r = [a.limbs[0] % 2]
+    return r
+
+def half(a: Big) -> Big:
+    mut qr = divmod(a)
+    return Big.make(a.sign, qr.q)
+
+def pow3(n: int) -> Big:
+    mut r = Big.from_int(1)
+    mut k = 0
+    while k < n:
+        r = r.mul(Big.from_int(3))
+        k = k + 1
+    return r.mul(Big.from_int(2))
+
+def main():
+    mut t = TestRunner.init("class_return_call_fresh_args")
+    mut p = pow3(3)
+    t.assert_eq_int(p.limbs[0], 54, "3^3 * 2")
+    mut h = half(Big.from_int(9))
+    t.assert_eq_int(h.limbs[0], 4, "half")
+    t.summary()

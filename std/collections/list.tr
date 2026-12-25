@@ -17,6 +17,42 @@ extend ListNode:
         n.next  = 0 as Pointer[ListNode]
         return n
 
+# ── unsafe core ────────────────────────────────────────────────────────────────
+# List invariant: every non-null Pointer[ListNode] reachable from `LinkedList.head` was
+# allocated and initialised by _node_new and has not been freed; `len` counts them.
+# The accessors below rely on that, so they are `unsafe def`: the caller vouches that `n`
+# is such a live node.
+
+# A node is a raw two-word block [value, next]. It is deliberately NOT a heap ListNode instance:
+# an instance is a refcounted object, and a raw block holding one pointer to it is never released
+# by the compiler (a block freed with free() would leak the instance on every pop/remove/clear).
+# Allocate and initialise a node (safe: the block is written before anyone reads it).
+def _node_new(value: int, next: Pointer[ListNode]) -> Pointer[ListNode]:
+    unsafe:
+        # SAFETY: `node` is a fresh heap block of two ints (_tr_checked_alloc aborts instead of
+        # returning null); both words are written before anyone reads them and the block is
+        # owned by the list from here on.
+        mut node = _tr_checked_alloc(2 * sizeof(int)) as Pointer[int]
+        node.offset(0).write(value)
+        node.offset(1).write(next as int)
+        return node as Pointer[ListNode]
+
+# SAFETY contract: `n` is a live node.
+unsafe def _node_value(n: Pointer[ListNode]) -> int:
+    return (n as Pointer[int]).offset(0).read()
+
+# SAFETY contract: `n` is a live node.
+unsafe def _node_next(n: Pointer[ListNode]) -> Pointer[ListNode]:
+    return (n as Pointer[int]).offset(1).read() as Pointer[ListNode]
+
+# SAFETY contract: `n` is a live node and `next` is null or a live node.
+unsafe def _node_set_next(n: Pointer[ListNode], next: Pointer[ListNode]):
+    (n as Pointer[int]).offset(1).write(next as int)
+
+# SAFETY contract: `n` is a live node no list pointer refers to any more (freed exactly once).
+unsafe def _node_free(n: Pointer[ListNode]):
+    _tr_c_free(n as Pointer[char])
+
 pub class LinkedList:
     pub head: Pointer[ListNode]
     pub len:  int
@@ -29,125 +65,132 @@ extend LinkedList:
         return l
 
     pub def prepend(self, value: int):
-        mut node = _tr_checked_alloc(sizeof(ListNode)) as Pointer[ListNode]
-        unsafe: node.write(ListNode.init(value))
-        mut n = node.read()
-        n.next = self.head
-        unsafe: node.write(n)
-        self.head = node
+        self.head = _node_new(value, self.head)
         self.len  = self.len + 1
 
     pub def append(self, value: int):
-        mut node = _tr_checked_alloc(sizeof(ListNode)) as Pointer[ListNode]
-        unsafe: node.write(ListNode.init(value))
+        mut node = _node_new(value, 0 as Pointer[ListNode])
         if self.head as int == 0:
             self.head = node
         else:
-            mut cur = self.head
-            while cur.read().next as int != 0:
-                cur = cur.read().next
-            mut tail = cur.read()
-            tail.next = node
-            unsafe: cur.write(tail)
+            unsafe:
+                # SAFETY: the walk starts at the non-null head and stops at the last node, so
+                # every pointer read is a live node (list invariant).
+                mut cur = self.head
+                while _node_next(cur) as int != 0:
+                    cur = _node_next(cur)
+                _node_set_next(cur, node)
         self.len = self.len + 1
 
     pub def pop_front(self) -> int:
         if self.head as int == 0: return 0
-        mut val  = self.head.read().value
-        mut old  = self.head
-        self.head = self.head.read().next
-        _tr_c_free(old as Pointer[char])
+        mut val = 0
+        unsafe:
+            # SAFETY: head is non-null (checked above), hence a live node; it is unlinked
+            # before it is freed, so no list pointer refers to it afterwards.
+            mut old = self.head
+            val = _node_value(old)
+            self.head = _node_next(old)
+            _node_free(old)
         self.len = self.len - 1
         return val
 
     # Remove the first node whose value equals v.  No-op if not found.
     pub def remove(self, v: int):
         if self.head as int == 0: return
-        if self.head.read().value == v:
-            mut old   = self.head
-            self.head = self.head.read().next
-            _tr_c_free(old as Pointer[char])
-            self.len = self.len - 1
-            return
-        mut cur = self.head
-        while cur.read().next as int != 0:
-            mut nxt = cur.read().next
-            if nxt.read().value == v:
-                mut upd  = cur.read()
-                upd.next = nxt.read().next
-                unsafe: cur.write(upd)
-                _tr_c_free(nxt as Pointer[char])
+        unsafe:
+            # SAFETY: head is non-null (checked above); `cur`/`nxt` only ever hold non-null
+            # pointers reached from it (live nodes); a node is unlinked before it is freed.
+            if _node_value(self.head) == v:
+                mut old   = self.head
+                self.head = _node_next(old)
+                _node_free(old)
                 self.len = self.len - 1
                 return
-            cur = cur.read().next
+            mut cur = self.head
+            while _node_next(cur) as int != 0:
+                mut nxt = _node_next(cur)
+                if _node_value(nxt) == v:
+                    _node_set_next(cur, _node_next(nxt))
+                    _node_free(nxt)
+                    self.len = self.len - 1
+                    return
+                cur = nxt
 
     # Insert value before the node at index (0 = new head).
     pub def insert_at(self, index: int, value: int):
         if index <= 0:
             self.prepend(value)
             return
-        mut cur = self.head
-        mut i   = 0
-        while cur as int != 0 and i < index - 1:
-            cur = cur.read().next
-            i   = i + 1
-        if cur as int == 0: return
-        mut node = _tr_checked_alloc(sizeof(ListNode)) as Pointer[ListNode]
-        mut n    = ListNode.init(value)
-        n.next = cur.read().next
-        unsafe: node.write(n)
-        mut upd  = cur.read()
-        upd.next = node
-        unsafe: cur.write(upd)
+        unsafe:
+            # SAFETY: `cur` is read only while non-null (loop and early-return guards), so it
+            # is always a live node reached from head.
+            mut cur = self.head
+            mut i   = 0
+            while cur as int != 0 and i < index - 1:
+                cur = _node_next(cur)
+                i   = i + 1
+            if cur as int == 0: return
+            _node_set_next(cur, _node_new(value, _node_next(cur)))
         self.len = self.len + 1
 
     pub def is_empty(self) -> bool:
         return self.head as int == 0
 
     pub def get(self, index: int) -> int:
-        mut cur = self.head
-        mut i   = 0
-        while cur as int != 0:
-            if i == index: return cur.read().value
-            cur = cur.read().next
-            i   = i + 1
+        unsafe:
+            # SAFETY: `cur` is dereferenced only while non-null, i.e. while it is a live node.
+            mut cur = self.head
+            mut i   = 0
+            while cur as int != 0:
+                if i == index: return _node_value(cur)
+                cur = _node_next(cur)
+                i   = i + 1
         return 0
 
     pub def contains(self, value: int) -> bool:
-        mut cur = self.head
-        while cur as int != 0:
-            if cur.read().value == value: return true
-            cur = cur.read().next
+        unsafe:
+            # SAFETY: `cur` is dereferenced only while non-null, i.e. while it is a live node.
+            mut cur = self.head
+            while cur as int != 0:
+                if _node_value(cur) == value: return true
+                cur = _node_next(cur)
         return false
 
     # Copy all elements into a Vec[int] (head → tail order).
     pub def to_vec(self) -> Vec[int]:
         mut out = Vec[int].init(self.len + 4)
-        mut cur = self.head
-        while cur as int != 0:
-            out.push(cur.read().value)
-            cur = cur.read().next
+        unsafe:
+            # SAFETY: `cur` is dereferenced only while non-null, i.e. while it is a live node.
+            mut cur = self.head
+            while cur as int != 0:
+                out.push(_node_value(cur))
+                cur = _node_next(cur)
         return out
 
     # Reverse the list in place.
     pub def reverse(self):
         mut prev = 0 as Pointer[ListNode]
-        mut cur  = self.head
-        while cur as int != 0:
-            mut node = cur.read()
-            mut nxt  = node.next
-            node.next = prev
-            unsafe: cur.write(node)
-            prev = cur
-            cur  = nxt
+        unsafe:
+            # SAFETY: every node is visited once while non-null; relinking keeps the same set
+            # of live nodes reachable from the new head.
+            mut cur  = self.head
+            while cur as int != 0:
+                mut nxt = _node_next(cur)
+                _node_set_next(cur, prev)
+                prev = cur
+                cur  = nxt
         self.head = prev
 
     # Free all nodes and reset.
     pub def clear(self):
-        mut cur = self.head
-        while cur as int != 0:
-            mut nxt = cur.read().next
-            _tr_c_free(cur as Pointer[char])
-            cur = nxt
+        unsafe:
+            # SAFETY: each node's successor is read before the node is freed, and head is reset
+            # below, so no freed node stays reachable.
+            mut cur = self.head
+            while cur as int != 0:
+                mut nxt = _node_next(cur)
+                _node_free(cur)
+                cur = nxt
         self.head = 0 as Pointer[ListNode]
         self.len  = 0

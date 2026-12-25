@@ -1,0 +1,31 @@
+# A __del__ that handles its own failure with try/except, retains `self` in a local, and
+# reads its fields is accepted under --strict and runs once (ASan-clean).
+class Conn:
+    pub name: str
+    pub open: bool
+extend Conn:
+    pub def init(n: str) -> Conn:
+        mut c = Conn()
+        c.name = n
+        c.open = true
+        return c
+    pub def close(self):
+        if self.open:
+            self.open = false
+            print("closed " + self.name)
+    pub def __del__(self):
+        me = self
+        try:
+            if me.name == "":
+                raise("unnamed")
+            me.close()
+        except e:
+            print("ignored: " + e)
+def use(n: str):
+    c = Conn.init(n)
+    print("using " + c.name)
+def main():
+    use("a" + "b")
+    mut d = Conn.init("explicit")
+    d.close()
+    print("end")

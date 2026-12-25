@@ -1,0 +1,23 @@
+# EXPECT: [T-3]
+# Roadmap 3.1: under --strict, a local bound by a METHOD call (`c = r.counter()`) has that method's declared
+# return class, so `c.n = 5` is a post-construction write to `Counter.n`.
+class Counter implements Sendable:
+    pub n: int
+class Registry:
+    pub c: Counter
+extend Registry:
+    pub def counter(self) -> Counter:
+        return self.c
+def touch(r: Registry) -> void:
+    mut c = r.counter()
+    c.n = 5
+async def main():
+    mut r = Registry()
+    r.c = Counter()
+    touch(r)
+    shared s = Counter()
+    task_group:
+        spawn show(s.clone())
+    print("done")
+def show(c: Shared[Counter]) -> void:
+    print(c.n)

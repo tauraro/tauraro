@@ -1,0 +1,14 @@
+# std.collections.dict: MultiDict is backed by Map[str, str] (was the malformed one-argument
+# Map[str]).
+from std.test import TestRunner
+from std.collections.dict import MultiDict
+
+def main():
+    mut t = TestRunner.init("collections_multidict")
+    mut d = MultiDict.init()
+    d.set("k", "v")
+    t.assert_eq_str(d.get("k"), "v", "get")
+    t.assert_true(d.has("k"), "has")
+    d.remove("k")
+    t.assert_true(not d.has("k"), "removed")
+    t.summary()

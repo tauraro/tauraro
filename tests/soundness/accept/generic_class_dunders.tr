@@ -1,0 +1,28 @@
+# Dunders (__add__, __eq__, __getitem__) of a generic class dispatch to the substituted instance (Box[int], Box[str]).
+class Box[T]:
+    pub v: T
+extend Box[T]:
+    pub def of(v: T) -> Box[T]:
+        mut b = Box[T]()
+        b.v = v
+        return b
+    def __add__(self, o: Box[T]) -> Box[T]:
+        return Box[T].of(self.v + o.v)
+    def __eq__(self, o: Box[T]) -> bool:
+        return self.v == o.v
+    def __getitem__(self, i: int) -> T:
+        return self.v
+
+def main():
+    mut a: Box[int] = Box[int].of(2)
+    mut b: Box[int] = Box[int].of(3)
+    mut c: Box[int] = a + b
+    print(c.v)
+    print(a == b)
+    print(a[0])
+    mut s: Box[str] = Box[str].of("x")
+    mut t: Box[str] = Box[str].of("y")
+    mut u: Box[str] = s + t
+    print(u.v)
+    print(s[0])
+    print(s == t)

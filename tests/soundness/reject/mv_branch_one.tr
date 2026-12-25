@@ -1,0 +1,10 @@
+# EXPECT: [M-5]
+# Moved on one branch only: the later use is possibly-moved.
+def take(s: List[int]):
+    print(s)
+def main():
+    mut s = [1, 2]
+    mut c = len(s) > 5
+    if c:
+        take(s)
+    print(s)

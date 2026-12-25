@@ -6,7 +6,7 @@
 
   <p>
     <img src="https://img.shields.io/badge/license-MIT%20%2F%20Apache%202.0-blue?style=flat-square" alt="License"/>
-    <img src="https://img.shields.io/badge/version-v0.0.9-brightgreen?style=flat-square" alt="Version"/>
+    <img src="https://img.shields.io/badge/version-v0.1.0-brightgreen?style=flat-square" alt="Version"/>
     <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android(termux)-lightgrey?style=flat-square" alt="Platform"/>
     <img src="https://img.shields.io/badge/backends-C%20%C2%B7%20LLVM%20%C2%B7%20WASM%20%C2%B7%20bare--metal-red?style=flat-square" alt="Backends"/>
     <img src="https://img.shields.io/badge/self--hosted-yes-purple?style=flat-square" alt="Self-hosted"/>
@@ -67,7 +67,7 @@ Verify your installation:
 
 ```sh
 tauraroc --version
-# tauraroc v0.0.9
+# tauraroc v0.1.0
 ```
 
 ---
@@ -96,10 +96,10 @@ tauraroc --run hello.tr
 | **Enums** | Tagged unions with pattern matching |
 | **Generics** | Monomorphized at compile time — no boxing |
 | **F-strings** | `f"result = {value}"` — zero overhead |
-| **Ownership** | Automatic memory management, no GC |
+| **Ownership** | Automatic reference counting (ARC) with compile-time elision, no GC; opt-in Rust-style borrow/region/move checks under `--strict` |
 | **Error handling** | `Result[T,E]`, `throws`, `?` operator |
 | **Concurrency** | `spawn`, `task_group:`, `await_all`, `Thread.spawn`, `AsyncPool` (work-stealing, multi-core), `Chan[T]`, `Mutex[T]`, `Atomic[T]` |
-| **Data race safety** | `Sendable` interface enforced at compile time on all spawn/thread boundaries |
+| **Data race safety** | `Sendable` checked at compile time where values cross threads (`spawn`, `Thread.spawn`, pools, `Chan[T]`), plus a static check for unsynchronised global/shared state — see the [safety spec](docs/lang/advanced/09_safety_spec.md) and its [known gaps](docs/lang/advanced/10_known_soundness_gaps.md) |
 | **Unsafe** | `unsafe:`, `Pointer[T]`, inline `asm()` |
 | **GPU** | `gpu:` blocks → OpenMP parallel loops; `std.gpu` portable compute (CUDA/OpenCL/CPU) + `@kernel` → PTX/SPIR-V |
 | **FFI** | `extern "C"` for calling C libraries; `bindgen` for C/C++ headers |
@@ -114,8 +114,10 @@ tauraroc --run hello.tr
 
 ```
 tauraroc <file.tr> [options]
-tauraroc fmt [-w] <file.tr>     Format source (stdout, or -w in place)
-tauraroc lint <file.tr>         Analyze and report warnings/errors
+tauraroc fmt [-w|--check] <file.tr>  Format source (stdout, -w in place,
+                                --check: exit 1 if it would change)
+tauraroc lint <file.tr>         Check, then run named lints (-A/-W/-D <lint>, tauraroc lint --lints)
+tauraroc audit <file.tr|dir>   Count unsafe code per module, dependencies included (--json, --forbid)
 tauraroc doc <file|dir>... [-o DIR] [--html]   API docs from pub items + comments
 tauraroc cov <file.tr> [--lcov FILE]           Run with line coverage and report it
 
@@ -137,7 +139,9 @@ tauraroc cov <file.tr> [--lcov FILE]           Run with line coverage and report
   -Os                    Optimize for size
   --debug                AddressSanitizer + bounds-check assertions
   --coverage             gcov instrumentation mapped to .tr lines (see `cov`)
-  --strict               Alloc/dealloc outside `unsafe:` is an error [U-1]
+  --strict               Opt-in proofs: borrows [B-*], regions [L-*], moves
+                         [M-*], no strong cycles [S-2], alloc only in
+                         `unsafe:` [U-1]; implies --checked-pointers
   --no-heap              Reject all heap-allocating constructs [H-1]
   --prof                 Auto-wrap main() with CPU sampling; prints a flat
                          profile to stderr on exit (see std.prof)
@@ -264,6 +268,8 @@ The full language reference lives in [`docs/lang/`](docs/lang/):
 | 22 | [Compiling, Backends & Cross-Compilation](docs/lang/22_compiling_and_cross_compilation.md) |
 | 23 | [Casting with `as`](docs/lang/23_casting_with_as.md) |
 | 24 | [`bindgen` — C/C++ Header Binding](docs/lang/24_bindgen.md) |
+
+Safety: the normative [Safety Specification](docs/lang/advanced/09_safety_spec.md) states what is guaranteed and how it is tested; [Known Soundness Gaps](docs/lang/advanced/10_known_soundness_gaps.md) lists what is not yet delivered.
 
 Standard library reference lives in [`docs/std/`](docs/std/README.md).
 

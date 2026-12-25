@@ -1,0 +1,8 @@
+# EXPECT: [B-1]
+# Roadmap 2.3: r2 = r reborrows xs; mutating xs while r2 is live is a conflict.
+def main():
+    mut xs: List[int] = [1, 2]
+    r: ref List[int] = xs
+    r2: ref List[int] = r
+    xs.append(3)
+    print(r2.len())

@@ -78,7 +78,9 @@ extend JsonDoc:
 
     def cur(self) -> int:
         if self.pos >= self.len: return 0
-        return (self.input as Pointer[char]).offset(self.pos).read() as int
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            return (self.input as Pointer[char]).offset(self.pos).read() as int
 
     def adv(self):
         self.pos = self.pos + 1
@@ -366,7 +368,7 @@ extend JsonDoc:
         return 0 - 1
 
     # Serialize the subtree rooted at `idx` into `sb` (compact form).
-    pub def write_at(self, idx: int, sb: StringBuilder):
+    pub def write_at(self, idx: int, sb: mut ref StringBuilder):
         if idx < 0 or idx >= self.tags.len:
             sb.append("null")
             return
@@ -409,7 +411,7 @@ extend JsonDoc:
                 child = self.sibs.get(child)
             sb.append_char(125)
 
-    pub def root(self) -> JsonRef:
+    pub def root(self) -> JsonRef from self:
         mut r = JsonRef()
         r.doc = self
         r.idx = 0
@@ -422,12 +424,12 @@ extend JsonDoc:
 # traffic). The view must not outlive the doc; under --strict the region checker
 # proves that, and in default mode the doc always outlives its refs by construction.
 @value_type
-class JsonRef:
+pub class JsonRef:
     pub doc: ref JsonDoc
     pub idx: int
 
 extend JsonRef:
-    def _wrap(self, i: int) -> JsonRef:
+    def _wrap(self, i: int) -> JsonRef from self:
         mut r = JsonRef()
         r.doc = self.doc
         r.idx = i
@@ -490,12 +492,15 @@ extend Json:
 
 # ─── Serialization helpers + JsonWriter (streaming build, zero-alloc) ─────────
 
-pub def _json_escape(s: str, sb: StringBuilder):
+pub def _json_escape(s: str, sb: mut ref StringBuilder):
     mut p = s as Pointer[char]
     mut i = 0
     mut n = _tr_strlen(s)
     while i < n:
-        mut c = p.offset(i).read() as int
+        mut c: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            c = p.offset(i).read() as int
         if c == 34:  sb.append("\\\"")
         elif c == 92: sb.append("\\\\")
         elif c == 10: sb.append("\\n")

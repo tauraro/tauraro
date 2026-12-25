@@ -42,15 +42,26 @@ extend BufReader:
     # Read and return the entire remaining content of the file.
     pub def read_all(self) -> str:
         if not self.open: return ""
-        _tr_c_fseek(self._fp, 0, 2)
-        mut size = _tr_c_ftell(self._fp)
-        _tr_c_fseek(self._fp, 0, 0)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fseek(self._fp, 0, 2)
+        mut size: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            size = _tr_c_ftell(self._fp)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fseek(self._fp, 0, 0)
         if size <= 0: return ""
         mut buf = _tr_c_malloc(size + 1)
-        _tr_c_fread(buf, 1, size, self._fp)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_fread(buf, 1, size, self._fp)
         unsafe:
             buf.offset(size).write('\0')
-        return _tr_str_wrap_len(buf, size)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_str_wrap_len(buf, size)
 
     # Read all lines split on "\n".
     pub def readlines(self) -> Vec[str]:
@@ -65,12 +76,17 @@ extend BufReader:
         mut done = false
         while not done:
             if self._pos >= self._filled:
-                self._filled = _tr_c_fread(self._buf, 1, self._cap, self._fp)
+                unsafe:
+                    # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                    self._filled = _tr_c_fread(self._buf, 1, self._cap, self._fp)
                 self._pos    = 0
                 if self._filled <= 0:
                     done = true
             if not done:
-                mut ch = self._buf.offset(self._pos).read() as int
+                mut ch: int = 0
+                unsafe:
+                    # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                    ch = self._buf.offset(self._pos).read() as int
                 self._pos = self._pos + 1
                 if ch == 10:
                     done = true
@@ -78,7 +94,10 @@ extend BufReader:
                     # skip \r
                     mut n = self._pos
                     if n < self._filled:
-                        mut next = self._buf.offset(n).read() as int
+                        mut next: int = 0
+                        unsafe:
+                            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                            next = self._buf.offset(n).read() as int
                         if next == 10: self._pos = n + 1
                     done = true
                 else:
@@ -89,7 +108,9 @@ extend BufReader:
 
     pub def close(self):
         if self.open:
-            _tr_c_fclose(self._fp)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                _tr_c_fclose(self._fp)
             self.open = false
 
 # ─── BufWriter ────────────────────────────────────────────────────────────────
@@ -141,13 +162,16 @@ extend BufWriter:
         if n > 0:
             mut content: str = self._buf.to_owned()
             mut p = content as Pointer[char]
-            _tr_c_fwrite(p, 1, n, self._fp)
-            unsafe: _tr_c_free(content as Pointer[char])
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                _tr_c_fwrite(p, 1, n, self._fp)
         self._buf.clear()
 
     # Flush remaining data and close the file.
     pub def close(self):
         if self.open:
             self.flush()
-            _tr_c_fclose(self._fp)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                _tr_c_fclose(self._fp)
             self.open = false

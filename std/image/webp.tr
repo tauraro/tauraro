@@ -65,49 +65,69 @@ pub class WebpInfo:
     pub lossless: bool
     pub animated: bool
 
-def _wp_frame(h: Pointer[char], i: int) -> Image:
+# ── unsafe core ───────────────────────────────────────────────────────────────
+# A decode handle `h` comes from _wp_open: non-null, trc_webp_ok(h) == 1, freed exactly once
+# by its user with trc_webp_free. The helpers below take such handles / C buffers and state
+# their contract; the public functions are the safe API around them.
+
+# Frame i as an Image.
+# SAFETY contract: `h` is a live decode handle and 0 <= i < trc_webp_nframes(h).
+unsafe def _wp_frame(h: Pointer[char], i: int) -> Image:
     mut img = _im_alloc(trc_webp_w(h), trc_webp_h(h))
     trc_webp_frame_copy(h, i, img.pixels.data)
     return img
 
-def _wp_err(h: Pointer[char]) -> str:
+# The decoder's error text (trc_webp_error writes at most 200 bytes and returns how many).
+# SAFETY contract: `h` is a live (possibly failed) decode handle.
+unsafe def _wp_err(h: Pointer[char]) -> str:
     mut out = _tr_c_malloc(201)
     mut n = trc_webp_error(h, out, 200)
-    unsafe: out.offset(n).write('\0')
+    out.offset(n).write('\0')
     return _tr_str_wrap_len(out, n)
 
-def _wp_take(p: Pointer[char], n: int) -> str:
+# Copy an encoder buffer of n bytes into an owned str and free it.
+# SAFETY contract: `p` holds at least n bytes from a trc_webp_* encoder and is not used again.
+unsafe def _wp_take(p: Pointer[char], n: int) -> str:
     mut out = _tr_c_malloc(n + 1)
     _tr_c_memcpy(out, p, n)
-    unsafe: out.offset(n).write('\0')
+    out.offset(n).write('\0')
     trc_webp_buf_free(p)
     return _tr_str_wrap_len(out, n)
 
+# Decode `data` (at most min(len_, data.len()) bytes); the caller owns the returned handle.
 def _wp_open(data: str, len_: int) throws str -> Pointer[char]:
-    mut dp = data as Pointer[char]
-    mut h = trc_webp_decode(dp, len_)
-    if (h as usize) == (0 as usize): raise("WebP: out of memory")
-    if trc_webp_ok(h) != 1:
-        mut e = _wp_err(h)
-        trc_webp_free(h)
-        raise(e)
-    return h
+    mut n = len_
+    if n < 0 or n > data.len(): n = data.len()
+    unsafe:
+        # SAFETY: the decoder reads n <= data.len() bytes of the live `data`; a failed handle
+        # is freed (after its error text is copied) before raising, so only a good handle escapes.
+        mut h = trc_webp_decode(data as Pointer[char], n)
+        if (h as usize) == (0 as usize): raise("WebP: out of memory")
+        if trc_webp_ok(h) != 1:
+            mut e = _wp_err(h)
+            trc_webp_free(h)
+            raise(e)
+        return h
 
 # First frame; width == -1 on malformed or unsupported input.
 pub def decode_webp(data: str, len_: int) -> Image:
     mut r: Result[Pointer[char], str] = _wp_open(data, len_)
     if r.is_err: return _im_bad()
-    mut h = r.ok
-    mut img = _wp_frame(h, 0)
-    trc_webp_free(h)
-    return img
+    unsafe:
+        # SAFETY: `h` is a good handle from _wp_open (every decoded WebP has frame 0), freed once.
+        mut h = r.ok
+        mut img = _wp_frame(h, 0)
+        trc_webp_free(h)
+        return img
 
 # First frame, raising with the reason on failure.
 pub def decode_webp_checked(data: str, len_: int) throws str -> Image:
     mut h = _wp_open(data, len_)?
-    mut img = _wp_frame(h, 0)
-    trc_webp_free(h)
-    return img
+    unsafe:
+        # SAFETY: `h` is a good handle from _wp_open (frame 0 exists), freed once.
+        mut img = _wp_frame(h, 0)
+        trc_webp_free(h)
+        return img
 
 # Every frame (a still image gives one frame with delay 0).
 pub def decode_webp_animation(data: str, len_: int) throws str -> WebpAnimation:
@@ -115,39 +135,48 @@ pub def decode_webp_animation(data: str, len_: int) throws str -> WebpAnimation:
     mut a = WebpAnimation()
     a.frames = []
     a.delays = []
-    mut n = trc_webp_nframes(h)
-    mut i = 0
-    while i < n:
-        a.frames.append(_wp_frame(h, i))
-        a.delays.append(trc_webp_delay(h, i))
-        i = i + 1
-    a.width = trc_webp_w(h)
-    a.height = trc_webp_h(h)
-    a.loop_count = trc_webp_loop(h)
-    trc_webp_free(h)
+    unsafe:
+        # SAFETY: `h` is a good handle from _wp_open; frames are read for 0 <= i < nframes only;
+        # it is freed once, after the last read.
+        mut n = trc_webp_nframes(h)
+        mut i = 0
+        while i < n:
+            a.frames.append(_wp_frame(h, i))
+            a.delays.append(trc_webp_delay(h, i))
+            i = i + 1
+        a.width = trc_webp_w(h)
+        a.height = trc_webp_h(h)
+        a.loop_count = trc_webp_loop(h)
+        trc_webp_free(h)
     return a
 
 pub def webp_info(data: str, len_: int) throws str -> WebpInfo:
     mut h = _wp_open(data, len_)?
     mut info = WebpInfo()
-    info.width = trc_webp_w(h)
-    info.height = trc_webp_h(h)
-    info.frames = trc_webp_nframes(h)
-    info.has_alpha = trc_webp_has_alpha(h) == 1
-    info.lossless = trc_webp_lossless(h) == 1
-    info.animated = trc_webp_animated(h) == 1
-    trc_webp_free(h)
+    unsafe:
+        # SAFETY: `h` is a good handle from _wp_open, only queried, then freed once.
+        info.width = trc_webp_w(h)
+        info.height = trc_webp_h(h)
+        info.frames = trc_webp_nframes(h)
+        info.has_alpha = trc_webp_has_alpha(h) == 1
+        info.lossless = trc_webp_lossless(h) == 1
+        info.animated = trc_webp_animated(h) == 1
+        trc_webp_free(h)
     return info
 
 # Lossless WebP. Returns (bytes, length); length 0 on failure (e.g. a side > 16384).
 pub def encode_webp(img: Image) -> (str, int):
+    if img.width <= 0 or img.height <= 0 or img.pixels.len < img.width * img.height * 4: return ("", 0)
     mut lenbox = [0]
     mut lp = lenbox as Pointer[int]
-    mut p = trc_webp_encode_lossless(img.pixels.data, img.width, img.height, lp)
-    if (p as usize) == (0 as usize): return ("", 0)
-    mut n = lenbox[0]
-    mut out = _wp_take(p, n)
-    return (out, n)
+    unsafe:
+        # SAFETY: the encoder reads width*height RGBA bytes, which the pixel buffer holds (checked
+        # above); `lp` points at lenbox[0]; the returned buffer of lenbox[0] bytes is freed by _wp_take.
+        mut p = trc_webp_encode_lossless(img.pixels.data, img.width, img.height, lp)
+        if (p as usize) == (0 as usize): return ("", 0)
+        mut n = lenbox[0]
+        mut out = _wp_take(p, n)
+        return (out, n)
 
 # Animated lossless WebP, written frame by frame (every frame covers the canvas).
 pub class WebpEncoder:
@@ -167,7 +196,11 @@ extend WebpEncoder:
     pub def add_frame(self, img: Image, duration_ms: int) throws str -> bool:
         if (self._h as usize) == (0 as usize): raise("WebP: encoder finished or invalid size")
         if img.width != self.width or img.height != self.height: raise("WebP: frame size differs from the canvas")
-        if trc_webp_anim_add(self._h, img.pixels.data, duration_ms) != 0: raise("WebP: encoding failed")
+        if img.pixels.len < img.width * img.height * 4: raise("WebP: frame pixel buffer is too short")
+        unsafe:
+            # SAFETY: `_h` is this encoder's live handle (non-null; finish() nulls it) and the
+            # frame holds width*height RGBA bytes (checked above).
+            if trc_webp_anim_add(self._h, img.pixels.data, duration_ms) != 0: raise("WebP: encoding failed")
         return true
 
     # The finished file as (bytes, length); length 0 if no frame was added.
@@ -175,9 +208,12 @@ extend WebpEncoder:
         if (self._h as usize) == (0 as usize): return ("", 0)
         mut lenbox = [0]
         mut lp = lenbox as Pointer[int]
-        mut p = trc_webp_anim_finish(self._h, lp)
-        self._h = 0 as Pointer[char]
-        if (p as usize) == (0 as usize): return ("", 0)
-        mut n = lenbox[0]
-        mut out = _wp_take(p, n)
-        return (out, n)
+        unsafe:
+            # SAFETY: `_h` is live (checked above) and consumed by trc_webp_anim_finish, so it is
+            # nulled right after; `lp` points at lenbox[0]; _wp_take frees the buffer once.
+            mut p = trc_webp_anim_finish(self._h, lp)
+            self._h = 0 as Pointer[char]
+            if (p as usize) == (0 as usize): return ("", 0)
+            mut n = lenbox[0]
+            mut out = _wp_take(p, n)
+            return (out, n)

@@ -1,0 +1,14 @@
+# EXPECT: [G-1]
+# Structural bound satisfaction compares signatures: show(self, n) is not show(self).
+interface Show:
+    def show(self) -> str
+class Apple:
+    pub x: int
+extend Apple:
+    pub def show(self, n: int) -> str:
+        return "apple"
+def pr[T: Show](v: T):
+    print(v.show())
+def main():
+    a = Apple()
+    pr(a)

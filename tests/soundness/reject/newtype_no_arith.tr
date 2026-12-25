@@ -1,0 +1,7 @@
+# EXPECT: [E-5]
+# A newtype inherits no arithmetic: `UserId + UserId` needs an explicit __add__.
+newtype UserId = int
+
+def main():
+    a = UserId(3)
+    print((a + a).value)

@@ -1,0 +1,15 @@
+# EXPECT: [T-3]
+# Roadmap 3.1: under --strict an unsynchronised primitive field of a Sendable class that code writes
+# after construction is an error (it is only a warning in default mode, where [T-8] catches the
+# concrete racing writes). A field set only while building the object is immutable once shared.
+class Counter implements Sendable:
+    pub n: int
+def worker(c: Shared[Counter]) -> void:
+    c.n = c.n + 1
+async def main():
+    mut c0 = Counter()
+    c0.n = 0
+    shared c = c0
+    task_group:
+        spawn worker(c.clone())
+    print("done")

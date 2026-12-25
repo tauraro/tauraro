@@ -1,0 +1,19 @@
+# Roadmap 3.4: `task_group:` acts as std::thread::scope -- it joins before the block exits, so the
+# spawned threads may borrow `items` through a shared `ref` (a detached thread may not: [T-6]).
+# The threads only accumulate into an Atomic; everything is printed after the group joins, so the
+# output is deterministic.
+from std.async.thread import Atomic
+def total(xs: ref List[int], out: Atomic[int]) -> void:
+    mut s = 0
+    for x in xs:
+        s = s + x
+    out.add(s)
+async def main():
+    mut items: List[int] = [1, 2, 3]
+    mut r: ref List[int] = items
+    mut sum = Atomic[int].init(0)
+    task_group:
+        spawn total(r, sum)
+        spawn total(r, sum)
+    print(sum.load())
+    print(len(items))

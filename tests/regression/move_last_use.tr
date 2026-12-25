@@ -1,0 +1,154 @@
+# OC-MIR Stage 7A: `ys = xs` (collection, class instance or str) at xs's last use is a move (no retain, one release); every other shape keeps
+# the retain. ASan/LSan-clean: a wrong move is a double free, a missed release a leak.
+def mk(n: int) -> List[int]:
+    mut xs: List[int] = []
+    for i in range(n):
+        xs.append(i)
+    return xs
+
+def basic() -> int:
+    mut a = mk(3)
+    mut b = a
+    return b.len()
+
+def early_after(c: bool) -> int:
+    mut a = mk(4)
+    mut b = a
+    if c:
+        return b.len()
+    b.append(1)
+    return b.len()
+
+def early_before(c: bool) -> int:
+    mut a = mk(4)
+    if c:
+        return a.len()
+    mut b = a
+    return b.len()
+
+def in_loop() -> int:
+    mut t = 0
+    for i in range(3):
+        mut a = mk(i + 1)
+        mut b = a
+        t = t + b.len()
+    return t
+
+def chain() -> int:
+    mut a = mk(5)
+    mut b = a
+    mut c = b
+    return c.len()
+
+def reassign_dst() -> int:
+    mut a = mk(2)
+    mut b = a
+    b = mk(7)
+    return b.len()
+
+def returned() -> List[int]:
+    mut a = mk(6)
+    mut b = a
+    return b
+
+def nested() -> int:
+    mut g: List[List[int]] = [[1, 2], [3]]
+    mut h = g
+    return h[0][1] + h.len()
+
+def dicts() -> int:
+    mut d: Dict[str, int] = {}
+    d["k"] = 4
+    mut e = d
+    return e["k"]
+
+def captured() -> int:
+    mut a = mk(3)
+    f = lambda: a.len()
+    mut b = a
+    return b.len() + f()
+
+def from_param(p: List[int]) -> int:
+    mut b = p
+    return b.len()
+
+def may_fail(n: int) -> Result[int, str]:
+    if n > 2:
+        return Err("big")
+    return Ok(n)
+
+def unwind(n: int) -> Result[int, str]:
+    mut a = mk(3)
+    mut b = a
+    mut v = may_fail(n)?
+    return Ok(v + b.len())
+
+class Tok:
+    v: int
+extend Tok:
+    pub def __del__(self):
+        DELS.append(1)
+
+DELS: List[int] = []
+
+def mktok(v: int) -> Tok:
+    mut t = Tok()
+    t.v = v
+    return t
+
+def cls_basic() -> int:
+    mut a = mktok(5)
+    mut b = a
+    return b.v
+
+def cls_early(c: bool) -> int:
+    mut a = mktok(6)
+    mut b = a
+    if c:
+        return b.v
+    return b.v + 1
+
+def cls_unwind(n: int) -> Result[int, str]:
+    mut a = mktok(7)
+    mut b = a
+    mut v = may_fail(n)?
+    return Ok(v + b.v)
+
+def str_basic() -> int:
+    mut s = "ab" + str(12)
+    mut t = s
+    mut u = t
+    return u.len()
+
+def str_lit() -> int:
+    mut s = "plain"
+    mut t = s
+    return t.len()
+
+def main():
+    assert basic() == 3
+    assert early_after(true) == 4 and early_after(false) == 5
+    assert early_before(true) == 4 and early_before(false) == 4
+    assert in_loop() == 6
+    assert chain() == 5
+    assert reassign_dst() == 7
+    assert returned().len() == 6
+    assert nested() == 4
+    assert dicts() == 4
+    assert captured() == 6
+    mut q = mk(2)
+    assert from_param(q) == 2 and q.len() == 2
+    mut u1 = unwind(1)
+    assert u1.is_ok() and u1.unwrap() == 4
+    mut u2 = unwind(5)
+    assert u2.is_err()
+    assert cls_basic() == 5
+    assert cls_early(true) == 6 and cls_early(false) == 7
+    assert DELS.len() == 3      # each moved instance destroyed exactly once
+    mut c1 = cls_unwind(1)
+    assert c1.is_ok() and c1.unwrap() == 8
+    mut c2 = cls_unwind(9)
+    assert c2.is_err()
+    assert DELS.len() == 5      # the `?` Err path and the `Ok(..)` path both release the moved instance
+    assert str_basic() == 4 and str_lit() == 5
+    print("ok")

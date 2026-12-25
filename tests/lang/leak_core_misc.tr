@@ -1,0 +1,107 @@
+# Core ARC leak fixes: Result class payloads, untyped Result locals, `obj.f = f()?` str payload, explicit free() of a
+# user-free class, enum stored into a field, tuple of scalar element reads, comprehensions, enumerate of a fresh list,
+# fresh str receiver with arguments. Destruction counts are asserted; LSan checks the rest.
+mut DEL: List[int] = []
+
+class Box:
+    pub v: int
+    def __del__(self):
+        DEL.append(self.v)
+
+class Rec:
+    pub name: str
+
+def mk(n: int) -> Box:
+    mut b = Box()
+    b.v = n
+    return b
+
+def get_box(fail: bool) throws Box -> Box:
+    if fail:
+        raise(mk(10))
+    return mk(11)
+
+def get_name(ok: bool) throws str -> str:
+    if not ok:
+        raise("no")
+    return "alice"
+
+def fill(r: Rec, ok: bool) throws str -> int:
+    r.name = get_name(ok)?
+    return 1
+
+def inc(v: int) throws str -> int:
+    if v > 2:
+        raise("big")
+    return v + 1
+
+def run(op: def(int) throws str -> int, v: int) -> int:
+    r = op(v)
+    if r.is_err:
+        return -1
+    return r.ok
+
+class Res:
+    pub name: str
+    pub id: int
+    def free(self):
+        DEL.append(100)
+
+def explicit():
+    mut r = Res()
+    r.name = "c" + "d"
+    r.id = 1
+    r.free()
+
+enum E:
+    B(str)
+    C
+
+class Holder:
+    pub e: E
+
+def stash(h: Holder, i: int):
+    d = E.B("x" + str(i))
+    h.e = d
+
+def fill_len(out: List[int]) -> str:
+    out[0] = 7
+    return "hi"
+
+def pair() -> (str, int):
+    mut out = [0]
+    mut s = fill_len(out)
+    return (s, out[0])
+
+class T:
+    pub log: str
+    pub def sa(self) -> str:
+        return "x" + "1"
+
+def main():
+    mut r1: Result[Box, Box] = get_box(false)
+    mut r2: Result[Box, Box] = get_box(true)
+    assert r1.is_ok and r2.is_err
+    mut rec = Rec()
+    rec.name = "old"
+    mut f1: Result[int, str] = fill(rec, true)
+    assert f1.is_ok
+    assert run(inc, 5) == -1
+    explicit()
+    assert DEL.len == 1 and DEL.get(0) == 100
+    mut h = Holder()
+    h.e = E.C
+    stash(h, 1)
+    stash(h, 2)
+    mut p, q = pair()
+    assert p == "hi" and q == 7
+    sq = {k: k * k for k in range(4)}
+    assert sq[3] == 9
+    mut tot = 0
+    for i, v in enumerate([5, 6]):
+        tot = tot + i + v
+    assert tot == 12
+    t = T()
+    t.log = ""
+    assert t.sa().replace("1", "z") == "xz"
+    print("leak_core_misc ok")

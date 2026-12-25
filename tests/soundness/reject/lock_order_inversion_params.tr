@@ -1,0 +1,19 @@
+# EXPECT: [T-9]
+# Lock-order inversion over Mutex PARAMETERS: the same function is spawned with its two mutex
+# arguments swapped, so one thread locks m1 then m2 and the other m2 then m1 (it deadlocked in 4 of 5
+# runs). Lock order is named by spawn-argument position, so this is caught.
+def ab(a: Mutex[int], b: Mutex[int]) -> void:
+    mut i = 0
+    while i < 20000:
+        mut x = a.get()
+        mut y = b.get()
+        b.set(y + 1)
+        a.set(x + 1)
+        i = i + 1
+async def main():
+    mut m1: Mutex[int] = Mutex.init(0)
+    mut m2: Mutex[int] = Mutex.init(0)
+    task_group:
+        spawn ab(m1, m2)
+        spawn ab(m2, m1)
+    print("done")

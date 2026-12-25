@@ -27,19 +27,29 @@ extend Semaphore:
 
     # Acquire one permit.  Blocks when count == 0.
     pub def acquire(self):
-        _tr_sema_acquire_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_sema_acquire_h(self.handle)
 
     # Try to acquire without blocking.  Returns false when count == 0.
     pub def try_acquire(self) -> bool:
-        return _tr_sema_try_acquire_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_sema_try_acquire_h(self.handle)
 
     # Try to acquire within ms milliseconds.  Returns false on timeout.
     pub def acquire_timeout(self, ms: int) -> bool:
-        return _tr_sema_acquire_timeout_h(self.handle, ms)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_sema_acquire_timeout_h(self.handle, ms)
 
     # Release one permit.  Wakes one blocked thread (if any).
     pub def release(self):
-        _tr_sema_release_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_sema_release_h(self.handle)
 
     pub def free(self):
-        _tr_sema_free_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_sema_free_h(self.handle)

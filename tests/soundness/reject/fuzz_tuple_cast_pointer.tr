@@ -1,0 +1,5 @@
+# EXPECT: [E-5]
+# A tuple cannot be cast to a Pointer (fuzz-found: a late [C-1]).
+def main():
+    s = (1, 2)
+    p = s as Pointer[char]

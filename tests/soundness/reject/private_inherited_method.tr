@@ -1,0 +1,10 @@
+# EXPECT: [V-1]
+# A private method stays private when reached through a subclass declared in another module.
+from privmods.bank import Vault
+pub class BigVault(Vault):
+    pub size: int
+def main():
+    mut b = BigVault()
+    b.id = 1
+    print(b.opens())
+    print(b.combination())

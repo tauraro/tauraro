@@ -1,0 +1,196 @@
+# tests/lang/330_kat_hashes.tr
+# Known-answer tests for the std.crypto hash functions, driven by tests/vectors/hashes.kat
+# (regenerate with scripts/gen_crypto_kat.py): the FIPS 180-4 / FIPS 202 published messages
+# (abc, the 448/896-bit messages, one million 'a'), every SHA-1/2 / SHA-3 / BLAKE2 / BLAKE3
+# padding and block boundary length, and the BLAKE3 test_vectors.json inputs in all three
+# modes (hash, keyed_hash, derive_key) with 131-byte XOF output. Then RFC 2202 / RFC 4231
+# HMAC vectors (tests/vectors/hmac_rfc.kat) and streaming-vs-one-shot equality at every
+# split point for each streaming hasher.
+# Run from the repository root (the vectors are read from tests/vectors/).
+
+from std.test import TestRunner
+from std.crypto.native import ALG_SHA1, ALG_SHA256, ALG_SHA384, ALG_SHA512, _cn_hex, _cn_unhex, _cn_alloc, _cn_take
+from std.crypto.digest import Digest, Hasher
+from std.crypto.hash import Hash
+from std.crypto.hmac import Hmac
+from std.crypto.sha3 import Sha3, Sha3Stream
+from std.crypto.blake2 import Blake2, Blake2bStream
+from std.crypto.blake3 import Blake3, Blake3Stream
+from std.io.file import read_file
+from std.string.str import Str
+
+# ── shared helpers (a test file is one compilation unit, so each KAT test carries its own copy) ──
+def unhex(h: str) -> str:
+    if h == "-":
+        return ""
+    mut r: Result[str, str] = _cn_unhex(h)
+    return r.ok
+
+def hx(s: str) -> str:
+    return _cn_hex(s)
+
+# Data lines of a tests/vectors/*.kat file: '#' comments and blank lines dropped.
+def load(path: str) -> List[str]:
+    mut out: List[str] = []
+    mut text = read_file(path)
+    mut ls = Str.split_keep_empty(text, "\n")
+    mut i = 0
+    while i < ls.len:
+        mut ln = Str.trim(ls.get(i))
+        if ln.len() > 0 and ln.slice(0, 1) != "#":
+            out.push(ln)
+        i = i + 1
+    return out
+
+def fields(line: str) -> Vec[str]:
+    return Str.split_keep_empty(line, "|")
+
+# n bytes: byte i = i % 251 when pat, else the constant b (binary-safe str built through a raw buffer).
+def make_bytes(n: int, pat: bool, b: int) -> str:
+    mut buf = _cn_alloc(n + 1)
+    mut i = 0
+    while i < n:
+        mut v = b
+        if pat:
+            v = i % 251
+        unsafe: buf.offset(i).write(v as char)
+        i = i + 1
+    return _cn_take(buf, n)
+
+# message spec: hex:<hex> | pat:<n> | rep:<byte>:<n>
+def realize(spec: str) -> str:
+    mut p = Str.split_keep_empty(spec, ":")
+    mut kind = p.get(0)
+    if kind == "hex":
+        return unhex(p.get(1))
+    if kind == "pat":
+        return make_bytes(Str.parse_int(p.get(1)), true, 0)
+    return make_bytes(Str.parse_int(p.get(2)), false, Str.parse_int(p.get(1)))
+
+def seq_key(n: int) -> str:
+    mut buf = _cn_alloc(n + 1)
+    mut i = 0
+    while i < n:
+        unsafe: buf.offset(i).write(i as char)
+        i = i + 1
+    return _cn_take(buf, n)
+
+def r_hex(r: Result[str, str]) -> str:
+    if r.is_err:
+        return "ERR:" + r.err
+    return _cn_hex(r.ok)
+
+# Hex digest of `m` for the algorithm named in the vector file.
+def compute(alg: str, m: str) -> str:
+    if alg == "sha1": return Digest.sha1_hex(m)
+    if alg == "sha256": return Digest.sha256_hex(m)
+    if alg == "sha384": return Digest.sha384_hex(m)
+    if alg == "sha512": return Digest.sha512_hex(m)
+    if alg == "md5": return Hash.md5(m)
+    if alg == "sha3-224": return Sha3.sha3_224_hex(m)
+    if alg == "sha3-256": return Sha3.sha3_256_hex(m)
+    if alg == "sha3-384": return Sha3.sha3_384_hex(m)
+    if alg == "sha3-512": return Sha3.sha3_512_hex(m)
+    if alg == "shake128-67": return Sha3.shake128_hex(m, 67)
+    if alg == "shake256-135": return Sha3.shake256_hex(m, 135)
+    if alg == "blake2b-512": return Blake2.b512_hex(m)
+    if alg == "blake2b-256":
+        mut r: Result[str, str] = Blake2.b(m, 32)
+        return r_hex(r)
+    if alg == "blake2b-keyed":
+        mut r: Result[str, str] = Blake2.b_keyed(m, seq_key(64), 64)
+        return r_hex(r)
+    if alg == "blake2s-256": return Blake2.s256_hex(m)
+    if alg == "blake2s-keyed":
+        mut r: Result[str, str] = Blake2.s_keyed(m, seq_key(32), 32)
+        return r_hex(r)
+    if alg == "blake3": return _cn_hex(Blake3.hash_xof(m, 131))
+    if alg == "blake3-keyed":
+        mut r: Result[str, str] = Blake3.keyed_xof("whats the Elvish word for friend", m, 131)
+        return r_hex(r)
+    if alg == "blake3-derive":
+        return _cn_hex(Blake3.derive_key("BLAKE3 2019-12-27 16:29:52 test vectors context", m, 131))
+    return "unknown algorithm " + alg
+
+def test_hash_vectors(t: TestRunner):
+    t.section("hash KATs (tests/vectors/hashes.kat)")
+    mut lines = load("tests/vectors/hashes.kat")
+    t.assert_gt_int(lines.len, 800, "vector file loaded")
+    mut i = 0
+    while i < lines.len:
+        mut f = fields(lines[i])
+        mut spec = f.get(1)
+        mut m = realize(spec)
+        t.assert_eq_str(compute(f.get(0), m), f.get(2), f.get(0) + " " + spec)
+        i = i + 1
+
+def hmac_alg(name: str) -> int:
+    if name == "hmac-sha1": return ALG_SHA1
+    if name == "hmac-sha256": return ALG_SHA256
+    if name == "hmac-sha384": return ALG_SHA384
+    return ALG_SHA512
+
+def test_hmac_vectors(t: TestRunner):
+    t.section("HMAC RFC 2202 / 4231 keys and data (tests/vectors/hmac_rfc.kat)")
+    mut lines = load("tests/vectors/hmac_rfc.kat")
+    t.assert_eq_int(lines.len, 28, "7 cases x 4 hashes")
+    mut i = 0
+    while i < lines.len:
+        mut f = fields(lines[i])
+        mut r: Result[str, str] = Hmac.compute_hex(hmac_alg(f.get(0)), unhex(f.get(1)), unhex(f.get(2)))
+        t.assert_eq_str(r_hex_text(r), f.get(3), f"{f.get(0)} case {i / 4 + 1}")
+        i = i + 1
+
+def r_hex_text(r: Result[str, str]) -> str:
+    if r.is_err:
+        return "ERR:" + r.err
+    return r.ok
+
+# One-shot == streaming for every split point of a 300-byte message.
+def test_streaming(t: TestRunner):
+    t.section("streaming == one-shot at every split point")
+    mut m = make_bytes(300, true, 0)
+    mut want256 = Digest.sha256_hex(m)
+    mut want512 = Digest.sha512_hex(m)
+    mut want3 = Sha3.sha3_256_hex(m)
+    mut wantb2 = Blake2.b512_hex(m)
+    mut wantb3 = Blake3.hash_hex(m)
+    mut bad = 0
+    mut k = 0
+    while k <= 300:
+        mut a = m.slice(0, k)
+        mut b = m.slice(k, 300)
+        mut h1: Result[Hasher, str] = Hasher.init(ALG_SHA256)
+        mut x1 = h1.ok
+        x1.update(a)
+        x1.update(b)
+        if x1.finish_hex() != want256: bad = bad + 1
+        mut h2: Result[Hasher, str] = Hasher.init(ALG_SHA512)
+        mut x2 = h2.ok
+        x2.update(a)
+        x2.update(b)
+        if x2.finish_hex() != want512: bad = bad + 1
+        mut h3: Result[Sha3Stream, str] = Sha3Stream.sha3(256)
+        mut x3 = h3.ok
+        x3.update(a)
+        x3.update(b)
+        if hx(x3.finish()) != want3: bad = bad + 1
+        mut h4: Result[Blake2bStream, str] = Blake2bStream.init(64, "")
+        mut x4 = h4.ok
+        x4.update(a)
+        x4.update(b)
+        if hx(x4.finish()) != wantb2: bad = bad + 1
+        mut x5 = Blake3Stream.init()
+        x5.update(a)
+        x5.update(b)
+        if x5.finish_hex() != wantb3: bad = bad + 1
+        x5.dispose()
+        k = k + 1
+    t.assert_eq_int(bad, 0, "301 split points x 5 hashers")
+
+def main():
+    mut t = TestRunner.init("330_kat_hashes")
+    test_hash_vectors(t)
+    test_hmac_vectors(t)
+    test_streaming(t)
+    t.summary()

@@ -1,0 +1,59 @@
+# tests/regression/class_try_payload_owned.tr
+# `x = f(..)?` where f returns `Result[PlainClass, E]` binds the Ok payload's own reference (the callee's
+# return built it): the local releases it at scope exit and `return x` hands it over without a second retain.
+# Every instance used to leak (a decoder's `e = decode()?` per element, `v = decode()?; return v`).
+# Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+mut dels: List[int] = []
+
+pub class Item:
+    pub v: int
+    pub kids: List[Item]
+    pub def __del__(self):
+        dels.append(self.v)
+
+extend Item:
+    pub def make(v: int) -> Item:
+        mut i = Item()
+        i.v = v
+        i.kids = []
+        return i
+
+def dec(n: int) throws str -> Item:
+    if n < 0:
+        raise("neg")
+    return Item.make(n + 1)
+
+def arr(n: int) throws str -> Item:
+    mut a = Item.make(100)
+    mut i = 0
+    while i < n:
+        mut e = dec(i)?
+        a.kids.append(e)
+        i = i + 1
+    return a
+
+def loads(n: int, want: int) throws str -> Item:
+    mut v = arr(n)?
+    if v.v != want:
+        raise("bad")
+    return v
+
+def peek(n: int) throws str -> int:
+    mut e = dec(n)?
+    return e.v
+
+def main():
+    mut t = TestRunner.init("class_try_payload_owned")
+    mut r: Result[Item, str] = loads(3, 100)
+    t.assert_true(r.is_ok, "loads ok")
+    t.assert_eq_int(len(r.ok.kids), 3, "three kids")
+    t.assert_eq_int(r.ok.kids.get(2).v, 3, "kid value")
+    mut bad: Result[Item, str] = loads(2, 7)
+    t.assert_true(bad.is_err, "loads rejects")
+    mut p: Result[int, str] = peek(4)
+    t.assert_eq_int(p.ok, 5, "peek reads through the local")
+    # the failed `loads` released its decoded root and kids; the successful tree is still alive
+    t.assert_eq_int(len(dels), 1 + 2 + 1, "released: peek's item and the rejected tree")
+    t.summary()

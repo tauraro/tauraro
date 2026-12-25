@@ -37,7 +37,7 @@ pub class TomlValue:
     pub i_val: int
     pub f_val: float
     pub s_val: str
-    pub items: Vec[TomlValue]   # array items OR table values (owned children)
+    pub items: Vec[Box[TomlValue]]   # array items OR table values (owned children)
     pub keys:  Vec[str]         # table keys (parallel to items)
 
 extend TomlValue:
@@ -154,12 +154,16 @@ extend TomlParser:
 
     pub def cur(self) -> int:
         if self.pos >= self.len: return 0
-        return (self.src as Pointer[char]).offset(self.pos).read() as int
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            return (self.src as Pointer[char]).offset(self.pos).read() as int
 
     pub def peek_at(self, off: int) -> int:
         mut q = self.pos + off
         if q >= self.len: return 0
-        return (self.src as Pointer[char]).offset(q).read() as int
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            return (self.src as Pointer[char]).offset(q).read() as int
 
     pub def advance(self):
         self.pos = self.pos + 1
@@ -278,7 +282,10 @@ extend TomlParser:
         mut clean = StringBuilder.init(16)
         mut ri = 0
         while ri < raw.len():
-            mut rc = (raw as Pointer[char]).offset(ri).read() as int
+            mut rc: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                rc = (raw as Pointer[char]).offset(ri).read() as int
             if rc != 95: clean.append_char(rc)
             ri = ri + 1
         mut cleaned = clean.to_owned()
@@ -324,7 +331,7 @@ extend TomlParser:
 
     # Navigate/create a nested table path (e.g. a.b.c) from `root`, returning
     # the deepest table.
-    pub def descend(self, root: TomlValue, path: Vec[str]) -> TomlValue:
+    pub def descend(self, root: mut ref TomlValue, path: Vec[str]) -> TomlValue:
         mut cur = root
         mut i = 0
         while i < path.len:
@@ -334,7 +341,7 @@ extend TomlParser:
             else:
                 mut nt = TomlValue.init_table()
                 cur.obj_set(seg, nt)
-                cur = nt
+                cur = cur.obj_get(seg)
             i = i + 1
         return cur
 
@@ -374,12 +381,15 @@ extend TomlParser:
 
 # ─── Serializer ───────────────────────────────────────────────────────────────
 
-pub def _toml_escape(s: str, sb: StringBuilder):
+pub def _toml_escape(s: str, sb: mut ref StringBuilder):
     mut p = s as Pointer[char]
     mut i = 0
     mut n = _tr_strlen(s)
     while i < n:
-        mut c = p.offset(i).read() as int
+        mut c: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            c = p.offset(i).read() as int
         if c == 92: sb.append("\\\\")
         elif c == 34: sb.append("\\\"")
         elif c == 10: sb.append("\\n")
@@ -389,7 +399,7 @@ pub def _toml_escape(s: str, sb: StringBuilder):
         i = i + 1
 
 # Write a scalar/array value (not a table) inline.
-pub def _toml_write_inline(node: TomlValue, sb: StringBuilder):
+pub def _toml_write_inline(node: TomlValue, sb: mut ref StringBuilder):
     if node.tag == 1:
         if node.b_val: sb.append("true")
         else: sb.append("false")
@@ -422,12 +432,12 @@ pub def _toml_write_inline(node: TomlValue, sb: StringBuilder):
         sb.append(" }")
 
 # True if a value is a (non-inline) table that should become a [section].
-pub def _toml_is_table(node: TomlValue) -> bool:
+pub def _toml_is_table(node: ref TomlValue) -> bool:
     return node.tag == 6
 
 # Write a table: scalar keys first, then nested [section]s. `prefix` is the
 # dotted path of the current table ("" for root).
-pub def _toml_write_table(node: TomlValue, prefix: str, sb: StringBuilder):
+pub def _toml_write_table(node: TomlValue, prefix: str, sb: mut ref StringBuilder):
     # Pass 1: scalar / array / inline values.
     mut i = 0
     while i < node.keys.len:

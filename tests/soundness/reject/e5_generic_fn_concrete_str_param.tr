@@ -1,0 +1,8 @@
+# EXPECT: [E-5]
+# Nightly-fuzz-found: a bool passed to a generic function's concrete str parameter (was a late C-1 error).
+def store_kv[T](d: Dict[str, T], key: str, item: T):
+    d.set(key, item)
+def main():
+    mut d: Dict[str, int] = {}
+    mut m = 5
+    store_kv(d, "k" in m.to_str(), 3)

@@ -1,0 +1,12 @@
+# EXPECT: pass
+# Roadmap 2.3, NLL problem case #2: the borrow lives in one branch, the mutation in the other.
+# NLL problem case #2: the borrow is live in one branch, the mutation happens in the other.
+def main():
+    mut m: Dict[str, int] = {"a": 1}
+    mut xs: List[str] = ["x"]
+    if m.contains("a"):
+        r: ref str = xs[0]
+        print(r)
+    else:
+        xs.append("y")
+    print(xs.len())

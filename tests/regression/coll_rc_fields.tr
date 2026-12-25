@@ -1,0 +1,65 @@
+# tests/regression/coll_rc_fields.tr
+# Collections carry a reference count (roadmap 1.2): a List/Dict/Set stored in a class field is
+# co-owned by the field (a borrowed value is retained, a fresh one moves in) and released by the
+# owner's drop, so the local that built it is still freed at its own scope exit and Python-style
+# aliasing (`h.items = xs; xs.push(..)`) keeps both names on the same list. Gated by
+# scripts/asan_check.sh (LEAKS=1): no leak, no double free.
+from std.test import TestRunner
+
+class Holder:
+    pub items: List[int]
+    pub names: List[str]
+    pub index: Dict[str, int]
+    pub tags: Set[str]
+
+def fill(h: Holder, xs: List[int]):
+    h.items = xs
+
+def build(n: int) -> Holder:
+    mut h = Holder()
+    mut xs = List[int].init()
+    mut i = 0
+    while i < n:
+        xs.push(i)
+        i = i + 1
+    h.items = xs
+    mut ns: List[str] = []
+    ns.push("a" + n.to_str())
+    h.names = ns
+    mut d: Dict[str, int] = {}
+    d.set("k", n)
+    h.index = d
+    mut s: Set[str] = {"x"}
+    h.tags = s
+    return h
+
+def fresh_list(n: int) -> List[int]:
+    mut out = List[int].init()
+    out.push(n)
+    return out
+
+def main():
+    mut t = TestRunner.init("coll_rc_fields")
+    mut h = build(3)
+    t.assert_eq_int(len(h.items), 3, "field built from a local list")
+    t.assert_eq_str(h.names[0], "a3", "str-list field survives the builder's scope")
+    t.assert_eq_int(h.index.get("k"), 3, "dict field")
+    t.assert_true(h.tags.contains("x"), "set field")
+
+    mut xs = [1, 2]
+    mut h2 = Holder()
+    h2.items = xs
+    xs.push(9)
+    t.assert_eq_int(len(h2.items), 3, "field aliases the stored list (Python semantics)")
+
+    mut ys = [4, 5, 6]
+    fill(h2, ys)
+    t.assert_eq_int(len(h2.items), 3, "store through a parameter retains")
+    t.assert_eq_int(len(ys), 3, "caller still owns its list")
+
+    mut h3 = Holder()
+    h3.items = fresh_list(7)
+    t.assert_eq_int(h3.items[0], 7, "fresh call result moves into the field")
+    h3.items = h2.items
+    t.assert_eq_int(len(h3.items), 3, "field-to-field store shares the list")
+    t.summary()

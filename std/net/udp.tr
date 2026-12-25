@@ -47,11 +47,16 @@ extend UdpSocket:
         if not self.open: return ""
         mut buf    = _tr_c_malloc(cap + 1)
         mut src    = _tr_c_malloc(64)
-        mut n      = _tr_udp_recv_from(self.fd, buf, cap, src)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = _tr_udp_recv_from(self.fd, buf, cap, src)
         if n <= 0: return ""
         unsafe:
             buf.offset(n).write('\0')
-        return _tr_str_wrap_len(buf, n)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_str_wrap_len(buf, n)
 
     # Receive a datagram and also return the sender address as "ip:port".
     pub def recv_from(self, cap: int) -> str:

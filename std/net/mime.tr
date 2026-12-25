@@ -71,7 +71,7 @@ def _is_ws(c: int) -> bool:
     return c == 32 or c == 9 or c == 10 or c == 13 or c == 12
 
 # Append the UTF-8 encoding of code point cp.
-def _put_utf8(sb: StringBuilder, cp: int):
+def _put_utf8(sb: ref StringBuilder, cp: int):
     if cp < 128:
         sb.append_char(cp)
     elif cp < 2048:
@@ -641,7 +641,7 @@ extend MediaType:
 
 # Combine RFC 2231 sections (name*0, name*1*, ...) and extended values
 # (name*=charset'lang'%XX) of the raw parameter lists into `out`.
-def _mt_fold_2231(raw_n: List[str], raw_v: List[str], out: MediaType):
+def _mt_fold_2231(raw_n: List[str], raw_v: List[str], out: mut ref MediaType):
     mut i = 0
     mut cnt = len(raw_n)
     while i < cnt:

@@ -1,0 +1,7 @@
+# Raw-pointer bounds (--debug): a .read() that runs past the end of an alloc block is reported.
+# EXPECT-ABORT: raw pointer access 0 element(s) from an alloc block of 32 bytes is out of bounds
+def main():
+    unsafe:
+        mut b = alloc[int](4)
+        mut e = b as int + 28
+        print((e as Pointer[int]).read())

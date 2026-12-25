@@ -360,7 +360,7 @@ pub class Simplify:
 extend Simplify:
     # Keep-mask for points xs/ys[start, end): true = keep. The end points are
     # always kept. Iterative (no recursion depth limit).
-    pub def douglas_peucker_range(xs: List[float], ys: List[float], start: int, end_: int, tolerance: float) -> List[bool]:
+    pub def douglas_peucker_range(xs: ref List[float], ys: List[float], start: int, end_: int, tolerance: float) -> List[bool]:
         mut n = end_ - start
         mut keep: List[bool] = []
         mut i = 0
@@ -457,7 +457,7 @@ def _chr(c: int) -> str:
     if c == 44: return ","
     return "?"
 
-def _wkt_coord(lx: _WktLexer, g: Geometry, dims: int) throws str:
+def _wkt_coord(lx: mut ref _WktLexer, g: mut ref Geometry, dims: int) throws str:
     mut x = lx.number()?
     mut y = lx.number()?
     if dims >= 3:
@@ -475,7 +475,7 @@ def _wkt_coord(lx: _WktLexer, g: Geometry, dims: int) throws str:
             g.add(x, y)
 
 # "(x y, x y, ...)" as one ring
-def _wkt_ring(lx: _WktLexer, g: Geometry, dims: int) throws str:
+def _wkt_ring(lx: mut ref _WktLexer, g: mut ref Geometry, dims: int) throws str:
     lx.expect(40)?
     _wkt_coord(lx, g, dims)?
     while lx.peek() == 44:
@@ -485,7 +485,7 @@ def _wkt_ring(lx: _WktLexer, g: Geometry, dims: int) throws str:
     g.end_ring()
 
 # "((ring), (ring))" as one polygon
-def _wkt_poly(lx: _WktLexer, g: Geometry, dims: int) throws str:
+def _wkt_poly(lx: mut ref _WktLexer, g: mut ref Geometry, dims: int) throws str:
     lx.expect(40)?
     _wkt_ring(lx, g, dims)?
     while lx.peek() == 44:
@@ -494,7 +494,7 @@ def _wkt_poly(lx: _WktLexer, g: Geometry, dims: int) throws str:
     lx.expect(41)?
     g.end_polygon()
 
-def _wkt_fmt_coord(g: Geometry, i: int, sb: StringBuilder):
+def _wkt_fmt_coord(g: Geometry, i: int, sb: mut ref StringBuilder):
     sb.append(geo_fmt(g.xs[i]))
     sb.append(" ")
     sb.append(geo_fmt(g.ys[i]))
@@ -502,7 +502,7 @@ def _wkt_fmt_coord(g: Geometry, i: int, sb: StringBuilder):
         sb.append(" ")
         sb.append(geo_fmt(g.zs[i]))
 
-def _wkt_fmt_ring(g: Geometry, r: int, sb: StringBuilder):
+def _wkt_fmt_ring(g: ref Geometry, r: int, sb: mut ref StringBuilder):
     sb.append("(")
     mut i = g.ring_start(r)
     while i < g.ring_end(r):
@@ -511,7 +511,7 @@ def _wkt_fmt_ring(g: Geometry, r: int, sb: StringBuilder):
         i = i + 1
     sb.append(")")
 
-def _wkt_fmt_poly(g: Geometry, p: int, sb: StringBuilder):
+def _wkt_fmt_poly(g: ref Geometry, p: int, sb: mut ref StringBuilder):
     sb.append("(")
     mut r = g.poly_ring_start(p)
     while r < g.poly_ring_end(p):
@@ -675,7 +675,7 @@ extend FeatureCollection:
         sb.free()
         return out
 
-def _gj_coord(g: Geometry, i: int, sb: StringBuilder):
+def _gj_coord(g: ref Geometry, i: int, sb: mut ref StringBuilder):
     sb.append("[")
     sb.append(geo_fmt(g.xs[i]))
     sb.append(",")
@@ -685,7 +685,7 @@ def _gj_coord(g: Geometry, i: int, sb: StringBuilder):
         sb.append(geo_fmt(g.zs[i]))
     sb.append("]")
 
-def _gj_ring(g: Geometry, r: int, sb: StringBuilder):
+def _gj_ring(g: ref Geometry, r: int, sb: mut ref StringBuilder):
     sb.append("[")
     mut i = g.ring_start(r)
     while i < g.ring_end(r):
@@ -694,7 +694,7 @@ def _gj_ring(g: Geometry, r: int, sb: StringBuilder):
         i = i + 1
     sb.append("]")
 
-def _gj_poly(g: Geometry, p: int, sb: StringBuilder):
+def _gj_poly(g: ref Geometry, p: int, sb: mut ref StringBuilder):
     sb.append("[")
     mut r = g.poly_ring_start(p)
     while r < g.poly_ring_end(p):
@@ -703,7 +703,7 @@ def _gj_poly(g: Geometry, p: int, sb: StringBuilder):
         r = r + 1
     sb.append("]")
 
-def _gj_geometry(g: Geometry, sb: StringBuilder):
+def _gj_geometry(g: Geometry, sb: mut ref StringBuilder):
     sb.append("{\"type\":\"")
     sb.append(geom_kind_name(g.kind))
     sb.append("\",\"coordinates\":")
@@ -742,7 +742,7 @@ def _gj_geometry(g: Geometry, sb: StringBuilder):
         sb.append("]")
     sb.append("}")
 
-def _gj_feature(f: Feature, sb: StringBuilder):
+def _gj_feature(f: Feature, sb: mut ref StringBuilder):
     sb.append("{\"type\":\"Feature\"")
     if f.id != "":
         sb.append(",\"id\":")
@@ -860,7 +860,7 @@ def _gj_num(v: JsonRef) throws str -> float:
     if not v.is_int() and not v.is_float(): raise("geojson: coordinate is not a number")
     return v.as_float()
 
-def _gj_read_coord(c: JsonRef, g: Geometry) throws str:
+def _gj_read_coord(c: JsonRef, g: mut ref Geometry) throws str:
     if not c.is_array() or c.array_len() < 2: raise("geojson: a position needs at least two numbers")
     mut x = _gj_num(c.array_get(0))?
     mut y = _gj_num(c.array_get(1))?
@@ -870,7 +870,7 @@ def _gj_read_coord(c: JsonRef, g: Geometry) throws str:
     else:
         g.add(x, y)
 
-def _gj_read_ring(c: JsonRef, g: Geometry) throws str:
+def _gj_read_ring(c: JsonRef, g: mut ref Geometry) throws str:
     if not c.is_array(): raise("geojson: expected an array of positions")
     mut n = c.array_len()
     mut i = 0
@@ -879,7 +879,7 @@ def _gj_read_ring(c: JsonRef, g: Geometry) throws str:
         i = i + 1
     g.end_ring()
 
-def _gj_read_poly(c: JsonRef, g: Geometry) throws str:
+def _gj_read_poly(c: JsonRef, g: mut ref Geometry) throws str:
     if not c.is_array(): raise("geojson: expected an array of rings")
     mut n = c.array_len()
     mut i = 0

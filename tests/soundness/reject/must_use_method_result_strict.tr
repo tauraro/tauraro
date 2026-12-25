@@ -1,0 +1,15 @@
+# EXPECT: [F-8]
+# A Result returned by a method call and dropped ([T-4] covers plain function calls).
+class Store:
+    pub n: int
+
+extend Store:
+    pub def save(self, k: int) -> Result[int, str]:
+        if k < 0: return Err("negative")
+        self.n = k
+        return Ok(k)
+
+def main():
+    mut s = Store()
+    s.save(-1)
+    print(s.n)

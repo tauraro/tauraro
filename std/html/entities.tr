@@ -36,7 +36,7 @@ def _hexval(c: int) -> int:
     return -1
 
 # Append code point cp to sb as UTF-8.
-pub def html_put_utf8(sb: StringBuilder, cp: int):
+pub def html_put_utf8(sb: mut ref StringBuilder, cp: int):
     if cp < 128:
         sb.append_char(cp)
     elif cp < 2048:
@@ -88,7 +88,7 @@ def _c1_fix(v: int) -> int:
 # in_attr, a legacy name without ';' followed by '=' or an alphanumeric is
 # left as literal text (the attribute-value rule). Anything that is not a
 # reference appends "&" and returns i + 1.
-pub def html_char_ref(s: str, i: int, n: int, in_attr: bool, sb: StringBuilder) -> int:
+pub def html_char_ref(s: str, i: int, n: int, in_attr: bool, sb: mut ref StringBuilder) -> int:
     if i + 1 >= n:
         sb.append_char(38)
         return i + 1
@@ -209,9 +209,11 @@ pub def html_entity(name: str) -> List[int]:
     if not nm.ends_with(";"): nm = nm + ";"
     mut cps: List[int] = [0, 0]
     mut cp = cps as Pointer[int]
-    if trc_html_entity_lookup(nm as Pointer[char], nm.len(), cp) != 0:
-        out.append(cps[0])
-        if cps[1] != 0: out.append(cps[1])
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        if trc_html_entity_lookup(nm as Pointer[char], nm.len(), cp) != 0:
+            out.append(cps[0])
+            if cps[1] != 0: out.append(cps[1])
     return out
 
 # Number of named references in the table (2231).
@@ -221,7 +223,7 @@ pub def html_entity_count() -> int:
 # Serializer escaping (HTML fragment serialization algorithm): text escapes
 # & U+00A0 < >, attribute values escape & U+00A0 " and also < > (as current browsers
 # do, so serialized markup cannot be re-tokenized differently).
-pub def html_escape_text_to(sb: StringBuilder, s: str):
+pub def html_escape_text_to(sb: mut ref StringBuilder, s: str):
     mut n = s.len()
     mut i = 0
     while i < n:
@@ -235,7 +237,7 @@ pub def html_escape_text_to(sb: StringBuilder, s: str):
         else: sb.append_char(c)
         i = i + 1
 
-pub def html_escape_attr_to(sb: StringBuilder, s: str):
+pub def html_escape_attr_to(sb: mut ref StringBuilder, s: str):
     mut n = s.len()
     mut i = 0
     while i < n:

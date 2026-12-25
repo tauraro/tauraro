@@ -88,7 +88,7 @@ extend Graph:
         Graph._dfs_inner(self, start, visited, result)
         return result
 
-    def _dfs_inner(self, node: int, visited: Vec[int], result: Vec[int]):
+    def _dfs_inner(self, node: int, visited: mut ref Vec[int], result: mut ref Vec[int]):
         if visited.contains(node): return
         visited.push(node)
         result.push(node)
@@ -170,7 +170,7 @@ extend Graph:
             i = i + 1
         return false
 
-    def _dfs_cycle(self, node: int, color: Vec[int]) -> bool:
+    def _dfs_cycle(self, node: int, color: mut ref Vec[int]) -> bool:
         color.set(node, 1)
         mut i = 0
         while i < self._adj_from.len:
@@ -207,7 +207,7 @@ extend Graph:
             j = j - 1
         return result
 
-    def _topo_dfs(self, node: int, color: Vec[int], order: Vec[int]):
+    def _topo_dfs(self, node: int, color: mut ref Vec[int], order: mut ref Vec[int]):
         color.set(node, 1)
         mut i = 0
         while i < self._adj_from.len:

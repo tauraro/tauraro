@@ -1,0 +1,40 @@
+# An object returned from a user function / method is a fresh +1 for the caller (G-07 item 5):
+# the binding takes that reference over (it used to retain it again and leak, so `__del__`
+# never ran on the native / LLVM backends). Output is diffed against the C backend.
+mut dels: List[int] = []
+
+class Box:
+    v: int
+
+extend Box:
+    def __del__(self):
+        dels.append(1)
+
+def make(v: int) -> Box:
+    mut b = Box()
+    b.v = v
+    return b
+
+class Factory:
+    n: int
+
+extend Factory:
+    def build(self, v: int) -> Box:
+        return make(v + self.n)
+
+def use_once():
+    mut b = make(1)
+    print(b.v)
+
+def use_method():
+    mut f = Factory()
+    f.n = 10
+    mut b = f.build(2)
+    print(b.v)
+    print(make(5).v)
+
+def main():
+    use_once()
+    print(len(dels))
+    use_method()
+    print(len(dels))

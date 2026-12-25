@@ -1,0 +1,17 @@
+# EXPECT: [T-9]
+# G-12: a helper's acquisition of its PARAMETER is ordered after the caller's held lock, mapped through
+# each spawn site's arguments: lock_then(m1, m2) and lock_then(m2, m1) deadlock.
+def bump(m: Mutex[int]) -> void:
+    mut v = m.get()
+    m.set(v + 1)
+def lock_then(a: Mutex[int], b: Mutex[int]) -> void:
+    mut x = a.get()
+    bump(b)
+    a.set(x + 1)
+async def main():
+    mut m1: Mutex[int] = Mutex.init(0)
+    mut m2: Mutex[int] = Mutex.init(0)
+    task_group:
+        spawn lock_then(m1, m2)
+        spawn lock_then(m2, m1)
+    print("done")

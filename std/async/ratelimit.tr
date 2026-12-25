@@ -92,7 +92,7 @@ extend BucketState:
 # Apply lazy refill math in place: given elapsed time since last_refill_ms,
 # add `elapsed_sec * refill_per_sec` tokens, capped at `capacity`. Mutates
 # `b` and advances `last_refill_ms` to `now`.
-def _bucket_refill(b: BucketState, capacity: int, refill_per_sec: float, now: int):
+def _bucket_refill(b: mut ref BucketState, capacity: int, refill_per_sec: float, now: int):
     mut elapsed_ms = now - b.last_refill_ms
     if elapsed_ms <= 0:
         b.last_refill_ms = now
@@ -185,7 +185,7 @@ extend WindowState:
 # Drop every timestamp older than `now - window_ms` from the front of the
 # list (timestamps are appended in increasing order, so expired entries are
 # always a prefix).
-def _window_prune(w: WindowState, window_ms: int, now: int):
+def _window_prune(w: mut ref WindowState, window_ms: int, now: int):
     mut cutoff = now - window_ms
     while w.timestamps.len > 0 and w.timestamps.get(0) <= cutoff:
         w.timestamps.remove(0)

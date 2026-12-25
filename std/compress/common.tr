@@ -83,7 +83,9 @@ extend CBuf:
         if self.len + extra <= self.cap: return
         mut nc = self.cap * 2
         if nc < self.len + extra: nc = self.len + extra
-        self.data = _tr_c_realloc(self.data, nc)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            self.data = _tr_c_realloc(self.data, nc)
         self.cap  = nc
 
     pub def push_u8(self, v: int):
@@ -153,10 +155,14 @@ extend CBuf:
         if self.len > 0:
             unsafe: _tr_c_memcpy(out, self.data, self.len)
         unsafe: out.offset(self.len).write('\0')
-        return _tr_str_wrap_len(out, self.len)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_str_wrap_len(out, self.len)
 
     pub def free(self):
-        _tr_c_free(self.data)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_free(self.data)
         self.data = 0 as Pointer[char]
         self.len  = 0
         self.cap  = 0

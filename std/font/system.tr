@@ -57,12 +57,20 @@ pub def system_font_dirs() -> List[str]:
 pub def font_files_in(dir: str) -> List[str]:
     mut out: List[str] = []
     mut dp = dir as Pointer[char]
-    mut n = trc_font_scan(dp, dir.len())
+    mut n: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        n = trc_font_scan(dp, dir.len())
     if n <= 0: return out
     mut buf = _tr_c_malloc(n + 1)
-    trc_font_scan_take(buf)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_font_scan_take(buf)
     unsafe: buf.offset(n).write('\0')
-    mut all = _tr_str_wrap_len(buf, n)
+    mut all: str = ""
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        all = _tr_str_wrap_len(buf, n)
     mut parts = all.split_exact("\n")
     mut i = 0
     while i < len(parts):

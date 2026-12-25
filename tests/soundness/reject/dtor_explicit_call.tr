@@ -1,0 +1,10 @@
+# EXPECT: [D-1]
+# __del__ is called by the runtime; a manual call would run it twice.
+class Conn:
+    pub id: int
+extend Conn:
+    pub def __del__(self):
+        print("bye")
+def main():
+    mut c = Conn()
+    c.__del__()

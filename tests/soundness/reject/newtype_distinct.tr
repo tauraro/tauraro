@@ -1,0 +1,12 @@
+# EXPECT: [E-5]
+# Two newtypes over the same type are distinct: swapping them is a type error.
+newtype Meters = float
+newtype Seconds = float
+
+def speed(d: Meters, t: Seconds) -> float:
+    return d.value / t.value
+
+def main():
+    d = Meters(100.0)
+    t = Seconds(9.58)
+    print(speed(t, d))

@@ -1,0 +1,61 @@
+# Regression test for OC-MIR Stage 3 Milestone C: TrTypeInfo for builtin heap types
+# (str, List, Dict, Set, Box, Shared, Weak) under ASan+UBSan+LSan.
+
+class Item:
+    pub name: str
+    pub val: int
+
+    pub def make(n: str, v: int) -> Item:
+        mut it = Item()
+        it.name = n
+        it.val = v
+        return it
+
+def main():
+    # 1. str + List[str] + List[int]
+    mut xs: List[int] = [1, 2, 3, 4]
+    xs.append(5)
+    assert xs.len() == 5
+
+    mut ss: List[str] = ["alpha", "beta"]
+    ss.append("gamma")
+    assert ss.len() == 3
+
+    # 2. List[Class] + Box[Class]
+    mut items: List[Item] = []
+    items.append(Item.make("one", 1))
+    items.append(Item.make("two", 2))
+    assert items.len() == 2
+
+    mut b = Box(Item.make("boxed", 42))
+    assert b.val == 42
+
+    # 3. Dict[str, int] and Dict[int, int]
+    mut d: Dict[str, int] = {}
+    d["a"] = 10
+    d["b"] = 20
+    assert d["a"] + d["b"] == 30
+
+    mut id: Dict[int, int] = {}
+    id[1] = 100
+    id[2] = 200
+    assert id[1] + id[2] == 300
+
+    # 4. Set[int] and Set[str]
+    mut si: Set[int] = Set[int].init()
+    si.add(7)
+    si.add(8)
+    assert si.contains(7)
+
+    mut sst: Set[str] = Set[str].init()
+    sst.add("k1")
+    sst.add("k2")
+    assert sst.contains("k2")
+
+    # 5. List[def] (cyclic-flagged TrTypeInfo)
+    mut fns: List[def (int) -> int] = []
+    k = 10
+    fns.append(def (x: int) -> int: return x + k)
+    assert fns.get(0)(5) == 15
+
+    print("typeinfo_builtins: all 5 tests passed.")

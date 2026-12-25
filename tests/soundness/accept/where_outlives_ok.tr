@@ -1,0 +1,13 @@
+# EXPECT: pass
+# Roadmap 2.2: the where-bound argument is mutated only after the result's last use.
+def pick(a: ref List[int], b: ref List[int]) -> ref List[int] from a where b outlives a:
+    if a.len() > b.len():
+        return a
+    return b
+def main():
+    mut xs: List[int] = [1]
+    mut ys: List[int] = [2, 3]
+    r = pick(xs, ys)
+    print(r.len())
+    ys.append(3)
+    print(ys.len())

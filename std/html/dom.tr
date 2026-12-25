@@ -360,7 +360,7 @@ extend HtmlDocument:
         if name == "xml:space": return "xml space"
         return name
 
-    def _dump(self, sb: StringBuilder, id: int, depth: int):
+    def _dump(self, sb: mut ref StringBuilder, id: int, depth: int):
         sb.append("\n|")
         mut d = 0
         while d < depth:
@@ -428,7 +428,7 @@ extend HtmlDocument:
 
     # ── serialization ──────────────────────────────────────────────────────
 
-    pub def _ser(self, sb: StringBuilder, id: int):
+    pub def _ser(self, sb: mut ref StringBuilder, id: int):
         mut k = self.nodes[id].kind
         if k == HTML_TEXT:
             mut p = self.nodes[id].parent
@@ -473,13 +473,13 @@ extend HtmlDocument:
         sb.append(tag)
         sb.append(">")
 
-    pub def _ser_children(self, sb: StringBuilder, id: int):
+    pub def _ser_children(self, sb: ref StringBuilder, id: int):
         mut c = self.nodes[id].first
         while c >= 0:
             self._ser(sb, c)
             c = self.nodes[c].next
 
-    pub def _text_into(self, sb: StringBuilder, id: int):
+    pub def _text_into(self, sb: mut ref StringBuilder, id: int):
         mut k = self.nodes[id].kind
         if k == HTML_TEXT:
             sb.append(self.nodes[id].data)
@@ -491,7 +491,7 @@ extend HtmlDocument:
             c = self.nodes[c].next
 
     # Element descendants of id in document order (id itself excluded).
-    pub def _descendants(self, id: int, out: List[int]):
+    pub def _descendants(self, id: int, out: mut ref List[int]):
         mut c = self.nodes[id].first
         while c >= 0:
             if self.nodes[c].kind == HTML_ELEMENT:
@@ -500,7 +500,7 @@ extend HtmlDocument:
                 self._descendants(c, out)
             c = self.nodes[c].next
 
-    pub def _clone(self, src_doc: HtmlDocument, sid: int, deep: bool) -> int:
+    pub def _clone(self, src_doc: ref HtmlDocument, sid: int, deep: bool) -> int:
         mut s = src_doc.nodes[sid]
         mut nid = self._new_node(s.kind, s.ns, s.tag, s.data)
         self.nodes[nid].pub_id = s.pub_id
@@ -1127,13 +1127,13 @@ extend _TB:
         self._place(-1)
         self.doc._insert(self.ip_parent, id, self.ip_before)
 
-    def _insert_el(self, t: HtmlToken) -> int:
+    def _insert_el(self, t: ref HtmlToken) -> int:
         mut id = self._create(t, 0)
         self._insert_node(id)
         self.stack.append(id)
         return id
 
-    def _insert_foreign(self, t: HtmlToken, ns: int) -> int:
+    def _insert_foreign(self, t: ref HtmlToken, ns: int) -> int:
         mut id = self._create(t, ns)
         self._insert_node(id)
         self.stack.append(id)
@@ -1390,7 +1390,7 @@ extend _TB:
     def _is_mathml_tip(self, id: int) -> bool:
         return self.doc.nodes[id].ns == 2 and _inset(" mi mo mn ms mtext ", self.doc.nodes[id].tag)
 
-    def _dispatch(self, t: HtmlToken):
+    def _dispatch(self, t: ref HtmlToken):
         mut c = self._cur()
         if c < 0 or self.doc.nodes[c].ns == 0 or t.kind == HTML_TOK_EOF:
             self._process(self.mode, t)
@@ -2535,17 +2535,17 @@ class _SelSimple:
     pub ci: bool
     pub a: int
     pub b: int
-    pub sub: List[_SelComplex]
+    pub sub: List[Box[_SelComplex]]
 
 class _SelCompound:
-    pub simples: List[_SelSimple]
+    pub simples: List[Box[_SelSimple]]
     pub comb: int          # combinator to the previous compound: 0 none, 1 descendant, 2 '>', 3 '+', 4 '~'
 
 class _SelComplex:
-    pub parts: List[_SelCompound]
+    pub parts: List[Box[_SelCompound]]
 
 pub class HtmlSelector:
-    pub items: List[_SelComplex]
+    pub items: List[Box[_SelComplex]]
     pub ok: bool
     pub error: str
     pub source: str
@@ -2985,7 +2985,7 @@ def _next_el(d: HtmlDocument, id: int) -> int:
     while c >= 0 and d.nodes[c].kind != HTML_ELEMENT: c = d.nodes[c].next
     return c
 
-def _match_from(d: HtmlDocument, cx: _SelComplex, k: int, id: int, scope: int) -> bool:
+def _match_from(d: ref HtmlDocument, cx: ref _SelComplex, k: int, id: int, scope: int) -> bool:
     if not _match_compound(d, cx.parts[k], id, scope): return false
     if k == 0: return true
     mut comb = cx.parts[k].comb
@@ -3049,7 +3049,7 @@ def _attr_match(d: HtmlDocument, id: int, x: _SelSimple) -> bool:
 
 # 1-based position among element siblings (of the same type when of_type),
 # counted from the end when from_end.
-def _position(d: HtmlDocument, id: int, of_type: bool, from_end: bool) -> int:
+def _position(d: ref HtmlDocument, id: int, of_type: bool, from_end: bool) -> int:
     mut pos = 1
     mut t = d.nodes[id].tag
     mut ns = d.nodes[id].ns
@@ -3071,7 +3071,7 @@ def _nth_ok(a: int, b: int, pos: int) -> bool:
     if diff > 0: return false
     return (0 - diff) % (0 - a) == 0
 
-def _match_compound(d: HtmlDocument, cp: _SelCompound, id: int, scope: int) -> bool:
+def _match_compound(d: ref HtmlDocument, cp: _SelCompound, id: int, scope: int) -> bool:
     mut i = 0
     while i < len(cp.simples):
         mut x = cp.simples[i]

@@ -1,0 +1,7 @@
+# EXPECT: [B-1]
+# Roadmap 2.3: per-index places - writing the same constant index that is borrowed is a conflict.
+def main():
+    mut xs: List[str] = ["a", "b"]
+    r: ref str = xs[0]
+    xs[0] = "z"
+    print(r)

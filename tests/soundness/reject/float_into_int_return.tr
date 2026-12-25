@@ -1,0 +1,6 @@
+# EXPECT: [E-5]
+# Returning a float from an `-> int` function.
+def half(x: int) -> int:
+    return x * 0.5
+def main():
+    print(half(5))

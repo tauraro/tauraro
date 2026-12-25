@@ -54,7 +54,7 @@ pub def _cc_rotl32(x: int, n: int) -> int:
 
 # ─── ChaCha20 block function (RFC 8439 section 2.3) ────────────────────────
 
-pub def _cc_quarter_round(state: List[int], a: int, b: int, c: int, d: int):
+pub def _cc_quarter_round(state: mut ref List[int], a: int, b: int, c: int, d: int):
     state[a] = _cc_add32(state[a], state[b])
     state[d] = _cc_rotl32(state[d] ^ state[a], 16)
     state[c] = _cc_add32(state[c], state[d])
@@ -66,13 +66,25 @@ pub def _cc_quarter_round(state: List[int], a: int, b: int, c: int, d: int):
 
 # Read a little-endian 32-bit word from `n_bytes` raw bytes at `data[off..]`.
 pub def _cc_read_le32(p: Pointer[char], off: int) -> int:
-    mut b0 = (p.offset(off + 0).read() as int) & 0xff
-    mut b1 = (p.offset(off + 1).read() as int) & 0xff
-    mut b2 = (p.offset(off + 2).read() as int) & 0xff
-    mut b3 = (p.offset(off + 3).read() as int) & 0xff
+    mut b0: int = 0
+    unsafe:
+        # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+        b0 = (p.offset(off + 0).read() as int) & 0xff
+    mut b1: int = 0
+    unsafe:
+        # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+        b1 = (p.offset(off + 1).read() as int) & 0xff
+    mut b2: int = 0
+    unsafe:
+        # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+        b2 = (p.offset(off + 2).read() as int) & 0xff
+    mut b3: int = 0
+    unsafe:
+        # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+        b3 = (p.offset(off + 3).read() as int) & 0xff
     return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
 
-pub def _cc_append_le32(sb: StringBuilder, w: int):
+pub def _cc_append_le32(sb: ref StringBuilder, w: int):
     mut wm = w & 0xffffffff
     sb.append_char(wm & 0xff)
     sb.append_char((wm >> 8) & 0xff)
@@ -154,12 +166,17 @@ pub def _cc_xor_stream(data: str, dlen: int, key: str, nonce: str, counter0: int
         if dlen - off < 64: chunk = dlen - off
         mut i = 0
         while i < chunk:
-            mut pb = (p.offset(off + i).read() as int) & 0xff
-            mut kb = (ksp.offset(i).read() as int) & 0xff
+            mut pb: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                pb = (p.offset(off + i).read() as int) & 0xff
+            mut kb: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                kb = (ksp.offset(i).read() as int) & 0xff
             sb.append_char(pb ^ kb)
             i = i + 1
 
-        unsafe: _tr_c_free(ks_bytes as Pointer[char])
         off = off + 64
         block_idx = block_idx + 1
 
@@ -190,12 +207,16 @@ extend Poly1305:
         mut r_bytes: List[int] = []
         mut i = 0
         while i < 16:
-            r_bytes.append((kp.offset(i).read() as int) & 0xff)
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                r_bytes.append((kp.offset(i).read() as int) & 0xff)
             i = i + 1
         mut s_bytes: List[int] = []
         i = 0
         while i < 16:
-            s_bytes.append((kp.offset(16 + i).read() as int) & 0xff)
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                s_bytes.append((kp.offset(16 + i).read() as int) & 0xff)
             i = i + 1
         mut r = Poly1305._clamp(r_bytes)
 
@@ -218,7 +239,9 @@ extend Poly1305:
             mut block: List[int] = Poly1305._zero(17)
             mut j = 0
             while j < chunk:
-                block[j] = (p.offset(off + j).read() as int) & 0xff
+                unsafe:
+                    # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                    block[j] = (p.offset(off + j).read() as int) & 0xff
                 j = j + 1
             block[chunk] = 1   # the "append 0x01" high byte per RFC 8439
 
@@ -297,7 +320,7 @@ extend Poly1305:
     # Schoolbook multiply two little-endian base-256 digit arrays (17
     # bytes each, representing values < 2^136), then reduce mod
     # (2^130 - 5), returning a 17-byte little-endian result.
-    pub def _mulmod(a: List[int], b: List[int]) -> List[int]:
+    pub def _mulmod(a: List[int], b: ref List[int]) -> List[int]:
         mut n = len(a)
         mut prod: List[int] = Poly1305._zero(n * 2)
         mut i = 0
@@ -466,7 +489,9 @@ pub def _cc_build_mac_data(aad: str, aad_len: int, ct: str, ct_len: int) -> str:
     mut ap = aad as Pointer[char]
     mut i = 0
     while i < aad_len:
-        sb.append_char((ap.offset(i).read() as int) & 0xff)
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            sb.append_char((ap.offset(i).read() as int) & 0xff)
         i = i + 1
     mut z1 = 0
     while z1 < aad_pad:
@@ -476,7 +501,9 @@ pub def _cc_build_mac_data(aad: str, aad_len: int, ct: str, ct_len: int) -> str:
     mut cp = ct as Pointer[char]
     mut j = 0
     while j < ct_len:
-        sb.append_char((cp.offset(j).read() as int) & 0xff)
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            sb.append_char((cp.offset(j).read() as int) & 0xff)
         j = j + 1
     mut z2 = 0
     while z2 < ct_pad:
@@ -522,8 +549,6 @@ extend ChaCha20:
         mut mac_data = _cc_build_mac_data(aad, alen, ciphertext, plen)
         mut mac_len = alen + ChaCha20._pad_len(alen) + plen + ChaCha20._pad_len(plen) + 16
         mut tag = Poly1305.compute(mac_data, mac_len, otk)
-        unsafe: _tr_c_free(mac_data as Pointer[char])
-        unsafe: _tr_c_free(otk as Pointer[char])
         return (ciphertext, tag)
 
     pub def _pad_len(n: int) -> int:
@@ -542,8 +567,6 @@ extend ChaCha20:
         mut mac_data = _cc_build_mac_data(aad, alen, ciphertext, clen)
         mut mac_len = alen + ChaCha20._pad_len(alen) + clen + ChaCha20._pad_len(clen) + 16
         mut expected_tag = Poly1305.compute(mac_data, mac_len, otk)
-        unsafe: _tr_c_free(mac_data as Pointer[char])
-        unsafe: _tr_c_free(otk as Pointer[char])
 
         mut ok = ChaCha20._consteq(expected_tag, tag, 16)
         if not ok:
@@ -563,8 +586,14 @@ extend ChaCha20:
         mut diff = 0
         mut i = 0
         while i < n:
-            mut ab = (ap.offset(i).read() as int) & 0xff
-            mut bb = (bp.offset(i).read() as int) & 0xff
+            mut ab: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                ab = (ap.offset(i).read() as int) & 0xff
+            mut bb: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                bb = (bp.offset(i).read() as int) & 0xff
             diff = diff | (ab ^ bb)
             i = i + 1
         return diff == 0

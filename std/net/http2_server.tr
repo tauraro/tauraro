@@ -100,14 +100,22 @@ extend H2ServerRequest:
     pub def stream_id(self) -> int: return self.key % 4294967296
 
     # True for requests that arrived over TLS.
-    pub def is_tls(self) -> bool: return trc_h2srv_info(self._srv, self.key, 6) == 1
+    pub def is_tls(self) -> bool:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_h2srv_info(self._srv, self.key, 6) == 1
 
     def _blob(self, part: int) -> str:
         mut z = 0 as Pointer[char]
-        mut n = trc_h2srv_part(self._srv, self.key, part, z, 0)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_h2srv_part(self._srv, self.key, part, z, 0)
         if n <= 0: return ""
         mut out = _cn_alloc(n)
-        trc_h2srv_part(self._srv, self.key, part, out, n)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_h2srv_part(self._srv, self.key, part, out, n)
         return _cn_take(out, n)
 
     # Low level: drive the server until request data is available (cond 1)
@@ -117,12 +125,17 @@ extend H2ServerRequest:
     pub def wait_event(self, cond: int, timeout_ms: int, stop_on_new: bool) -> int:
         mut s = 0
         if stop_on_new: s = 1
-        return trc_h2srv_wait(self._srv, self.key, cond, timeout_ms, s)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return trc_h2srv_wait(self._srv, self.key, cond, timeout_ms, s)
 
     # Bytes of request body buffered right now (without waiting).
     pub def available(self) -> int:
         mut z = 0 as Pointer[char]
-        mut n = trc_h2srv_take(self._srv, self.key, z, 0)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_h2srv_take(self._srv, self.key, z, 0)
         if n < 0: return 0
         return n
 
@@ -131,7 +144,10 @@ extend H2ServerRequest:
         mut n = self.available()
         if n <= 0: return ""
         mut out = _cn_alloc(n)
-        mut k = trc_h2srv_take(self._srv, self.key, out, n)
+        mut k: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            k = trc_h2srv_take(self._srv, self.key, out, n)
         return _cn_take(out, k)
 
     # Next chunk of the request body; "" once the client ended the stream.
@@ -154,23 +170,39 @@ extend H2ServerRequest:
         return out
 
     # True once the client sent END_STREAM (all body data has arrived).
-    pub def body_complete(self) -> bool: return trc_h2srv_info(self._srv, self.key, 0) == 1
+    pub def body_complete(self) -> bool:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_h2srv_info(self._srv, self.key, 0) == 1
 
     # Request trailers (available once the body is complete).
     pub def trailers(self) -> H2Headers: return H2Headers.from_blob(self._blob(1))
 
     # The client reset the stream or its connection went away.
     pub def cancelled(self) -> bool:
-        if trc_h2srv_info(self._srv, self.key, 1) > 0: return true
-        return trc_h2srv_info(self._srv, self.key, 3) != 1
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_h2srv_info(self._srv, self.key, 1) > 0: return true
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return trc_h2srv_info(self._srv, self.key, 3) != 1
 
     # RST_STREAM error code (-1 if the stream is not reset).
-    pub def reset_code(self) -> int: return trc_h2srv_info(self._srv, self.key, 1) - 1
+    pub def reset_code(self) -> int:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_h2srv_info(self._srv, self.key, 1) - 1
 
     # True once the response has been ended (END_STREAM sent).
-    pub def finished(self) -> bool: return trc_h2srv_info(self._srv, self.key, 2) == 1
+    pub def finished(self) -> bool:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_h2srv_info(self._srv, self.key, 2) == 1
 
-    pub def headers_sent(self) -> bool: return trc_h2srv_info(self._srv, self.key, 5) == 1
+    pub def headers_sent(self) -> bool:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_h2srv_info(self._srv, self.key, 5) == 1
 
     def _check(self, r: int, what: str) throws str:
         if r == -3: raise("HTTP/2: stream reset by the client")
@@ -180,32 +212,49 @@ extend H2ServerRequest:
     # Send the response headers; the body follows with send()/finish().
     pub def respond(self, status: int, headers: H2Headers) throws str:
         mut blob = headers.to_blob()
-        mut r = trc_h2srv_respond(self._srv, self.key, status, blob as Pointer[char], blob.len(), 0)
+        mut r: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            r = trc_h2srv_respond(self._srv, self.key, status, blob as Pointer[char], blob.len(), 0)
         self._check(r, "respond")?
 
     # Headers-only response (END_STREAM on HEADERS; gRPC "trailers-only").
     pub def respond_end(self, status: int, headers: H2Headers) throws str:
         mut blob = headers.to_blob()
-        mut r = trc_h2srv_respond(self._srv, self.key, status, blob as Pointer[char], blob.len(), 1)
+        mut r: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            r = trc_h2srv_respond(self._srv, self.key, status, blob as Pointer[char], blob.len(), 1)
         self._check(r, "respond")?
 
     # Queue body bytes (sent as the client's flow-control windows allow;
     # waits while more than 1 MiB is queued).
     pub def send(self, data: str) throws str:
-        mut r = trc_h2srv_send(self._srv, self.key, data as Pointer[char], data.len(), 0)
+        mut r: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            r = trc_h2srv_send(self._srv, self.key, data as Pointer[char], data.len(), 0)
         self._check(r, "send")?
-        if trc_h2srv_info(self._srv, self.key, 4) > 1048576:
-            self.flush(self.timeout_ms)?
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_h2srv_info(self._srv, self.key, 4) > 1048576:
+                self.flush(self.timeout_ms)?
 
     # Send the last body bytes and END_STREAM.
     pub def finish(self, data: str) throws str:
-        mut r = trc_h2srv_send(self._srv, self.key, data as Pointer[char], data.len(), 1)
+        mut r: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            r = trc_h2srv_send(self._srv, self.key, data as Pointer[char], data.len(), 1)
         self._check(r, "finish")?
 
     # End the response with trailers (after the queued body).
     pub def send_trailers(self, trailers: H2Headers) throws str:
         mut blob = trailers.to_blob()
-        mut r = trc_h2srv_trailers(self._srv, self.key, blob as Pointer[char], blob.len())
+        mut r: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            r = trc_h2srv_trailers(self._srv, self.key, blob as Pointer[char], blob.len())
         self._check(r, "trailers")?
 
     # Wait until the queued response bytes have been written.
@@ -223,13 +272,18 @@ extend H2ServerRequest:
         self.finish(body)?
 
     # RST_STREAM with an HTTP/2 error code (H2_CANCEL(), ...).
-    pub def reset(self, code: int): trc_h2srv_reset(self._srv, self.key, code)
+    pub def reset(self, code: int):
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            trc_h2srv_reset(self._srv, self.key, code)
 
     # Hand the stream back to the server (done automatically by serve()). An
     # unfinished response is reset; queued data is still delivered.
     pub def release(self):
         if self.key != 0:
-            trc_h2srv_release(self._srv, self.key)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_h2srv_release(self._srv, self.key)
             self.key = 0
 
 pub class Http2Server:
@@ -261,18 +315,25 @@ extend Http2Server:
         return s
 
     def _open(host: str, port: int, cfgh: Pointer[char], tls: bool, opts: Http2ServerOptions) throws str -> Http2Server:
-        mut h = trc_h2srv_new(host as Pointer[char], host.len(), port, cfgh, opts.timeout_ms, opts.max_streams)
+        mut h: Pointer[char] = 0 as Pointer[char]
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            h = trc_h2srv_new(host as Pointer[char], host.len(), port, cfgh, opts.timeout_ms, opts.max_streams)
         if _h2s_null(h): raise("HTTP/2 server: out of memory")
-        if trc_h2srv_ok(h) != 1:
-            mut eb = _cn_alloc(300)
-            mut en = trc_h2srv_error(h, eb, 300)
-            mut msg = _cn_take(eb, en)
-            trc_h2srv_close(h)
-            raise(msg)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_h2srv_ok(h) != 1:
+                mut eb = _cn_alloc(300)
+                mut en = trc_h2srv_error(h, eb, 300)
+                mut msg = _cn_take(eb, en)
+                trc_h2srv_close(h)
+                raise(msg)
         mut s = Http2Server()
         s._h = h
         s.host = host
-        s.port = trc_h2srv_port(h)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            s.port = trc_h2srv_port(h)
         s.timeout_ms = opts.timeout_ms
         s.tls = tls
         return s
@@ -291,7 +352,10 @@ extend Http2Server:
         r.headers = H2Headers.init()
         r.timeout_ms = self.timeout_ms
         if _h2s_null(self._h): raise("HTTP/2 server: closed")
-        mut key = trc_h2srv_poll(self._h, timeout_ms)
+        mut key: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            key = trc_h2srv_poll(self._h, timeout_ms)
         if key < 0: raise("HTTP/2 server: closed")
         if key == 0: return r
         r.key = key
@@ -309,7 +373,10 @@ extend Http2Server:
         return r
 
     # Requests already received but not yet returned by next().
-    pub def pending(self) -> int: return trc_h2srv_pending(self._h)
+    pub def pending(self) -> int:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_h2srv_pending(self._h)
 
     # Run handler(request) for each request (release() after it returns),
     # until `max_requests` have been handled (< 0: forever) or the server
@@ -325,19 +392,32 @@ extend Http2Server:
                 req.release()
                 n = n + 1
         # deliver what the last handlers queued
-        trc_h2srv_run(self._h, 0)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_h2srv_run(self._h, 0)
 
     # Keep servicing connections (PING, flow control, queued data) for up to ms.
-    pub def run(self, ms: int): trc_h2srv_run(self._h, ms)
+    pub def run(self, ms: int):
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            trc_h2srv_run(self._h, ms)
 
-    pub def connections(self) -> int: return trc_h2srv_conn_count(self._h)
+    pub def connections(self) -> int:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_h2srv_conn_count(self._h)
 
     # Graceful shutdown: stop accepting, GOAWAY(NO_ERROR) to every client;
     # streams already open may complete (keep calling next()/run()).
-    pub def shutdown(self): trc_h2srv_shutdown(self._h)
+    pub def shutdown(self):
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            trc_h2srv_shutdown(self._h)
 
     # Close every connection (after GOAWAY) and the listener.
     pub def close(self):
         if not _h2s_null(self._h):
-            trc_h2srv_close(self._h)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_h2srv_close(self._h)
             self._h = 0 as Pointer[char]

@@ -1,0 +1,7 @@
+# EXPECT: [E-1]
+# A match EXPRESSION on Option without a None arm has no value for None.
+def main():
+    o: Option[int] = Option.None
+    v = match o:
+        case Option.Some(x): x
+    print(v)

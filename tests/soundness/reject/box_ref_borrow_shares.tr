@@ -1,0 +1,14 @@
+# EXPECT: [S-3]
+# Roadmap 2.5: a Box takes a uniquely owned value; a `ref` borrow is owned by the caller, so
+# boxing it would give the object two owners.
+class Tree:
+    pub v: int
+    pub left: Option[Box[Tree]]
+def attach(t: mut ref Tree, x: ref Tree):
+    t.left = Option.Some(Box(x))
+def main():
+    mut a = Tree()
+    a.left = Option.None()
+    mut b = Tree()
+    attach(b, a)
+    print(a.v + b.v)

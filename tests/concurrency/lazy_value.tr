@@ -1,0 +1,36 @@
+# Concurrency corpus — Lazy[T] (std.async.lazy): four threads race on get(); the initialiser runs
+# once, every reader blocks until it has finished and sees the value; Lazy[str] returns an owned
+# copy on each get().
+from std.async.lazy import Lazy
+from std.sys.time import Clock
+
+mut calls: Atomic[int] = Atomic.new(0)
+
+def compute() -> int:
+    calls.add(1)
+    Clock.sleep_ms(20)
+    return 99
+
+def name() -> str:
+    return "tau" + "raro"
+
+def reader(l: Lazy[int], bad: Atomic[int]) -> void:
+    if l.get() != 99:
+        bad.add(1)
+
+async def main():
+    mut l = Lazy[int].new(compute)
+    mut bad: Atomic[int] = Atomic.new(0)
+    task_group:
+        spawn reader(l, bad)
+        spawn reader(l, bad)
+        spawn reader(l, bad)
+        spawn reader(l, bad)
+    mut s = Lazy[str].new(name)
+    mut a = s.get()
+    mut b = s.get()
+    mut msg = "lazy_value calls=" + calls.load().to_str() + " bad=" + bad.load().to_str() + " " + a + " " + b
+    if calls.load() == 1 and bad.load() == 0 and a == "tauraro" and b == "tauraro" and l.is_ready() and s.is_ready(): print("OK " + msg)
+    else: print("FAIL " + msg)
+    l.free()
+    s.free()

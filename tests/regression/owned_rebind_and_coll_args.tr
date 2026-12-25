@@ -1,0 +1,108 @@
+# Each case leaked under LEAKS=1 before:
+# - `mut c = xs[k]` (a borrowed element) later rebound to a fresh instance: the local now owns from the start
+# - `v.pre = cp(pre)` where `cp` returns a fresh collection: `pre` stays borrowed, so the caller's fresh argument
+#   `mkv(zp(true))` is released after the call
+# - `len(make().items)`: the fresh instance is a statement temporary
+# - `mut op, rest = split(..)` then a `?` exit: the unpacked str locals are released on that exit
+# - `return self.multi("mixed", kids)`: the collection local is released after the call (the callee's field
+#   store takes its own reference)
+
+pub class C:
+    pub op: str
+    pub pre: List[str]
+    pub parts: List[C]
+
+extend C:
+    pub def make(op: str) -> C:
+        mut c = C()
+        c.op = op
+        c.pre = []
+        c.parts = []
+        return c
+
+def zp(on: bool) -> List[str]:
+    mut l: List[str] = []
+    if on: l.append("0")
+    return l
+
+def cp(xs: List[str]) -> List[str]:
+    mut o: List[str] = []
+    for x in xs: o.append(x)
+    return o
+
+def mkv(pre: List[str]) -> C:
+    mut v = C.make("v")
+    v.pre = cp(pre)
+    return v
+
+def first(src: List[C]) -> C:
+    mut c = src[0]
+    if c.op == "<": c = C.make("lt")
+    return c
+
+def split_op(tok: str) -> (str, str):
+    if tok.starts_with(">"): return (">", tok.slice(1, tok.len()))
+    return ("", tok)
+
+def part(s: str) throws str -> int:
+    if s == "bad": raise "bad part"
+    return s.len()
+
+def parse(toks: List[str]) throws str -> int:
+    mut n = 0
+    mut i = 0
+    while i < len(toks):
+        mut op, rest = split_op(toks[i])
+        mut p = part(rest)?
+        n = n + p + op.len()
+        i = i + 1
+    return n
+
+pub class Builder:
+    pub tag: str
+
+extend Builder:
+    pub def multi(self, sub: str, kids: List[C]) -> C:
+        mut p = C.make(sub)
+        p.parts = kids
+        return p
+
+    pub def tree(self, n: int) -> C:
+        mut body = C.make("body")
+        if n == 0: return body
+        mut kids: List[C] = []
+        kids.append(body)
+        kids.append(C.make("extra"))
+        return self.multi("mixed", kids)
+
+def main():
+    mut src: List[C] = [C.make(">="), C.make("<")]
+    mut out: List[C] = []
+    mut k = 0
+    while k < len(src):
+        mut c = src[k]
+        if c.op == ">=":
+            c = C.make("*")
+        out.append(c)
+        k = k + 1
+    assert out[0].op == "*" and out[1].op == "<"
+    mut src2: List[C] = [C.make("<")]
+    mut f2 = first(src2)
+    assert f2.op == "lt"
+    mut f1 = first(src)
+    assert f1.op == ">="
+    mut fin: List[C] = []
+    fin.append(mkv(zp(true)))
+    assert len(fin[0].pre) == 1
+    assert len(mkv(zp(true)).pre) == 1
+    mut toks: List[str] = [">1", ">22"]
+    mut ok = parse(toks)
+    assert ok.is_ok and ok.ok == 5
+    mut bad_toks: List[str] = [">1", ">bad"]
+    mut bad = parse(bad_toks)
+    assert bad.is_err
+    mut b = Builder()
+    b.tag = "t"
+    assert len(b.tree(1).parts) == 2
+    assert len(b.tree(0).parts) == 0
+    print("owned_rebind_and_coll_args: ok")

@@ -1,0 +1,8 @@
+# EXPECT: [M-7]
+# Passing None where a class handle is expected: only Option[T] can hold None.
+class A:
+    pub x: int
+def show(a: A) -> int:
+    return a.x
+def main():
+    print(show(None))

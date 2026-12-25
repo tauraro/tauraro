@@ -1,0 +1,8 @@
+# EXPECT: [B-4]
+# Roadmap 0.2 (fail closed): inline asm names its operands only as C text, so the
+# --strict borrow checker cannot analyse it. Outside `unsafe:` that is a hard
+# error under --strict instead of a silent skip of the whole function's checks.
+def main():
+    mut x = 1
+    asm("nop")
+    print(x)

@@ -1,0 +1,74 @@
+# tests/regression/arc_borrowed_args.tr (run under scripts/asan_check.sh with LEAKS=1; listed in tests/asan_clean.list)
+#   * a method chain on a fresh instance (`Calc.init().add(1).add(2)`) releases every link
+#   * a local list / dict only borrowed by a callee is still freed by its owner
+#   * a lambda literal passed to a borrowing parameter, a lambda local passed to one, and a closure
+#     returned by a function and bound by the caller do not leak their heap env
+#   * Option.some(str) local frees its box; `opt.unwrap()` twice does not release the box's str
+#   * a StringBuilder field owned by a class is freed with its owner
+from std.test import TestRunner
+
+class Calc:
+    mut n: int
+
+extend Calc:
+    pub def init() -> Calc:
+        mut c = Calc()
+        c.n = 0
+        return c
+
+    pub def add(self, x: int) -> Calc:
+        self.n = self.n + x
+        return self
+
+class Doc:
+    pub sb: StringBuilder
+
+extend Doc:
+    pub def init() -> Doc:
+        mut d = Doc()
+        d.sb = StringBuilder.init(16)
+        return d
+
+def total(xs: List[int]) -> int:
+    mut s = 0
+    for x in xs:
+        s = s + x
+    return s
+
+def keep(xs: List[int]) -> List[int]:
+    return xs
+
+def count(d: Dict[str, int]) -> int:
+    return len(d)
+
+def apply(f: def(int) -> int, v: int) -> int:
+    return f(v)
+
+def make_adder(base: int) -> def(int) -> int:
+    return lambda x: x + base
+
+def main():
+    mut t = TestRunner.init("arc_borrowed_args")
+    mut a = Calc.init().add(1).add(2).add(3)
+    t.assert_eq_int(a.n, 6, "method chain")
+    mut xs = [1, 2, 3]
+    t.assert_eq_int(total(xs), 6, "list borrowed by callee")
+    mut ys = [4, 5]
+    mut zs = keep(ys)
+    t.assert_eq_int(len(zs), 2, "list returned by callee")
+    mut d: Dict[str, int] = {}
+    d["x"] = 1
+    t.assert_eq_int(count(d), 1, "dict borrowed by callee")
+    t.assert_eq_int(apply(lambda x: x * 2, 21), 42, "lambda literal to a borrowing param")
+    dbl = lambda x: x * 3
+    t.assert_eq_int(apply(dbl, 5), 15, "lambda local to a borrowing param")
+    mut adder = make_adder(10)
+    t.assert_eq_int(adder(1), 11, "returned closure")
+    mut base = "hel"
+    mut os = Option.some(base + "lo")
+    t.assert_eq_str(os.unwrap(), "hello", "unwrap once")
+    t.assert_eq_str(os.unwrap(), "hello", "unwrap twice")
+    mut dc = Doc.init()
+    dc.sb.append("abc")
+    t.assert_eq_int(dc.sb.len(), 3, "owned StringBuilder field")
+    t.summary()

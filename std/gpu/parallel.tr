@@ -34,8 +34,12 @@ extend Gpu:
     # fn_ptr must be a function pointer taking a single int (the iteration index).
     # On non-OpenMP builds, runs sequentially.
     pub def parallel(n: int, fn_ptr: Pointer[void]):
-        _tr_gpu_openmp_parallel_i64(n, fn_ptr)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_gpu_openmp_parallel_i64(n, fn_ptr)
 
     # Alias reading as a parallel-for loop over [0, n).
     pub def parallel_for(n: int, fn_ptr: Pointer[void]):
-        _tr_gpu_openmp_parallel_i64(n, fn_ptr)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_gpu_openmp_parallel_i64(n, fn_ptr)

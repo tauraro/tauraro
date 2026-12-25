@@ -1,0 +1,13 @@
+# EXPECT: [S-3]
+# Roadmap 2.5: storing a field read into a Box field leaves the object owned twice.
+class Leaf:
+    pub v: int
+class Holder:
+    pub child: Box[Leaf]
+    pub spare: Leaf
+def main():
+    mut h = Holder()
+    h.spare = Leaf()
+    mut h2 = Holder()
+    h2.child = h.spare
+    print(h2.child.v)

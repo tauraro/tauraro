@@ -1,0 +1,5 @@
+# EXPECT: [E-4]
+# Roadmap 2.5: `Box(...)` owns exactly one value; any other arity is a Tauraro diagnostic, not a C error.
+def main():
+    mut x = Box(1, 2)
+    print(x)

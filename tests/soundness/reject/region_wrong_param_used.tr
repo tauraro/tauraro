@@ -1,0 +1,10 @@
+# EXPECT: [L-4]
+# Roadmap 2.2 (probe b13): the wrong-region return is rejected at the definition, so the caller's use after mutating ys never compiles.
+def pick(a: ref List[int], b: ref List[int]) -> ref List[int] from a:
+    return b
+def main():
+    mut xs: List[int] = [1]
+    mut ys: List[int] = [2]
+    r: ref List[int] = pick(xs, ys)
+    ys.append(3)
+    print(r.len())

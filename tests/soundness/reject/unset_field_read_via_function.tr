@@ -1,0 +1,11 @@
+# EXPECT: [I-2]
+# A free function that certainly reads the still-null class field of its argument.
+class A:
+    pub x: int
+class B:
+    pub a: A
+def read_a(b: B) -> int:
+    return b.a.x
+def main():
+    b = B()
+    print(read_a(b))

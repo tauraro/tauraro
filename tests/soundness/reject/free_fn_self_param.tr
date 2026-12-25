@@ -1,0 +1,13 @@
+# EXPECT: [N-3]
+# A top-level function whose first parameter is `self` (a method pulled out of its class by a bad
+# indent) was a late [C-1] "a name used here is not defined".
+class C:
+    pub cur: int
+
+def nxt(self) -> int:
+    if self.cur < 3:
+        return 1
+    return 0
+
+def main():
+    print(1)

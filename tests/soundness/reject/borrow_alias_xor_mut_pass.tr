@@ -1,0 +1,10 @@
+# EXPECT: [B-1]
+# Roadmap 0.2 (fail closed): borrow_alias_xor_mut.tr plus a trailing `pass`, which
+# used to make --strict accept it.
+def main():
+    mut x = 5
+    mut a: mut ref int = x
+    mut b: ref int = x
+    print(a)
+    print(b)
+    pass

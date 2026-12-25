@@ -1,0 +1,9 @@
+# EXPECT: [I-2]
+# A bare B() leaves its class-typed field null; reading through it is rejected.
+class A:
+    pub x: int
+class B:
+    pub a: A
+def main():
+    b = B()
+    print(b.a.x)

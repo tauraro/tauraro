@@ -61,21 +61,28 @@ pub def _im_ptr(img: Image) -> Pointer[char]:
     return img.pixels.data
 
 # Frame i of a decoded result as an Image.
-pub def _im_frame(h: Pointer[char], i: int) -> Image:
+# SAFETY contract: `h` is a live decode handle (trc_jpeg_decode / trc_gif_decode, not yet
+# freed) on which trc_img_ok(h) == 1, and 0 <= i < trc_img_nframes(h).
+pub unsafe def _im_frame(h: Pointer[char], i: int) -> Image:
     mut img = _im_alloc(trc_img_w(h), trc_img_h(h))
     trc_img_frame_copy(h, i, img.pixels.data)
     return img
 
-pub def _im_err(h: Pointer[char]) -> str:
+# The decoder's error text.
+# SAFETY contract: `h` is a live decode handle (not yet freed).
+pub unsafe def _im_err(h: Pointer[char]) -> str:
+    # trc_img_error writes at most 200 bytes and returns how many, so out[n] is in the block.
     mut out = _tr_c_malloc(201)
     mut n = trc_img_error(h, out, 200)
-    unsafe: out.offset(n).write('\0')
+    out.offset(n).write('\0')
     return _tr_str_wrap_len(out, n)
 
 # Copy an encoder's C buffer into an owned str and free the buffer.
-pub def _im_take_buf(p: Pointer[char], n: int) -> str:
+# SAFETY contract: `p` is a buffer of at least n bytes returned by a trc_* encoder and not
+# yet freed; it is freed here, so the caller must not use it again.
+pub unsafe def _im_take_buf(p: Pointer[char], n: int) -> str:
     mut out = _tr_c_malloc(n + 1)
     _tr_c_memcpy(out, p, n)
-    unsafe: out.offset(n).write('\0')
+    out.offset(n).write('\0')
     trc_img_buf_free(p)
     return _tr_str_wrap_len(out, n)

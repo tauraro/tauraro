@@ -51,6 +51,8 @@ bootstrap/*.zip
 !tests/fuzz/gen.py
 !scripts/gen_unicode_tables.py
 !tests/freestanding/platform.c
+!tests/concurrency/rt/*.c
+!tests/concurrency/*.shim.c
 # The native backend's runtime shim + leak probe are hand-written source (extern entry
 # points / a destructor), not generated C — must be tracked despite the broad *.c rule.
 !runtime/native_abi.c

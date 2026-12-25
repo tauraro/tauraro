@@ -1,0 +1,46 @@
+# Generic class dunders (__add__, __eq__, __getitem__) dispatch to the substituted instance;
+# a lazy __iter__/__next__ class drives a for loop and a generic function without a list;
+# tuple indexes in range.
+class Num:
+    pub v: int
+extend Num:
+    pub def init(v: int) -> Num:
+        mut n = Num()
+        n.v = v
+        return n
+    def __add__(self, o: Num) -> Num:
+        return Num.init(self.v + o.v)
+
+class Counter:
+    cur: int
+    stop: int
+extend Counter:
+    pub def make(a: int, b: int) -> Counter:
+        mut c = Counter()
+        c.cur = a
+        c.stop = b
+        return c
+    def __iter__(self) -> Counter:
+        return self
+    def __next__(self) -> Option[int]:
+        if self.cur < self.stop:
+            mut v = self.cur
+            self.cur = self.cur + 1
+            return Option.Some(v)
+        return Option.None
+
+def sum2[T](a: T, b: T) -> T:
+    return a + b
+
+def main():
+    r = sum2(Num.init(2), Num.init(3))
+    print(r.v)
+    print(sum2(4, 5))
+    mut total = 0
+    for x in Counter.make(0, 5):
+        total = total + x
+    print(total)
+    t = (7, 8, 9)
+    print(t[2])
+    k = 1
+    print(t[k])

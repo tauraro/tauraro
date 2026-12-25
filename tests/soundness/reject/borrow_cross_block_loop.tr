@@ -1,0 +1,11 @@
+# EXPECT: [B-1]
+# A shared borrow made before a loop is used in each iteration while the body mut-borrows the place.
+def main():
+    mut xs: List[int] = [1, 2, 3]
+    mut i = 0
+    a: ref List[int] = xs
+    while i < 3:
+        mut b: mut ref List[int] = xs
+        b.append(i)
+        i = i + 1
+        print(a.len())

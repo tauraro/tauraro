@@ -1,0 +1,11 @@
+# EXPECT: [B-1]
+# Roadmap 2.1: `r = head(xs)` (no annotation) still borrows xs, because head's
+# return type `-> ref str from xs` says so; clearing xs while r is live is rejected.
+def head(xs: ref List[str]) -> ref str from xs:
+    return xs[0]
+def main():
+    mut xs: List[str] = ["a" + "b", "c" + "d"]
+    r = head(xs)
+    xs.clear()
+    mut t = r + "!"
+    print(t)

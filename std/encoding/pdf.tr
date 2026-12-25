@@ -257,15 +257,24 @@ pub def pdf_deflate(data: str) -> str:
     mut n = data.len()
     mut cap = trc_pdf_deflate_bound(n)
     mut buf = _tr_c_malloc(cap + 1)
-    mut m = trc_pdf_deflate(data as Pointer[char], n, buf)
+    mut m: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        m = trc_pdf_deflate(data as Pointer[char], n, buf)
     if m < 0:
-        _tr_c_free(buf)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_free(buf)
         return ""
     unsafe: buf.offset(m).write('\0')
-    return _tr_str_wrap_len(buf, m)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(buf, m)
 
 def _ws_width(font: int, bytes: str) -> int:
-    return trc_pdf_text_width(font, bytes as Pointer[char], bytes.len())
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return trc_pdf_text_width(font, bytes as Pointer[char], bytes.len())
 
 # Width of `text` in points in one of the standard fonts.
 pub def pdf_text_width(font: int, size: float, text: str) -> float:
@@ -299,7 +308,7 @@ def _split_lines(s: str) -> List[str]:
 # Break UTF-8 text into lines no wider than `width` points (WinAnsi-encoded
 # lines are returned). Explicit newlines start new lines; a word wider than
 # the box is broken between characters.
-def _wrap_encoded(font: int, size: float, text: str, width: float, para_end: List[int]) -> List[str]:
+def _wrap_encoded(font: int, size: float, text: str, width: float, para_end: mut ref List[int]) -> List[str]:
     mut out: List[str] = []
     mut limit = (width * 1000.0 / size) as int
     mut paras = _split_lines(pdf_winansi(text))
@@ -828,7 +837,7 @@ extend PdfDocument:
     def _add_font(self, f: Font) -> int:
         mut t = PdfTtfFont()
         t.font = f
-        t.subset = FontSubset.init(f)
+        t.subset = FontSubset.init(t.font)
         t.uni = [""]
         self._fs.fonts.append(t)
         return PDF_TTF_BASE + len(self._fs.fonts) - 1
@@ -856,7 +865,7 @@ extend PdfDocument:
         p._fs = self._fs
         p._ttf_used = []
         self.pages.append(p)
-        return p
+        return self.pages[len(self.pages) - 1]
 
     pub def add_page_a4(self) -> PdfPage: return self.add_page(595.28, 841.89)
     pub def add_page_letter(self) -> PdfPage: return self.add_page(612.0, 792.0)
@@ -882,24 +891,37 @@ extend PdfDocument:
         mut rgb = _tr_c_malloc(3 * npix + 1)
         mut alpha = _tr_c_malloc(npix + 1)
         mut src: Pointer[char] = img.pixels.data
-        mut translucent = trc_pdf_split_rgba(src, npix, rgb, alpha)
+        mut translucent: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            translucent = trc_pdf_split_rgba(src, npix, rgb, alpha)
         unsafe: rgb.offset(3 * npix).write('\0')
-        mut rgb_s = _tr_str_wrap_len(rgb, 3 * npix)
+        mut rgb_s: str = ""
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            rgb_s = _tr_str_wrap_len(rgb, 3 * npix)
         mut data = pdf_deflate(rgb_s)
         mut mask = ""
         if translucent != 0:
             unsafe: alpha.offset(npix).write('\0')
-            mut a_s = _tr_str_wrap_len(alpha, npix)
+            mut a_s: str = ""
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                a_s = _tr_str_wrap_len(alpha, npix)
             mask = pdf_deflate(a_s)
         else:
-            _tr_c_free(alpha)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                _tr_c_free(alpha)
         return self._add_raw_image(img.width, img.height, data, "/FlateDecode", "/DeviceRGB", "", mask)
 
     # Embed a JPEG file's bytes unchanged (DCTDecode).
     pub def add_jpeg(self, data: str) throws str -> PdfImage:
         mut info: List[int] = [0, 0, 0, 0]
         mut ip = info as Pointer[int]
-        if trc_pdf_jpeg_info(data as Pointer[char], data.len(), ip) != 0: raise("pdf: not a JPEG file")
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_pdf_jpeg_info(data as Pointer[char], data.len(), ip) != 0: raise("pdf: not a JPEG file")
         mut cs = "/DeviceRGB"
         mut extra = ""
         if info[2] == 1: cs = "/DeviceGray"
@@ -915,7 +937,7 @@ extend PdfDocument:
         self._bm_page.append(page_index)
         self._bm_y.append(y)
 
-    def _stream(self, out: StringBuilder, dict_extra: str, data: str, may_compress: bool):
+    def _stream(self, out: mut ref StringBuilder, dict_extra: str, data: str, may_compress: bool):
         mut body = data
         mut filt = ""
         if may_compress and self.compress and data.len() > 0:
@@ -929,7 +951,7 @@ extend PdfDocument:
         out.append("\nendstream")
 
     # The five objects of embedded font `i`, numbered from `first`.
-    def _write_ttf(self, out: StringBuilder, offsets: List[int], i: int, first: int):
+    def _write_ttf(self, out: mut ref StringBuilder, offsets: mut ref List[int], i: int, first: int):
         mut tf = self._fs.fonts[i]
         mut f = tf.font
         mut upem = f.units_per_em as float

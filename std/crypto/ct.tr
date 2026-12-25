@@ -19,13 +19,17 @@ extend ConstantTime:
     pub def eq(a: str, b: str) -> bool:
         mut ap = a as Pointer[char]
         mut bp = b as Pointer[char]
-        return trc_ct_eq(ap, a.len(), bp, b.len()) == 1
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return trc_ct_eq(ap, a.len(), bp, b.len()) == 1
 
     # Compare exactly n bytes of a and b (both must hold at least n bytes).
     pub def eq_n(a: str, b: str, n: int) -> bool:
         mut ap = a as Pointer[char]
         mut bp = b as Pointer[char]
-        return trc_ct_eq(ap, n, bp, n) == 1
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return trc_ct_eq(ap, n, bp, n) == 1
 
     # Branch-free select: a when cond is true, otherwise b.
     pub def select(cond: bool, a: int, b: int) -> int:

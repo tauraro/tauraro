@@ -1,0 +1,12 @@
+# EXPECT: [N-3]
+# An `unsafe:` body is a block: a name declared in it ends with it. Using it afterwards used
+# to compile (and, when the name matched a function, to the wrong C). Declare it before the
+# block and assign it inside.
+def fd() -> int:
+    return 7
+def main():
+    mut s = "hello"
+    mut p = s as Pointer[char]
+    unsafe:
+        mut fd = p.offset(1).read() as int
+    print(fd + 1)

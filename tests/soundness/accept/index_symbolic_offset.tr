@@ -1,0 +1,10 @@
+# EXPECT: pass
+# Roadmap 2.3 (G-23): a stable index and the same index plus a constant are distinct places.
+def swap_next(xs: mut ref List[str], i: int):
+    r: ref str = xs[i]
+    xs[i + 1] = "z"
+    print(r)
+
+def main():
+    mut xs: List[str] = ["a", "b", "c"]
+    swap_next(xs, 0)

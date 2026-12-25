@@ -3,7 +3,7 @@
 #   c++ -c box_shim.cpp -o box_shim.o
 #   tauraroc yourapp.tr --link box_shim.o -lstdc++ -o app
 
-class Box_int_:
+pub class Box_int_:
     pass
 
 extern "C":

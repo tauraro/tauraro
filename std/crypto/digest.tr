@@ -29,7 +29,9 @@ extend Digest:
         if sz < 0: raise(f"Digest: unknown algorithm id {alg}")
         mut p = _cn_alloc(sz)
         mut dp = data as Pointer[char]
-        trc_digest(alg, dp, data.len(), p)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_digest(alg, dp, data.len(), p)
         return _cn_take(p, sz)
 
     # Digest size in bytes for an ALG_* id (-1 if unknown).
@@ -39,25 +41,33 @@ extend Digest:
     pub def sha1(data: str) -> str:
         mut p = _cn_alloc(20)
         mut dp = data as Pointer[char]
-        trc_digest(ALG_SHA1, dp, data.len(), p)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_digest(ALG_SHA1, dp, data.len(), p)
         return _cn_take(p, 20)
 
     pub def sha256(data: str) -> str:
         mut p = _cn_alloc(32)
         mut dp = data as Pointer[char]
-        trc_digest(ALG_SHA256, dp, data.len(), p)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_digest(ALG_SHA256, dp, data.len(), p)
         return _cn_take(p, 32)
 
     pub def sha384(data: str) -> str:
         mut p = _cn_alloc(48)
         mut dp = data as Pointer[char]
-        trc_digest(ALG_SHA384, dp, data.len(), p)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_digest(ALG_SHA384, dp, data.len(), p)
         return _cn_take(p, 48)
 
     pub def sha512(data: str) -> str:
         mut p = _cn_alloc(64)
         mut dp = data as Pointer[char]
-        trc_digest(ALG_SHA512, dp, data.len(), p)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_digest(ALG_SHA512, dp, data.len(), p)
         return _cn_take(p, 64)
 
     pub def sha1_hex(data: str) -> str:
@@ -89,21 +99,27 @@ extend Hasher:
         mut h = Hasher()
         h.alg = alg
         h._st = _cn_alloc(trc_digest_state_size())
-        trc_digest_begin(h._st, alg)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_digest_begin(h._st, alg)
         h._live = true
         return h
 
     pub def update(self, data: str):
         if not self._live: return
         mut dp = data as Pointer[char]
-        trc_digest_update(self._st, dp, data.len())
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_digest_update(self._st, dp, data.len())
 
     # The raw digest; afterwards the hasher is spent.
     pub def finish(self) -> str:
         mut sz = _cn_md_size(self.alg)
         mut p = _cn_alloc(sz)
         if self._live:
-            trc_digest_finish(self._st, p)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_digest_finish(self._st, p)
             _cn_free(self._st)
             self._live = false
         return _cn_take(p, sz)

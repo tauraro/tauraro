@@ -51,7 +51,9 @@ extend Coro:
     # `as Pointer[char]` inside `unsafe:`). Used to handle each accepted
     # connection on its own green thread.
     pub def spawn(fn: Pointer[char], arg: Pointer[char]):
-        _tr_co_spawn_h(fn, arg)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_co_spawn_h(fn, arg)
 
     # Park the current task until `fd` is readable, yielding the worker.
     pub def await_readable(fd: int) -> int:

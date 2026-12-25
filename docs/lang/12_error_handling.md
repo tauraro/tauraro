@@ -243,10 +243,11 @@ parse_int(s)    # ERROR [T-4]: unhandled Result — assign, use ?, or discard wi
 def not_throws(s: str) -> int:
     mut n = parse_int(s)?    # ERROR: ? can only appear in a throws function
 
-# WRONG: Mismatched error types with ?
+# WRONG: Mismatched error types with ? (and no conversion hook)
 def f() throws str -> int: ...
-def g() throws int -> float:
-    mut n = f()?    # ERROR: f() throws str but g() throws int — incompatible
+def g() throws AppErr -> float:
+    mut n = f()?    # ERROR [F-6]: f() throws str but g() throws AppErr
+                    # FIX: give AppErr a `from_error(e: str) -> AppErr` hook (below)
 
 # WRONG: Calling unwrap() without checking is_ok() first
 mut r = parse_int("bad")
@@ -266,7 +267,7 @@ _ = parse_int(s)          # explicitly discard (suppresses the warning)
 - Use `throws str` for simple error messages; use a custom class for structured errors with extra fields.
 - Always annotate every function that can fail with `throws` — this makes failure visible in the call graph.
 - Use `?` to propagate errors up the chain rather than writing `if r.is_err(): raise(r.unwrap_or(...))` manually.
-- Match error types across `throws` boundaries — mismatched types require an explicit conversion.
+- Match error types across `throws` boundaries, or give the outer error type a `from_error` hook so `?` converts (see "Layered errors" below).
 - Never call `unwrap()` without a preceding `is_ok()` / `is_some()` check unless you have a strict invariant that the value is present.
 
 ---
@@ -316,6 +317,83 @@ def f() throws str -> int:
 - Use `throws str` during prototyping; switch to a class when callers need to branch on error fields.
 - Keep error classes small — message, code, context. Avoid embedding large objects.
 - Implement a `describe()` method on every error class for consistent printing.
+
+---
+
+## Layered Errors: `from_error` Conversion for `?`
+
+A library layer often has its own error type and wraps the errors of the layers below it.
+`?` converts between them through a **structural hook** on the target type, Tauraro's
+counterpart to Rust's `From`: a static method that takes the source error and returns the
+target error. `?` first looks for `from_error(e: E1) -> E2`; otherwise it uses the single
+`from_<name>(e: E1) -> E2` method that takes `E1`, so one type can convert from several sources.
+
+```python
+class AppErr:
+    pub msg: str
+
+extend AppErr:
+    pub def from_error(e: IoErr) -> AppErr:     # IoErr -> AppErr
+        mut a = AppErr()
+        a.msg = "io: " + e.path
+        return a
+    pub def from_text(e: str) -> AppErr:        # str -> AppErr
+        mut a = AppErr()
+        a.msg = e
+        return a
+
+def run(p: str, s: str) throws AppErr -> int:
+    mut a = open_file(p)?    # throws IoErr: converted with AppErr.from_error
+    mut b = parse(s)?        # throws str:   converted with AppErr.from_text
+    return a + b
+```
+
+The conversion runs only on the error path, so the happy path stays one branch. No hook, or
+two hooks for the same source type, is `[F-6]`. The same rule applies in a function that
+returns `Result[T, E]` instead of declaring `throws E`.
+
+---
+
+## Failure in Signatures: `--strict`, `panic` and `@must_use`
+
+In default mode `raise` behaves like a Python exception: any function may raise, and the
+nearest `try:`/`except` up the call stack catches it. That keeps scripts short, but a
+signature without `throws` does not promise that the function cannot fail.
+
+Under `--strict` failure is visible in the signature, as in Rust:
+
+- A `raise` that can leave a function requires `throws E` (`[F-7]`). Inside a `throws`
+  function `raise(e)` returns `Err(e)`; a `raise` caught by a `try:`/`except` in the same
+  function is also accepted.
+- `panic(msg)` is the unrecoverable error: it prints `panic: msg` and aborts. It is never
+  caught by `except` (inside a spawned thread it ends that thread, like an index-out-of-range
+  panic). Use it for broken invariants, Rust's `panic!`.
+
+```python
+def pop(self) -> T:
+    if self.size == 0: panic("pop from empty stack")   # a bug in the caller: abort
+    ...
+
+def parse_port(s: str) throws str -> int:              # bad input: the caller decides
+    if len(s) == 0: raise("empty port")
+    ...
+```
+
+**`@must_use`** marks values that must not be dropped on the spot. On a class it covers every
+value of it (lock guards, transactions, builders); on a `def` or method it covers that call's
+result. Discarding one is a warning (`[F-8]`) in default mode and an error under `--strict`.
+Under `--strict` a dropped `Result` from a method call is `[F-8]` too (in default mode it is the
+`unused_result` lint of `tauraroc lint`). `_ = call()` discards on purpose.
+
+```python
+@must_use
+class Txn:
+    pub id: int
+
+db.begin()          # warning [F-8]: the transaction is dropped at once
+t = db.begin()      # OK
+_ = db.begin()      # OK: explicit discard
+```
 
 ---
 

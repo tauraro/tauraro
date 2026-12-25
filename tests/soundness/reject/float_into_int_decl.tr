@@ -1,0 +1,6 @@
+# EXPECT: [E-5]
+# Rule T-1: a float is never truncated to an int implicitly (this used to print 2).
+def main():
+    b: float = 2.5
+    c: int = b
+    print(c)

@@ -42,7 +42,9 @@ extend Aead:
         mut np = nonce as Pointer[char]
         mut ap = aad as Pointer[char]
         mut pp = plaintext as Pointer[char]
-        trc_aead_seal(alg, kp, np, ap, aad.len(), pp, n, out)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_aead_seal(alg, kp, np, ap, aad.len(), pp, n, out)
         return _cn_take(out, n + 16)
 
     # Verify and decrypt ciphertext || tag. Raises on any modification.
@@ -55,9 +57,11 @@ extend Aead:
         mut np = nonce as Pointer[char]
         mut ap = aad as Pointer[char]
         mut cp = sealed as Pointer[char]
-        if trc_aead_open(alg, kp, np, ap, aad.len(), cp, n, out) < 0:
-            _cn_free(out)
-            raise("Aead: authentication failed")
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_aead_open(alg, kp, np, ap, aad.len(), cp, n, out) < 0:
+                _cn_free(out)
+                raise("Aead: authentication failed")
         return _cn_take(out, n - 16)
 
     pub def key_size(alg: int) -> int:

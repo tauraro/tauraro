@@ -1,0 +1,6 @@
+# EXPECT: [V-1]
+from privmods.bank import open_fn
+def main():
+    mut l = Ledger()
+    l.n = open_fn()
+    print(l.n)

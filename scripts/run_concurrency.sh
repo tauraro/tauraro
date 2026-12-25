@@ -37,13 +37,34 @@ for src in tests/concurrency/*.tr; do
     name="$(basename "$src" .tr)"
     rm -rf build
     "$TAURAROC" "$src" --emit c >/dev/null 2>&1 || { echo "FAIL  $name (emit)"; fail=1; continue; }
-    "$CC" -O1 $SAN -I build/include -o "build/$name.exe" $(find build -name '*.c') $LIBS >/dev/null 2>&1 \
+    # a test may bring a C "library" next to it (<name>.shim.c), e.g. one that calls back into
+    # Tauraro from a thread the runtime did not start
+    shim=""; [ -f "tests/concurrency/$name.shim.c" ] && shim="tests/concurrency/$name.shim.c"
+    "$CC" -O1 $SAN -I build/include -o "build/$name.exe" $(find build -name '*.c') $shim $LIBS >/dev/null 2>&1 \
         || { echo "FAIL  $name (compile)"; fail=1; continue; }
     out="$($TMO "build/$name.exe" 2>&1)"; rc=$?
     if [ $rc -eq 0 ] && echo "$out" | grep -q "OK"; then echo "PASS  $name  |  $out"
     else echo "FAIL  $name (rc=$rc): $out"; fail=1; fi
 done
 rm -rf build
+# Runtime-level stress harnesses (tests/concurrency/rt/*.c): plain C programs that include the
+# runtime header directly and hammer one primitive from several threads in a tight loop
+# (e.g. the Shared/Weak last-strong-vs-last-weak drop race). Same sanitizer flags; TSan runs a
+# shorter loop (argv[1]) because it serialises the threads and is ~50x slower.
+RT_TMP="$(mktemp -d)"
+for src in tests/concurrency/rt/*.c; do
+    [ -f "$src" ] || continue
+    name="rt/$(basename "$src" .c)"
+    exe="$RT_TMP/$(basename "$src" .c).exe"
+    "$CC" -O1 $SAN -w -I runtime -o "$exe" "$src" $LIBS >/dev/null 2>&1 \
+        || { echo "FAIL  $name (compile)"; fail=1; continue; }
+    arg=""; [ "${TSAN:-0}" = "1" ] && arg="${RT_TSAN_ITERS:-3000}"
+    RT_TMO=""; [ -n "$TMO" ] && RT_TMO="timeout -k 5 300"
+    out="$($RT_TMO "$exe" $arg 2>&1)"; rc=$?
+    if [ $rc -eq 0 ] && echo "$out" | grep -q "^OK"; then echo "PASS  $name  |  $(echo "$out" | grep '^OK')"
+    else echo "FAIL  $name (rc=$rc): $(echo "$out" | head -c 600)"; fail=1; fi
+done
+rm -rf "$RT_TMP"
 echo "==============================="
 if [ "$fail" -eq 0 ]; then echo "Concurrency corpus: all clean."; else echo "Concurrency corpus: FAILURES."; fi
 exit $fail

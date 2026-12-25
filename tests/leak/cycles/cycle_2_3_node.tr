@@ -1,0 +1,59 @@
+# OC-MIR Stage 6: 2-node and 3-node reference cycles with owned str/List fields,
+# mid-program threshold collection (>256 roots), and live-cycle preservation.
+
+class Node:
+    pub name: str
+    pub nums: List[int]
+    pub next: Option[Node]
+
+def make_pair(idx: int):
+    mut a = Node()
+    a.name = "pair_a_" + idx.to_str()
+    a.nums = [idx, idx + 1, idx + 2]
+    mut b = Node()
+    b.name = "pair_b_" + idx.to_str()
+    b.nums = [idx * 2, idx * 3]
+    a.next = Some(b)
+    b.next = Some(a)
+
+def make_triple(idx: int):
+    mut x = Node()
+    x.name = "tri_x_" + idx.to_str()
+    x.nums = [1, 2]
+    mut y = Node()
+    y.name = "tri_y_" + idx.to_str()
+    y.nums = [3, 4]
+    mut z = Node()
+    z.name = "tri_z_" + idx.to_str()
+    z.nums = [5, 6]
+    x.next = Some(y)
+    y.next = Some(z)
+    z.next = Some(x)
+
+def main():
+    # Live cycle that must survive mid-program collections
+    mut live_a = Node()
+    live_a.name = "live_a"
+    live_a.nums = [10, 20]
+    mut live_b = Node()
+    live_b.name = "live_b"
+    live_b.nums = [30, 40]
+    live_a.next = Some(live_b)
+    live_b.next = Some(live_a)
+
+    # Trigger mid-program threshold collection (> 256 roots)
+    mut i = 0
+    while i < 200:
+        make_pair(i)
+        i = i + 1
+    mut j = 0
+    while j < 50:
+        make_triple(j)
+        j = j + 1
+
+    # Verify live cycle is still completely intact
+    assert live_a.name == "live_a"
+    assert live_b.name == "live_b"
+    assert live_a.nums[0] == 10
+    assert live_b.nums[1] == 40
+    print("cycle_2_3_node: PASS")

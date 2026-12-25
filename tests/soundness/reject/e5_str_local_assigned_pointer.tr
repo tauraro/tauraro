@@ -1,0 +1,7 @@
+# EXPECT: [E-5]
+# Nightly-fuzz-found: a str local assigned a raw pointer (was a late C-1 error).
+def main():
+    mut p = "s"
+    unsafe:
+        p = alloc[int](8)
+        dealloc(p)

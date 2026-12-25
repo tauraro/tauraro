@@ -1,0 +1,9 @@
+# EXPECT: [E-5]
+# `==` on a @value_type without __eq__ used to reach the C compiler as a struct comparison.
+@value_type
+class P:
+    pub x: int
+
+def main():
+    a = P()
+    print(a == P())

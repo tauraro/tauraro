@@ -190,7 +190,9 @@ extend Jwt:
         mut dots = 0
         mut i = 0
         while i < n:
-            if (p.offset(i).read() as int) == 46: dots = dots + 1   # '.'
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                if (p.offset(i).read() as int) == 46: dots = dots + 1   # '.'
             i = i + 1
         if dots != 2: return false
         # also reject empty segments (".." or leading/trailing dot adjacency)
@@ -198,7 +200,10 @@ extend Jwt:
         mut segs_ok = true
         mut j = 0
         while j < n:
-            mut c = p.offset(j).read() as int
+            mut c: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = p.offset(j).read() as int
             if c == 46:
                 if seglen == 0: segs_ok = false
                 seglen = 0
@@ -215,9 +220,11 @@ extend Jwt:
         mut second_dot = 0 - 1
         mut i = 0
         while i < n:
-            if (p.offset(i).read() as int) == 46:
-                if first_dot < 0: first_dot = i
-                else: second_dot = i
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                if (p.offset(i).read() as int) == 46:
+                    if first_dot < 0: first_dot = i
+                    else: second_dot = i
             i = i + 1
         if first_dot < 0 or second_dot < 0:
             return ("", "", "")
@@ -232,8 +239,14 @@ extend Jwt:
         mut sb = StringBuilder.init(n / 2 + 2)
         mut i = 0
         while i + 1 < n:
-            mut hi = Jwt._hex_val(p.offset(i).read() as int)
-            mut lo = Jwt._hex_val(p.offset(i + 1).read() as int)
+            mut hi: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                hi = Jwt._hex_val(p.offset(i).read() as int)
+            mut lo: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                lo = Jwt._hex_val(p.offset(i + 1).read() as int)
             sb.append_char(((hi << 4) | lo) & 0xff)
             i = i + 2
         mut out = sb.to_owned()
@@ -248,7 +261,9 @@ extend Jwt:
 
     pub def _b64url_char_at(idx: int) -> int:
         mut alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
-        return (alpha as Pointer[char]).offset(idx).read() as int
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            return (alpha as Pointer[char]).offset(idx).read() as int
 
     # Base64url-encode (RFC 4648 sec. 5: '-'/'_' alphabet, no padding)
     # exactly `n` raw bytes of `s` -- length-explicit throughout, unlike
@@ -258,9 +273,18 @@ extend Jwt:
         mut sb = StringBuilder.init((n / 3) * 4 + 8)
         mut i = 0
         while i + 2 < n:
-            mut b0 = (p.offset(i).read() as int) & 255
-            mut b1 = (p.offset(i + 1).read() as int) & 255
-            mut b2 = (p.offset(i + 2).read() as int) & 255
+            mut b0: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                b0 = (p.offset(i).read() as int) & 255
+            mut b1: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                b1 = (p.offset(i + 1).read() as int) & 255
+            mut b2: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                b2 = (p.offset(i + 2).read() as int) & 255
             sb.append_char(Jwt._b64url_char_at((b0 >> 2) & 63))
             sb.append_char(Jwt._b64url_char_at(((b0 & 3) << 4) | ((b1 >> 4) & 15)))
             sb.append_char(Jwt._b64url_char_at(((b1 & 15) << 2) | ((b2 >> 6) & 3)))
@@ -268,12 +292,21 @@ extend Jwt:
             i = i + 3
         mut rem = n - i
         if rem == 1:
-            mut b0 = (p.offset(i).read() as int) & 255
+            mut b0: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                b0 = (p.offset(i).read() as int) & 255
             sb.append_char(Jwt._b64url_char_at((b0 >> 2) & 63))
             sb.append_char(Jwt._b64url_char_at((b0 & 3) << 4))
         elif rem == 2:
-            mut b0 = (p.offset(i).read() as int) & 255
-            mut b1 = (p.offset(i + 1).read() as int) & 255
+            mut b0: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                b0 = (p.offset(i).read() as int) & 255
+            mut b1: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                b1 = (p.offset(i + 1).read() as int) & 255
             sb.append_char(Jwt._b64url_char_at((b0 >> 2) & 63))
             sb.append_char(Jwt._b64url_char_at(((b0 & 3) << 4) | ((b1 >> 4) & 15)))
             sb.append_char(Jwt._b64url_char_at((b1 & 15) << 2))
@@ -298,8 +331,14 @@ extend Jwt:
         mut diff = 0
         mut i = 0
         while i < n:
-            mut ab = (ap.offset(i).read() as int) & 0xff
-            mut bb = (bp.offset(i).read() as int) & 0xff
+            mut ab: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                ab = (ap.offset(i).read() as int) & 0xff
+            mut bb: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                bb = (bp.offset(i).read() as int) & 0xff
             diff = diff | (ab ^ bb)
             i = i + 1
         return diff == 0

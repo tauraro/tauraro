@@ -1,0 +1,8 @@
+# EXPECT: [G-1]
+# A bounded generic body may only call what its bounds declare (definition-site check).
+interface Show:
+    def show(self) -> str
+def pr[T: Show](v: T) -> int:
+    return v.frob()
+def main():
+    print(1)

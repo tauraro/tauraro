@@ -1,0 +1,8 @@
+# EXPECT: [E-6]
+# Atomic[Pointer] has no atomic pointer arithmetic.
+def main():
+    unsafe:
+        mut buf = alloc[int](2)
+        mut a: Atomic[Pointer[int]] = Atomic.new(buf)
+        a.add(1)
+        dealloc(buf)

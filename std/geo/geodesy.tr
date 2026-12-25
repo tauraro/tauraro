@@ -258,7 +258,9 @@ extend Ellipsoid:
 
     pub def inverse(self, lat1: float, lon1: float, lat2: float, lon2: float) -> GeoInverse:
         mut out = geo_zeros(8)
-        trc_geo_inverse(self.a, self.f, lat1, lon1, lat2, lon2, out as Pointer[float])
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_geo_inverse(self.a, self.f, lat1, lon1, lat2, lon2, out as Pointer[float])
         mut r = GeoInverse()
         r.distance = out[0]
         r.azi1 = out[1]
@@ -274,7 +276,9 @@ extend Ellipsoid:
 
     pub def direct(self, lat1: float, lon1: float, azi1: float, dist: float) -> GeoDirect:
         mut out = geo_zeros(8)
-        trc_geo_direct(self.a, self.f, lat1, lon1, azi1, dist, out as Pointer[float])
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_geo_direct(self.a, self.f, lat1, lon1, azi1, dist, out as Pointer[float])
         mut r = GeoDirect()
         r.lat = out[0]
         r.lon = out[1]
@@ -294,7 +298,9 @@ extend Ellipsoid:
         if m < 1: m = 1
         mut la = geo_zeros(m + 1)
         mut lo = geo_zeros(m + 1)
-        trc_geo_line_points(self.a, self.f, lat1, lon1, lat2, lon2, m, la as Pointer[float], lo as Pointer[float])
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_geo_line_points(self.a, self.f, lat1, lon1, lat2, lon2, m, la as Pointer[float], lo as Pointer[float])
         mut out: List[LatLon] = []
         mut i = 0
         while i <= m:
@@ -309,7 +315,9 @@ extend Ellipsoid:
         mut n = lats.len()
         if lons.len() < n: n = lons.len()
         if n < 3: return 0.0
-        trc_geo_polygon_area(self.a, self.f, lats as Pointer[float], lons as Pointer[float], n, out as Pointer[float])
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_geo_polygon_area(self.a, self.f, lats as Pointer[float], lons as Pointer[float], n, out as Pointer[float])
         return out[0]
 
     pub def polygon_area(self, lats: List[float], lons: List[float]) -> float:
@@ -320,7 +328,9 @@ extend Ellipsoid:
         mut n = lats.len()
         if lons.len() < n: n = lons.len()
         if n < 2: return 0.0
-        trc_geo_polygon_area(self.a, self.f, lats as Pointer[float], lons as Pointer[float], n, out as Pointer[float])
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_geo_polygon_area(self.a, self.f, lats as Pointer[float], lons as Pointer[float], n, out as Pointer[float])
         return out[1]
 
     # Length of the open geodesic path through the points.
@@ -328,7 +338,9 @@ extend Ellipsoid:
         mut n = lats.len()
         if lons.len() < n: n = lons.len()
         if n < 2: return 0.0
-        return trc_geo_polyline_length(self.a, self.f, lats as Pointer[float], lons as Pointer[float], n)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return trc_geo_polyline_length(self.a, self.f, lats as Pointer[float], lons as Pointer[float], n)
 
     # ── Vincenty (1975) ─────────────────────────────────────────────────────
 

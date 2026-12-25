@@ -91,7 +91,9 @@ extend Watcher:
     pub def watch(self, path: str, recursive: bool, debounce_ms: int) -> bool:
         mut rec = 0
         if recursive: rec = 1
-        return _tr_watch_add_h(self.handle, path, rec, debounce_ms) == 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_watch_add_h(self.handle, path, rec, debounce_ms) == 0
 
     # Convenience overload-equivalent: watch with no debouncing.
     pub def watch_simple(self, path: str, recursive: bool) -> bool:
@@ -99,7 +101,9 @@ extend Watcher:
 
     # Stop watching a previously-registered path.
     pub def unwatch(self, path: str) -> bool:
-        return _tr_watch_remove_h(self.handle, path) == 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_watch_remove_h(self.handle, path) == 0
 
     # Block up to timeout_ms milliseconds for filesystem change events.
     # Pass timeout_ms = -1 to block indefinitely (until at least one event).
@@ -110,7 +114,10 @@ extend Watcher:
         mut max_evs   = 64
         mut paths_buf = _tr_c_malloc(path_slot * max_evs)
         mut kinds_buf = _tr_c_malloc(4 * max_evs)
-        mut n = _tr_watch_poll_raw(self.handle, timeout_ms, paths_buf, kinds_buf, max_evs)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = _tr_watch_poll_raw(self.handle, timeout_ms, paths_buf, kinds_buf, max_evs)
         mut result = Vec[FileEvent].init(n)
         mut i = 0
         while i < n:
@@ -130,10 +137,16 @@ extend Watcher:
                 ev.kind = kind_ptr.read() as int
             result.push(ev)
             i = i + 1
-        _tr_free(paths_buf)
-        _tr_free(kinds_buf)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_free(paths_buf)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_free(kinds_buf)
         return result
 
     pub def destroy(self):
-        _tr_watch_destroy_h(self.handle)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_watch_destroy_h(self.handle)
         self.handle = 0 as Pointer[char]

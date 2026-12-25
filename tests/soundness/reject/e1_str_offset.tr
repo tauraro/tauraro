@@ -1,0 +1,6 @@
+# EXPECT: [E-1]
+# Nightly-fuzz-found: a raw-pointer method called on a str (was a late C-1 error).
+def main():
+    mut p = "s"
+    unsafe:
+        print(p.offset(0).read() as int)

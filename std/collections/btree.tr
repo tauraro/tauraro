@@ -44,13 +44,18 @@ extend BTreeMap[K, V]:
         m.count = 0
         return m
 
-    # ── Internal: node helpers ──────────────────────────────────────────────
+    # ── Internal: node helpers (unsafe core) ────────────────────────────────
+    # Tree invariant: `root` and every non-null `left`/`right` of a live node point to a
+    # live node allocated by _insert_node (a node is freed only after it is unlinked).
+    # The `unsafe def` helpers below take node pointers that the caller vouches are null
+    # or such a live node (SAFETY contract of each one); the public methods call them on
+    # `self.root`, which the invariant covers.
 
-    pub def _height(self, n: Pointer[BTreeNode[K, V]]) -> int:
+    pub unsafe def _height(self, n: Pointer[BTreeNode[K, V]]) -> int:
         if n as int == 0: return 0
         return n.read().height
 
-    pub def _fix_height(self, n: Pointer[BTreeNode[K, V]]):
+    pub unsafe def _fix_height(self, n: Pointer[BTreeNode[K, V]]):
         mut node = n.read()
         mut lh = self._height(node.left)
         mut rh = self._height(node.right)
@@ -59,13 +64,13 @@ extend BTreeMap[K, V]:
         node.height = mx + 1
         unsafe: n.write(node)
 
-    pub def _balance_factor(self, n: Pointer[BTreeNode[K, V]]) -> int:
+    pub unsafe def _balance_factor(self, n: Pointer[BTreeNode[K, V]]) -> int:
         if n as int == 0: return 0
         mut node = n.read()
         return self._height(node.left) - self._height(node.right)
 
     # Right rotation around n; returns the new subtree root.
-    pub def _rotate_right(self, n: Pointer[BTreeNode[K, V]]) -> Pointer[BTreeNode[K, V]]:
+    pub unsafe def _rotate_right(self, n: Pointer[BTreeNode[K, V]]) -> Pointer[BTreeNode[K, V]]:
         mut node = n.read()
         mut l    = node.left
         mut lnode = l.read()
@@ -80,7 +85,7 @@ extend BTreeMap[K, V]:
         unsafe: return l
 
     # Left rotation around n; returns the new subtree root.
-    pub def _rotate_left(self, n: Pointer[BTreeNode[K, V]]) -> Pointer[BTreeNode[K, V]]:
+    pub unsafe def _rotate_left(self, n: Pointer[BTreeNode[K, V]]) -> Pointer[BTreeNode[K, V]]:
         mut node = n.read()
         mut r    = node.right
         mut rnode = r.read()
@@ -96,7 +101,7 @@ extend BTreeMap[K, V]:
 
     # Re-balance the subtree rooted at n (n's children are already balanced);
     # returns the (possibly new) subtree root.
-    pub def _rebalance(self, n: Pointer[BTreeNode[K, V]]) -> Pointer[BTreeNode[K, V]]:
+    pub unsafe def _rebalance(self, n: Pointer[BTreeNode[K, V]]) -> Pointer[BTreeNode[K, V]]:
         self._fix_height(n)
         mut bf = self._balance_factor(n)
         if bf > 1:
@@ -118,7 +123,7 @@ extend BTreeMap[K, V]:
 
     # ── insert ───────────────────────────────────────────────────────────────
 
-    pub def _insert_node(self, n: Pointer[BTreeNode[K, V]], key: K, val: V) -> Pointer[BTreeNode[K, V]]:
+    pub unsafe def _insert_node(self, n: Pointer[BTreeNode[K, V]], key: K, val: V) -> Pointer[BTreeNode[K, V]]:
         if n as int == 0:
             mut node = _tr_checked_alloc(sizeof(BTreeNode[K, V])) as Pointer[BTreeNode[K, V]]
             mut nn = BTreeNode[K, V]()
@@ -149,7 +154,9 @@ extend BTreeMap[K, V]:
 
     # Insert or update the value for key.
     pub def insert(self, key: K, val: V):
-        self.root = self._insert_node(self.root, key, val)
+        unsafe:
+            # SAFETY: self.root is null or a live node (tree invariant).
+            self.root = self._insert_node(self.root, key, val)
 
     # Alias for insert (matches the builtin Dict-style API).
     pub def set(self, key: K, val: V):
@@ -157,7 +164,7 @@ extend BTreeMap[K, V]:
 
     # ── get / has ────────────────────────────────────────────────────────────
 
-    pub def _find(self, n: Pointer[BTreeNode[K, V]], key: K) -> Pointer[BTreeNode[K, V]]:
+    pub unsafe def _find(self, n: Pointer[BTreeNode[K, V]], key: K) -> Pointer[BTreeNode[K, V]]:
         mut cur = n
         while cur as int != 0:
             mut node = cur.read()
@@ -170,26 +177,30 @@ extend BTreeMap[K, V]:
         return 0 as Pointer[BTreeNode[K, V]]
 
     pub def get(self, key: K) -> V:
-        mut found = self._find(self.root, key)
-        if found as int == 0:
-            mut dummy = BTreeNode[K, V]()
-            return dummy.val
-        return found.read().val
+        unsafe:
+            # SAFETY: self.root is null or a live node (tree invariant); _find returns null
+            # (handled) or one of those nodes.
+            mut found = self._find(self.root, key)
+            if found as int != 0: return found.read().val
+        mut dummy = BTreeNode[K, V]()
+        return dummy.val
 
     pub def has(self, key: K) -> bool:
-        return self._find(self.root, key) as int != 0
+        unsafe:
+            # SAFETY: self.root is null or a live node (tree invariant).
+            return self._find(self.root, key) as int != 0
 
     # ── remove ───────────────────────────────────────────────────────────────
 
     # Return the node holding the minimum key in the subtree rooted at n.
-    pub def _min_node(self, n: Pointer[BTreeNode[K, V]]) -> Pointer[BTreeNode[K, V]]:
+    pub unsafe def _min_node(self, n: Pointer[BTreeNode[K, V]]) -> Pointer[BTreeNode[K, V]]:
         mut cur = n
         while cur.read().left as int != 0:
             cur = cur.read().left
         # SAFETY: cur is a heap node reached by walking from the live tree root.
         unsafe: return cur
 
-    pub def _remove_node(self, n: Pointer[BTreeNode[K, V]], key: K) -> Pointer[BTreeNode[K, V]]:
+    pub unsafe def _remove_node(self, n: Pointer[BTreeNode[K, V]], key: K) -> Pointer[BTreeNode[K, V]]:
         if n as int == 0:
             # SAFETY: n is null here (the base case) — returning it is trivially sound.
             unsafe: return n
@@ -233,7 +244,9 @@ extend BTreeMap[K, V]:
 
     # Remove key if present. No-op if absent.
     pub def remove(self, key: K):
-        self.root = self._remove_node(self.root, key)
+        unsafe:
+            # SAFETY: self.root is null or a live node (tree invariant).
+            self.root = self._remove_node(self.root, key)
 
     # ── size ─────────────────────────────────────────────────────────────────
 
@@ -245,26 +258,39 @@ extend BTreeMap[K, V]:
 
     # ── min / max — O(log n), follows the tree shape rather than scanning ────
 
+    # The smallest key (the key type's default value when the map is empty).
     pub def min(self) -> K:
-        mut n = self._min_node(self.root)
-        return n.read().key
+        if self.root as int != 0:
+            unsafe:
+                # SAFETY: self.root is non-null here, hence a live node; _min_node only
+                # follows non-null `left` links.
+                return self._min_node(self.root).read().key
+        mut dummy = BTreeNode[K, V]()
+        return dummy.key
 
+    # The largest key (the key type's default value when the map is empty).
     pub def max(self) -> K:
-        mut cur = self.root
-        while cur.read().right as int != 0:
-            cur = cur.read().right
-        return cur.read().key
+        if self.root as int != 0:
+            unsafe:
+                # SAFETY: self.root is non-null here, hence a live node; the walk only
+                # follows non-null `right` links.
+                mut cur = self.root
+                while cur.read().right as int != 0:
+                    cur = cur.read().right
+                return cur.read().key
+        mut dummy = BTreeNode[K, V]()
+        return dummy.key
 
     # ── ordered iteration ───────────────────────────────────────────────────
 
-    pub def _inorder_keys(self, n: Pointer[BTreeNode[K, V]], out: Vec[K]):
+    pub unsafe def _inorder_keys(self, n: Pointer[BTreeNode[K, V]], out: mut ref Vec[K]):
         if n as int == 0: return
         mut node = n.read()
         self._inorder_keys(node.left, out)
         out.push(node.key)
         self._inorder_keys(node.right, out)
 
-    pub def _inorder_values(self, n: Pointer[BTreeNode[K, V]], out: Vec[V]):
+    pub unsafe def _inorder_values(self, n: Pointer[BTreeNode[K, V]], out: mut ref Vec[V]):
         if n as int == 0: return
         mut node = n.read()
         self._inorder_values(node.left, out)
@@ -274,20 +300,24 @@ extend BTreeMap[K, V]:
     # All keys in ascending sorted order.
     pub def keys(self) -> Vec[K]:
         mut out = Vec[K].init(self.count + 1)
-        self._inorder_keys(self.root, out)
+        unsafe:
+            # SAFETY: self.root is null or a live node (tree invariant).
+            self._inorder_keys(self.root, out)
         return out
 
     # All values, ordered to match keys() (i.e. sorted by key, not by value).
     pub def values(self) -> Vec[V]:
         mut out = Vec[V].init(self.count + 1)
-        self._inorder_values(self.root, out)
+        unsafe:
+            # SAFETY: self.root is null or a live node (tree invariant).
+            self._inorder_values(self.root, out)
         return out
 
     # ── range query ─────────────────────────────────────────────────────────
     # Keys k with lo <= k < hi, in ascending order. Empty Vec if lo >= hi or
     # no keys fall in range.
 
-    pub def _range_keys(self, n: Pointer[BTreeNode[K, V]], lo: K, hi: K, out: Vec[K]):
+    pub unsafe def _range_keys(self, n: Pointer[BTreeNode[K, V]], lo: K, hi: K, out: mut ref Vec[K]):
         if n as int == 0: return
         mut node = n.read()
         # Only descend left if there could be in-range keys there.
@@ -303,5 +333,7 @@ extend BTreeMap[K, V]:
     pub def range(self, lo: K, hi: K) -> Vec[K]:
         mut out = Vec[K].init(8)
         if lo >= hi: return out
-        self._range_keys(self.root, lo, hi, out)
+        unsafe:
+            # SAFETY: self.root is null or a live node (tree invariant).
+            self._range_keys(self.root, lo, hi, out)
         return out

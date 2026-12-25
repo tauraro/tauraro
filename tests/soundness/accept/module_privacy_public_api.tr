@@ -1,0 +1,14 @@
+# EXPECT: pass
+# The public API of a module is fully usable from outside: pub functions, pub classes through their
+# pub constructor and methods, pub fields and pub module-level variables.
+from privmods.bank import Acct, open_fn
+def main():
+    mut a = Acct.init("ann")
+    a.deposit(5)
+    a.owner = "bob"
+    visible_total = visible_total + a.balance()
+    assert_eq(a.balance(), 5)
+    assert a.owner == "bob"
+    assert_eq(open_fn(), 1)
+    assert_eq(visible_total, 5)
+    print("ok")

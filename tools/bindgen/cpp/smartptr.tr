@@ -4,11 +4,11 @@
 #   tauraroc yourapp.tr --link smartptr_shim.o -lstdc++ -o app
 
 @value_type
-class Thing:
+pub class Thing:
     pub v: c_int
-class std__shared_ptr_w__Thing_:
+pub class std__shared_ptr_w__Thing_:
     pass
-class std__nullptr_t:
+pub class std__nullptr_t:
     pass
 
 extern "C":

@@ -1,0 +1,5 @@
+# EXPECT: [E-4]
+# A constant index outside a tuple of known arity is a compile error (it used to read garbage).
+def main():
+    t = (1, 2, 3)
+    print(t[3])

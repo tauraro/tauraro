@@ -1,0 +1,62 @@
+# Roadmap 3.1/3.4 under TSan/ASan: task_group threads borrowing one list through a shared `ref`
+# (scoped: joined before the block exits), a fresh list handed to one scoped thread, a structurally
+# Sendable class shared through `Shared[T]`, and a class moved into a detached Thread.
+from std.async.thread import Thread
+
+class Config:
+    pub base: int
+    pub label: str
+
+class Job:
+    pub id: Atomic[int]
+
+def total(xs: ref List[int], out: Atomic[int]) -> void:
+    mut s = 0
+    for x in xs:
+        s = s + x
+    out.add(s)
+
+def fill(xs: List[int], out: Atomic[int]) -> void:
+    mut i = 0
+    while i < 100:
+        xs.append(i)
+        i = i + 1
+    out.add(len(xs))
+
+def show(c: Shared[Config], out: Atomic[int]) -> void:
+    out.add(c.base)
+
+def run_job(j: Job) -> void:
+    j.id.add(1)
+
+def start() -> Thread:
+    mut j = Job()
+    j.id = Atomic[int].init(41)
+    mut t = Thread.spawn(run_job, j)
+    return t
+
+async def main():
+    mut items: List[int] = [1, 2, 3, 4]
+    mut r: ref List[int] = items
+    mut sum = Atomic[int].init(0)
+    task_group:
+        spawn total(r, sum)
+        spawn total(r, sum)
+    mut fresh: List[int] = [7]
+    mut cnt = Atomic[int].init(0)
+    task_group:
+        spawn fill(fresh, cnt)
+    mut c0 = Config()
+    c0.base = 5
+    c0.label = "cfg"
+    shared c = c0
+    mut seen = Atomic[int].init(0)
+    task_group:
+        spawn show(c.clone(), seen)
+        spawn show(c.clone(), seen)
+    mut t = start()
+    t.join()
+    if sum.load() == 20 and cnt.load() == 101 and seen.load() == 10:
+        print("OK")
+    else:
+        print("FAIL", sum.load(), cnt.load(), seen.load())

@@ -1,0 +1,14 @@
+# EXPECT: pass
+# Roadmap 2.3, NLL problem case #1: the borrow's last use precedes the mutation.
+# NLL problem case #1: a borrow whose last use precedes the mutation.
+def capitalize(s: mut ref List[str]):
+    mut i = 0
+    while i < s.len():
+        s[i] = s[i].upper()
+        i += 1
+def main():
+    mut data: List[str] = ["a", "b", "c"]
+    r: mut ref List[str] = data
+    capitalize(r)
+    data.append("d")
+    print(data.len())

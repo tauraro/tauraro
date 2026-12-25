@@ -1,0 +1,6 @@
+# EXPECT: [E-5]
+# An int accumulator reassigned a float value.
+def main():
+    mut total = 0
+    total = total + 1.5
+    print(total)

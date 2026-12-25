@@ -76,6 +76,59 @@ def conditional(flag: bool) -> void:
     # free(obj) injected here too — exactly once per path
 ```
 
+#### Enum payloads and copies
+
+A user `enum` whose variants carry a `str` or a refcounted class owns those payloads: the
+constructor retains each one, and a local that holds a freshly built value (a variant
+constructor call, or a call to a function that only returns fresh values) releases them at
+scope exit, on `return`/`break`/`continue` paths too. A local that is passed on, returned,
+re-bound or stored is owned by its new holder instead. `list(xs)`, `sorted(xs)` and
+`reversed(xs)` return real copies that are freed like any other list local, and
+`print`/f-strings release their temporary strings.
+
+`List[Weak[T]]` and `List[Shared[T]]` (locals and class fields) are supported: every slot owns one
+handle (`append`/`insert`/`set`/index-assign clone a non-fresh handle and transfer a fresh one,
+`remove`/`clear`/overwrite drop the displaced handle, `copy`/`slice`/`reversed`/`extend` clone), and a
+`for w in ws` loop variable or `x = ws[i]` / `ws.get(i)` alias *borrows* the slot instead of dropping it.
+`Shared[T]`/`Weak[T]` as `Dict`/`Set` elements stays rejected by `[T-11]`.
+
+#### Tuples
+
+A tuple value is a small array of raw slots (`str` slots are heap boxes, class slots are object
+pointers) that is copied freely, so a tuple *owns one reference per `str` / refcounted-class slot*
+rather than being refcounted itself:
+
+- **Packing** gives the slot its own reference: a fresh value (`Node(..)`, a concatenation, a call
+  result) moves in, a local that is `return`ed straight out of the function moves in, anything else
+  (a live local, a parameter, a field, a list element) is retained. (Before this rule a class slot
+  was stored *without* a retain, so `t = (y, 2); mut (p, q) = t` released `y` twice.)
+- **Unpacking** `mut (a, b) = e` takes the references over when `e` is a *fresh* tuple (a tuple
+  literal, or a call to a function whose every `return` is a tuple literal or such a call; decided by
+  a whole-program fixpoint, methods only when every override agrees) and retains otherwise. The
+  unpacked locals are ordinary owners and are released at scope exit.
+- A tuple *local* bound exactly once to a fresh tuple that is never passed, returned, aliased,
+  captured or reassigned releases its slots at scope exit.
+
+Not covered (these leak, never double-free): `List`/`Dict`/`Set` slots (collections are raw,
+non-refcounted pointers whose uniqueness the flow-insensitive escape tracking cannot prove for a
+tuple slot), tuples stored in collections, `Result`/`Option` payload tuples, and tuples produced by
+the runtime (`enumerate`, `zip`, `Dict.items()`), which borrow their elements.
+
+Enum values reached through a collection or field are released only by their container.
+
+#### Borrowed arguments, closures and fields
+
+A fresh local `List`/`Dict`/`Set` is freed at scope exit when every callee it is handed to only *borrows* it
+(the parameter-ownership fixpoint `consumes(fn, i)` is run in a stricter collection mode: storing, returning,
+aliasing, capturing, spawning or passing the value to a non-read-only builtin / unknown callee consumes it).
+The same summary lets a lambda literal passed to a borrowing parameter free its heap env after the call and
+lets a closure local stay on the stack. A function whose every `return` builds a fresh closure hands the
+caller an owned env, freed at the caller's scope exit. A method chain on a fresh instance releases each
+intermediate reference. A field of a class with an explicit `free()` (e.g. `StringBuilder`) is freed by the
+owner's drop when the field is only ever assigned fresh constructions and never read into another owner.
+Still leaking (never a double free): generic class instances (`Box[str]()` locals have no drop glue), closures
+stored in collections / fields, collections returned from calls, `Option`/`Result` boxes returned from calls.
+
 ### Common Mistakes
 
 ```python
@@ -102,38 +155,105 @@ This rule prevents accessing a variable after its ownership has been transferred
 
 ```python
 data = load_bytes()
-send(data)              # data moved into send — send takes ownership
+owner = data            # ownership moves to `owner` (a binding transfer)
 print(len(data))        # ERROR [M-1]: 'data' was moved and cannot be used again
 ```
 
 **Compiler message:** `'data' was moved and cannot be used again.`
 **FIX:** *Use the variable that now owns it, or call `.clone()` to copy before moving.*
 
-The compiler traces the control-flow graph. If `send` is defined as taking an `Own` parameter, every path after the call is checked to ensure `data` is not accessed.
+**What counts as a move.** There are two modes.
+
+* **Default mode.** A move is a *binding transfer* of a non-`Copy` class/enum value: `b = a`, `mut b = a`, or `a = b` where the right-hand side is a plain variable. Calls do **not** move: passing a value to a function or method, `append`ing it to a collection, storing it in a field, or handing it to `Thread.spawn` *borrows* it for the call; whoever stores it takes its own (reference-counted) reference, so the caller's variable stays valid. (Cross-thread transfers are policed separately by `[T-1]`/`[T-7]`.) A move inside a loop body is checked as well: moving an outer variable on every iteration is `[M-1]` unless the body reassigns it first or ends with `break`/`return`. A `defer` statement reads its variables at function exit, so moving such a variable away is `[M-1]` too.
+* **`--strict` (Rust-style consuming calls).** Passing a non-`Copy` local **by value consumes it**. The full rules are in [Consuming calls under `--strict`](#consuming-calls-under---strict) below. Default-mode behaviour and generated code are unchanged by `--strict`'s move rules: they are a pure compile-time check.
+
+The compiler traces the control-flow graph: every path after a move is checked to ensure the moved-from variable is not accessed.
 
 **Fix patterns:**
 
 ```python
 # Option 1: Use the value before moving it
 print(len(data))         # use first
-send(data)               # then move
+owner = data             # then move
 
 # Option 2: Deep copy with clone()
 mut copy = clone(data)
-send(data)               # move the original
+owner = data             # move the original
 print(len(copy))         # use the copy
 
-# Option 3: Pass by reference — send does not consume ownership
-send_ref(&data)
+# Option 3: Pass a borrow - a `ref` parameter does not consume (and in default mode
+# every call borrows)
+send(data)               # def send(d: ref List[int])
 print(len(data))         # data still valid
 ```
+
+### Consuming calls under `--strict`
+
+`--strict` turns on Rust's ownership discipline for *calls*: a value that is handed over **by value** is *consumed*, and any later use of the variable on a path that reaches it is `[M-1]` (moved on every path) or `[M-5]` (moved on some paths). The pass is flow-sensitive (`if`/`elif`/`else`, `match` arms, `try`/`catch`, loops with `break`/`continue`/`return`, `and`/`or` right operands, `defer`) and runs on the lowered program: code generation is unchanged, because ARC retains every alias anyway. Trusted `std`/`core` functions and `unsafe:` blocks are not checked.
+
+**What consumes a local `x`** (only a plain local variable or parameter is consumed; `o.f`, `xs[i]`, `self.f` and other places are *read*, never moved out of):
+
+| Position | Example |
+|---|---|
+| By-value argument of a user function, method, static method or constructor | `f(x)`, `obj.put(x)`, `Util.total(x)`, `Box.init(x)` |
+| Argument of a generic std parameter (`T`/`K`/`V`) that stores it | `xs.append(x)`, `xs.insert(i, x)`, `d.set(k, x)`, `ch.send(x)`, `Vec.push(x)` |
+| Store into a field / element | `obj.f = x`, `d[k] = x`, `xs[i] = x`, `self.f = x` |
+| Wrapper / variant / literal construction | `Some(x)`, `Ok(x)`, `Err(x)`, `Msg.Text(x)`, `(x, 1)`, `[x, y]`, `{"k": x}`, `Cls(x)` |
+| Shared / spawn | `Shared[T].init(x)`, `Thread.spawn(f, x)`, `pool.spawn(f, x)`, `spawn f(x)` |
+| Binding transfer of a non-class value | `mut b = x`, `b = x` (for `str`, `List`, `Dict`, ... ; classes/enums are checked by the default-mode rule) |
+| Capture by a closure that is spawned, returned, or stored | `Thread.spawn(lambda: use(x))`, `fs.append(lambda: x.len())` |
+
+**What never consumes:** `ref`/`mut ref` parameters (they borrow, under the existing `[B-*]` rules); method *receivers* (`x.m()`; `self` always borrows - there is no consuming-`self` syntax); `for v in xs` (iteration borrows `xs`); `len(x)`, `print(x)`, `str(x)`, `x.to_str()`, `x == y`, `x + y`, indexing, slicing, f-strings; reading `o.f` / `xs[i]`; passing literals; `extern "C"` calls; a closure that is only called locally or passed to a non-spawning function (its captures stay usable).
+
+**Copy table** - a `Copy` value is duplicated, never consumed:
+
+| Copy | Move (consumed) |
+|---|---|
+| `int`, `float`, `bool`, `char`, all `i8`..`u64`/`f32`/`f64`/`usize` | |
+| `str` (copy-on-use: passing, storing or sending a `str` never consumes it) | |
+| `Pointer[T]`, `RawPtr`, `StrView` | `List`, `Vec`, `Dict`, `Map`, `Set`, `Deque`, `StringBuilder` |
+| function values (`def(...) -> R`, lambdas) | classes (`is_class`) and enums with payload variants |
+| `ref T` / `mut ref T` borrows | `Option[T]` / `Result[T, E]` / tuples / fixed arrays **when some component is a move type** |
+| `@value_type` / `@copy` structs, payload-less enums | `Shared[T]`, `Weak[T]` handles (copy with `.clone()`) |
+| `Option`/`Result`/tuple/fixed array of Copy | |
+| share-by-design handles: `Chan`, `Mutex`, `RwLock`, `Atomic`, and any class declared `implements Sendable` (`WaitGroup`, `Semaphore`, `Barrier`, `Once`, ...) | |
+
+Sync handles and `Sendable` classes are *shared*, not owned: handing the same `Chan`/`Mutex`/`WaitGroup` to several threads is the point of the type, so it is not a move. Plain data and `Shared[T]` handles are owned: give each consumer its own `.clone()` (`spawn bump(s.clone())`).
+
+**Which parameters consume.** A parameter consumes when it is declared by value (no `ref`/`mut ref`) and the argument has a move type. For *library* (`std`/`core`) functions the std is not annotated with `ref`, so a parameter of a concrete type (`Str.join(parts: List[str], sep: str)`) is a read-only borrow; only parameters whose declared type is a generic parameter (`push(self, val: T)`) consume. User functions follow the declaration exactly: if the callee only reads the value, declare it `ref T`; if it mutates the caller's value declare it `mut ref T`; if it takes ownership leave it by value and `clone()` at the call site when you still need the original.
+
+**Re-initialisation.** `x = value`, `mut x = ...` (also inside a nested block, which shadows the outer variable only for that block), a `for` loop variable, a `match`/`catch` binding and tuple destructuring `(a, b) = f()` give the name a fresh value; uses after that are valid.
+
+```python
+def take(s: List[int]): print(len(s))      # by value: consumes
+def show(s: ref List[int]): print(len(s))  # borrows
+
+mut a = [1, 2]
+show(a); show(a)                     # OK: borrowed twice
+take(a)                              # a is consumed here (a `str` would just be copied)
+print(len(a))                        # ERROR [M-1]: 'a' was moved (moved at line 6, into argument 1 of 'take')
+a = [3]                              # re-initialised
+print(a)                             # OK
+
+```
+
+**Default vs. `--strict`**
+
+| | default | `--strict` |
+|---|---|---|
+| `b = a` (class/enum) | `[M-1]`/`[M-5]` | same |
+| `b = a` (`str`, `List`, `Dict`, ...) | allowed | `[M-1]`/`[M-5]` |
+| `f(a)`, `m.put(a)`, `xs.append(a)`, `Some(a)`, `(a, b)`, `obj.f = a`, `d[k] = a`, `Shared.init(a)`, `Thread.spawn(f, a)`, `chan.send(a)` | borrow, `a` stays valid | consumes `a` |
+| closure captured by a spawned / returned / stored closure | borrow | consumes the captured locals |
+| generated code | - | identical (check only) |
+
 
 ### Common Mistakes
 
 ```python
 # WRONG: Accessing a variable after passing it to a consuming function
 mut buf = Buffer.init(1024)
-compress(buf)         # buf moved
+packed = buf          # buf moved
 write(buf)            # ERROR [M-1]
 ```
 
@@ -141,7 +261,7 @@ write(buf)            # ERROR [M-1]
 
 - Use the value fully before passing it to a consuming function.
 - Use `clone(x)` when you need the value both before and after a move.
-- Prefer borrow semantics (`&data`, pointer parameters) in hot loops where cloning would be expensive.
+- Prefer `ref`/`mut ref` parameters for callees that only read or edit the caller's value (default-mode calls borrow, `--strict` calls consume by value) and `ref` bindings in hot loops where cloning would be expensive.
 
 ---
 
@@ -155,8 +275,8 @@ This rule prevents moving a variable away while another binding currently holds 
 
 ```python
 mut data = load_bytes()
-view = &data            # view borrows data
-send(data)               # ERROR [M-2]: Cannot move 'data' while it is borrowed
+view: ref List[int] = data   # view borrows data
+owner = data             # ERROR [M-2]: Cannot move 'data' while it is borrowed
 ```
 
 **Compiler message:** `Cannot move 'data' while it is borrowed.`
@@ -167,8 +287,8 @@ send(data)               # ERROR [M-2]: Cannot move 'data' while it is borrowed
 ```python
 # WRONG: moving a value while a borrow of it is still in scope
 mut buf = Buffer.init(1024)
-view = &buf
-compress(buf)    # ERROR [M-2]: buf is borrowed by 'view'
+view: ref Buffer = buf
+packed = buf     # ERROR [M-2]: buf is borrowed by 'view'
 ```
 
 ### Best Practices
@@ -260,10 +380,12 @@ This is the flow-sensitive counterpart to [M-1]: it fires when a variable was mo
 ```python
 mut data = load_bytes()
 if flag:
-    send(data)        # move on the true branch only
+    owner = data      # move on the true branch only
 print(len(data))      # ERROR [M-5]: 'data' may have been moved on some code
                        # paths, making this use unsafe
 ```
+
+Under `--strict` a *consuming call* (`if flag: take(data)`) is a move too, so the same rule applies to branches, `match` arms, `try`/`catch` handlers (a move anywhere in the `try` body makes the value possibly-moved in the handler), the right operand of `and`/`or`, and loop bodies.
 
 **Compiler message:** `'data' may have been moved on some code paths, making this use unsafe.`
 **FIX:** *Ensure 'data' is not moved before this point on any branch, or restructure so the use is inside the branch where it's still valid.*
@@ -273,16 +395,16 @@ print(len(data))      # ERROR [M-5]: 'data' may have been moved on some code
 ```python
 # WRONG: using a variable after a conditional move
 if flag:
-    send(data)
+    a = data
 else:
-    log(data)          # 'data' moved on both branches here too, but...
-print(len(data))        # ERROR [M-5]: still flagged at the join point
+    b = data           # 'data' moved on both branches here too, but...
+print(len(data))        # ERROR [M-1]: moved on every path
 
-# RIGHT: move both branches into the use, or move after
+# RIGHT: keep the use before the move, or return after moving
 if flag:
-    send(data)
+    a = data
     return
-log_and_send(data)       # single move on the remaining path
+b = data                 # single move on the remaining path
 ```
 
 ### Best Practices
@@ -324,6 +446,7 @@ unsafe:
 ### Best Practices
 
 - Structure code so every allocation has exactly one `dealloc`, as the last thing done with that pointer.
+- `[M-6]` is flow-sensitive: it follows aliases (`q = p`, `p.offset(k)`, `p as Pointer[U]`), branches (a `dealloc` on one path makes the pointer *maybe freed* afterwards), loops (a `dealloc` of a pointer allocated outside the loop is a double free on the next iteration; `dealloc(p)` followed by `break`/`return` is fine), field paths (`h.p`) and calls to free functions that `dealloc` one of their `Pointer` parameters.
 - Set the pointer to a sentinel/none-equivalent (or let it go out of scope) immediately after `dealloc` if you must keep the binding around.
 
 ---
@@ -453,19 +576,22 @@ print(s1.get())               # 2 — same underlying object
 
 ### ARC under the hood — atomic vs non-atomic
 
-Every heap class instance is reference-counted (ARC): the compiler inserts
-retain/release automatically, so you never call `free`. The difference is *which
+Every heap class instance (and every `str`) is reference-counted (ARC): the
+compiler inserts retain/release automatically, so you never call `free`.
+`List`/`Dict`/`Set` are the exception today: they carry no refcount, and the
+compiler frees one only when it can prove the local that owns it does not escape —
+otherwise the collection is leaked, never freed early. The difference is *which
 kind* of refcount:
 
 | | Refcount | Cross-thread |
 |---|---|---|
-| a **plain** class (`Own`) | non-atomic (fast) | **No** — `!Send`, rejected by `[T-7]` (like Rust's `Rc`) |
+| a **plain** class (`Own`) | plain increments in a single-threaded program; atomic once a second thread exists | **Handed over** (the spawn is its last use) or to a `task_group` spawn; *shared* with a detached thread it is `[T-7]` (and under `--strict` every crossing is, like Rust's `Rc`) |
 | `shared` / `Shared[T]` | atomic | **Yes** — the `Arc` equivalent |
 
-So `shared` is not "the way to refcount" — *everything* is refcounted. `shared` is
-specifically the **atomic** refcount you need to cross a thread boundary. This is
-why `[T-7]` tells you to switch a plain class to `Shared[T]` when it must be sent to
-another thread.
+So `shared` is not "the way to refcount" — every class is refcounted. `shared` is
+specifically the shared-ownership handle for a value several threads hold at once,
+including threads that may outlive the code that created it. This is why `[T-7]`
+tells you to move a plain class into the thread or switch it to `Shared[T]`.
 
 ### `Weak[T]` and reference cycles — `[S-2]`
 
@@ -486,9 +612,11 @@ class Child:
 raw, unchecked alternative — also a non-owning edge, but you manage validity
 yourself.)
 
-> Because of `[S-2]` (+ `[U-1]`, no unmanaged allocation), a program that compiles
-> under `--strict` is provably **leak-free**: all heap memory is ARC-managed and the
-> strong-ownership graph is acyclic.
+> `[S-2]` (with `[U-1]`, no unmanaged allocation outside `unsafe:`) removes the
+> cycle leak under `--strict`. It does not yet make a `--strict` program leak-free:
+> `List`/`Dict`/`Set` are not refcounted, so a collection whose ownership the
+> compiler cannot track is leaked rather than risk a use-after-free (see
+> [Known Soundness Gaps](advanced/10_known_soundness_gaps.md), G-04).
 
 ### Common Mistakes
 
@@ -507,6 +635,122 @@ shared s = Counter.init(0)
 - Combine `shared` with `Mutex[T]` or `Atomic[T]` when threads need to mutate shared state.
 - Use `shared` for read-only configuration objects accessed across threads.
 - Keep `shared` at the outer scope — copy `shared` references into threads rather than passing raw borrows.
+
+---
+
+## Unique Owners: `Box[T]`
+
+`Box[T]` says "this field owns its value, and nothing else does". It has the same
+representation as `T` (an ARC reference, dropped the same way) and reads like a `T`: fields
+and methods are used directly, and `Box(x)` builds one from `x`.
+
+```python
+class Tree:
+    pub v: int
+    pub left: Option[Box[Tree]]
+    pub kids: List[Box[Tree]]
+
+mut a = node(2)
+root.left = Option.Some(Box(a))       # `a` moves into the box
+root.kids.append(Box(node(4)))        # a fresh value
+```
+
+Under `--strict` this is what lets a tree pass the cycle check `[S-2]`: a strong edge
+`Tree -> Tree` is normally a possible leak, but a `Box` edge is a unique owner, so Box
+edges form a tree. To keep that true, `[S-3]` rejects giving a Box a value that is still
+owned elsewhere (a field or element read, a `ref` borrow, a `.clone()`), and `[M-1]`
+rejects using a local after it was moved into a Box. In default mode `Box[T]` is checked
+like `T` (the ARC floor keeps it safe either way). A module that declares its own
+`class Box` keeps its class.
+
+---
+
+## Destructors: `__del__`
+
+### When to Use
+
+Give a heap class a `def __del__(self)` when an instance owns something that is not
+memory (a file descriptor, a socket, a lock, a temporary file, an open transaction)
+and should give it back automatically when the last reference goes away. This is
+CPython's `__del__` and Swift's `deinit`, and with ARC it runs at a predictable point,
+so it is the basis for RAII-style guards.
+
+### How It Works
+
+```python
+class TempFile:
+    pub path: str
+    pub fd: int
+
+extend TempFile:
+    pub def close(self):              # idempotent: safe to call by hand and from __del__
+        if self.fd >= 0:
+            os_close(self.fd)
+            self.fd = -1
+
+    pub def __del__(self):
+        self.close()
+        remove_file(self.path)
+
+def work():
+    t = make_temp()
+    write_stuff(t)
+    # last reference dies here: __del__ runs, then t's fields are released
+```
+
+The rules:
+
+| | |
+|---|---|
+| **When** | The moment the reference count reaches zero: scope exit, reassignment, removal from a container, the container dying, the last `Shared[T]` handle dropping. On whichever thread drops the last reference (the atomic-refcount path when threads are running). |
+| **Order** | `__del__` runs first, with every field still intact. Then the fields are released in **declaration order** (Rust's drop order), so a field's own `__del__` runs after its owner's, and earlier fields before later ones. |
+| **Once** | Exactly once per object. Calling `obj.__del__()` by hand is `[D-1]`; put the work in an idempotent `close()` and call that instead. |
+| **Inheritance** | A class without its own `__del__` runs its nearest base class's. It is called once, not chained (as in Python). |
+| **Signature** | `def __del__(self)`: no other parameters, no return value, not `throws`, not `async`, not generic (`[D-1]`). |
+| **Exceptions** | A `raise` that escapes `__del__` is `[D-3]` when it is visible in the body. At runtime an exception that escapes `__del__` (from a call) aborts the program with `fatal: exception escaped __del__ of class C`, like a throwing C++ destructor. A `try`/`except` *inside* `__del__` works normally. |
+| **Resurrection** | `__del__` must not store `self` anywhere that outlives the object (`keep.append(self)`, `other.field = self`, `Some(self)` into a field, `spawn f(self)`): `[D-2]`. A case the compiler cannot see is caught at runtime: a `--debug` build aborts with `[D-2] ... resurrected the object`; a release build prints a one-time warning and keeps the object alive forever (never freed, its fields never released), trading a leak for what would otherwise be a dangling reference. Taking a local copy (`me = self`) is fine. |
+| **Value types** | A `@value_type` class cannot have `__del__` (`[D-1]`): it is copied, so there is no single moment it dies. |
+| **`free()` / `dispose()`** | A class with a manual `free()`/`dispose()` is managed by hand and is not released by ARC, so it cannot also have `__del__` (`[D-1]`). Prefer `__del__` plus an idempotent `close()`. |
+| **`Shared[T]` / `Weak[T]`** | `__del__` runs when the last strong `Shared[T]` handle drops. While it runs, `Weak[T].upgrade()` on the dying object already returns `None`. |
+| **Cycles** | An object kept alive by a strong reference cycle never reaches zero, so its `__del__` never runs. See below. |
+| **Backends** | C (default), LLVM and native all run `__del__` with the same order. The `--debug` cycle report and the runtime exception/resurrection checks are C-backend features. |
+
+Current limitations, all cases where the object is leaked rather than released, so its
+`__del__` does not run ([Known Soundness Gaps](advanced/10_known_soundness_gaps.md),
+G-07): a local declared inside an `if`/`elif`/`else` branch, a `Shared[T].init(...)`
+local (the `shared x = ...` form is fine), an `Option[Class]` local, and on the
+native/LLVM backends an object returned by a user function. Also, a raw `Pointer[T]`-aliased class (one whose instances the
+compiler sees passed around as raw pointers) is not reference-counted, so it never
+runs `__del__`, and a collection whose ownership the compiler cannot track is leaked
+rather than freed (see [Known Soundness Gaps](advanced/10_known_soundness_gaps.md),
+G-04), so objects inside it are not destroyed either. `with obj:` (`__enter__`/
+`__exit__`) remains the way to bound a resource to a block explicitly.
+
+### Cycles and the `--debug` leak report
+
+Reference counting alone cannot reclaim a strong cycle. A type the compiler proves
+can be part of one gets a Bacon-Rajan trial-deletion cycle collector (it runs when
+enough candidate roots have built up, and at exit): a garbage cycle is found, each
+member's `__del__` runs once while the whole cycle is still intact, and the cycle is
+freed; a `__del__` that resurrects a member keeps it (and what it reaches) alive.
+Prefer a `Weak[T]` back-reference anyway: it frees the cycle promptly, with no
+collector pass. Also:
+
+- `--strict` rejects strong cycles at compile time (`[S-2]`).
+- A `--debug` build registers every class instance and, at exit, reports the
+  instances that are kept alive *only* by reference cycles (a trial deletion over the
+  survivors, in the style of [Lobster](https://aardappel.github.io/lobster/memory_management.html)):
+
+```
+tauraro --debug: 2 objects are kept alive only by reference cycles (reference counting cannot free them; the cycle collector reclaims them at exit, running __del__ then):
+    2 x Node
+  Reference counting cannot reclaim a strong cycle. Make the back-reference a Weak[T]
+  (or clear it before the last owner goes away); --strict rejects strong cycles at compile time [S-2].
+```
+
+The report is conservative: a reference from somewhere it does not trace (a
+collection, a raw pointer, a global) counts as a live outside reference, so it can
+miss a cycle that runs through a `List`, but it never reports a reachable object.
 
 ---
 
@@ -539,7 +783,7 @@ Use `clone(x)` when you need an independent copy of an owned value — for examp
 ```python
 mut original = Buffer.init(1024)
 mut copy = clone(original)
-send(original)             # original moved
+moved = original           # original moved
 process(copy)              # copy is fully independent — safe to use
 ```
 

@@ -1,0 +1,39 @@
+# tests/regression/free_class_coll_fields.tr
+# A user-`free()` class releases its collection fields after `free()` runs (a field owns one
+# reference: stores retain), except a field `free()` itself touches (it manages that one, so it
+# is left alone).
+# Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+mut frees: List[int] = []
+
+pub class Store:
+    pub id: int
+    pub xs: List[int]
+    pub d: Dict[str, int]
+    pub names: List[str]
+
+extend Store:
+    pub def init(id: int) -> Store:
+        mut s = Store()
+        s.id = id
+        s.xs = [1, 2, 3]
+        s.d = {}
+        s.names = []
+        return s
+    pub def free(self):
+        frees.append(self.id)
+
+def use_store(k: int) -> int:
+    mut s = Store.init(k)
+    s.xs.append(4)
+    s.d["k" + str(k)] = k
+    s.names.append("n" + str(k))
+    return len(s.xs) + len(s.d) + len(s.names)
+
+def main():
+    mut t = TestRunner.init("free_class_coll_fields")
+    t.assert_eq_int(use_store(1), 6, "fields used")
+    t.assert_eq_int(use_store(2), 6, "second instance")
+    t.assert_eq_int(len(frees), 2, "free() ran")
+    t.summary()

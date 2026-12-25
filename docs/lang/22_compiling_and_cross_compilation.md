@@ -223,7 +223,8 @@ backends — see the note above — so array-heavy firmware stays heap-free ever
 |---|---|
 | `-O0`/`-O1`/`-O2`/`-O3` | Optimization level (default `-O2`). |
 | `-Os` | Optimize for size. |
-| `--debug` | AddressSanitizer + bounds-check assertions. |
+| `--debug` | AddressSanitizer + bounds-check assertions; implies `--ub-oracle`. |
+| `--ub-oracle` | Run-time UB oracle: every read of a borrow whose refcount was elided checks that its source is still live and unmodified, and raw pointers are checked against their `alloc` block. A violation aborts, naming the site. |
 | `--prof` | Auto-wrap `main()` with CPU sampling; prints a flat profile to stderr on exit (zero source changes). See [`std.prof`](../std/prof.md). |
 
 ### Linking
@@ -235,7 +236,7 @@ backends — see the note above — so array-heavy firmware stays heap-free ever
 ### Safety & tiers
 | Flag | Meaning |
 |---|---|
-| `--strict` | Alloc/dealloc outside `unsafe:` is a hard error (`[U-1]`). |
+| `--strict` | Opt-in proofs: borrows `[B-*]`, regions `[L-*]`, moves `[M-*]`, strong cycles `[S-2]`, plus the thread checks that are strict-only; implies `--checked-pointers`. (`[U-1]`, alloc/dealloc outside `unsafe:`, is on in every build.) |
 | `--no-heap` | Reject all heap-allocating constructs (`[H-1]`). |
 | `--no-std` | `alloc` tier — pluggable allocator, no OS services. |
 | `--freestanding` | `core` tier — no OS, no libc. |
@@ -244,7 +245,8 @@ backends — see the note above — so array-heavy firmware stays heap-free ever
 | Command | Meaning |
 |---|---|
 | `tauraroc fmt [-w] <file>` | Format source (to stdout, or in place with `-w`). |
-| `tauraroc lint <file>` | Analyze and report warnings/errors (like `--check`). |
+| `tauraroc lint <file> [-A/-W/-D <lint>]` | `--check`, then the named lints ([26 — Lints](26_lints.md)). |
+| `tauraroc audit <file\|dir> [--json] [--forbid]` | Unsafe-surface report per module, dependencies included ([25 — audit](25_audit.md)). |
 | `tauraroc doc <file-or-dir>... [-o DIR] [--html]` | API documentation from source: every `pub const` / `def` / `class` (fields and `extend` methods) / `enum` / `interface` with the comment block above it and the module's leading comment. Markdown on stdout, or one page per module plus an index in `DIR` (`--html` writes HTML, default `docs/api`). |
 | `tauraroc cov <file> [--lcov FILE] [--include-std] [options]` | Build with coverage instrumentation, run, and print per-file line coverage with the missed lines; `--lcov` also writes an LCOV tracefile (for genhtml, Codecov, editors). `std/` modules are left out unless `--include-std`. |
 | `tauraroc --version` | Print the compiler version. |

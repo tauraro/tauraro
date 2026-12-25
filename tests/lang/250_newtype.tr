@@ -1,0 +1,72 @@
+# tests/lang/250_newtype.tr - `newtype Name = T` (roadmap 4.5): a zero-cost distinct named
+# type. It is a one-field @value_type (`value`), built with `Name(x)`, compared with
+# ==/!=/</<=/>/>= when T is a number (==/!= for bool), and extended like any class.
+# Also: `C(args)` on a class with a static `init` calls that init (it used to build a
+# zeroed value and drop the arguments).
+
+from std.test import TestRunner
+
+newtype UserId = int
+newtype Meters = float
+newtype Small = u8
+pub newtype Flag = bool
+
+extend Meters:
+    pub def __add__(self, o: Meters) -> Meters:
+        return Meters(self.value + o.value)
+
+    pub def km(self) -> float:
+        return self.value / 1000.0
+
+@value_type
+class P:
+    pub x: int
+    pub y: int
+
+extend P:
+    pub def init(x: int, y: int) -> P:
+        mut p = P()
+        p.x = x
+        p.y = y
+        return p
+
+class Named:
+    pub name: str
+
+extend Named:
+    pub def init(name: str) -> Named:
+        mut n = Named()
+        n.name = name
+        return n
+
+def next_id(u: UserId) -> UserId:
+    return UserId(u.value + 1)
+
+def total(xs: List[UserId]) -> int:
+    mut s = 0
+    for u in xs:
+        s = s + u.value
+    return s
+
+def main():
+    mut t = TestRunner.init("250_newtype")
+    a = UserId(3)
+    t.assert_eq_int(a.value, 3, "Name(x) stores x in .value")
+    t.assert_true(a == UserId(3), "== compares the wrapped values")
+    t.assert_true(a != UserId(4), "!= compares the wrapped values")
+    t.assert_true(a < UserId(4) and a <= UserId(3), "< and <= on a numeric newtype")
+    t.assert_true(UserId(5) > a and a >= UserId(3), "> and >= on a numeric newtype")
+    t.assert_eq_int(next_id(a).value, 4, "a newtype passes to and returns from functions by value")
+    d = Meters(1500.0) + Meters(500.0)
+    t.assert_true(d.km() == 2.0, "methods and operators added with extend")
+    mut xs: List[UserId] = []
+    xs.append(a)
+    xs.append(UserId(10))
+    t.assert_eq_int(total(xs), 13, "newtypes are stored inline in a List")
+    t.assert_eq_int(Small(200 as u8).value as int, 200, "a newtype over u8")
+    t.assert_true(Flag(true) == Flag(true) and Flag(true) != Flag(false), "a bool newtype has == and !=")
+    p = P(3, 4)
+    t.assert_eq_int(p.x + p.y, 7, "C(args) calls the class's static init (value type)")
+    n = Named("ada")
+    t.assert_true(n.name == "ada", "C(args) calls the class's static init (heap class)")
+    t.summary()

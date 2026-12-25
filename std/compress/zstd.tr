@@ -134,7 +134,7 @@ pub class ZFse:
     base:  List[int]
 
 # Decoding table from a normalized distribution (-1 = "less than 1").
-def _fse_build(counts: List[int], nsym: int, al: int) -> ZFse:
+def _fse_build(counts: ref List[int], nsym: int, al: int) -> ZFse:
     mut size = 1 << al
     mut t = ZFse()
     t.al = al
@@ -211,8 +211,7 @@ pub class ZNC:
 # Parse an FSE table description (RFC 8878 §4.1.1) from `avail` bytes at `p`.
 def _fse_read_ncount(p: Pointer[char], avail: int, max_sym: int, max_al: int) -> ZNC:
     mut r = ZNC()
-    mut counts: List[int] = []
-    r.counts = counts
+    r.counts = []
     r.ok = false
     r.used = 0
     if avail < 1: return r
@@ -239,7 +238,7 @@ def _fse_read_ncount(p: Pointer[char], avail: int, max_sym: int, max_al: int) ->
             bitpos = bitpos + 2
             if n0 > max_sym + 1: return r
             while charnum < n0:
-                counts.append(0)
+                r.counts.append(0)
                 charnum = charnum + 1
             if charnum > max_sym: return r
         mut mx = (2 * threshold - 1) - remaining
@@ -257,7 +256,7 @@ def _fse_read_ncount(p: Pointer[char], avail: int, max_sym: int, max_al: int) ->
             remaining = remaining + count
         else:
             remaining = remaining - count
-        counts.append(count)
+        r.counts.append(count)
         charnum = charnum + 1
         prev0 = (count == 0)
         while remaining < threshold:
@@ -739,7 +738,7 @@ extend ZDec:
             self.have_ml = true
 
     # Decode one Compressed_Block's content p[0..n), appending to `out`.
-    def compressed_block(self, p: Pointer[char], n: int, out: CBuf, fstart: int, bmax: int, limit: int) -> bool:
+    def compressed_block(self, p: Pointer[char], n: int, out: mut ref CBuf, fstart: int, bmax: int, limit: int) -> bool:
         mut bstart = out.len
         mut used = self.read_literals(p, n, bmax)
         if used < 0: return false
@@ -907,13 +906,13 @@ def _enc_init(e: ZEnc, sym: int) -> int:
     mut value = (nbo << 16) - dn
     return e.tab[(value >> nbo) + e.dfs[sym]]
 
-def _enc_sym(w: ZBW, e: ZEnc, state: int, sym: int) -> int:
+def _enc_sym(w: mut ref ZBW, e: ZEnc, state: int, sym: int) -> int:
     mut nbo = (state + e.dnb[sym]) >> 16
     w.add(state, nbo)
     return e.tab[(state >> nbo) + e.dfs[sym]]
 
 # Code index for a literal-length (is_ll) or match-length value.
-def _len_code(t: ZTab, is_ll: bool, v: int) -> int:
+def _len_code(t: ref ZTab, is_ll: bool, v: int) -> int:
     if is_ll:
         if v < 16: return v
         mut c = 35
@@ -962,7 +961,7 @@ def _encode_sequences(lls: List[int], mls: List[int], offs: List[int]) -> CBuf:
     w.close()
     return w.buf
 
-def _push_block_header(out: CBuf, last: int, btype: int, size: int):
+def _push_block_header(out: mut ref CBuf, last: int, btype: int, size: int):
     mut h = last | (btype << 1) | (size << 3)
     out.push_u8(h & 255)
     out.push_u8((h >> 8) & 255)
@@ -970,7 +969,7 @@ def _push_block_header(out: CBuf, last: int, btype: int, size: int):
 
 # Encode input bytes s[bs..be) as one block appended to `out`.
 # `table` is the cross-block match table (global positions + 1).
-def _encode_block(out: CBuf, s: Pointer[char], bs: int, be: int, last: int, table: List[int], tmp: CBuf):
+def _encode_block(out: mut ref CBuf, s: Pointer[char], bs: int, be: int, last: int, table: mut ref List[int], tmp: mut ref CBuf):
     mut size = be - bs
     # RLE block?
     mut b0 = rd8(s, bs)

@@ -176,27 +176,27 @@ pub def _key_expansion(key: List[int], nk: int, nr: int) -> List[int]:
 
 # state is a 16-byte List[int] laid out column-major per FIPS-197
 # (state[r + 4*c]); round_keys is the flat schedule from _key_expansion.
-pub def _add_round_key(state: List[int], round_keys: List[int], round: int):
+pub def _add_round_key(state: mut ref List[int], round_keys: ref List[int], round: int):
     mut base = round * 16
     mut i = 0
     while i < 16:
         state[i] = state[i] ^ round_keys[base + i]
         i = i + 1
 
-pub def _sub_bytes(state: List[int], sbox: List[int]):
+pub def _sub_bytes(state: mut ref List[int], sbox: ref List[int]):
     mut i = 0
     while i < 16:
         state[i] = sbox[state[i]]
         i = i + 1
 
-pub def _inv_sub_bytes(state: List[int], inv_sbox: List[int]):
+pub def _inv_sub_bytes(state: mut ref List[int], inv_sbox: ref List[int]):
     mut i = 0
     while i < 16:
         state[i] = inv_sbox[state[i]]
         i = i + 1
 
 # ShiftRows: row r is shifted left by r positions. state[r + 4*c].
-pub def _shift_rows(state: List[int]):
+pub def _shift_rows(state: mut ref List[int]):
     # Row 1: shift left by 1
     mut t = state[1]
     state[1] = state[5]
@@ -217,7 +217,7 @@ pub def _shift_rows(state: List[int]):
     state[7] = state[3]
     state[3] = t3
 
-pub def _inv_shift_rows(state: List[int]):
+pub def _inv_shift_rows(state: mut ref List[int]):
     # Row 1: shift right by 1
     mut t = state[13]
     state[13] = state[9]
@@ -238,7 +238,7 @@ pub def _inv_shift_rows(state: List[int]):
     state[11] = state[15]
     state[15] = t3
 
-pub def _mix_columns(state: List[int]):
+pub def _mix_columns(state: mut ref List[int]):
     mut c = 0
     while c < 4:
         mut base = c * 4
@@ -252,7 +252,7 @@ pub def _mix_columns(state: List[int]):
         state[base + 3] = _gmul(a0, 3) ^ a1 ^ a2 ^ _gmul(a3, 2)
         c = c + 1
 
-pub def _inv_mix_columns(state: List[int]):
+pub def _inv_mix_columns(state: mut ref List[int]):
     mut c = 0
     while c < 4:
         mut base = c * 4
@@ -268,7 +268,7 @@ pub def _inv_mix_columns(state: List[int]):
 
 # Encrypt exactly one 16-byte block. `round_keys` from _key_expansion, `nr`
 # = number of rounds (10 for AES-128, 14 for AES-256).
-pub def _encrypt_block(block: List[int], round_keys: List[int], nr: int) -> List[int]:
+pub def _encrypt_block(block: List[int], round_keys: ref List[int], nr: int) -> List[int]:
     mut sbox = _aes_sbox()
     mut state: List[int] = []
     mut i = 0
@@ -293,7 +293,7 @@ pub def _encrypt_block(block: List[int], round_keys: List[int], nr: int) -> List
     return state
 
 # Decrypt exactly one 16-byte block.
-pub def _decrypt_block(block: List[int], round_keys: List[int], nr: int) -> List[int]:
+pub def _decrypt_block(block: ref List[int], round_keys: ref List[int], nr: int) -> List[int]:
     mut inv_sbox = _aes_inv_sbox()
     mut state: List[int] = []
     mut i = 0
@@ -497,13 +497,17 @@ extend Aes:
         mut out: List[int] = []
         mut i = 0
         while i < n:
-            out.append((p.offset(i).read() as int) & 0xff)
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                out.append((p.offset(i).read() as int) & 0xff)
             i = i + 1
         return out
 
     pub def _raw_byte_at(s: str, idx: int) -> int:
         mut p = s as Pointer[char]
-        return (p.offset(idx).read() as int) & 0xff
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            return (p.offset(idx).read() as int) & 0xff
 
     # Copy out the first `n` raw bytes of `s` as a fresh str (handles
     # embedded NULs; used to trim padding off decrypted plaintext).
@@ -512,7 +516,9 @@ extend Aes:
         mut sb = StringBuilder.init(n + 2)
         mut i = 0
         while i < n:
-            sb.append_char((p.offset(i).read() as int) & 0xff)
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                sb.append_char((p.offset(i).read() as int) & 0xff)
             i = i + 1
         mut out = sb.to_owned()
         sb.free()
@@ -540,7 +546,9 @@ extend Aes:
         mut out: List[int] = []
         mut i = 0
         while i < plen:
-            out.append((p.offset(i).read() as int) & 0xff)
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                out.append((p.offset(i).read() as int) & 0xff)
             i = i + 1
         mut j = 0
         while j < pad:

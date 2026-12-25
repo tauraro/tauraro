@@ -1,0 +1,6 @@
+# EXPECT: parse-error
+# EXPECT-TEXT: unclosed
+# An unterminated tuple type used to loop forever in the parser.
+def main():
+    mut ws:(List[str] = "a b".split(" ")
+    print(ws.len())

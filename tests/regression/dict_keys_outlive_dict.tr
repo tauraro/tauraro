@@ -1,0 +1,39 @@
+# Regression (nightly run2 seed 208600033, a wrong-output bug): `for k in d.keys()` / `for k, v in
+# d.items()` bound `k` as a borrowed view of the dict's key, so a key appended to a list read
+# freed memory once a temporary dict (`dkeys(cp_di(d))`) was dropped.
+from std.test import TestRunner
+
+def dkeys(d: Dict[str, int]) -> List[str]:
+    mut ks: List[str] = []
+    for k in d.keys():
+        ks.append(k)
+    return ks
+
+def ikeys(d: Dict[str, int]) -> List[str]:
+    mut ks: List[str] = []
+    for k, v in d.items():
+        if v > 0: ks.append(k)
+    return ks
+
+def first_key(d: Dict[str, int]) -> str:
+    for k in d.keys():
+        return k
+    return ""
+
+def cp_di(d: Dict[str, int]) -> Dict[str, int]:
+    mut out: Dict[str, int] = {}
+    for k in d.keys():
+        out[k] = d.get(k)
+    return out
+
+def main():
+    mut t = TestRunner.init("dict_keys_outlive_dict")
+    mut d: Dict[str, int] = {}
+    d["k" + str(8)] = 1
+    mut a = dkeys(cp_di(d))
+    t.assert_eq_str(a[0], "k8", "keys() of a dropped temporary dict")
+    mut b = ikeys(cp_di(d))
+    t.assert_eq_str(b[0], "k8", "items() of a dropped temporary dict")
+    t.assert_eq_str(first_key(cp_di(d)), "k8", "returned key of a dropped temporary dict")
+    t.assert_eq_str(dkeys(d)[0], "k8", "keys() of a live dict")
+    t.summary()

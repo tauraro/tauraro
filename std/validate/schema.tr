@@ -154,7 +154,7 @@ pub def _value_render(v: JsonRef) -> str:
 # false and `.tag_at()` falls back to its null-ish default) — used so a
 # missing object field can still recurse into a sub-schema's own
 # `.required()`/nested checks instead of skipping them outright.
-def _missing_ref(like: JsonRef) -> JsonRef:
+def _missing_ref(like: JsonRef) -> JsonRef from like:
     mut r = JsonRef()
     r.doc = like.doc
     r.idx = 0 - 1
@@ -183,9 +183,9 @@ pub class Schema:
     pub kind:        int
     pub rules:       List[Rule]
     pub field_names:  List[str]      # object composition: parallel to field_schemas
-    pub field_schemas: List[Schema]
+    pub field_schemas: List[Box[Schema]]
     pub has_items:    bool            # array composition
-    pub item_schema:  Schema
+    pub item_schema:  Box[Schema]
 
 extend Schema:
     def _new(kind: int) -> Schema:
@@ -268,7 +268,7 @@ extend Schema:
         if parent == "": return name
         return parent + "." + name
 
-    def _check(self, value: JsonRef, path: str, result: ValidationResult):
+    def _check(self, value: JsonRef, path: str, result: mut ref ValidationResult):
         # 1. Rules that apply regardless of presence/type.
         mut i = 0
         while i < self.rules.len:

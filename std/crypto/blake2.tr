@@ -22,7 +22,9 @@ def _b2b(data: str, key: str, outlen: int) throws str -> str:
     mut p = _cn_alloc(outlen)
     mut dp = data as Pointer[char]
     mut kp = key as Pointer[char]
-    trc_blake2b(dp, data.len(), kp, key.len(), p, outlen)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_blake2b(dp, data.len(), kp, key.len(), p, outlen)
     return _cn_take(p, outlen)
 
 def _b2s(data: str, key: str, outlen: int) throws str -> str:
@@ -31,7 +33,9 @@ def _b2s(data: str, key: str, outlen: int) throws str -> str:
     mut p = _cn_alloc(outlen)
     mut dp = data as Pointer[char]
     mut kp = key as Pointer[char]
-    trc_blake2s(dp, data.len(), kp, key.len(), p, outlen)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_blake2s(dp, data.len(), kp, key.len(), p, outlen)
     return _cn_take(p, outlen)
 
 pub class Blake2:
@@ -83,19 +87,25 @@ extend Blake2bStream:
         s.outlen = outlen
         s._st = _cn_alloc(trc_blake2b_state_size())
         mut kp = key as Pointer[char]
-        trc_blake2b_begin(s._st, kp, key.len(), outlen)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_blake2b_begin(s._st, kp, key.len(), outlen)
         s._live = true
         return s
 
     pub def update(self, data: str):
         if not self._live: return
         mut dp = data as Pointer[char]
-        trc_blake2b_update(self._st, dp, data.len())
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_blake2b_update(self._st, dp, data.len())
 
     pub def finish(self) -> str:
         mut p = _cn_alloc(self.outlen)
         if self._live:
-            trc_blake2b_finish(self._st, p)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_blake2b_finish(self._st, p)
             self.dispose()
         return _cn_take(p, self.outlen)
 

@@ -25,7 +25,9 @@ pub def graphemes(s: str) -> List[str]: return uni_segments(UNI_SEG_GRAPHEME, s)
 # Number of extended grapheme clusters (user-perceived characters).
 pub def grapheme_count(s: str) -> int:
     mut sp = s as Pointer[char]
-    return trc_uni_grapheme_count(sp, s.len())
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return trc_uni_grapheme_count(sp, s.len())
 
 # Byte offsets [start0, end0, start1, end1, ...] of the grapheme clusters.
 pub def grapheme_offsets(s: str) -> List[int]: return uni_segment_offsets(UNI_SEG_GRAPHEME, s)
@@ -50,7 +52,9 @@ pub def sentence_offsets(s: str) -> List[int]: return uni_segment_offsets(UNI_SE
 # Terminal columns occupied by `s`.
 pub def display_width(s: str) -> int:
     mut sp = s as Pointer[char]
-    return trc_uni_width(sp, s.len())
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return trc_uni_width(sp, s.len())
 
 # Columns occupied by one code point on its own: 0, 1 or 2.
 pub def char_width(cp: int) -> int: return trc_uni_char_width(cp)
@@ -59,7 +63,10 @@ pub def char_width(cp: int) -> int: return trc_uni_char_width(cp)
 pub def truncate_width(s: str, width: int) -> str:
     if width <= 0: return ""
     mut sp = s as Pointer[char]
-    mut n = trc_uni_width_prefix(sp, s.len(), width)
+    mut n: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        n = trc_uni_width_prefix(sp, s.len(), width)
     if n == s.len(): return s
     return uni_sub(s, 0, n)
 

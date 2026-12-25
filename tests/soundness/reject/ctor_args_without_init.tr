@@ -1,0 +1,10 @@
+# EXPECT: [E-4]
+# `P(3, 4)` on a class with no `init` used to build a zeroed P and drop the arguments.
+@value_type
+class P:
+    pub x: int
+    pub y: int
+
+def main():
+    p = P(3, 4)
+    print(p.x + p.y)

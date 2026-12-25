@@ -120,7 +120,7 @@ pub def xlsx_abs_ref(row: int, col: int) -> str:
 
 # Parse "B3" / "$B$3" starting at s[i]; returns end position or -1, writing
 # row and column into out[0], out[1].
-def _parse_ref_at(s: str, start: int, out: List[int]) -> int:
+def _parse_ref_at(s: str, start: int, out: mut ref List[int]) -> int:
     mut i = start
     mut n = s.len()
     if i < n and _xb(s, i) == 36: i = i + 1
@@ -213,7 +213,7 @@ extend CellRange:
     pub def row_count(self) -> int: return self.r2 - self.r1 + 1
     pub def col_count(self) -> int: return self.c2 - self.c1 + 1
 
-    pub def overlaps(self, o: CellRange) -> bool:
+    pub def overlaps(self, o: ref CellRange) -> bool:
         return not (o.r1 > self.r2 or o.r2 < self.r1 or o.c1 > self.c2 or o.c2 < self.c1)
 
 # ── dates ───────────────────────────────────────────────────────────────────
@@ -231,7 +231,7 @@ def _days_from_civil(y0: int, m: int, d: int) -> int:
     return era * 146097 + doe - 719468
 
 # (year, month, day) for days since 1970-01-01 into out[0..2].
-def _civil_from_days(z0: int, out: List[int]):
+def _civil_from_days(z0: int, out: mut ref List[int]):
     mut z = z0 + 719468
     mut era = 0
     if z >= 0: era = z / 146097
@@ -692,12 +692,12 @@ def _new_sheet(name: str, d1904: bool) -> Worksheet:
     ws.auto_filter = ""
     ws.d1904 = d1904
     mut def_style = CellStyle.init()
-    ws.styles.append(def_style)
     mut dk = def_style.key()
+    ws.styles.append(def_style)
     ws.style_keys.set(dk, 1)
     return ws
 
-def _ref_or_raise(ref: str, out: List[int]) throws str:
+def _ref_or_raise(ref: str, out: mut ref List[int]) throws str:
     mut e = _parse_ref_at(ref, 0, out)
     if e < 0 or e != ref.len(): raise(f"xlsx: invalid cell reference '{ref}'")
 
@@ -728,7 +728,7 @@ extend Worksheet:
         c.d1904 = self.d1904
         self.cmap.set(k, self.cells.len() + 1)
         self.cells.append(c)
-        return c
+        return self.cells[self.cells.len() - 1]
 
     def _set_value(self, row: int, col: int, kind: int, text: str, num: float) -> Cell:
         mut c = self.touch(row, col)
@@ -1042,7 +1042,7 @@ extend Worksheet:
         return e
 
     # ── extent and iteration ──
-    def _has_content(self, c: Cell) -> bool:
+    def _has_content(self, c: ref Cell) -> bool:
         return c.kind != XLSX_EMPTY or c.formula.len() > 0
 
     # Last row / column holding a value or formula (0 for an empty sheet).
@@ -1282,7 +1282,7 @@ class _Xf:
     style:   CellStyle
     is_date: bool
 
-def _zip_part(z: ZipReader, name: str) -> str:
+def _zip_part(z: ref ZipReader, name: str) -> str:
     mut i = z.find_entry(name)
     if i < 0: return ""
     return z.read_entry(i)
@@ -1329,7 +1329,7 @@ def _dir_of(path: str) -> str:
     if i <= 0: return ""
     return path.slice(0, i)
 
-def _rel_by_type(rels: List[_Rel], suffix: str) -> str:
+def _rel_by_type(rels: ref List[_Rel], suffix: str) -> str:
     for r in rels:
         if r.rtype.ends_with(suffix): return r.target
     return ""
@@ -1446,13 +1446,13 @@ def _parse_styles(src: str) -> List[_Xf]:
             mut en = r.name
             if en == "font" and in_font:
                 in_font = false
-                fonts.append(cur)
+                fonts.append(cur.clone())
             elif en == "fill" and in_fill:
                 in_fill = false
                 if fill_col == "-": fill_col = ""
                 fills.append(fill_col)
             elif en == "border" and section == "borders":
-                borders.append(cur)
+                borders.append(cur.clone())
                 side = ""
             elif en == "left" or en == "right" or en == "top" or en == "bottom" or en == "start" or en == "end":
                 side = ""
@@ -1464,7 +1464,7 @@ def _parse_styles(src: str) -> List[_Xf]:
 
 # One <si>/<is>: concatenated text plus runs (rPh phonetic runs skipped).
 # Assumes the reader is just past the START of `si` / `is`.
-def _read_string_item(r: XlsxXml, runs: List[TextRun]) -> str:
+def _read_string_item(r: mut ref XlsxXml, runs: mut ref List[TextRun]) -> str:
     mut d = r.depth
     mut sb = StringBuilder.init(16)
     mut in_run = false
@@ -1505,6 +1505,7 @@ def _read_string_item(r: XlsxXml, runs: List[TextRun]) -> str:
                 mut rt = run_sb.to_owned()
                 run.text = xlsx_unescape_ooxml(rt)
                 runs.append(run)
+                run = _new_run()
     run_sb.free()
     mut out = sb.to_owned()
     sb.free()
@@ -1563,7 +1564,7 @@ def _iso_to_serial(v: str, d1904: bool) -> float:
     if nums[0] == 0: return 0.0
     return xlsx_date_serial(nums[0], nums[1], nums[2], nums[3], nums[4], nums[5], d1904)
 
-def _read_sheet(ws: Worksheet, src: str, sst: _Sst, xfs: List[_Xf], rels: List[_Rel], xfmap: Dict[int, int]):
+def _read_sheet(ws: mut ref Worksheet, src: str, sst: ref _Sst, xfs: ref List[_Xf], rels: List[_Rel], xfmap: Dict[int, int]):
     mut r = XlsxXml.init(src)
     mut row = 0
     mut col = 0
@@ -1882,7 +1883,7 @@ extend Workbook:
         if self.has_sheet(name): raise(f"xlsx: duplicate sheet name '{name}'")
         mut ws = _new_sheet(name, self.date1904)
         self.sheets.append(ws)
-        return ws
+        return self.sheets[self.sheets.len() - 1]
 
     pub def remove_sheet(self, name: str) throws str:
         mut out: List[Worksheet] = []
@@ -1906,7 +1907,7 @@ extend Workbook:
 # ── writer ──────────────────────────────────────────────────────────────────
 
 # Escape for element text; control characters become _xHHHH_.
-def _esc_text(s: str, sb: StringBuilder):
+def _esc_text(s: str, sb: mut ref StringBuilder):
     mut n = s.len()
     mut i = 0
     while i < n:
@@ -1927,7 +1928,7 @@ def _esc_text(s: str, sb: StringBuilder):
         else: sb.append_char(c)
         i = i + 1
 
-def _esc_attr(s: str, sb: StringBuilder):
+def _esc_attr(s: str, sb: mut ref StringBuilder):
     mut n = s.len()
     mut i = 0
     while i < n:
@@ -1943,7 +1944,7 @@ def _esc_attr(s: str, sb: StringBuilder):
         else: sb.append_char(c)
         i = i + 1
 
-def _attr(sb: StringBuilder, name: str, v: str):
+def _attr(sb: mut ref StringBuilder, name: str, v: str):
     sb.append(" ")
     sb.append(name)
     sb.append("=\"")
@@ -2002,7 +2003,7 @@ def _new_style_table() -> _StyleTable:
     _xf_id(t, d)
     return t
 
-def _xf_id(t: _StyleTable, st: CellStyle) -> int:
+def _xf_id(t: mut ref _StyleTable, st: ref CellStyle) -> int:
     mut k = st.key()
     if t.xf_keys.has(k): return (t.xf_keys.get(k) - 1)
     mut fk = st.font_key()
@@ -2010,14 +2011,14 @@ def _xf_id(t: _StyleTable, st: CellStyle) -> int:
     if t.font_keys.has(fk): fid = (t.font_keys.get(fk) - 1)
     else:
         fid = t.fonts.len()
-        t.fonts.append(st)
+        t.fonts.append(st.clone())
         t.font_keys.set(fk, fid + 1)
     mut bk = st.border_key()
     mut bid = 0
     if t.border_keys.has(bk): bid = (t.border_keys.get(bk) - 1)
     else:
         bid = t.borders.len()
-        t.borders.append(st)
+        t.borders.append(st.clone())
         t.border_keys.set(bk, bid + 1)
     mut fill = _norm_color(st.fill_color)
     mut flid = 0
@@ -2037,7 +2038,7 @@ def _xf_id(t: _StyleTable, st: CellStyle) -> int:
                 t.fmt_codes.append(st.num_fmt)
                 t.fmt_keys.set(st.num_fmt, nid + 1)
     mut id = t.xfs.len()
-    t.xfs.append(st)
+    t.xfs.append(st.clone())
     t.xf_font.append(fid)
     t.xf_fill.append(flid)
     t.xf_border.append(bid)
@@ -2045,7 +2046,7 @@ def _xf_id(t: _StyleTable, st: CellStyle) -> int:
     t.xf_keys.set(k, id + 1)
     return id
 
-def _font_xml(st: CellStyle, sb: StringBuilder):
+def _font_xml(st: CellStyle, sb: mut ref StringBuilder):
     sb.append("<font>")
     if st.bold: sb.append("<b/>")
     if st.italic: sb.append("<i/>")
@@ -2069,7 +2070,7 @@ def _font_xml(st: CellStyle, sb: StringBuilder):
     if st.font_name == "" or st.font_name == "Calibri": sb.append("<scheme val=\"minor\"/>")
     sb.append("</font>")
 
-def _border_side(sb: StringBuilder, tag: str, style: str, color: str):
+def _border_side(sb: mut ref StringBuilder, tag: str, style: str, color: str):
     if style == "" or style == "none":
         sb.append("<" + tag + "/>")
         return
@@ -2178,7 +2179,7 @@ def _sst_xml(s: _Sstw) -> str:
 
 # Style for a cell: the sheet style, with a date format filled in for date
 # cells that have none.
-def _cell_xf(t: _StyleTable, ws: Worksheet, c: Cell) -> int:
+def _cell_xf(t: mut ref _StyleTable, ws: ref Worksheet, c: ref Cell) -> int:
     mut sidx = 0
     if c.style > 0 and c.style < ws.styles.len(): sidx = c.style
     mut st = ws.styles[sidx]
@@ -2192,7 +2193,7 @@ def _cell_xf(t: _StyleTable, ws: Worksheet, c: Cell) -> int:
     if c.style == 0: return 0
     return _xf_id(t, st)
 
-def _sheet_xml(ws: Worksheet, idx: int, selected: bool, t: _StyleTable, sst: _Sstw, wb_d1904: bool, link_rids: List[str]) -> str:
+def _sheet_xml(ws: Worksheet, idx: int, selected: bool, t: mut ref _StyleTable, sst: ref _Sstw, wb_d1904: bool, link_rids: List[str]) -> str:
     mut sb = StringBuilder.init(4096)
     sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
     sb.append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">")
@@ -2352,7 +2353,7 @@ def _w3c_now() -> str:
     mut d = DateTime.utc_now()
     return _pad(d.year, 4) + "-" + _pad(d.month, 2) + "-" + _pad(d.day, 2) + "T" + _pad(d.hour, 2) + ":" + _pad(d.minute, 2) + ":" + _pad(d.second, 2) + "Z"
 
-def _add_part(w: ZipWriter, name: str, data: str):
+def _add_part(w: mut ref ZipWriter, name: str, data: str):
     w.add_file(name, data, data.len())
 
 def _write_workbook(wb: Workbook) -> str:

@@ -1,0 +1,6 @@
+# EXPECT: [E-5]
+# Passing a float to an int parameter silently dropped the fraction.
+def takes_int(x: int) -> int:
+    return x
+def main():
+    print(takes_int(2.5))

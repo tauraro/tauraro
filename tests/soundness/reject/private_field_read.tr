@@ -1,0 +1,5 @@
+# EXPECT: [V-2]
+from privmods.bank import Acct
+def main():
+    mut a = Acct.init("ann")
+    print(a.bal)

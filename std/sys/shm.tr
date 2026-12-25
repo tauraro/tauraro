@@ -34,7 +34,10 @@ extend SharedMemory:
         if size <= 0: raise("shm: size must be positive")
         mut n = _ipc_cstr(name)
         mut np = n as Pointer[char]
-        mut h = trc_shm_open(np, size, 1, 0)
+        mut h: Pointer[char] = 0 as Pointer[char]
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            h = trc_shm_open(np, size, 1, 0)
         if _ipc_null(h):
             mut e = _ipc_error()
             raise(e)
@@ -45,7 +48,10 @@ extend SharedMemory:
         if size <= 0: raise("shm: size must be positive")
         mut n = _ipc_cstr(name)
         mut np = n as Pointer[char]
-        mut h = trc_shm_open(np, size, 1, 1)
+        mut h: Pointer[char] = 0 as Pointer[char]
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            h = trc_shm_open(np, size, 1, 1)
         if _ipc_null(h):
             mut e = _ipc_error()
             raise(e)
@@ -55,7 +61,10 @@ extend SharedMemory:
     pub def open(name: str) throws str -> MemoryMap:
         mut n = _ipc_cstr(name)
         mut np = n as Pointer[char]
-        mut h = trc_shm_open(np, 0, 0, 0)
+        mut h: Pointer[char] = 0 as Pointer[char]
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            h = trc_shm_open(np, 0, 0, 0)
         if _ipc_null(h):
             mut e = _ipc_error()
             raise(e)
@@ -65,9 +74,11 @@ extend SharedMemory:
     pub def unlink(name: str) throws str:
         mut n = _ipc_cstr(name)
         mut np = n as Pointer[char]
-        if trc_shm_unlink(np) < 0:
-            mut e = _ipc_error()
-            raise(e)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_shm_unlink(np) < 0:
+                mut e = _ipc_error()
+                raise(e)
 
 pub class NamedSemaphore:
     _h: Pointer[char]
@@ -84,7 +95,10 @@ extend NamedSemaphore:
     pub def create(name: str, initial: int) throws str -> NamedSemaphore:
         mut n = _ipc_cstr(name)
         mut np = n as Pointer[char]
-        mut h = trc_sem_open(np, 1, initial)
+        mut h: Pointer[char] = 0 as Pointer[char]
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            h = trc_sem_open(np, 1, initial)
         if _ipc_null(h):
             mut e = _ipc_error()
             raise(e)
@@ -93,7 +107,10 @@ extend NamedSemaphore:
     pub def open(name: str) throws str -> NamedSemaphore:
         mut n = _ipc_cstr(name)
         mut np = n as Pointer[char]
-        mut h = trc_sem_open(np, 0, 0)
+        mut h: Pointer[char] = 0 as Pointer[char]
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            h = trc_sem_open(np, 0, 0)
         if _ipc_null(h):
             mut e = _ipc_error()
             raise(e)
@@ -101,14 +118,19 @@ extend NamedSemaphore:
 
     # Increment (release one waiter).
     pub def post(self) throws str:
-        if trc_sem_post(self._h) < 0:
-            mut e = _ipc_error()
-            raise(e)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_sem_post(self._h) < 0:
+                mut e = _ipc_error()
+                raise(e)
 
     # Decrement, waiting up to timeout_ms (-1 = forever, 0 = try once).
     # True if acquired, false on timeout.
     pub def wait(self, timeout_ms: int) throws str -> bool:
-        mut r = trc_sem_wait(self._h, timeout_ms)
+        mut r: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            r = trc_sem_wait(self._h, timeout_ms)
         if r < 0:
             mut e = _ipc_error()
             raise(e)
@@ -119,12 +141,16 @@ extend NamedSemaphore:
 
     pub def close(self):
         if not _ipc_null(self._h):
-            trc_sem_close(self._h)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_sem_close(self._h)
             self._h = 0 as Pointer[char]
 
     pub def unlink(name: str) throws str:
         mut n = _ipc_cstr(name)
         mut np = n as Pointer[char]
-        if trc_sem_unlink(np) < 0:
-            mut e = _ipc_error()
-            raise(e)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_sem_unlink(np) < 0:
+                mut e = _ipc_error()
+                raise(e)

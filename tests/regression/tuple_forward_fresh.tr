@@ -1,0 +1,69 @@
+# tests/regression/tuple_forward_fresh.tr
+# A tuple-returning method that FORWARDS another fresh tuple-returning method (`return self._type(k)`) is fresh too:
+# the caller unpacking it takes over the str slot (box + reference). The per-method-name verdict (`.m`) did not exist
+# while the ownership fixpoint ran, so every forwarder was judged not fresh and its callers leaked the str box.
+# Also: a free function must not share the borrow verdict of a same-named static method.
+# Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+pub class Zone:
+    pub names: List[str]
+    pub offs: List[int]
+
+extend Zone:
+    def _type(self, k: int) -> (int, bool, str):
+        return (self.offs[k], self.offs[k] != 0, self.names[k])
+
+    def _rule(self, d: bool) -> (int, bool, str):
+        if d: return (self.offs[1], true, self.names[1])
+        return (self.offs[0], false, self.names[0])
+
+    pub def at(self, ts: int) -> (int, bool, str):
+        if ts < 0: return self._type(0)
+        if ts > 100: return self._rule(ts > 200)
+        return self._type(1)
+
+    pub def label(self, ts: int) -> str:
+        mut off, dst, abbr = self.at(ts)
+        return abbr + "/" + str(off)
+
+# a static method named like the free function below must not make its parameter look consumed
+pub class Fuzz:
+    pub lo: int
+    pub hi: int
+
+extend Fuzz:
+    pub def ints(lo: int, hi: int) -> Fuzz:
+        mut f = Fuzz()
+        f.lo = lo
+        f.hi = hi
+        return f
+
+def ints(xs: List[int]) -> str:
+    mut out = ""
+    mut i = 0
+    while i < len(xs):
+        out = out + str(xs[i])
+        i = i + 1
+    return out
+
+def offs(n: int) -> List[int]:
+    mut l: List[int] = []
+    l.append(n)
+    l.append(n + 1)
+    return l
+
+def main():
+    mut t = TestRunner.init("tuple_forward_fresh")
+    mut z = Zone()
+    z.names = ["A" + "B", "C" + "D"]
+    z.offs = [3, 4]
+    t.assert_eq_str(z.label(-1), "AB/3", "forwarded _type(0)")
+    t.assert_eq_str(z.label(50), "CD/4", "forwarded _type(1)")
+    t.assert_eq_str(z.label(300), "CD/4", "forwarded _rule(true)")
+    mut f = Fuzz.ints(1, 2)
+    t.assert_eq_int(f.hi, 2, "static method unaffected")
+    t.assert_eq_str(ints(offs(7)), "78", "free function ints with a fresh list argument")
+    t.assert_eq_str(ints(offs(1)), "12", "fresh list argument released")
+    z.names.clear()
+    t.summary()

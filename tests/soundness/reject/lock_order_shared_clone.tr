@@ -1,0 +1,15 @@
+# EXPECT: [T-9]
+# G-12 (probe p09): `Shared[Mutex[int]]` parameters and `.clone()` handles at the spawn sites name
+# the same two mutexes in opposite orders.
+def ab(a: Shared[Mutex[int]], b: Shared[Mutex[int]]) -> void:
+    mut x = a.get()
+    mut y = b.get()
+    b.set(y + 1)
+    a.set(x + 1)
+async def main():
+    shared m1 = Mutex.init(0)
+    shared m2 = Mutex.init(0)
+    task_group:
+        spawn ab(m1, m2)
+        spawn ab(m2.clone(), m1.clone())
+    print("done")

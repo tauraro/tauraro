@@ -1,0 +1,11 @@
+# EXPECT: pass
+# Roadmap 2.3 (G-23): an `i != j` guard makes xs[i] and xs[j] distinct places inside it.
+def touch(xs: mut ref List[str], i: int, j: int):
+    if i != j:
+        r: ref str = xs[i]
+        xs[j] = "z"
+        print(r)
+
+def main():
+    mut xs: List[str] = ["a", "b", "c"]
+    touch(xs, 0, 1)

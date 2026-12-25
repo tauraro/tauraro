@@ -1,0 +1,27 @@
+# G-12: two threads take a Bank's field locks in the same order (a then b): no inversion.
+class Bank implements Sendable:
+    pub a: Mutex[int]
+    pub b: Mutex[int]
+extend Bank:
+    pub def move1(self) -> void:
+        mut x = self.a.get()
+        mut y = self.b.get()
+        self.b.set(y + 1)
+        self.a.set(x - 1)
+    pub def move2(self) -> void:
+        mut x = self.a.get()
+        mut y = self.b.get()
+        self.b.set(y - 1)
+        self.a.set(x + 1)
+async def main():
+    mut bank = Bank()
+    bank.a = Mutex.init(10)
+    bank.b = Mutex.init(10)
+    task_group:
+        spawn bank.move1()
+        spawn bank.move2()
+    mut a = bank.a.get()
+    bank.a.unlock()
+    mut b = bank.b.get()
+    bank.b.unlock()
+    print(a + b)

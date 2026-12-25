@@ -1,0 +1,13 @@
+# EXPECT: [B-1]
+# Roadmap 2.3, NLL problem case #1 (reject half): the borrow is used after the mutation.
+def capitalize(s: mut ref List[str]):
+    mut i = 0
+    while i < s.len():
+        s[i] = s[i].upper()
+        i += 1
+def main():
+    mut data: List[str] = ["a", "b", "c"]
+    r: mut ref List[str] = data
+    data.append("d")
+    capitalize(r)
+    print(data.len())

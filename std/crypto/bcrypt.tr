@@ -44,9 +44,11 @@ def _bc_raw(password: str, salt16: str, cost: int) throws str -> str:
     mut out = _cn_alloc(24)
     mut kp = key as Pointer[char]
     mut sp = salt16 as Pointer[char]
-    if trc_bcrypt_raw(kp, key.len(), sp, cost, out) != 0:
-        _cn_free(out)
-        raise("bcrypt: invalid parameters")
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        if trc_bcrypt_raw(kp, key.len(), sp, cost, out) != 0:
+            _cn_free(out)
+            raise("bcrypt: invalid parameters")
     return _cn_take(out, 24)
 
 def _bc_two(n: int) -> str:
@@ -110,7 +112,9 @@ extend Bcrypt:
         mut want = hashed.slice(29, 60)
         mut ap = h64 as Pointer[char]
         mut bp = want as Pointer[char]
-        return trc_ct_eq(ap, h64.len(), bp, want.len()) == 1
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return trc_ct_eq(ap, h64.len(), bp, want.len()) == 1
 
     # True if the stored hash's cost differs from `cost` (e.g. after raising it).
     pub def needs_rehash(hashed: str, cost: int) -> bool:

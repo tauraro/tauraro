@@ -1,0 +1,7 @@
+# EXPECT: [U-3]
+# Roadmap 2.6: taking an unsafe def as a value outside unsafe: would let safe code call it later.
+unsafe def boom() -> int:
+    return 1
+def main():
+    f = boom
+    print(f())

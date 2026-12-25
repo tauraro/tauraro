@@ -1,0 +1,15 @@
+# EXPECT: [T-12]
+# Roadmap 3.4 (spec §5 gap, G-16): a detached `Thread.spawn` may outlive the frame that started it,
+# so its `str` argument must be OWNED by the thread. Here `name` is still used (and then released by
+# `start`) while the thread may be reading it.
+from std.async.thread import Thread
+def worker(s: str) -> void:
+    print(len(s))
+def start() -> Thread:
+    mut name = "hello" + str(3)
+    mut t = Thread.spawn(worker, name)
+    print(name)
+    return t
+def main():
+    mut t = start()
+    t.join()

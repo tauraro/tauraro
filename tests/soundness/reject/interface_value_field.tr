@@ -1,0 +1,11 @@
+# EXPECT: [G-1]
+interface Shown:
+    def show(self) -> str
+class Item:
+    pub v: int
+    pub def show(self) -> str:
+        return "i"
+def f(x: Shown) -> int:
+    return x.v
+def main():
+    print(f(Item()))

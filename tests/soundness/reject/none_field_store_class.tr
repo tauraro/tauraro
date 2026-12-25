@@ -1,0 +1,11 @@
+# EXPECT: [M-7]
+# Storing None into a class-typed field leaves a null handle behind.
+class A:
+    pub x: int
+class B:
+    pub a: A
+def main():
+    mut b = B()
+    b.a = A()
+    b.a = None
+    print(b.a.x)

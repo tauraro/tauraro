@@ -47,7 +47,7 @@ pub class XmlElement:
     pub text_val:  str          # direct text content (concatenated)
     pub attr_keys: Vec[str]
     pub attr_vals: Vec[str]
-    pub kids:      Vec[XmlElement]
+    pub kids:      Vec[Box[XmlElement]]
 
 extend XmlElement:
     pub def _new(tag: str) -> XmlElement:
@@ -157,12 +157,16 @@ extend XmlParser:
 
     pub def cur(self) -> int:
         if self.pos >= self.len: return 0
-        return (self.src as Pointer[char]).offset(self.pos).read() as int
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            return (self.src as Pointer[char]).offset(self.pos).read() as int
 
     pub def peek_at(self, off: int) -> int:
         mut q = self.pos + off
         if q >= self.len: return 0
-        return (self.src as Pointer[char]).offset(q).read() as int
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            return (self.src as Pointer[char]).offset(q).read() as int
 
     pub def advance(self):
         self.pos = self.pos + 1
@@ -172,8 +176,10 @@ extend XmlParser:
         if self.pos + n > self.len: return false
         mut i = 0
         while i < n:
-            if self.peek_at(i) != ((s as Pointer[char]).offset(i).read() as int):
-                return false
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                if self.peek_at(i) != ((s as Pointer[char]).offset(i).read() as int):
+                    return false
             i = i + 1
         return true
 
@@ -244,20 +250,25 @@ extend XmlParser:
         mut p = raw as Pointer[char]
         mut i = 0
         while i < n:
-            mut c = p.offset(i).read() as int
+            mut c: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = p.offset(i).read() as int
             if c == 38:  # '&'
-                if i + 3 < n and p.offset(i+1).read() as int == 108 and p.offset(i+2).read() as int == 116 and p.offset(i+3).read() as int == 59:
-                    sb.append_char(60); i = i + 4  # &lt; -> <
-                elif i + 3 < n and p.offset(i+1).read() as int == 103 and p.offset(i+2).read() as int == 116 and p.offset(i+3).read() as int == 59:
-                    sb.append_char(62); i = i + 4  # &gt; -> >
-                elif i + 4 < n and p.offset(i+1).read() as int == 97 and p.offset(i+2).read() as int == 109 and p.offset(i+3).read() as int == 112 and p.offset(i+4).read() as int == 59:
-                    sb.append_char(38); i = i + 5  # &amp; -> &
-                elif i + 5 < n and p.offset(i+1).read() as int == 97 and p.offset(i+2).read() as int == 112 and p.offset(i+3).read() as int == 111 and p.offset(i+4).read() as int == 115 and p.offset(i+5).read() as int == 59:
-                    sb.append_char(39); i = i + 6  # &apos; -> '
-                elif i + 5 < n and p.offset(i+1).read() as int == 113 and p.offset(i+2).read() as int == 117 and p.offset(i+3).read() as int == 111 and p.offset(i+4).read() as int == 116 and p.offset(i+5).read() as int == 59:
-                    sb.append_char(34); i = i + 6  # &quot; -> "
-                else:
-                    sb.append_char(c); i = i + 1
+                unsafe:
+                    # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                    if i + 3 < n and p.offset(i+1).read() as int == 108 and p.offset(i+2).read() as int == 116 and p.offset(i+3).read() as int == 59:
+                        sb.append_char(60); i = i + 4  # &lt; -> <
+                    elif i + 3 < n and p.offset(i+1).read() as int == 103 and p.offset(i+2).read() as int == 116 and p.offset(i+3).read() as int == 59:
+                        sb.append_char(62); i = i + 4  # &gt; -> >
+                    elif i + 4 < n and p.offset(i+1).read() as int == 97 and p.offset(i+2).read() as int == 109 and p.offset(i+3).read() as int == 112 and p.offset(i+4).read() as int == 59:
+                        sb.append_char(38); i = i + 5  # &amp; -> &
+                    elif i + 5 < n and p.offset(i+1).read() as int == 97 and p.offset(i+2).read() as int == 112 and p.offset(i+3).read() as int == 111 and p.offset(i+4).read() as int == 115 and p.offset(i+5).read() as int == 59:
+                        sb.append_char(39); i = i + 6  # &apos; -> '
+                    elif i + 5 < n and p.offset(i+1).read() as int == 113 and p.offset(i+2).read() as int == 117 and p.offset(i+3).read() as int == 111 and p.offset(i+4).read() as int == 116 and p.offset(i+5).read() as int == 59:
+                        sb.append_char(34); i = i + 6  # &quot; -> "
+                    else:
+                        sb.append_char(c); i = i + 1
             else:
                 sb.append_char(c); i = i + 1
         mut out = sb.to_owned()
@@ -278,7 +289,7 @@ extend XmlParser:
 
     # Parse attributes up to (not including) the closing '>' or the
     # self-close '/'. Populates `el`.
-    pub def parse_attrs(self, el: XmlElement):
+    pub def parse_attrs(self, el: mut ref XmlElement):
         while true:
             self.skip_ws()
             mut c = self.cur()
@@ -355,24 +366,30 @@ extend XmlParser:
 
 # ─── Serializer ─────────────────────────────────────────────────────────────
 
-pub def _xml_escape_text(s: str, sb: StringBuilder):
+pub def _xml_escape_text(s: str, sb: mut ref StringBuilder):
     mut p = s as Pointer[char]
     mut i = 0
     mut n = _tr_strlen(s)
     while i < n:
-        mut c = p.offset(i).read() as int
+        mut c: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            c = p.offset(i).read() as int
         if c == 60: sb.append("&lt;")
         elif c == 62: sb.append("&gt;")
         elif c == 38: sb.append("&amp;")
         else: sb.append_char(c)
         i = i + 1
 
-pub def _xml_escape_attr(s: str, sb: StringBuilder):
+pub def _xml_escape_attr(s: str, sb: mut ref StringBuilder):
     mut p = s as Pointer[char]
     mut i = 0
     mut n = _tr_strlen(s)
     while i < n:
-        mut c = p.offset(i).read() as int
+        mut c: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            c = p.offset(i).read() as int
         if c == 60: sb.append("&lt;")
         elif c == 62: sb.append("&gt;")
         elif c == 38: sb.append("&amp;")
@@ -381,7 +398,7 @@ pub def _xml_escape_attr(s: str, sb: StringBuilder):
         else: sb.append_char(c)
         i = i + 1
 
-pub def _xml_write_element(el: XmlElement, sb: StringBuilder):
+pub def _xml_write_element(el: XmlElement, sb: mut ref StringBuilder):
     sb.append("<")
     sb.append(el.tag)
     mut i = 0

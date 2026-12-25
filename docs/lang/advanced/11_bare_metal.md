@@ -331,7 +331,7 @@ This is not aspirational — it is CI-proven. The comprehensive `mcu_app` firmwa
 tauraroc main.tr --freestanding --strict --emit c --emit-ld build/app.ld
 ```
 
-It passes the full safety analysis — the borrow-checker (`[B-*]`), lifetimes (`[L-*]`), the `[P-2]` raw-pointer quarantine (the allocator's and UART's raw accesses are correctly confined to `unsafe:`), and `[S-2]` leak-freedom — and emits a **byte-identical binary** to the non-strict build (the checks are compile-time only). So you get **Rust-level compile-time safety guarantees on firmware with no OS and no libc** — a combination no mainstream systems language offers. The `bare_run.sh` CI gate builds `mcu_app` this way.
+It passes the full safety analysis — the borrow-checker (`[B-*]`), lifetimes (`[L-*]`), the `[P-2]` raw-pointer quarantine (the allocator's and UART's raw accesses are correctly confined to `unsafe:`), and `[S-2]` cycle rejection — and the ownership checks are compile-time only, so they add no refcounting or drop code to the firmware. So you get Rust-style compile-time checks on firmware with no OS and no libc (see [Known Soundness Gaps](10_known_soundness_gaps.md) for what `--strict` does not yet prove). The `bare_run.sh` CI gate builds `mcu_app` this way.
 
 For the internals (the tier defines, the libc boundary, how the seams were closed), see [`docs/dev/08_runtime_tiers_and_freestanding.md`](../../dev/08_runtime_tiers_and_freestanding.md).
 

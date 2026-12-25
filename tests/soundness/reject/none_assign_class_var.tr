@@ -1,0 +1,8 @@
+# EXPECT: [M-7]
+# Reassigning a class-typed variable to None.
+class A:
+    pub x: int
+def main():
+    mut a = A()
+    a = None
+    print(a.x)

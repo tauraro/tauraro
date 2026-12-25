@@ -1,0 +1,32 @@
+# tests/regression/fn_value_shadows_global.tr
+# A function-typed parameter or local whose name matches a top-level function is called as
+# the local value, not as the global function (was a late [C-1]); `Once.call(f)` with a user
+# `def f` in the program.
+
+from std.test import TestRunner
+from std.async.once import Once
+
+mut runs = 0
+
+def f() -> int:
+    return 1
+def g() -> int:
+    return 2
+def apply(f: def() -> int) -> int:
+    return f()
+def mk() -> def() -> int:
+    return g
+def init():
+    runs = runs + 1
+
+def main():
+    mut t = TestRunner.init("fn_value_shadows_global")
+    t.assert_eq_int(apply(g), 2, "parameter f shadows the global f")
+    t.assert_eq_int(f(), 1, "the global f is still callable")
+    k = mk()
+    t.assert_eq_int(k(), 2, "a -> def factory result is called through the value")
+    mut o = Once.new()
+    o.call(init)
+    o.call(init)
+    t.assert_eq_int(runs, 1, "Once.call runs the initialiser exactly once")
+    t.summary()

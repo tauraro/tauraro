@@ -274,7 +274,7 @@ extend Attributes:
         return a
 
     # OTLP/JSON `attributes` array: [{"key":"k","value":{...}}, ...]
-    pub def write_json(self, sb: StringBuilder):
+    pub def write_json(self, sb: mut ref StringBuilder):
         sb.append_char(91)
         mut i = 0
         while i < self.keys.len:

@@ -1,0 +1,221 @@
+# tests/lang/333_kat_wycheproof_curves.tr
+# Project Wycheproof vectors (https://github.com/C2SP/wycheproof, Apache-2.0) for X25519, Ed25519
+# verification, ECDSA P-256/SHA-256 verification (DER signatures) and ECDH P-256 (uncompressed points),
+# read from tests/vectors/wp_*.kat (regenerate with scripts/gen_crypto_kat.py). 'valid' vectors must give
+# the expected result, 'invalid' ones must be rejected and 'acceptable' ones (low-order points, non-canonical
+# encodings the standards leave open) may go either way but must never crash or give a different answer.
+# Plus the RFC 8032 section 7.1 Ed25519 signing vectors and the RFC 7748 iterated X25519 vectors.
+# Run from the repository root.
+
+from std.test import TestRunner
+from std.crypto.native import ALG_SHA256, _cn_hex, _cn_unhex, _cn_alloc, _cn_take
+from std.crypto.x25519 import X25519
+from std.crypto.ed25519 import Ed25519
+from std.crypto.pk import PKey, CURVE_P256
+from std.io.file import read_file
+from std.string.str import Str
+
+# ── shared helpers (a test file is one compilation unit, so each KAT test carries its own copy) ──
+def unhex(h: str) -> str:
+    if h == "-":
+        return ""
+    mut r: Result[str, str] = _cn_unhex(h)
+    return r.ok
+
+def hx(s: str) -> str:
+    return _cn_hex(s)
+
+# Data lines of a tests/vectors/*.kat file: '#' comments and blank lines dropped.
+def load(path: str) -> List[str]:
+    mut out: List[str] = []
+    mut text = read_file(path)
+    mut ls = Str.split_keep_empty(text, "\n")
+    mut i = 0
+    while i < ls.len:
+        mut ln = Str.trim(ls.get(i))
+        if ln.len() > 0 and ln.slice(0, 1) != "#":
+            out.push(ln)
+        i = i + 1
+    return out
+
+def fields(line: str) -> Vec[str]:
+    return Str.split_keep_empty(line, "|")
+
+# n bytes: byte i = i % 251 when pat, else the constant b (binary-safe str built through a raw buffer).
+def make_bytes(n: int, pat: bool, b: int) -> str:
+    mut buf = _cn_alloc(n + 1)
+    mut i = 0
+    while i < n:
+        mut v = b
+        if pat:
+            v = i % 251
+        unsafe: buf.offset(i).write(v as char)
+        i = i + 1
+    return _cn_take(buf, n)
+
+def all_zero(s: str) -> bool:
+    mut i = 0
+    mut p = s as Pointer[char]
+    while i < s.len():
+        mut b = 0
+        unsafe: b = p.offset(i).read() as int
+        if b != 0:
+            return false
+        i = i + 1
+    return true
+
+# tcId|result|public|private|shared
+def test_x25519(t: TestRunner):
+    t.section("X25519 (Wycheproof)")
+    mut lines = load("tests/vectors/wp_x25519.kat")
+    t.assert_gt_int(lines.len, 500, "vector file loaded")
+    mut i = 0
+    while i < lines.len:
+        mut f = fields(lines[i])
+        mut name = f"x25519 tc{f.get(0)}"
+        mut res = f.get(1)
+        mut want = f.get(4)
+        mut r: Result[str, str] = X25519.scalar_mult(unhex(f.get(3)), unhex(f.get(2)))
+        t.assert_true(r.is_ok, name + " scalar_mult returns")
+        if r.is_ok:
+            t.assert_eq_str(_cn_hex(r.ok), want, name + " shared secret")
+        # shared_secret() additionally refuses a low-order peer (all-zero output)
+        mut s: Result[str, str] = X25519.shared_secret(unhex(f.get(3)), unhex(f.get(2)))
+        if res == "valid":
+            t.assert_true(s.is_ok, name + " shared_secret ok")
+            if s.is_ok:
+                t.assert_eq_str(_cn_hex(s.ok), want, name + " shared_secret value")
+        else:
+            if s.is_ok:
+                t.assert_eq_str(_cn_hex(s.ok), want, name + " shared_secret value (acceptable)")
+            else:
+                t.assert_true(all_zero(unhex(want)), name + " refused only when the secret is all-zero")
+        i = i + 1
+
+# tcId|result|pk|msg|sig
+def test_ed25519(t: TestRunner):
+    t.section("Ed25519 verify (Wycheproof)")
+    mut lines = load("tests/vectors/wp_ed25519.kat")
+    t.assert_gt_int(lines.len, 200, "vector file loaded")
+    mut i = 0
+    while i < lines.len:
+        mut f = fields(lines[i])
+        mut name = f"ed25519 tc{f.get(0)}"
+        mut msg = unhex(f.get(3))
+        mut ok = Ed25519.verify_bytes(msg, msg.len(), f.get(4), f.get(2))
+        mut res = f.get(1)
+        if res == "valid":
+            t.assert_true(ok, name + " accepted")
+        elif res == "invalid":
+            t.assert_false(ok, name + " rejected")
+        i = i + 1
+
+# tcId|result|spki_der|msg|sig(DER)
+def test_ecdsa(t: TestRunner):
+    t.section("ECDSA P-256/SHA-256 verify (Wycheproof)")
+    mut lines = load("tests/vectors/wp_ecdsa_p256_sha256.kat")
+    t.assert_gt_int(lines.len, 400, "vector file loaded")
+    mut i = 0
+    while i < lines.len:
+        mut f = fields(lines[i])
+        mut name = f"ecdsa tc{f.get(0)}"
+        mut kr: Result[PKey, str] = PKey.from_der(unhex(f.get(2)))
+        t.assert_true(kr.is_ok, name + " public key parses")
+        if kr.is_ok:
+            mut k = kr.ok
+            mut ok = k.verify(unhex(f.get(3)), unhex(f.get(4)), ALG_SHA256, 0)
+            mut res = f.get(1)
+            if res == "valid":
+                t.assert_true(ok, name + " accepted")
+            elif res == "invalid":
+                t.assert_false(ok, name + " rejected")
+            k.dispose()
+        i = i + 1
+
+# Left-pad (or strip a leading zero from) a scalar to 32 bytes.
+def scalar32(h: str) -> str:
+    mut s = unhex(h)
+    while s.len() > 32 and s.slice(0, 1) == unhex("00"):
+        s = s.slice(1, s.len())
+    while s.len() < 32:
+        s = unhex("00") + s
+    return s
+
+# tcId|result|public_point|private|shared
+def test_ecdh(t: TestRunner):
+    t.section("ECDH P-256 (Wycheproof)")
+    mut lines = load("tests/vectors/wp_ecdh_p256.kat")
+    t.assert_gt_int(lines.len, 300, "vector file loaded")
+    mut i = 0
+    while i < lines.len:
+        mut f = fields(lines[i])
+        mut name = f"ecdh tc{f.get(0)}"
+        mut res = f.get(1)
+        mut want = f.get(4)
+        if want == "-":
+            want = ""
+        mut kr: Result[PKey, str] = PKey.ec_from_private(CURVE_P256, scalar32(f.get(3)))
+        if kr.is_ok:
+            mut k = kr.ok
+            mut r: Result[str, str] = k.shared_secret(unhex(f.get(2)))
+            if res == "valid":
+                t.assert_true(r.is_ok, name + " derives")
+                if r.is_ok:
+                    t.assert_eq_str(_cn_hex(r.ok), want, name + " shared secret")
+            elif res == "invalid":
+                t.assert_true(r.is_err, name + " rejected")
+            else:
+                if r.is_ok:
+                    t.assert_eq_str(_cn_hex(r.ok), want, name + " acceptable: value")
+            k.dispose()
+        else:
+            t.assert_true(res != "valid", name + " private key rejected only for non-valid vectors")
+        i = i + 1
+
+# RFC 8032 section 7.1 (TEST 1, 2, 3, SHA(abc)): seed, public key, message, signature
+def ed_case(t: TestRunner, name: str, seed: str, pk: str, msg_hex: str, sig: str):
+    mut msg = unhex(msg_hex)
+    t.assert_eq_str(Ed25519.pubkey(seed), pk, name + " public key")
+    t.assert_eq_str(Ed25519.sign_bytes(msg, msg.len(), seed), sig, name + " signature")
+    t.assert_true(Ed25519.verify_bytes(msg, msg.len(), sig, pk), name + " verifies")
+    mut bad = unhex("00")
+    if msg_hex != "-":
+        bad = unhex(msg_hex + "00")
+    t.assert_false(Ed25519.verify_bytes(bad, bad.len(), sig, pk), name + " rejects a modified message")
+
+def test_ed25519_rfc(t: TestRunner):
+    t.section("Ed25519 (RFC 8032 section 7.1)")
+    ed_case(t, "TEST 1", "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+        "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a", "-",
+        "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b")
+    ed_case(t, "TEST 2", "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c", "72",
+        "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00")
+    ed_case(t, "TEST 3", "c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7",
+        "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025", "af82",
+        "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a")
+
+# RFC 7748 section 5.2: iterate k, u = X25519(k, u), k  (1 and 1000 iterations)
+def test_x25519_iter(t: TestRunner):
+    t.section("X25519 iterated (RFC 7748 section 5.2)")
+    mut k = unhex("0900000000000000000000000000000000000000000000000000000000000000")
+    mut u = k
+    mut n = 0
+    while n < 1000:
+        mut r: Result[str, str] = X25519.scalar_mult(k, u)
+        u = k
+        k = r.ok
+        n = n + 1
+        if n == 1:
+            t.assert_eq_str(_cn_hex(k), "422c8e7a6227d7bca1350b3e2bb7279f7897b87bb6854b783c60e80311ae3079", "after 1 iteration")
+    t.assert_eq_str(_cn_hex(k), "684cf59ba83309552800ef566f2f4d3c1c3887c49360e3875f2eb94d99532c51", "after 1000 iterations")
+
+def main():
+    mut t = TestRunner.init("333_kat_wycheproof_curves")
+    test_x25519(t)
+    test_x25519_iter(t)
+    test_ed25519_rfc(t)
+    test_ed25519(t)
+    test_ecdsa(t)
+    test_ecdh(t)
+    t.summary()

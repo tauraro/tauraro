@@ -108,7 +108,7 @@ extend Rope:
         return self._node(a, b)
 
     # Split subtree t at pos into [l, r] (written to out).
-    def _split(self, t: int, pos: int, out: List[int]):
+    def _split(self, t: int, pos: int, out: mut ref List[int]):
         if t < 0:
             out[0] = -1
             out[1] = -1
@@ -226,7 +226,7 @@ extend Rope:
         unsafe:
             return (p.offset(k).read() as int) & 255
 
-    def _collect(self, t: int, pos: int, n: int, sb: StringBuilder):
+    def _collect(self, t: int, pos: int, n: int, sb: mut ref StringBuilder):
         if t < 0 or n <= 0: return
         if self._is_leaf(t):
             mut e = pos + n
@@ -277,7 +277,7 @@ extend Rope:
             k = k + 1
         return n
 
-    def _leaf_ids(self, t: int, out: List[int]):
+    def _leaf_ids(self, t: int, out: mut ref List[int]):
         if t < 0: return
         if self._is_leaf(t):
             out.append(t)

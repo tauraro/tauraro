@@ -1,0 +1,17 @@
+# std.collections.counter: counts are a Map[str, int] (was the malformed Map[int]).
+from std.test import TestRunner
+from std.collections.counter import Counter
+
+def main():
+    mut t = TestRunner.init("collections_counter")
+    mut c = Counter.init()
+    c.add("a")
+    c.add("b")
+    c.add("a")
+    t.assert_eq_int(c.count("a"), 2, "count a")
+    t.assert_eq_int(c.count("z"), 0, "count missing")
+    t.assert_eq_int(c.total(), 3, "total")
+    c.reset("a")
+    t.assert_eq_int(c.total(), 1, "total after reset")
+    t.assert_true(not c.has("a"), "a removed")
+    t.summary()

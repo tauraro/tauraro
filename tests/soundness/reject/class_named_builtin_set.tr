@@ -1,0 +1,8 @@
+# EXPECT: [N-1]
+# A user class may not reuse the name of the built-in Set type (it compiled to wrong C).
+class Set:
+    pub n: int
+def main():
+    mut s = Set()
+    s.n = 1
+    print(s.n)

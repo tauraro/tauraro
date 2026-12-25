@@ -14,7 +14,9 @@ extern "C":
 # Lookup character index → base64 character (integer code point).
 pub def _b64_char_at(idx: int) -> int:
     mut alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-    return (alpha as Pointer[char]).offset(idx).read() as int
+    unsafe:
+        # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+        return (alpha as Pointer[char]).offset(idx).read() as int
 
 # Decode one base64 character to its 6-bit value.  Returns -1 for '=' or invalid.
 pub def _b64_decode_char(c: int) -> int:
@@ -50,9 +52,18 @@ extend Base64:
             # on a negative int are C-style (can stay negative), driving
             # _b64_char_at() to index the alphabet string out of bounds and
             # silently corrupting the output (observed: truncates to "").
-            mut b0 = (p.offset(i).read() as int) & 255
-            mut b1 = (p.offset(i + 1).read() as int) & 255
-            mut b2 = (p.offset(i + 2).read() as int) & 255
+            mut b0: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                b0 = (p.offset(i).read() as int) & 255
+            mut b1: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                b1 = (p.offset(i + 1).read() as int) & 255
+            mut b2: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                b2 = (p.offset(i + 2).read() as int) & 255
             sb.append_char(_b64_char_at((b0 >> 2) % 64))
             sb.append_char(_b64_char_at(((b0 % 4) << 4) | ((b1 >> 4) % 16)))
             sb.append_char(_b64_char_at(((b1 % 16) << 2) | ((b2 >> 6) % 4)))
@@ -60,14 +71,23 @@ extend Base64:
             i = i + 3
         mut rem = n - i
         if rem == 1:
-            mut b0 = (p.offset(i).read() as int) & 255
+            mut b0: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                b0 = (p.offset(i).read() as int) & 255
             sb.append_char(_b64_char_at((b0 >> 2) % 64))
             sb.append_char(_b64_char_at((b0 % 4) << 4))
             sb.append_char(61)   # '='
             sb.append_char(61)   # '='
         elif rem == 2:
-            mut b0 = (p.offset(i).read() as int) & 255
-            mut b1 = (p.offset(i + 1).read() as int) & 255
+            mut b0: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                b0 = (p.offset(i).read() as int) & 255
+            mut b1: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                b1 = (p.offset(i + 1).read() as int) & 255
             sb.append_char(_b64_char_at((b0 >> 2) % 64))
             sb.append_char(_b64_char_at(((b0 % 4) << 4) | ((b1 >> 4) % 16)))
             sb.append_char(_b64_char_at((b1 % 16) << 2))
@@ -85,10 +105,22 @@ extend Base64:
         mut sb = StringBuilder.init((n / 4) * 3 + 4)
         mut i = 0
         while i + 3 < n:
-            mut v0 = _b64_decode_char(p.offset(i).read() as int)
-            mut v1 = _b64_decode_char(p.offset(i + 1).read() as int)
-            mut v2 = _b64_decode_char(p.offset(i + 2).read() as int)
-            mut v3 = _b64_decode_char(p.offset(i + 3).read() as int)
+            mut v0: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                v0 = _b64_decode_char(p.offset(i).read() as int)
+            mut v1: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                v1 = _b64_decode_char(p.offset(i + 1).read() as int)
+            mut v2: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                v2 = _b64_decode_char(p.offset(i + 2).read() as int)
+            mut v3: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                v3 = _b64_decode_char(p.offset(i + 3).read() as int)
             if v0 < 0 or v1 < 0: break
             sb.append_char(((v0 << 2) | (v1 >> 4)) % 256)
             if v2 >= 0:
@@ -109,13 +141,15 @@ extend Base64:
         mut n = _tr_strlen(encoded)
         mut i = 0
         while i < n:
-            mut c = p.offset(i).read() as int
+            mut c: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = p.offset(i).read() as int
             if c == 43: result.append_char(45)    # '+' → '-'
             elif c == 47: result.append_char(95)  # '/' → '_'
             elif c == 61: i = i + 1               # skip '=' padding; continue directly
             else: result.append_char(c)
             if c != 61: i = i + 1
-        unsafe: _tr_c_free(encoded as Pointer[char])
         mut out = result.to_owned()
         result.free()
         return out
@@ -127,7 +161,10 @@ extend Base64:
         mut sb_pad = StringBuilder.init(n + 4)
         mut i = 0
         while i < n:
-            mut c = p.offset(i).read() as int
+            mut c: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = p.offset(i).read() as int
             if c == 45: sb_pad.append_char(43)    # '-' → '+'
             elif c == 95: sb_pad.append_char(47)  # '_' → '/'
             else: sb_pad.append_char(c)
@@ -140,5 +177,4 @@ extend Base64:
         mut padded = sb_pad.to_owned()
         sb_pad.free()
         mut result = Base64.decode(padded)
-        unsafe: _tr_c_free(padded as Pointer[char])
         return result

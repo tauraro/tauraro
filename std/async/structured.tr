@@ -42,7 +42,10 @@ extend StructuredGroup:
     # Spawn a zero-argument closure as a thread with panic recovery.
     # The closure must capture only Sendable types (compiler-enforced).
     pub def go(self, fn: Pointer[char]):
-        mut h = _tr_threadobj_spawn_h(fn, 0 as Pointer[char])
+        mut h: Pointer[char] = 0 as Pointer[char]
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            h = _tr_threadobj_spawn_h(fn, 0 as Pointer[char])
         self.handles.push(h)
 
     # Wait for all spawned threads to finish.  Collects first panic message.
@@ -50,12 +53,18 @@ extend StructuredGroup:
         mut i = 0
         while i < self.handles.len:
             mut h = self.handles.get(i)
-            _tr_threadobj_join_h(h)
-            if _tr_threadobj_panicked_h(h):
-                if not self._did_panic:
-                    self._did_panic = true
-                    self._panic_msg = _tr_threadobj_panic_msg_h(h)
-            _tr_threadobj_free_h(h)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                _tr_threadobj_join_h(h)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                if _tr_threadobj_panicked_h(h):
+                    if not self._did_panic:
+                        self._did_panic = true
+                        self._panic_msg = _tr_threadobj_panic_msg_h(h)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                _tr_threadobj_free_h(h)
             i = i + 1
         self.handles = Vec[Pointer[char]].init(0)
 
@@ -67,8 +76,9 @@ extend StructuredGroup:
     pub def first_panic(self) -> str:
         return self._panic_msg
 
-    # Raise the collected panic in the current thread (call after wait_all).
-    pub def rethrow(self):
+    # The collected panic as an error of the current thread (call after wait_all):
+    # `g.rethrow()?` propagates it, `match g.rethrow():` inspects it.
+    pub def rethrow(self) throws str:
         if self._did_panic:
             raise self._panic_msg
 

@@ -30,21 +30,45 @@ Tauraro provides a layered concurrency model:
 
 | Code | Meaning |
 |------|---------|
-| `[T-1]` | Value passed to `spawn`/`Thread.spawn`/`Shared[T]` is not `Sendable` |
+| `[T-1]` | Value passed to `spawn`/`Thread.spawn`/`Shared[T]` is not `Sendable` (user classes are Sendable structurally; `Shared[T]` needs a shareable `T`, so `Shared[List[int]]` is rejected; `Mutex[T]`/`RwLock[T]` need a Send `T`) |
 | `[T-2]` | A class `implements Sendable` but declares a field whose type is not `Sendable` — checked **transitively** through `Shared[T]`/`Weak[T]`/`Chan[T]` (their inner `T` must also be Sendable, so non-thread-safe data can't be reached through a handle) |
-| `[T-3]` | *(warning)* A `Sendable` class has a primitive field that may race if mutated from multiple threads — wrap it in `Atomic[T]` |
-| `[T-6]` | A borrow (`ref`/`mut ref`) crosses a thread boundary — it could dangle or race. Pass an owned value, `Shared[T]`, or `Mutex[T]` instead (like Rust's `thread::spawn` requiring `'static`) |
-| `[T-7]` | A **plain reference-counted class** crosses a thread boundary. Its refcount is non-atomic (`!Send`, exactly like Rust's `Rc`) so two threads retaining/releasing it would race the count. Checked **transitively** (through `Mutex`/`Vec`/`Dict`/fields). Use `Shared[T]` — the atomic `Arc` equivalent |
+| `[T-3]` | *(warning; an error under `--strict` when the field is written after construction)* A `Sendable` class has a primitive field that may race if mutated from multiple threads — wrap it in `Atomic[T]` |
+| `[T-6]` | A borrow (`ref`/`mut ref`) crosses a detached thread boundary — it could dangle or race. Pass an owned value, `Shared[T]`, or `Mutex[T]` instead (like Rust's `thread::spawn` requiring `'static`). `task_group:` threads are scoped (like `std::thread::scope`) and may take a shared `ref`, but not a `mut ref` |
+| `[T-7]` | A **plain reference-counted class** is shared with a thread while the spawning frame keeps it: a detached thread (`Thread.spawn`, pools) may outlive the frame that releases it, and a class reached **transitively** (through `Mutex`/`Vec`/`Dict`/fields) is still reachable outside the lock. Move it into the thread (make the spawn its last use) or use `Shared[T]` — the atomic `Arc` equivalent. Under `--strict` `task_group` spawns are checked too (Rust's `Rc: !Send`) |
+| `[T-12]` | A detached thread is given a `str` the spawning frame still owns and keeps using — it would be released under the running thread. Make the spawn its last use, pass a literal, or use `task_group:` |
+| `[T-8]` | A **data race on plain shared state**: a spawned function (or anything it calls) touches a module-level `mut` that is not an `Atomic`/`Mutex`/`RwLock`/`Chan`, or mutates a plain field of an object several threads share (a `shared` handle, a `Shared[T]` parameter, or one value passed to more than one `spawn`/pool task or to a spawn in a loop) — directly, through a method (`spawn obj.method()` too), or through a helper function it hands the object to; the spawning function writing such a field while the workers run is flagged as well. **Function values** carry a thread-safety effect: a function named as a value inside spawned code (`f = bump`) is assumed to be called by it; a function-typed **parameter** that a function spawns, calls from code running on another thread, or hands on to such a parameter is *thread-run*, and every caller must pass a function whose effect touches no unsynchronised global (so a user-written spawn wrapper inherits the rule, like Rust's `F: Send`); a call through a local, a global, a `def(...)` field or `handlers[i](x)` reaches the functions ever stored there (traced through function and method parameters); only an untraceable value (a call result, a closure) is still assumed to reach every function whose value is taken anywhere in the program. Function values cross threads (`Thread.spawn(f)`, `pool.spawn(f, x)`, a `def` spawn argument); a closure handed to a thread is `[T-6]`. The fix hint suggests an `Atomic`/`Mutex` or calling the function directly. `Shared[T]` makes only the refcount atomic, so field writes through it must go through `Atomic[T]`/`Mutex[T]` |
+| `[T-9]` | **Lock misuse** that deadlocks or is undefined, found in straight-line code: `Mutex.get()` twice with no `set()`/`unlock()` between, `RwLock.write()` while holding the read lock, `Thread.join()` twice, a guard (`g = m.get()` on a List/Dict/class payload) or a plain copy of it (`h = g`) used after `unlock()`/`set()`, lock-order inversion between spawned threads (module-level mutexes, `Mutex` and `Shared[Mutex[T]]` **parameters** named by spawn-argument position, so `spawn ab(m1, m2)` + `spawn ab(m2, m1.clone())` is caught, nested `with m.lock()` blocks, locks a called helper takes while the caller holds one, and locks reached through fields such as `self.a_lock` or a module-level collection such as `locks[0]`), a `Mutex` still locked across an `await` (a warning; an error under `--strict`), misuse of the lexical guard `with m.lock() as g:` (leaving the block early with `return`/`raise`/`break`/`continue`, or storing the guard or a heap field of it somewhere that outlives the block, appending it to an outer collection, or handing it to a spawned task), plus warnings for a `Thread` handle that is never joined/detached and for lock-order inversion between functions that are not both spawned |
+| `[T-11]` | `Shared[T]`/`Weak[T]` as the element type of a `Set`/`Dict`/`Map` — not supported (`List`/`Vec` are); wrap the handle in a small class |
+| `[T-10]` | A `shared` handle is passed to a worker whose parameter is the bare class — the thread would be handed the control block instead of the object. Declare the parameter `Shared[T]` |
+| `[T-6]` (closures) | Spawning a **closure value** (`f = lambda ...; spawn f(x)`) — it captures locals by reference into the spawning frame. Spawn a named `def` instead |
+| `[T-1]`/`[T-7]` (channels) | `Chan[T].send` of a non-`Sendable` payload (a `List`, `Dict`, plain data) or a plain rc class |
 
-> **The concurrency guarantee.** `[T-1]`+`[T-2]` (only Sendable data crosses) with
-> `[T-6]` (no borrows cross) and `[T-7]` (no non-atomic refcount crosses) mean that
-> under `--strict`, **a program that compiles is free of thread-safety bugs** — no
-> data race, no cross-thread use-after-free, no refcount race. Every value shared
-> between threads is an atomic `Shared[T]` or a synchronization primitive. This is
-> the same safety outcome as Rust's `Send`/`Sync`, reached with **zero lifetime
-> annotations**. A framework that audits its own internals can opt a specific class
-> out of `[T-7]`/`[T-2]` with `implements Sendable, UnsafeSendable` (Tauraro's
-> `unsafe impl Send/Sync`); code that compiles without it keeps the full guarantee.
+**Lexical lock guard.** `with m.lock() as g:` locks the `Mutex` for the block, binds `g` to the
+protected value, and unlocks when the block ends, so the unlock cannot be forgotten:
+
+```python
+with m.lock() as items:
+    items.push(v)
+# unlocked here; `items` is out of scope
+```
+
+The guard cannot outlive the block: leaving early (`return`, `raise`, `break`, `continue`) and storing
+the guard, or a heap field of it, anywhere that outlives the block are `[T-9]` errors. An `await` inside
+the block holds the lock while other tasks run: a warning, an error under `--strict`.
+
+> **What the checks give you.** `[T-1]`+`[T-2]` (only Sendable data crosses), `[T-6]`
+> (no borrows cross detached threads), `[T-7]`/`[T-12]` (no shared plain class or owned `str` outlives its frame) and `[T-8]`/`[T-9]`
+> (unsynchronised global/shared state, lock misuse) steer every value shared between
+> threads toward an atomic `Shared[T]` or a synchronization primitive — the same
+> *shape* as Rust's `Send`/`Sync`, with **zero lifetime annotations**. They catch the
+> common races at compile time. They are not yet a proof (they are tested, not
+> formally proven, and race checking of plain fields is an analysis, not a type rule).
+> The normative statement
+> is §5 of the [Safety Specification](advanced/09_safety_spec.md), and the open items
+> are listed in [Known Soundness Gaps](advanced/10_known_soundness_gaps.md#concurrency).
+> A framework that audits its own internals can opt a specific class out of
+> `[T-7]`/`[T-2]` with `implements Sendable, UnsafeSendable` (Tauraro's
+> `unsafe impl Send/Sync`).
 
 ---
 
@@ -55,7 +79,7 @@ Tauraro provides a layered concurrency model:
 Use `async def` / `await` for:
 
 - I/O-bound pipelines where each step waits for the previous
-- Code that benefits from a clean sequential style but still runs work on a dedicated thread
+- Code that benefits from a clean sequential style while other coroutines make progress during waits
 - Calling other async functions in sequence
 
 Do not use `await` when you want truly parallel execution — use `await_all`, `spawn`, or `task_group:` for that.
@@ -77,7 +101,7 @@ async def main():
     print(f"process(42) = {r2}")    # 7
 ```
 
-`await f(args)` launches `f` on an OS thread, blocks the caller until it completes, and returns the result. The calls run sequentially — `r2` does not start until `r1` is done.
+`await f(args)` runs `f` as a coroutine (a green thread) on the calling thread's scheduler, suspends the caller until it completes, and returns the result. While one coroutine waits on I/O, a timer or a channel, others on the same thread can run; a coroutine never migrates to another OS thread. The calls run sequentially — `r2` does not start until `r1` is done.
 
 Rules:
 - `async def` can `await` other `async def` functions
@@ -638,7 +662,7 @@ extend Counter:
         c.value = Atomic.new(0)
         return c
 
-def increment_shared(c: Counter) -> void:
+def increment_shared(c: Shared[Counter]) -> void:    # a `shared` handle is received as Shared[T] ([T-10])
     c.value.add(1)
 
 def main():
@@ -673,7 +697,7 @@ Wrap mutable fields in `Atomic[T]` or `Mutex[T]`.
 
 ### When to use
 
-Declare `implements Sendable` on any class you intend to pass to `spawn`, `Thread.spawn`, `pool.spawn`, or `await_all`. The compiler enforces this statically at every spawn site — error `[T-1]` is raised if a non-Sendable value is passed.
+A class whose fields are all Sendable is Sendable automatically — nothing to declare. Write `implements Sendable` when you want the compiler to hold the class to that promise (it then reports the offending field, `[T-2]`). The compiler enforces Sendable statically at every spawn site (`spawn`, `Thread.spawn`, `pool.spawn`, `await_all`) — error `[T-1]` is raised if a non-Sendable value is passed.
 
 ### How it works
 
@@ -686,23 +710,25 @@ class SafeStats implements Sendable:
 ```
 
 Rules:
-- A class declaring `implements Sendable` must have **only Sendable fields** — the compiler rejects the definition otherwise.
+- A user class is Sendable when **all its fields are** (structural, like Rust's auto traits); one declaring `implements Sendable` must have only Sendable fields — the compiler rejects the definition otherwise.
 - Primitive types (`int`, `float`, `bool`, `str`) are always Sendable.
-- `Atomic[T]`, `Mutex[T]`, `RwLock[T]`, `Chan[T]`, `Thread`, `ThreadPool`, `ThreadLocal[T]` are always Sendable.
-- `List[T]`, `Dict`, `Map` are **never Sendable** — they have no internal synchronization.
+- `Atomic[T]`, `Chan[T]`, `Thread`, `ThreadPool`, `ThreadLocal[T]` are always Sendable; `Mutex[T]`/`RwLock[T]` are when `T` can be handed between threads (Send: also `List`/`Dict` of Send elements, not a raw `Pointer` or a function value).
+- `List[T]`, `Dict`, `Map` are **not shareable** — they have no internal synchronization. A fresh one can be *handed* to a single `task_group` thread as its last use; to share one, put it in a `Mutex`.
 
 **Enforcement:**
 ```python
-class UnsafeStats:
-    pub hits: int              # plain int — NOT Sendable
+class Log:
+    pub lines: List[str]       # a List is not shareable, so Log is not Sendable
 
-def tally(s: UnsafeStats) -> void:
-    s.hits += 1
+def tally(l: Log) -> void:
+    l.lines.append("x")
 
-def main():
-    mut s = UnsafeStats()
-    spawn tally(s)             # [T-1] compile error
-    Thread.spawn(tally, s)     # [T-1] compile error
+async def main():
+    mut l = Log()
+    l.lines = []
+    task_group:
+        spawn tally(l)         # [T-1] compile error
+        spawn tally(l)
 ```
 
 `[T-1]` fires for `spawn`, `Thread.spawn`, `pool.spawn`, and `await_all` sub-calls. It does **not** fire for plain `await f(...)` (sequential — no concurrent access possible).
@@ -727,12 +753,11 @@ def increment(c: Counter) -> void:
         c.value.add(1)
         i += 1
 
-def main():
+async def main():
     mut c = Counter.init()
-    mut t1: Thread = Thread.spawn(increment, c)
-    mut t2: Thread = Thread.spawn(increment, c)
-    t1.join()
-    t2.join()
+    task_group:                         # scoped: joined before the block exits
+        spawn increment(c)
+        spawn increment(c)
     print(f"total: {c.value.load()}")    # 2000
     c.value.free()
 ```

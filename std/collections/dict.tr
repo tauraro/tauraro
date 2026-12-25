@@ -7,13 +7,13 @@ from std.core.map import Map
 # ─── MultiDict ────────────────────────────────────────────────────────────────
 
 pub class MultiDict:
-    pub data:   Map[str]
+    pub data:   Map[str, str]
     pub count:  int
 
 extend MultiDict:
     pub def init() -> MultiDict:
         mut d = MultiDict()
-        d.data  = Map[str].init(16)
+        d.data  = Map[str, str].init(16)
         d.count = 0
         return d
 

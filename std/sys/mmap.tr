@@ -33,7 +33,9 @@ extend MemoryMap:
     pub def _wrap(h: Pointer[char]) -> MemoryMap:
         mut m = MemoryMap()
         m._h = h
-        m.size = trc_map_len(h)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            m.size = trc_map_len(h)
         return m
 
     # Map a whole file (it must exist and be non-empty).
@@ -45,7 +47,10 @@ extend MemoryMap:
         if mode < 0 or mode > 2: raise("mmap: mode must be MAP_READ, MAP_READ_WRITE or MAP_COPY_ON_WRITE")
         mut p = _ipc_cstr(path)
         mut pp = p as Pointer[char]
-        mut h = trc_mmap_file(pp, mode, offset, length)
+        mut h: Pointer[char] = 0 as Pointer[char]
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            h = trc_mmap_file(pp, mode, offset, length)
         if _ipc_null(h):
             mut e = _ipc_error()
             raise(e)
@@ -60,32 +65,43 @@ extend MemoryMap:
         return MemoryMap._wrap(h)
 
     pub def len(self) -> int: return self.size
-    pub def is_writable(self) -> bool: return trc_map_writable(self._h) == 1
+    pub def is_writable(self) -> bool:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_map_writable(self._h) == 1
 
     # `n` bytes at `offset` (binary-safe copy).
     pub def read(self, offset: int, n: int) throws str -> str:
         if n < 0 or offset < 0 or offset + n > self.size: raise("mmap: read outside the mapping")
         mut out = _cn_alloc(n)
-        trc_map_read(self._h, offset, out, n)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_map_read(self._h, offset, out, n)
         return _cn_take(out, n)
 
     # The whole mapping as a string.
     pub def read_all(self) -> str:
         mut out = _cn_alloc(self.size)
-        trc_map_read(self._h, 0, out, self.size)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_map_read(self._h, 0, out, self.size)
         return _cn_take(out, self.size)
 
     pub def write(self, offset: int, data: str) throws str:
         mut dp = data as Pointer[char]
-        if trc_map_write(self._h, offset, dp, data.len()) < 0:
-            mut e = _ipc_error()
-            raise(e)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_map_write(self._h, offset, dp, data.len()) < 0:
+                mut e = _ipc_error()
+                raise(e)
 
     # Byte value 0..255 at `i`, or -1 when out of range.
     pub def byte_at(self, i: int) -> int:
         if i < 0 or i >= self.size: return -1
         mut out = _cn_alloc(1)
-        trc_map_read(self._h, i, out, 1)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_map_read(self._h, i, out, 1)
         mut v = 0
         unsafe: v = (out.read() as int) & 255
         _cn_free(out)
@@ -94,7 +110,10 @@ extend MemoryMap:
     pub def set_byte(self, i: int, v: int) throws str:
         mut b = _cn_alloc(1)
         unsafe: b.write((v & 255) as char)
-        mut r = trc_map_write(self._h, i, b, 1)
+        mut r: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            r = trc_map_write(self._h, i, b, 1)
         _cn_free(b)
         if r < 0:
             mut e = _ipc_error()
@@ -103,25 +122,42 @@ extend MemoryMap:
     # First offset >= `start` where `needle` occurs, or -1.
     pub def find(self, needle: str, start: int) -> int:
         mut np = needle as Pointer[char]
-        return trc_map_find(self._h, np, needle.len(), start)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return trc_map_find(self._h, np, needle.len(), start)
 
     # Atomic 64-bit operations at an 8-byte aligned offset.
-    pub def atomic_load(self, offset: int) -> int: return trc_map_atomic_load(self._h, offset)
-    pub def atomic_store(self, offset: int, v: int): trc_map_atomic_store(self._h, offset, v)
+    pub def atomic_load(self, offset: int) -> int:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_map_atomic_load(self._h, offset)
+    pub def atomic_store(self, offset: int, v: int):
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            trc_map_atomic_store(self._h, offset, v)
     # Adds `v` and returns the previous value.
-    pub def atomic_add(self, offset: int, v: int) -> int: return trc_map_atomic_add(self._h, offset, v)
+    pub def atomic_add(self, offset: int, v: int) -> int:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_map_atomic_add(self._h, offset, v)
     # Sets `desired` if the slot holds `expect`; true on success.
     pub def atomic_cas(self, offset: int, expect: int, desired: int) -> bool:
-        return trc_map_atomic_cas(self._h, offset, expect, desired) == 1
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return trc_map_atomic_cas(self._h, offset, expect, desired) == 1
 
     # Write dirty pages of a file mapping back to disk.
     pub def flush(self) throws str:
-        if trc_map_flush(self._h) < 0:
-            mut e = _ipc_error()
-            raise(e)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_map_flush(self._h) < 0:
+                mut e = _ipc_error()
+                raise(e)
 
     pub def close(self):
         if not _ipc_null(self._h):
-            trc_map_close(self._h)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_map_close(self._h)
             self._h = 0 as Pointer[char]
             self.size = 0

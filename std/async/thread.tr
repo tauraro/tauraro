@@ -47,6 +47,20 @@ pub class Thread:
 pub class Atomic:
     pass
 
+# Memory orderings for Atomic operations, passed as an optional trailing argument
+# (the C11 / Rust `Ordering` set). Without one, every operation is SeqCst.
+#   a.load(Acquire)          a.store(v, Release)       a.add(1, Relaxed)
+#   a.swap(v, AcqRel)        a.cas(expected, desired, AcqRel)
+# An ordering that is not valid for the operation (a Release load, an Acquire
+# store) is strengthened to the nearest valid one, never weakened.
+# `Atomic[bool]` stores true/false; its load()/swap() return bool.
+# `Atomic[Pointer[T]]` stores an address; its load()/swap() return Pointer[T] (no add/sub).
+pub const Relaxed = 0
+pub const Acquire = 2
+pub const Release = 3
+pub const AcqRel = 4
+pub const SeqCst = 5
+
 # ─── ThreadLocal ───────────────────────────────────────────────────────────────
 #
 # Thread-local storage: each OS thread sees its own independent copy of the value.
@@ -55,3 +69,18 @@ pub class Atomic:
 
 pub class ThreadLocal:
     pass
+
+# ─── Foreign threads ──────────────────────────────────────────────────────────
+#
+# Reference counts switch to atomic operations when the runtime starts its first
+# thread. A thread the runtime did NOT start (a C library's worker invoking a
+# callback, an embedder calling `export def` functions concurrently) is not seen.
+# Handing C a callback (`c_callback(...)`, `f as Pointer[void]`) switches the mode
+# automatically; call this once before such threads can run Tauraro code in any
+# other case. C embedders can call `tauraro_enable_threads()` directly.
+
+extern "C":
+    def tauraro_enable_threads()
+
+pub def enable_foreign_threads():
+    tauraro_enable_threads()

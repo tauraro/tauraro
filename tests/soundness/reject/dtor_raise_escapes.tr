@@ -1,0 +1,12 @@
+# EXPECT: [D-3]
+# An exception escaping __del__ has nowhere to go (the destructor runs at the release
+# point), so it is rejected statically; a try inside __del__ is fine.
+class Conn:
+    pub open: bool
+extend Conn:
+    pub def __del__(self):
+        if self.open:
+            raise("still open")
+def main():
+    c = Conn()
+    print(c.open)

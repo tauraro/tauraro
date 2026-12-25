@@ -1,0 +1,9 @@
+# EXPECT: pass
+# A private constructor behind a public validating factory.
+from privmods.token import Token
+def main():
+    match Token.parse("abc"):
+        case Option.Some(t):
+            print(t.get())
+        case Option.None:
+            print("none")

@@ -1,0 +1,13 @@
+# EXPECT: pass
+# Explicit conversions and int->float widening are fine; dict reads use get_or / in.
+def takes_int(x: int) -> int:
+    return x
+def main():
+    b: float = 2.5
+    c: int = int(b)
+    f: float = 3
+    print(c, f, takes_int(int(2.9)))
+    t = 1 if c > 0 else 2.5
+    print(t)
+    d = {"a": 1}
+    print(d["a"], d.get_or("zz", -1), "zz" in d)

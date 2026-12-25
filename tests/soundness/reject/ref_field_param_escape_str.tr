@@ -1,0 +1,15 @@
+# EXPECT: [L-4]
+# Roadmap 2.2 (probe p15): an object holding a parameter's borrow in a ref field escapes through a return type without 'from s'.
+class Holder:
+    pub r: ref str
+def mk(s: ref str) -> Holder:
+    mut h = Holder()
+    h.r = s
+    return h
+def outer() -> Holder:
+    mut t = "a" + "b"
+    return mk(t)
+def main():
+    mut h = outer()
+    mut u = h.r + "!"
+    print(u)

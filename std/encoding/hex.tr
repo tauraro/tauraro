@@ -39,7 +39,10 @@ extend Hex:
         mut sb = StringBuilder.init(n * 2 + 2)
         mut i = 0
         while i < n:
-            mut byte = (p.offset(i).read() as int) & 255   # `char` is signed: mask to 0..255
+            mut byte: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                byte = (p.offset(i).read() as int) & 255   # `char` is signed: mask to 0..255
             sb.append_char(_hex_nibble_lower(byte >> 4))
             sb.append_char(_hex_nibble_lower(byte % 16))
             i = i + 1
@@ -54,7 +57,10 @@ extend Hex:
         mut sb = StringBuilder.init(n * 2 + 2)
         mut i = 0
         while i < n:
-            mut byte = (p.offset(i).read() as int) & 255   # `char` is signed: mask to 0..255
+            mut byte: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                byte = (p.offset(i).read() as int) & 255   # `char` is signed: mask to 0..255
             sb.append_char(_hex_nibble_upper(byte >> 4))
             sb.append_char(_hex_nibble_upper(byte % 16))
             i = i + 1
@@ -71,8 +77,14 @@ extend Hex:
         # Strip optional "0x"/"0X" prefix
         mut start = 0
         if n >= 2:
-            mut c0 = p.offset(0).read() as int
-            mut c1 = p.offset(1).read() as int
+            mut c0: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c0 = p.offset(0).read() as int
+            mut c1: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c1 = p.offset(1).read() as int
             if c0 == 48 and (c1 == 120 or c1 == 88):
                 start = 2
         mut hex_len = n - start
@@ -82,8 +94,14 @@ extend Hex:
         mut i = start
         mut valid = true
         while i + 1 < n:
-            mut hi = _hex_decode_nibble(p.offset(i).read() as int)
-            mut lo = _hex_decode_nibble(p.offset(i + 1).read() as int)
+            mut hi: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                hi = _hex_decode_nibble(p.offset(i).read() as int)
+            mut lo: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                lo = _hex_decode_nibble(p.offset(i + 1).read() as int)
             if hi < 0 or lo < 0:
                 valid = false
                 break
@@ -101,7 +119,10 @@ extend Hex:
         mut sb = StringBuilder.init(len * 2 + 2)
         mut i = 0
         while i < len:
-            mut byte = (data.offset(i).read() as int) & 255   # `char` is signed: mask to 0..255
+            mut byte: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                byte = (data.offset(i).read() as int) & 255   # `char` is signed: mask to 0..255
             sb.append_char(_hex_nibble_lower(byte >> 4))
             sb.append_char(_hex_nibble_lower(byte % 16))
             i = i + 1
@@ -129,7 +150,9 @@ extend Hex:
             pi = pi + 1
         mut di = dlen - 1
         while di >= 0:
-            buf.append_char(digits.buf.data.offset(di).read() as int)
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                buf.append_char(digits.buf.data.offset(di).read() as int)
             di = di - 1
         digits.free()
         mut out = buf.to_owned()

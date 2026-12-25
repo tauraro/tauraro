@@ -48,13 +48,38 @@ def _au_zeros(n: int) -> List[float]:
         i = i + 1
     return xs
 
-def _au_err(h: Pointer[char]) -> str:
+# ── unsafe core ───────────────────────────────────────────────────────────────
+# A decode handle comes from trc_wav/mp3/flac/ogg_decode (null on out-of-memory) and is freed
+# exactly once with trc_au_free.
+
+# The decoder's error text (trc_au_error writes at most 160 bytes and returns how many).
+# SAFETY contract: `h` is a live decode handle.
+unsafe def _au_err(h: Pointer[char]) -> str:
     mut out = _tr_c_malloc(161)
     mut n = trc_au_error(h, out, 160)
-    unsafe: out.offset(n).write('\0')
+    out.offset(n).write('\0')
     return _tr_str_wrap_len(out, n)
 
-def _au_from_handle(h: Pointer[char]) throws str -> AudioBuffer:
+# min(len_, data.len()): the decoders never read past the string.
+def _au_len(data: str, len_: int) -> int:
+    if len_ < 0 or len_ > data.len(): return data.len()
+    return len_
+
+# Decode with codec `kind` (0 WAV, 1 MP3, 2 FLAC, 3+k Ogg with stream selector k).
+def _au_decode(kind: int, data: str, len_: int) throws str -> AudioBuffer:
+    mut n = _au_len(data, len_)
+    unsafe:
+        # SAFETY: each decoder reads n <= data.len() bytes of the live `data`; the handle it
+        # returns is consumed by _au_from_handle.
+        mut dp = data as Pointer[char]
+        if kind == 0: return _au_from_handle(trc_wav_decode(dp, n))?
+        if kind == 1: return _au_from_handle(trc_mp3_decode(dp, n))?
+        if kind == 2: return _au_from_handle(trc_flac_decode(dp, n))?
+        return _au_from_handle(trc_ogg_decode(dp, n, kind - 3))?
+
+# The decoded samples as an AudioBuffer; frees `h` on every path.
+# SAFETY contract: `h` is null or a live decode handle that the caller does not use again.
+unsafe def _au_from_handle(h: Pointer[char]) throws str -> AudioBuffer:
     if (h as usize) == (0 as usize): raise("audio: out of memory")
     if trc_au_ok(h) != 1:
         mut e = _au_err(h)
@@ -179,9 +204,12 @@ extend AudioBuffer:
         mut inf = self.frames()
         mut outf = (inf * rate + self.sample_rate / 2) / self.sample_rate
         mut b = AudioBuffer.init(rate, self.channels, outf)
-        mut ip = self.samples as Pointer[float]
-        mut op = b.samples as Pointer[float]
-        trc_au_resample(ip, inf, self.channels, self.sample_rate, rate, op, outf, quality)
+        unsafe:
+            # SAFETY: `ip` holds inf*channels samples (this buffer) and `op` outf*channels (b was
+            # just built with outf frames), the counts passed to the resampler.
+            mut ip = self.samples as Pointer[float]
+            mut op = b.samples as Pointer[float]
+            trc_au_resample(ip, inf, self.channels, self.sample_rate, rate, op, outf, quality)
         return b
 
     # ── level ──
@@ -303,40 +331,41 @@ pub class Wav:
 
 extend Wav:
     pub def decode(data: str, len_: int) throws str -> AudioBuffer:
-        mut dp = data as Pointer[char]
-        return _au_from_handle(trc_wav_decode(dp, len_))?
+        return _au_decode(0, data, len_)?
 
     # bits: 8/16/24/32 (PCM) or 32 with float_format. 8/16-bit output is dithered.
     pub def encode(buf: AudioBuffer, bits: int, float_format: bool) throws str -> str:
         mut lenbox = [0]
         mut lp = lenbox as Pointer[int]
-        mut sp = buf.samples as Pointer[float]
         mut fl = 0
         if float_format: fl = 1
-        mut p = trc_wav_encode(sp, buf.frames(), buf.channels, buf.sample_rate, bits, fl, 1, lp)
-        if (p as usize) == (0 as usize): raise("WAV: unsupported bit depth (use 8, 16, 24, 32 or float 32)")
-        mut n = lenbox[0]
-        mut out = _tr_c_malloc(n + 1)
-        _tr_c_memcpy(out, p, n)
-        unsafe: out.offset(n).write('\0')
-        trc_au_buf_free(p)
-        return _tr_str_wrap_len(out, n)
+        unsafe:
+            # SAFETY: the encoder reads frames()*channels samples, exactly the buffer's length;
+            # `lp` points at lenbox[0]; the returned buffer of lenbox[0] bytes is copied into an
+            # n+1-byte block (NUL at out[n]) and freed once.
+            mut sp = buf.samples as Pointer[float]
+            mut p = trc_wav_encode(sp, buf.frames(), buf.channels, buf.sample_rate, bits, fl, 1, lp)
+            if (p as usize) == (0 as usize): raise("WAV: unsupported bit depth (use 8, 16, 24, 32 or float 32)")
+            mut n = lenbox[0]
+            mut out = _tr_c_malloc(n + 1)
+            _tr_c_memcpy(out, p, n)
+            out.offset(n).write('\0')
+            trc_au_buf_free(p)
+            return _tr_str_wrap_len(out, n)
 
 pub class Mp3:
     _dummy: int
 
 extend Mp3:
     pub def decode(data: str, len_: int) throws str -> AudioBuffer:
-        mut dp = data as Pointer[char]
-        return _au_from_handle(trc_mp3_decode(dp, len_))?
+        return _au_decode(1, data, len_)?
 
 pub class Flac:
     _dummy: int
 
 extend Flac:
     pub def decode(data: str, len_: int) throws str -> AudioBuffer:
-        mut dp = data as Pointer[char]
-        return _au_from_handle(trc_flac_decode(dp, len_))?
+        return _au_decode(2, data, len_)?
 
 # Ogg container: decodes the first Vorbis or Opus stream. Opus output is
 # 48 kHz (pre-skip and end trimming applied, output gain applied); Vorbis
@@ -346,24 +375,21 @@ pub class Ogg:
 
 extend Ogg:
     pub def decode(data: str, len_: int) throws str -> AudioBuffer:
-        mut dp = data as Pointer[char]
-        return _au_from_handle(trc_ogg_decode(dp, len_, 0))?
+        return _au_decode(3, data, len_)?
 
 pub class Vorbis:
     _dummy: int
 
 extend Vorbis:
     pub def decode(data: str, len_: int) throws str -> AudioBuffer:
-        mut dp = data as Pointer[char]
-        return _au_from_handle(trc_ogg_decode(dp, len_, 1))?
+        return _au_decode(4, data, len_)?
 
 pub class Opus:
     _dummy: int
 
 extend Opus:
     pub def decode(data: str, len_: int) throws str -> AudioBuffer:
-        mut dp = data as Pointer[char]
-        return _au_from_handle(trc_ogg_decode(dp, len_, 2))?
+        return _au_decode(5, data, len_)?
 
 def _au_b(s: str, i: int) -> int:
     mut p = s as Pointer[char]

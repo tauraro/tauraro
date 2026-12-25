@@ -61,7 +61,10 @@ def _a2_run(variant: int, version: int, password: str, salt: str, secret: str, a
     mut sp = salt as Pointer[char]
     mut kp = secret as Pointer[char]
     mut ap = ad as Pointer[char]
-    mut rc = trc_argon2(variant, version, t, m, p, pp, password.len(), sp, salt.len(), kp, secret.len(), ap, ad.len(), out, outlen)
+    mut rc: int = 0
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        rc = trc_argon2(variant, version, t, m, p, pp, password.len(), sp, salt.len(), kp, secret.len(), ap, ad.len(), out, outlen)
     if rc != 0:
         _cn_free(out)
         if rc == -2: raise("Argon2: out of memory")
@@ -195,7 +198,9 @@ extend Argon2:
         mut g = got.ok
         mut gp = g as Pointer[char]
         mut hp = h.hash as Pointer[char]
-        return trc_ct_eq(gp, g.len(), hp, h.hash.len()) == 1
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return trc_ct_eq(gp, g.len(), hp, h.hash.len()) == 1
 
     # True if the stored hash used different settings than `params`.
     pub def needs_rehash(encoded: str, params: Argon2Params) -> bool:

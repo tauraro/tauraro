@@ -1,0 +1,8 @@
+# EXPECT: [E-1]
+# A str has no free(); it used to fail in the C compiler as an undeclared TrStr__tr_fn_free.
+def mk() -> str:
+    return "a"
+
+def main():
+    mut s = mk().free()
+    print(1)

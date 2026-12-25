@@ -1,0 +1,12 @@
+# EXPECT: pass
+# Roadmap 2.3, NLL problem case #3: a borrow returned on one path, the source mutated on the other.
+# NLL problem case #3: a borrow returned on one path, the source mutated on the other.
+def first_or_default(xs: mut ref List[str]) -> ref str from xs:
+    if xs.len() > 0:
+        return xs[0]
+    xs.append("default")
+    return xs[0]
+def main():
+    mut xs: List[str] = []
+    print(first_or_default(xs))
+    print(first_or_default(xs))

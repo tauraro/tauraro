@@ -1,0 +1,5 @@
+# EXPECT: [E-5]
+# A fixed-size array literal must give exactly N elements.
+def main():
+    a: [int; 4] = [1, 2, 3]
+    print(a[0])

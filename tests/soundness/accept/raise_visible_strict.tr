@@ -1,0 +1,30 @@
+# Roadmap 4.4: --strict accepts a raise inside a `throws` function, a raise caught by a
+# `try:` in the same function, and `panic(msg)` (an uncatchable abort).
+def parse(s: str) throws str -> int:
+    if s == "": raise("empty")
+    return len(s)
+
+def safe_div(a: int, b: int) -> int:
+    try:
+        if b == 0:
+            raise("division by zero")
+        return a / b
+    except e:
+        print(f"caught: {e}")
+    return 0
+
+def checked(n: int) -> int:
+    if n < 0:
+        panic(f"negative input {n}")
+    return n * 2
+
+def main():
+    match parse("abc"):
+        case Result.Ok(v): print(v)
+        case Result.Err(e): print(e)
+    match parse(""):
+        case Result.Ok(v): print(v)
+        case Result.Err(e): print(e)
+    print(safe_div(10, 2))
+    print(safe_div(1, 0))
+    print(checked(21))

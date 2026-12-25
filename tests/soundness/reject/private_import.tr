@@ -1,0 +1,5 @@
+# EXPECT: [V-1]
+# A non-`pub` function cannot be imported from another module.
+from privmods.bank import secret
+def main():
+    print(secret())

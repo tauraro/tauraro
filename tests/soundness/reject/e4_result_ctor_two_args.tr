@@ -1,0 +1,5 @@
+# EXPECT: [E-4]
+# Fuzz-found (nightly seed 207880808): `Result.ok` with two arguments reached the C compiler as a late [C-1].
+def main():
+    mut ro = Result.ok(3, 1)
+    print(ro.is_ok())

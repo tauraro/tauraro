@@ -67,7 +67,7 @@ pub class TlsServerConfig:
     pub alpn: str
     _chain: str
     _key: str
-    _routes: List[TlsServerConfig]
+    _routes: List[Box[TlsServerConfig]]   # route configs this one owns (Box: unique owners; add_route refuses a route to itself)
 
 extend TlsServerConfig:
     # `cert_pem`: the certificate chain, leaf first (any number of
@@ -111,12 +111,19 @@ extend TlsServerConfig:
             mut d = Pem.decode_nth(self._chain, "CERTIFICATE", j)?
             lens.append(d.len())
             j = j + 1
-        if not _tls_null(self._h): trc_tls_server_config_free(self._h)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if not _tls_null(self._h): trc_tls_server_config_free(self._h)
         mut lp = lens as Pointer[int]
-        self._h = trc_tls_server_config(ders as Pointer[char], lp, count, key_der as Pointer[char], key_der.len(), self.alpn as Pointer[char])
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            self._h = trc_tls_server_config(ders as Pointer[char], lp, count, key_der as Pointer[char], key_der.len(), self.alpn as Pointer[char])
         if _tls_null(self._h): raise("TLS server: out of memory")
         mut out = _cn_alloc(200)
-        mut n = trc_tls_server_config_error(self._h, out, 200)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_tls_server_config_error(self._h, out, 200)
         mut msg = _cn_take(out, n)
         if msg.len() > 0: raise(msg)
 
@@ -151,20 +158,27 @@ extend TlsServerConfig:
     # Calling set_alpn() afterwards drops the routes.
     pub def add_route(self, server_name: str, alpn: str, other: TlsServerConfig) throws str:
         if server_name.len() > 255 or alpn.len() > 63: raise("TLS server: route name too long")
-        if trc_tls_server_config_route(self._h, server_name as Pointer[char], server_name.len(), alpn as Pointer[char], alpn.len(), other.handle()) != 0:
-            raise("TLS server: too many routes (max 16)")
+        if other._h as usize == self._h as usize: raise("TLS server: a configuration cannot route to itself")
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_tls_server_config_route(self._h, server_name as Pointer[char], server_name.len(), alpn as Pointer[char], alpn.len(), other.handle()) != 0:
+                raise("TLS server: too many routes (max 16)")
         self._routes.append(other)
 
     # Remove every route added with add_route.
     pub def clear_routes(self):
-        trc_tls_server_config_clear_routes(self._h)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            trc_tls_server_config_clear_routes(self._h)
         self._routes = []
 
     pub def handle(self) -> Pointer[char]: return self._h
 
     pub def dispose(self):
         if not _tls_null(self._h):
-            trc_tls_server_config_free(self._h)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_tls_server_config_free(self._h)
             self._h = 0 as Pointer[char]
 
 # Accepts TLS connections: a TcpListener plus a TlsServerConfig.
@@ -229,7 +243,7 @@ pub class TlsStream:
     _pending: str
 
 extend TlsStream:
-    def _store_for(opts: TlsOptions) -> TrustStore:
+    def _store_for(opts: ref TlsOptions) -> TrustStore:
         if opts.ca_pem.len() == 0: return TrustStore.system()
         if opts.only_ca_pem:
             mut s = TrustStore.empty()
@@ -243,13 +257,15 @@ extend TlsStream:
         if _tls_null(h):
             if own: store.dispose()
             raise("TLS: out of memory")
-        if trc_tls_ok(h) != 1:
-            mut out = _cn_alloc(300)
-            mut n = trc_tls_error(h, out, 300)
-            mut msg = _cn_take(out, n)
-            trc_tls_close(h)
-            if own: store.dispose()
-            raise(msg)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_tls_ok(h) != 1:
+                mut out = _cn_alloc(300)
+                mut n = trc_tls_error(h, out, 300)
+                mut msg = _cn_take(out, n)
+                trc_tls_close(h)
+                if own: store.dispose()
+                raise(msg)
         mut s = TlsStream()
         s._h = h
         s._store = store
@@ -271,7 +287,10 @@ extend TlsStream:
         mut ap = opts.alpn as Pointer[char]
         mut v = 0
         if opts.verify: v = 1
-        mut h = trc_tls_connect(hp, host.len(), port, store._handle(), v, ap, opts.timeout_ms)
+        mut h: Pointer[char] = 0 as Pointer[char]
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            h = trc_tls_connect(hp, host.len(), port, store._handle(), v, ap, opts.timeout_ms)
         return TlsStream._finish(h, host, store, own)?
 
     # Run the TLS handshake on an already-connected socket (STARTTLS). The
@@ -284,7 +303,10 @@ extend TlsStream:
         mut ap = opts.alpn as Pointer[char]
         mut v = 0
         if opts.verify: v = 1
-        mut h = trc_tls_client_fd(fd, hp, host.len(), store._handle(), v, ap, opts.timeout_ms, 0)
+        mut h: Pointer[char] = 0 as Pointer[char]
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            h = trc_tls_client_fd(fd, hp, host.len(), store._handle(), v, ap, opts.timeout_ms, 0)
         return TlsStream._finish(h, host, store, own)?
 
     # Server side: run the TLS 1.3 server handshake on an accepted socket.
@@ -293,7 +315,10 @@ extend TlsStream:
     pub def accept_fd(fd: int, cfg: TlsServerConfig, timeout_ms: int, owns_fd: bool) throws str -> TlsStream:
         mut own = 0
         if owns_fd: own = 1
-        mut h = trc_tls_server_fd(fd, cfg.handle(), timeout_ms, own)
+        mut h: Pointer[char] = 0 as Pointer[char]
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            h = trc_tls_server_fd(fd, cfg.handle(), timeout_ms, own)
         mut st = TrustStore.empty()
         mut s = TlsStream._finish(h, "", st, true)?
         s.host = s.server_name()
@@ -302,16 +327,21 @@ extend TlsStream:
     # Server side: the host name the client asked for (SNI), "" if none.
     pub def server_name(self) -> str:
         mut out = _cn_alloc(256)
-        mut n = trc_tls_server_name(self._h, out, 255)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_tls_server_name(self._h, out, 255)
         return _cn_take(out, n)
 
     # Send all of `data`.
     pub def write(self, data: str) throws str:
         if not self.open: raise("TLS: stream is closed")
         mut dp = data as Pointer[char]
-        if trc_tls_write(self._h, dp, data.len()) < 0:
-            mut e = self.last_error()
-            raise(e)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_tls_write(self._h, dp, data.len()) < 0:
+                mut e = self.last_error()
+                raise(e)
 
     # Up to `cap` bytes; "" at end of stream. Raises on errors and timeouts.
     pub def read(self, cap: int) throws str -> str:
@@ -328,7 +358,10 @@ extend TlsStream:
         mut n0 = cap
         if n0 < 1: n0 = 1
         mut out = _cn_alloc(n0)
-        mut n = trc_tls_read(self._h, out, n0)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_tls_read(self._h, out, n0)
         if n == -2:
             _cn_free(out)
             raise("TLS: read timed out")
@@ -364,17 +397,26 @@ extend TlsStream:
         self._pending = self._pending.slice(take, self._pending.len())
         return line
 
-    pub def set_timeout(self, ms: int): trc_tls_set_timeout(self._h, ms)
+    pub def set_timeout(self, ms: int):
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            trc_tls_set_timeout(self._h, ms)
 
     # The negotiated ALPN protocol ("" if none).
     pub def alpn(self) -> str:
         mut out = _cn_alloc(64)
-        mut n = trc_tls_alpn(self._h, out, 63)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_tls_alpn(self._h, out, 63)
         return _cn_take(out, n)
 
     # e.g. "TLS_AES_128_GCM_SHA256".
     pub def cipher_suite(self) -> str:
-        mut c = trc_tls_cipher(self._h)
+        mut c: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            c = trc_tls_cipher(self._h)
         if c == 0x1301: return "TLS_AES_128_GCM_SHA256"
         if c == 0x1302: return "TLS_AES_256_GCM_SHA384"
         if c == 0x1303: return "TLS_CHACHA20_POLY1305_SHA256"
@@ -385,13 +427,21 @@ extend TlsStream:
     # The server's certificate chain as sent (leaf first).
     pub def peer_certificates(self) -> List[Certificate]:
         mut out: List[Certificate] = []
-        mut n = trc_tls_peer_cert_count(self._h)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_tls_peer_cert_count(self._h)
         mut i = 0
         while i < n:
             mut z = 0 as Pointer[char]
-            mut len_ = trc_tls_peer_cert(self._h, i, z, 0)
+            mut len_: int = 0
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                len_ = trc_tls_peer_cert(self._h, i, z, 0)
             mut buf = _cn_alloc(len_)
-            trc_tls_peer_cert(self._h, i, buf, len_)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_tls_peer_cert(self._h, i, buf, len_)
             mut der = _cn_take(buf, len_)
             mut r: Result[Certificate, str] = Certificate.from_der(der)
             if r.is_ok: out.append(r.ok)
@@ -400,17 +450,25 @@ extend TlsStream:
 
     pub def last_error(self) -> str:
         mut out = _cn_alloc(300)
-        mut n = trc_tls_error(self._h, out, 300)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_tls_error(self._h, out, 300)
         if n == 0:
             _cn_free(out)
             return "TLS: connection error"
         return _cn_take(out, n)
 
-    pub def fd(self) -> int: return trc_tls_fd(self._h)
+    pub def fd(self) -> int:
+        unsafe:
+            # SAFETY: FFI call on the native handle this object owns (valid until it is closed / freed).
+            return trc_tls_fd(self._h)
 
     # Send close_notify and release the connection.
     pub def close(self):
         if self.open:
-            trc_tls_close(self._h)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_tls_close(self._h)
             self.open = false
             if self._own_store: self._store.dispose()

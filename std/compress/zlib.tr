@@ -27,8 +27,12 @@ pub class Zlib:
 # plain `_tr_str_wrap` path measured with strlen and truncated at the first 0x00).
 def _wrap_exact(p: Pointer[char], n: int) -> str:
     if p as int == 0: return ""
-    if n < 0: return _tr_str_wrap_len(p, 0)
-    return _tr_str_wrap_len(p, n)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        if n < 0: return _tr_str_wrap_len(p, 0)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(p, n)
 
 extend Zlib:
     # Compress `input` (first `ilen` bytes) using zlib/deflate with a zlib wrapper.
@@ -37,10 +41,15 @@ extend Zlib:
     pub def compress(input: str, ilen: int) -> str:
         mut out_len_buf = _tr_c_malloc(8) as Pointer[c_int]
         unsafe: out_len_buf.write(0 as c_int)
-        mut raw = _tr_zlib_compress(input, ilen, out_len_buf)
+        mut raw: Pointer[char] = 0 as Pointer[char]
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            raw = _tr_zlib_compress(input, ilen, out_len_buf)
         mut n = 0
         unsafe: n = out_len_buf.read() as int
-        _tr_c_free(out_len_buf as Pointer[char])
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_free(out_len_buf as Pointer[char])
         # runtime built without zlib: the built-in encoder (std.compress.flate)
         if raw as int == 0 and ilen > 0: return Flate.zlib_compress(input.slice(0, ilen), 6)
         return _wrap_exact(raw, n)
@@ -50,13 +59,20 @@ extend Zlib:
     pub def decompress(input: str, ilen: int, max_out: int) -> str:
         mut out_len_buf = _tr_c_malloc(8) as Pointer[c_int]
         unsafe: out_len_buf.write(0 as c_int)
-        mut raw = _tr_zlib_decompress_n(input, ilen, max_out, out_len_buf)
+        mut raw: Pointer[char] = 0 as Pointer[char]
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            raw = _tr_zlib_decompress_n(input, ilen, max_out, out_len_buf)
         mut n = 0
         unsafe: n = out_len_buf.read() as int
-        _tr_c_free(out_len_buf as Pointer[char])
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_free(out_len_buf as Pointer[char])
         if n <= 0 and ilen > 0:
             # runtime built without zlib (its stub returns an empty buffer)
-            if raw as int != 0: _tr_c_free(raw)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                if raw as int != 0: _tr_c_free(raw)
             mut fr: Result[str, str] = Flate.zlib_decompress_max(input.slice(0, ilen), max_out)
             if fr.is_ok: return fr.ok
             return ""
@@ -66,10 +82,15 @@ extend Zlib:
     pub def deflate(input: str, ilen: int) -> str:
         mut out_len_buf = _tr_c_malloc(8) as Pointer[c_int]
         unsafe: out_len_buf.write(0 as c_int)
-        mut raw = _tr_deflate_raw(input, ilen, out_len_buf)
+        mut raw: Pointer[char] = 0 as Pointer[char]
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            raw = _tr_deflate_raw(input, ilen, out_len_buf)
         mut n = 0
         unsafe: n = out_len_buf.read() as int
-        _tr_c_free(out_len_buf as Pointer[char])
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_free(out_len_buf as Pointer[char])
         if raw as int == 0 and ilen > 0: return Flate.deflate(input.slice(0, ilen), 6)
         return _wrap_exact(raw, n)
 
@@ -77,12 +98,19 @@ extend Zlib:
     pub def inflate(input: str, ilen: int, max_out: int) -> str:
         mut out_len_buf = _tr_c_malloc(8) as Pointer[c_int]
         unsafe: out_len_buf.write(0 as c_int)
-        mut raw = _tr_inflate_n(input, ilen, max_out, out_len_buf)
+        mut raw: Pointer[char] = 0 as Pointer[char]
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            raw = _tr_inflate_n(input, ilen, max_out, out_len_buf)
         mut n = 0
         unsafe: n = out_len_buf.read() as int
-        _tr_c_free(out_len_buf as Pointer[char])
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_free(out_len_buf as Pointer[char])
         if n <= 0 and ilen > 0:
-            if raw as int != 0: _tr_c_free(raw)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                if raw as int != 0: _tr_c_free(raw)
             mut fr: Result[str, str] = Flate.inflate_max(input.slice(0, ilen), max_out)
             if fr.is_ok: return fr.ok
             return ""

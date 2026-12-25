@@ -1,0 +1,29 @@
+interface Shown:
+    def show(self) -> str
+class Item implements Shown:
+    pub v: int
+    pub def show(self) -> str:
+        return "i"
+class Box[T: Shown]:
+    pub v: T
+extend Box[T]:
+    pub def init(v: T) -> Box[T]:
+        mut b = Box[T]()
+        b.v = v
+        return b
+    pub def go(self) -> str:
+        return self.v.show()
+def inner[T: Shown](a: T) -> str:
+    return a.show()
+def outer[U: Shown](a: U) -> str:
+    return inner(a)
+def twice[V](a: V, b: V) -> V:
+    return a + b
+def thrice[W](a: W, b: W) -> W:
+    return twice(a, b)
+def via_iface(x: Shown) -> str:
+    return x.show()
+def main():
+    print(outer(Item()))
+    print(via_iface(Item()))
+    print(thrice(1, 2))

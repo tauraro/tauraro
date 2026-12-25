@@ -1,0 +1,70 @@
+# tests/regression/return_call_borrows_coll.tr
+# `return C.make(.., xs)` / `return f(xs)` where `xs` is an owned collection local handed only to a parameter the
+# callee borrows (a field store takes its own reference): the call is computed first, then `xs` is released. A fresh
+# collection passed straight to a static method's borrowed parameter is released after the statement.
+# Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+mut dels: List[int] = []
+
+pub class Num:
+    pub sign: int
+    pub limbs: Vec[int]
+    pub def __del__(self):
+        dels.append(1)
+
+extend Num:
+    def _make(sign: int, limbs: Vec[int]) -> Num:
+        mut l = limbs
+        while l.len > 1 and l.get(l.len - 1) == 0:
+            l.pop()
+        mut b = Num()
+        b.sign = sign
+        b.limbs = l
+        return b
+
+    pub def from_int(n: int) -> Num:
+        mut l = Vec[int].init(3)
+        l.push(n)
+        return Num._make(1, l)
+
+    pub def mul(self, other: ref Num) -> Num:
+        mut a = self.limbs
+        mut b = other.limbs
+        mut out = Vec[int].init(a.len + b.len)
+        out.push(a.get(0) * b.get(0))
+        return Num._make(1, out)
+
+def wrap(l: Vec[int]) -> Num:
+    mut n = Num()
+    n.limbs = l
+    return n
+
+def via_fn() -> Num:
+    mut v = Vec[int].init(2)
+    v.push(11)
+    return wrap(v)
+
+def run(n: int) -> int:
+    mut divisor = Num._make(1, Vec[int].init(1))
+    divisor.limbs.push(3)
+    mut lo = 0
+    mut best = 0
+    while lo <= n:
+        mut cand = divisor.mul(Num.from_int(lo))
+        if cand.limbs.get(0) <= 9:
+            best = lo
+        lo = lo + 1
+    return best
+
+def main():
+    mut t = TestRunner.init("return_call_borrows_coll")
+    t.assert_eq_int(run(5), 3, "search result")
+    t.assert_eq_int(len(dels), 13, "divisor, 6 candidates and 6 factors released")
+    mut f = via_fn()
+    t.assert_eq_int(f.limbs.get(0), 11, "list kept by the returned instance")
+    t.assert_eq_int(len(dels), 13, "returned instance alive")
+    mut g = Num.from_int(7)
+    t.assert_eq_int(g.limbs.get(0), 7, "from_int content")
+    t.assert_eq_int(g.limbs.len, 1, "limbs length")
+    t.summary()

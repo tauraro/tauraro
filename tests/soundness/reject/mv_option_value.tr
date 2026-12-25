@@ -1,0 +1,8 @@
+# EXPECT: [M-1]
+# An Option of a move type is itself a move type.
+def take(o: Option[List[int]]):
+    pass
+def main():
+    mut o: Option[List[int]] = Some([1, 2])
+    take(o)
+    print(o.is_some())

@@ -1,0 +1,12 @@
+# EXPECT: [U-3]
+# Roadmap 2.6: the same for an unsafe method.
+class Buf:
+    pub ptr: Pointer[int]
+extend Buf:
+    pub unsafe def raw(self) -> int:
+        return self.ptr.read()
+def main():
+    mut b = Buf()
+    unsafe:
+        b.ptr = alloc[int](1)
+    print(b.raw())

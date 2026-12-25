@@ -1,0 +1,12 @@
+# EXPECT: [D-2]
+# __del__ stores `self` in a longer-lived container: the object is being destroyed, so
+# the stored reference would dangle (resurrection).
+mut keep: List[Node] = []
+class Node:
+    pub v: int
+extend Node:
+    pub def __del__(self):
+        keep.append(self)
+def main():
+    n = Node()
+    print(n.v)

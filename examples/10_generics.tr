@@ -19,14 +19,14 @@ extend Stack:
         self.size += 1
 
     pub def pop(self) -> T:
-        if self.size == 0: raise("pop from empty stack")
+        if self.size == 0: panic("pop from empty stack")
         mut idx = self.size - 1
         mut result = self.items[idx]
         self.size -= 1
         return result
 
     pub def peek(self) -> T:
-        if self.size == 0: raise("peek at empty stack")
+        if self.size == 0: panic("peek at empty stack")
         mut idx = self.size - 1
         return self.items[idx]
 

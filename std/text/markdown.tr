@@ -67,6 +67,15 @@ pub def MD_LINEBREAK()   -> int: return 26   # leaf (hard break)
 
 # ─── MdNode — the parse-tree node ───────────────────────────────────────────
 
+
+# Byte i of a str buffer (callers check 0 <= i < length).
+def _md_byte(p: Pointer[char], i: int) -> int:
+    mut b = 0
+    unsafe:
+        # SAFETY: in bounds - every caller checks i < the string length first.
+        b = p.offset(i).read() as int
+    return b
+
 pub class MdNode:
     pub kind:     int
     pub text:     str
@@ -75,7 +84,7 @@ pub class MdNode:
     pub level:    int
     pub ordered:  bool
     pub start_n:  int           # ordered-list starting number
-    pub children: List[MdNode]
+    pub children: List[Box[MdNode]]
 
 extend MdNode:
     pub def _new(kind: int) -> MdNode:
@@ -109,7 +118,10 @@ pub def html_escape(s: str) -> str:
     mut n  = Str.len(s)
     mut i  = 0
     while i < n:
-        mut c = p.offset(i).read() as int
+        mut c: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            c = p.offset(i).read() as int
         if c == 60: sb.append("&lt;")          # <
         elif c == 62: sb.append("&gt;")        # >
         elif c == 38: sb.append("&amp;")       # &
@@ -127,7 +139,10 @@ pub def html_escape_attr(s: str) -> str:
     mut n  = Str.len(s)
     mut i  = 0
     while i < n:
-        mut c = p.offset(i).read() as int
+        mut c: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            c = p.offset(i).read() as int
         if c == 60: sb.append("&lt;")
         elif c == 62: sb.append("&gt;")
         elif c == 38: sb.append("&amp;")
@@ -186,7 +201,12 @@ extend Markdown:
         mut p = line as Pointer[char]
         mut n = Str.len(line)
         mut i = 0
-        while i < n and p.offset(i).read() as int == 32:
+        while i < n:
+            mut sp = 0
+            unsafe:
+                # SAFETY: in bounds - i < n = Str.len(line).
+                sp = p.offset(i).read() as int
+            if sp != 32: break
             i = i + 1
         return i
 
@@ -232,7 +252,7 @@ extend Markdown:
 
     # Parse a fenced code block starting at line `start` (the opening ``` line).
     # Returns (node, next_line_index).
-    pub def _parse_fence(lines: Vec[str], start: int) -> (MdNode, int):
+    pub def _parse_fence(lines: ref Vec[str], start: int) -> (MdNode, int):
         mut open_line = Str.trim_left(lines.get(start))
         mut lang = Str.trim(Str.slice(open_line, 3, Str.len(open_line)))
         mut sb = StringBuilder.init(64)
@@ -257,7 +277,7 @@ extend Markdown:
     # Parse a blockquote: consecutive lines starting with '>' (after optional
     # leading spaces). The '>' (and one following space, if present) is
     # stripped from each line; the remainder is recursively block-parsed.
-    pub def _parse_blockquote(lines: Vec[str], start: int) -> (MdNode, int):
+    pub def _parse_blockquote(lines: ref Vec[str], start: int) -> (MdNode, int):
         mut sb = StringBuilder.init(64)
         mut i = start
         mut n = lines.len
@@ -326,7 +346,7 @@ extend Markdown:
     # indented MORE than base_indent is treated as a nested sub-list inside
     # the previous item; a line indented less, or not a list item/blank,
     # ends the list.
-    pub def _parse_list(lines: Vec[str], start: int, base_indent: int) -> (MdNode, int):
+    pub def _parse_list(lines: ref Vec[str], start: int, base_indent: int) -> (MdNode, int):
         mut first_line = lines.get(start)
         mut node = MdNode._new(MD_LIST())
         node.ordered = Markdown._list_ordered(first_line)
@@ -367,7 +387,7 @@ extend Markdown:
     # Parse a paragraph: consecutive non-blank lines that don't start a more
     # specific block, joined with a single space (soft-wrap), except a line
     # ending in a hard-break marker keeps its MD_LINEBREAK boundary.
-    pub def _parse_paragraph(lines: Vec[str], start: int) -> (MdNode, int):
+    pub def _parse_paragraph(lines: ref Vec[str], start: int) -> (MdNode, int):
         mut sb = StringBuilder.init(64)
         mut i = start
         mut n = lines.len
@@ -404,7 +424,10 @@ extend Markdown:
         mut i = 0
 
         while i < n:
-            mut c = p.offset(i).read() as int
+            mut c: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = p.offset(i).read() as int
 
             if c == 10:
                 # Newline boundary: check preceding two chars already flushed
@@ -439,7 +462,7 @@ extend Markdown:
                 else:
                     sb.append_char(c); i = i + 1; continue
 
-            elif c == 33 and i + 1 < n and (p.offset(i + 1).read() as int) == 91:
+            elif c == 33 and i + 1 < n and _md_byte(p, i + 1) == 91:
                 # ![alt](url)
                 mut img = Markdown._try_link_like(text, i + 1, true)
                 if img.ok:
@@ -458,7 +481,9 @@ extend Markdown:
                     i = lnk.next_i
                     continue
                 else:
-                    sb.append_char(c); i = i + 1; continue
+                    unsafe:
+                        # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                        sb.append_char(c); i = i + 1; continue
 
             elif c == 42 or c == 95:   # * or _ : bold/italic
                 mut run = Markdown._marker_run(text, i, c)
@@ -498,7 +523,7 @@ extend Markdown:
     # Flush any pending text in `sb` into `out` as an MD_TEXT leaf, then
     # clear `sb` (NOT free it — the caller keeps using/owns the builder;
     # only the final flush in `_parse_inline` frees it).
-    pub def _flush_text(sb: StringBuilder, out: List[MdNode]):
+    pub def _flush_text(sb: mut ref StringBuilder, out: mut ref List[MdNode]):
         mut s = sb.to_owned()
         if Str.len(s) > 0:
             out.append(MdNode.leaf(MD_TEXT(), s))
@@ -581,7 +606,7 @@ extend Markdown:
         sb.free()
         return out
 
-    pub def _html_block(node: MdNode, sb: StringBuilder):
+    pub def _html_block(node: MdNode, sb: mut ref StringBuilder):
         mut k = node.kind
         if k == MD_HEADING():
             mut tag = "h" + Fmt.int_to_str(node.level)
@@ -631,7 +656,7 @@ extend Markdown:
     # a nested MD_LIST). Render the first paragraph inline (no <p> wrapper,
     # matching CommonMark's "tight list" convention) and any nested list
     # as a nested <ul>/<ol>.
-    pub def _html_list_item_body(item: MdNode, sb: StringBuilder):
+    pub def _html_list_item_body(item: MdNode, sb: mut ref StringBuilder):
         mut i = 0
         while i < len(item.children):
             mut child = item.children[i]
@@ -641,13 +666,13 @@ extend Markdown:
                 Markdown._html_block(child, sb)
             i = i + 1
 
-    pub def _html_inline_list(nodes: List[MdNode], sb: StringBuilder):
+    pub def _html_inline_list(nodes: List[MdNode], sb: mut ref StringBuilder):
         mut i = 0
         while i < len(nodes):
             Markdown._html_inline(nodes[i], sb)
             i = i + 1
 
-    pub def _html_inline(node: MdNode, sb: StringBuilder):
+    pub def _html_inline(node: MdNode, sb: mut ref StringBuilder):
         mut k = node.kind
         if k == MD_TEXT():
             sb.append(html_escape(node.text))
@@ -695,7 +720,7 @@ extend Markdown:
         sb.free()
         return out
 
-    pub def _ansi_block(node: MdNode, sb: StringBuilder, depth: int):
+    pub def _ansi_block(node: MdNode, sb: mut ref StringBuilder, depth: int):
         mut k = node.kind
         if k == MD_HEADING():
             mut heading_text = Markdown._ansi_inline_str(node.children)
@@ -765,7 +790,7 @@ extend Markdown:
         sb.free()
         return out
 
-    pub def _ansi_inline(node: MdNode, sb: StringBuilder):
+    pub def _ansi_inline(node: MdNode, sb: mut ref StringBuilder):
         mut k = node.kind
         if k == MD_TEXT():
             sb.append(node.text)

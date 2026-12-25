@@ -1,0 +1,84 @@
+# tests/regression/drop_flags_moves.tr
+# Drop flags (roadmap 1.3): a local moved on only SOME paths (`if c: mut y = x`) is still released
+# on the paths where it did not move -- the move zeroes the source and the scope-exit drop skips a
+# zeroed value -- so it is released exactly once on every path (user free() classes, Result,
+# tuples). Also: a collection returned by an `extend` method is owned by the caller, a fresh
+# list indexed in place (`f()[0]`) is released after the statement, and a dict key returned from
+# inside a `for k in d.keys()` loop is not leaked.
+# Gated by scripts/asan_check.sh (LEAKS=1): no leak, no double free.
+from std.test import TestRunner
+
+mut freed: List[int] = []
+
+pub class Res:
+    pub v: int
+    pub tag: str
+
+extend Res:
+    pub def init(v: int) -> Res:
+        mut r = Res()
+        r.v = v
+        r.tag = "r" + str(v)
+        return r
+    pub def free(self):
+        freed.append(self.v)
+
+pub class Bag:
+    pub n: int
+
+extend Bag:
+    pub def to_vec(self) -> Vec[int]:
+        mut out = Vec[int].init(self.n + 4)
+        out.push(self.n)
+        return out
+    pub def to_list(self) -> List[int]:
+        mut out: List[int] = []
+        out.append(self.n)
+        return out
+
+def free_cls(c: bool, v: int) -> int:
+    mut x = Res.init(v)
+    mut n = 0
+    if c:
+        mut y = x
+        n = y.v
+    return n
+
+def res_mv(c: bool) -> int:
+    mut r: Result[str, str] = Ok("q" + str(1))
+    mut n = 0
+    if c:
+        mut r2 = r
+        match r2:
+            case Result.Ok(_):
+                n = 1
+            case Result.Err(_):
+                n = 0
+    return n
+
+def mk(n: int) -> List[int]:
+    mut o: List[int] = []
+    o.append(n)
+    return o
+
+def first_key(d: Dict[str, int]) -> str:
+    for k in d.keys():
+        return k
+    return ""
+
+def main():
+    mut t = TestRunner.init("drop_flags_moves")
+    t.assert_eq_int(free_cls(true, 1), 1, "moved path")
+    t.assert_eq_int(free_cls(false, 2), 0, "unmoved path")
+    t.assert_eq_int(freed.len, 2, "free() ran once per instance")
+    t.assert_eq_int(res_mv(true) + res_mv(false), 1, "Result moved on one path")
+    mut b = Bag()
+    b.n = 3
+    mut v = b.to_vec()
+    mut w = b.to_list()
+    t.assert_eq_int(v.len + w.len, 2, "extend-method collections")
+    t.assert_eq_int(mk(7)[0], 7, "fresh list indexed in place")
+    mut d: Dict[str, int] = {}
+    d["k" + str(8)] = 1
+    t.assert_eq_str(first_key(d), "k8", "key returned from a keys() loop")
+    t.summary()

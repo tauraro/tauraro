@@ -7,10 +7,8 @@
 # (double-quoted supports backslash escapes; single-quoted supports the YAML
 # `''` -> `'` literal-quote escape), integers, floats, and booleans.
 # Anchors (`&name`) and aliases (`*name`) ARE supported, in both flow and
-# block position (an alias reuses the previously-anchored `YamlValue` node by
-# reference — safe because YamlValue is an ARC tree/DAG and a well-formed
-# YAML document's aliases can never point back up to one of their own
-# ancestors, so no reference cycle can form).
+# block position (an alias expands to an independent copy of the previously-anchored
+# `YamlValue` subtree, so every child has exactly one owner: `items` is a `Vec[Box[YamlValue]]`).
 #
 # Booleans: this parser follows YAML 1.1's boolean set — `true`/`false`,
 # `yes`/`no`, and `on`/`off` (case-insensitive) are all recognized as
@@ -31,7 +29,7 @@
 #   - Dates/timestamps are parsed as plain strings, exactly like TOML's dates.
 #
 # SAFE API: `YamlValue` is an ARC class — the parse tree is a tree (or, with
-# aliases, a DAG — still acyclic by construction) of owned ARC nodes;
+# aliases, copies) of uniquely owned nodes;
 # reclaimed automatically. No raw pointers are exposed, so callers never need
 # `unsafe:` (the parser's internal string-slicing does, exactly like TOML's):
 #   from std.encoding.yaml import YamlValue, Yaml
@@ -64,7 +62,7 @@ pub class YamlValue:
     pub i_val: int
     pub f_val: float
     pub s_val: str
-    pub items: Vec[YamlValue]   # array items OR table values (owned/shared children)
+    pub items: Vec[Box[YamlValue]]   # array items OR table values (owned/shared children)
     pub keys:  Vec[str]         # table keys (parallel to items)
 
 extend YamlValue:
@@ -75,7 +73,7 @@ extend YamlValue:
         v.i_val = 0
         v.f_val = 0.0
         v.s_val = ""
-        v.items = Vec[YamlValue].init(4)
+        v.items = Vec[Box[YamlValue]].init(4)
         v.keys  = Vec[str].init(4)
         return v
 
@@ -123,6 +121,25 @@ extend YamlValue:
     pub def get_int(self)   -> int:   return self.i_val
     pub def get_float(self) -> float: return self.f_val
     pub def get_str(self)   -> str:   return self.s_val
+
+    # An independent copy of this node and everything under it (an alias expands to a copy, so the
+    # tree stays a tree of uniquely owned `Box` children).
+    pub def deep_copy(self) -> YamlValue:
+        mut c = YamlValue._new()
+        c.tag = self.tag
+        c.b_val = self.b_val
+        c.i_val = self.i_val
+        c.f_val = self.f_val
+        c.s_val = self.s_val
+        mut i = 0
+        while i < self.items.len:
+            c.items.push(self.items.get(i).deep_copy())
+            i = i + 1
+        i = 0
+        while i < self.keys.len:
+            c.keys.push(self.keys.get(i))
+            i = i + 1
+        return c
 
     pub def push(self, v: YamlValue):
         self.items.push(v)
@@ -208,7 +225,9 @@ extend YamlParser:
 
     def _srcat(self, i: int) -> int:
         if i < 0 or i >= self.len: return 0
-        return (self.src as Pointer[char]).offset(i).read() as int
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            return (self.src as Pointer[char]).offset(i).read() as int
 
     def _scan_lines(self):
         mut i = 0
@@ -268,21 +287,21 @@ extend YamlParser:
 
     # ─── Anchors / aliases ──────────────────────────────────────────────────
 
-    def _register_anchor(self, name: str, v: YamlValue):
+    def _register_anchor(self, name: str, v: ref YamlValue):
         mut i = 0
         while i < self.anchor_names.len:
             if self.anchor_names.get(i) == name:
-                self.anchor_vals.set(i, v)
+                self.anchor_vals.set(i, v.deep_copy())
                 return
             i = i + 1
         self.anchor_names.push(name)
-        self.anchor_vals.push(v)
+        self.anchor_vals.push(v.deep_copy())
 
     def _lookup_anchor(self, name: str) -> YamlValue:
         mut i = 0
         while i < self.anchor_names.len:
             if self.anchor_names.get(i) == name:
-                return self.anchor_vals.get(i)
+                return self.anchor_vals.get(i).deep_copy()
             i = i + 1
         return YamlValue.absent()
 
@@ -300,12 +319,18 @@ extend YamlParser:
         mut n = _tr_strlen(w)
         if n == 0: return false
         mut i = 0
-        mut c0 = (w as Pointer[char]).offset(0).read() as int
+        mut c0: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            c0 = (w as Pointer[char]).offset(0).read() as int
         if c0 == 43 or c0 == 45: i = 1
         if i >= n: return false
         mut saw_digit = false
         while i < n:
-            mut c = (w as Pointer[char]).offset(i).read() as int
+            mut c: int = 0
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                c = (w as Pointer[char]).offset(i).read() as int
             if c >= 48 and c <= 57: saw_digit = true
             elif c == 46 or c == 101 or c == 69 or c == 43 or c == 45: pass
             else: return false
@@ -323,7 +348,10 @@ extend YamlParser:
             mut n = _tr_strlen(w)
             mut i = 0
             while i < n:
-                mut c = (w as Pointer[char]).offset(i).read() as int
+                mut c: int = 0
+                unsafe:
+                    # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                    c = (w as Pointer[char]).offset(i).read() as int
                 if c == 46 or c == 101 or c == 69: is_float = true
                 i = i + 1
             if is_float:
@@ -572,7 +600,7 @@ extend YamlParser:
     # parse_* function sets `self.next_idx` to the index of the first line it
     # did not consume.
 
-    def _line_is_seq_item(self, ln: YamlLine) -> bool:
+    def _line_is_seq_item(self, ln: ref YamlLine) -> bool:
         if ln.end <= ln.start: return false
         if self._srcat(ln.start) != 45: return false  # '-'
         mut nc = self._srcat(ln.start + 1)
@@ -692,7 +720,7 @@ extend YamlParser:
     # of physical line `line_idx`, inserting it into `tbl`. Returns the index
     # of the first line after this entry (which may swallow several
     # deeper-indented lines if the value is a nested block).
-    def _consume_map_line(self, line_idx: int, off: int, end: int, indent: int, tbl: YamlValue) -> int:
+    def _consume_map_line(self, line_idx: int, off: int, end: int, indent: int, tbl: mut ref YamlValue) -> int:
         mut colon = self._find_map_colon(off, end)
         mut key = ""
         mut val_off = off
@@ -756,7 +784,10 @@ def _yaml_lower(s: str) -> str:
     mut sb = StringBuilder.init(n + 1)
     mut i = 0
     while i < n:
-        mut c = (s as Pointer[char]).offset(i).read() as int
+        mut c: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            c = _yaml_byte(s, i)
         if c >= 65 and c <= 90: c = c + 32
         sb.append_char(c)
         i = i + 1
@@ -764,13 +795,19 @@ def _yaml_lower(s: str) -> str:
     sb.free()
     return out
 
+# Byte `i` of `s` (callers keep 0 <= i < len(s); the NUL terminator reads as 0).
+def _yaml_byte(s: str, i: int) -> int:
+    # SAFETY: i is inside the string (or at its NUL terminator), per the callers' bounds checks.
+    unsafe:
+        return (s as Pointer[char]).offset(i).read() as int
+
 def _yaml_trim(s: str) -> str:
     mut n = _tr_strlen(s)
     mut a = 0
     mut b = n
-    while a < b and _yaml_is_ws((s as Pointer[char]).offset(a).read() as int):
+    while a < b and _yaml_is_ws(_yaml_byte(s, a)):
         a = a + 1
-    while b > a and _yaml_is_ws((s as Pointer[char]).offset(b - 1).read() as int):
+    while b > a and _yaml_is_ws(_yaml_byte(s, b - 1)):
         b = b - 1
     if a == 0 and b == n: return s
     mut out = ""
@@ -787,12 +824,18 @@ pub def _yaml_scalar_needs_quotes(s: str) -> bool:
     mut n = _tr_strlen(s)
     if n == 0: return true
     mut p = s as Pointer[char]
-    mut c0 = p.offset(0).read() as int
+    mut c0: int = 0
+    unsafe:
+        # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+        c0 = p.offset(0).read() as int
     if c0 == 33 or c0 == 38 or c0 == 42 or c0 == 35 or c0 == 124 or c0 == 62 or c0 == 39 or c0 == 34 or c0 == 37 or c0 == 64 or c0 == 96 or c0 == 45 or c0 == 63 or c0 == 58 or c0 == 91 or c0 == 93 or c0 == 123 or c0 == 125 or c0 == 44 or c0 == 32:
         return true
     mut i = 0
     while i < n:
-        mut c = p.offset(i).read() as int
+        mut c: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            c = p.offset(i).read() as int
         if c == 58 or c == 35 or c == 10 or c == 13 or c == 39 or c == 34:
             return true
         i = i + 1
@@ -804,12 +847,15 @@ pub def _yaml_scalar_needs_quotes(s: str) -> bool:
         return true
     return false
 
-pub def _yaml_escape_dquote(s: str, sb: StringBuilder):
+pub def _yaml_escape_dquote(s: str, sb: mut ref StringBuilder):
     mut p = s as Pointer[char]
     mut i = 0
     mut n = _tr_strlen(s)
     while i < n:
-        mut c = p.offset(i).read() as int
+        mut c: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            c = p.offset(i).read() as int
         if c == 92: sb.append("\\\\")
         elif c == 34: sb.append("\\\"")
         elif c == 10: sb.append("\\n")
@@ -818,7 +864,7 @@ pub def _yaml_escape_dquote(s: str, sb: StringBuilder):
         else: sb.append_char(c)
         i = i + 1
 
-pub def _yaml_write_scalar(node: YamlValue, sb: StringBuilder):
+pub def _yaml_write_scalar(node: YamlValue, sb: mut ref StringBuilder):
     if node.tag == 0:
         sb.append("null")
     elif node.tag == 1:
@@ -836,7 +882,7 @@ pub def _yaml_write_scalar(node: YamlValue, sb: StringBuilder):
         else:
             sb.append(node.s_val)
 
-pub def _yaml_write_flow(node: YamlValue, sb: StringBuilder):
+pub def _yaml_write_flow(node: YamlValue, sb: mut ref StringBuilder):
     if node.tag == 5:
         sb.append("[")
         mut i = 0
@@ -858,14 +904,14 @@ pub def _yaml_write_flow(node: YamlValue, sb: StringBuilder):
     else:
         _yaml_write_scalar(node, sb)
 
-def _yaml_indent(sb: StringBuilder, depth: int):
+def _yaml_indent(sb: mut ref StringBuilder, depth: int):
     mut i = 0
     while i < depth:
         sb.append("  ")
         i = i + 1
 
 # Write a block node (table or array) at the given indent depth.
-pub def _yaml_write_block(node: YamlValue, depth: int, sb: StringBuilder):
+pub def _yaml_write_block(node: YamlValue, depth: int, sb: mut ref StringBuilder):
     if node.tag == 6:
         if node.keys.len == 0:
             sb.append("{}\n")
@@ -928,7 +974,7 @@ pub def _yaml_write_block(node: YamlValue, depth: int, sb: StringBuilder):
 # Write a mapping as the inline continuation right after a "- " sequence
 # marker: the first key stays on the dash's line, subsequent keys are
 # indented to align under it.
-def _yaml_write_block_inline_map(node: YamlValue, depth: int, sb: StringBuilder):
+def _yaml_write_block_inline_map(node: YamlValue, depth: int, sb: mut ref StringBuilder):
     mut i = 0
     while i < node.keys.len:
         if i > 0: _yaml_indent(sb, depth)
@@ -982,7 +1028,7 @@ extend Yaml:
         mut any_content = false
         while i < n:
             mut line_start = i
-            while i < n and (src as Pointer[char]).offset(i).read() as int != 10:
+            while i < n and _yaml_byte(src, i) != 10:
                 i = i + 1
             mut line = src.slice(line_start, i)
             if i < n: i = i + 1  # consume '\n'

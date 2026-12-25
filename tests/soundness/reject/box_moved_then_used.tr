@@ -1,0 +1,11 @@
+# EXPECT: [M-1]
+# Roadmap 2.5: `Box(x)` moves x in; using x afterwards is a use after move.
+class Tree:
+    pub v: int
+    pub left: Option[Box[Tree]]
+def main():
+    mut a = Tree()
+    a.left = Option.None()
+    mut b = Tree()
+    b.left = Option.Some(Box(a))
+    print(a.v)

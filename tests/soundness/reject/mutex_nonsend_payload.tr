@@ -1,0 +1,17 @@
+# EXPECT: [T-1]
+# Roadmap 3.1: `Mutex[T]` hands its payload from thread to thread, so T must be Send (Rust:
+# `Mutex<T>: Send + Sync` needs `T: Send`). A class holding a raw `Pointer` is not Send (the
+# compiler cannot know who else reaches the pointee), so `Mutex[Node]` may not cross threads.
+class Node:
+    pub p: Pointer[int]
+    pub v: int
+def worker(m: Mutex[Node]) -> void:
+    mut n = m.get()
+    n.v = n.v + 1
+    m.unlock()
+async def main():
+    mut m = Mutex[Node].init(Node())
+    task_group:
+        spawn worker(m)
+        spawn worker(m)
+    print("done")

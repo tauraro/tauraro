@@ -12,7 +12,7 @@
 # and method/index/.len/len() to the _tr_rt_{list,str}_* runtime. Anything else sets
 # LModule.ok = false so the native driver falls back to C.
 
-from hir import HirProgram, HirFunction, HirStmt, HirExpr, HirBlock, HirMatchArm, hir_expr_type
+from hir import HirProgram, HirFunction, HirStmt, HirExpr, HirBlock, HirMatchArm, hir_expr_type, box_hirstmt
 from taumir.ir import LModule, LFunc, LInst, LTerm, ClassLayout, EnumLayout, VariantLayout
 from ast import AstType, Pattern
 from core.alloc import alloc
@@ -737,7 +737,8 @@ def _register_classes(m: LModule, prog: HirProgram):
 # releases each owned field (recursing into object fields via their own header drop) but
 # does NOT free the shell — `_tr_rt_obj_release` frees the shell after the drop returns.
 # The ctor attaches it via `_tr_rt_obj_set_drop`. Scalar-only classes leave drop = 0.
-def _class_needs_drop(lay: ClassLayout) -> bool:
+def _class_needs_drop(m: LModule, lay: ClassLayout) -> bool:
+    if _class_del_fn(m, lay) != "": return true
     mut i = 0
     while i < lay.ftags.len:
         mut t = lay.ftags.get(i)
@@ -745,10 +746,20 @@ def _class_needs_drop(lay: ClassLayout) -> bool:
         i = i + 1
     return false
 
+# The user destructor (`def __del__(self)`, roadmap 1.5) an instance of `lay` runs when it
+# dies: its own, else the nearest base's (called once, Python-style). "" when none.
+def _class_del_fn(m: LModule, lay: ClassLayout) -> str:
+    mut dn = lay.name + "___del__"
+    if m.is_user_fn(dn): return dn
+    if lay.base == "": return ""
+    mut bi = m.class_index(lay.base)
+    if bi < 0: return ""
+    return _class_del_fn(m, m.classes.get(bi))
+
 def _class_needs_drop_by_name(m: LModule, cname: str) -> bool:
     mut ci = m.class_index(cname)
     if ci < 0: return false
-    return _class_needs_drop(m.classes.get(ci))
+    return _class_needs_drop(m, m.classes.get(ci))
 
 # Emit `_tr_rt_obj_set_drop(obj, &<Class>__drop)` right after allocating an instance of a
 # class that owns fields, so the object carries its field-releaser for when rc hits 0.
@@ -776,6 +787,15 @@ def _build_class_drop(m: LModule, lay: ClassLayout):
     lf.set_var_type("self", 10)
     lf.set_var_cls("self", _own(lay.name))
     lf.set_cur(lf.new_block())
+    # __del__ first (the runtime has revived the object to rc 1 around this call, so a
+    # retain/release of `self` inside it is balanced), then the fields in declaration order.
+    mut dfn = _class_del_fn(m, lay)
+    if dfn != "":
+        mut ds = lf.new_vreg()
+        lf.emit(LInst.ILoadVar(ds, "self"))
+        mut dargs = Vec[int].init(1)
+        dargs.push(ds)
+        lf.emit(LInst.ICall(-1, dfn, dargs))
     mut i = 0
     while i < lay.ftags.len:
         mut t = lay.ftags.get(i)
@@ -798,7 +818,7 @@ def _gen_class_drops(m: LModule):
     mut ci = 0
     while ci < m.classes.len:
         mut lay = m.classes.get(ci)
-        if _class_needs_drop(lay): _build_class_drop(m, lay)
+        if _class_needs_drop(m, lay): _build_class_drop(m, lay)
         ci = ci + 1
 
 # Extend-block methods live in prog.functions AND (merged by sema) in class.methods /
@@ -1736,6 +1756,15 @@ def _box_call(m: LModule, lf: LFunc, selfv: int, rtfn: str, margs: Vec[Pointer[H
         return selfv
     mut d = lf.new_vreg()
     lf.emit(LInst.ICall(d, rtfn, a))
+    if rtag == 4:
+        # A C `bool` result is only defined in the low byte of the return register (a cmpxchg
+        # leaves the old value in the rest of rax), so mask it to 0/1 before using it as an i64.
+        mut bm = lf.new_vreg()
+        lf.emit(LInst.IConst(bm, 255))
+        mut bd = lf.new_vreg()
+        lf.emit(LInst.IBinOp(bd, "&", d, bm))
+        lf.set_vreg_type(bd, rtag)
+        return bd
     lf.set_vreg_type(d, rtag)
     return d
 
@@ -1856,6 +1885,13 @@ def _lower_box_method(m: LModule, lf: LFunc, obj: Pointer[HirExpr], method: str,
         if method == "write": return _box_call(m, lf, bself, "_tr_rwlbox_write_get", margs, 0, 0)
         if method == "write_set": return _box_call(m, lf, bself, "_tr_rwlbox_write_set_unlock", margs, 1, -1)
     elif btn == "Atomic":
+        # explicit memory ordering as a trailing argument (see the C backend / tauraro_rt.h)
+        if margs.len == 1 and (method == "load" or method == "get"): return _box_call(m, lf, bself, "_tr_atomic_load_ord", margs, 1, 0)
+        if margs.len == 2 and (method == "store" or method == "set"): return _box_call(m, lf, bself, "_tr_atomic_store_ord", margs, 2, -1)
+        if margs.len == 2 and (method == "add" or method == "fetch_add"): return _box_call(m, lf, bself, "_tr_atomic_add_ord", margs, 2, 0)
+        if margs.len == 2 and (method == "sub" or method == "fetch_sub"): return _box_call(m, lf, bself, "_tr_atomic_sub_ord", margs, 2, 0)
+        if margs.len == 2 and (method == "swap" or method == "exchange"): return _box_call(m, lf, bself, "_tr_atomic_swap_ord", margs, 2, 0)
+        if margs.len == 3 and (method == "cas" or method == "compare_exchange"): return _box_call(m, lf, bself, "_tr_atomic_cas_ord", margs, 3, 4)
         if method == "load" or method == "get": return _box_call(m, lf, bself, "_tr_atomic_load", margs, 0, 0)
         if method == "store" or method == "set": return _box_call(m, lf, bself, "_tr_atomic_store", margs, 1, -1)
         if method == "add" or method == "fetch_add": return _box_call(m, lf, bself, "_tr_atomic_add", margs, 1, 0)
@@ -1928,8 +1964,11 @@ def _lower_obj_call(m: LModule, lf: LFunc, mangled: str, self_vreg: int, margs: 
     lf.emit(LInst.ICall(rd, mangled, cargs))
     lf.set_vreg_type(rd, rtag)
     if rtag == 1: _fresh_mark(lf, rd)           # ARC: owned str returned by callee
-    if (rtag == 10 or rtag == 11) and m.fn_ret_owned(mangled):
-        _fresh_mark_obj(lf, rd)                 # ARC: owned object returned by callee (factory/producer)
+    if rtag == 10 or rtag == 11:
+        # ARC: every lowered `return` hands the caller its own reference (an owned local moves out,
+        # anything else is retained, see SReturn), so the result is a fresh +1: an unbound
+        # temporary is released at the statement end, a binding takes it over.
+        _fresh_mark_obj(lf, rd)
     return rd
 
 def lower_block(m: LModule, lf: LFunc, hb: HirBlock) -> bool:
@@ -2313,7 +2352,56 @@ def _value_struct_generic_size(m: LModule, ty: AstType) -> int:
         gi = gi + 1
     return 0
 
+def _mo_ident(e: Pointer[HirExpr]) -> str:
+    if e as usize == 0 as usize: return ""
+    match e.read():
+        case HirExpr.EIdent(n, _, _): return n
+        case _: return ""
+
+# sema's per-monomorph return retain (`_tr_gen_ret_retain(x)`, a generic function returning `T`): the result type
+# under the active substitution is a builtin collection.
+def _gen_ret_is_coll(m: LModule, ty: AstType) -> bool:
+    mut t = ty
+    mut sbi = 0
+    while sbi < m.subst_names.len:
+        if t.args.len == 0 and m.subst_names.get(sbi) == t.name:
+            t = m.subst_tys.get(sbi).read()
+            break
+        sbi = sbi + 1
+    return t.name == "List" or t.name == "Vec" or t.name == "Dict" or t.name == "Map" or t.name == "Set"
+
+# `_tr_gen_ret_retain(x)` -> `x` when the result is not a collection here; anything else unchanged (a collection
+# result keeps the intrinsic, which this backend does not lower, so the module falls back to C).
+def _gen_ret_unwrap(m: LModule, e: Pointer[HirExpr]) -> Pointer[HirExpr]:
+    if e as usize == 0 as usize: return e
+    match e.read():
+        case HirExpr.ECall(gc, gargs, gty):
+            if _ident_name(gc) == "_tr_gen_ret_retain" and gargs.len == 1 and not _gen_ret_is_coll(m, gty): return gargs.get(0)
+        case _: pass
+    return e
+
 def _lower_stmt_impl(m: LModule, lf: LFunc, s: Pointer[HirStmt]) -> bool:
+    match s.read():
+        # OC-MIR Stage 7A: `_tr_move_try(x)` -- this backend has no live tracker, so it binds `x` exactly as
+        # before (its own retain; sema left `x`'s drops in place).
+        case HirStmt.SLet(mln, mown, mmut, mcst, mshr, mty, mval):
+            if mval as usize != 0 as usize:
+                match mval.read():
+                    case HirExpr.ECall(mvc, mva, _):
+                        if _ident_name(mvc) == "_tr_move_try" and mva.len == 1:
+                            return _lower_stmt_impl(m, lf, box_hirstmt(HirStmt.SLet(mln, mown, mmut, mcst, mshr, mty, mva.get(0))))
+                        # `_tr_move_from(x)`: sema removed x's later drops. This backend binds x as before (its own
+                        # reference) and releases x right here -- the same net move, since nothing uses x again.
+                        if _ident_name(mvc) == "_tr_move_from" and mva.len == 1:
+                            mut _mvx = _ident_name(mva.get(0))
+                            if not _lower_stmt_impl(m, lf, box_hirstmt(HirStmt.SLet(mln, mown, mmut, mcst, mshr, mty, mva.get(0)))): return false
+                            if _mvx != "": return _lower_stmt_impl(m, lf, box_hirstmt(HirStmt.SAutoDrop(_mvx, mty.name)))
+                            return true
+                    case _: pass
+        case HirStmt.SReturn(grv):
+            mut _gru = _gen_ret_unwrap(m, grv)
+            if _gru as usize != grv as usize: return _lower_stmt_impl(m, lf, box_hirstmt(HirStmt.SReturn(_gru)))
+        case _: pass
     match s.read():
         case HirStmt.SLineMarker(_): return true
         case HirStmt.SPass: return true
@@ -2779,6 +2867,22 @@ def _lower_stmt_impl(m: LModule, lf: LFunc, s: Pointer[HirStmt]) -> bool:
         case HirStmt.SForUnpack(vars, iter, body):
             return _lower_for_unpack(m, lf, vars, iter, body)
         case HirStmt.SExpr(e):
+            # sema's drop flag (roadmap 1.3): a move out of a maybe-moved local zeroes it, so its
+            # flagged scope-exit drop (a null-safe object release) is a no-op on that path.
+            match e.read():
+                case HirExpr.ECall(mo_c, mo_a, _):
+                    if _mo_ident(mo_c) == "_tr_moved_out" and mo_a.len == 1:
+                        mut mo_n = _mo_ident(mo_a.get(0))
+                        if mo_n == "" or lf.var_index(mo_n) < 0: return false
+                        mut mo_t = lf.var_type(mo_n)
+                        if mo_t != 10 and mo_t != 11:
+                            m.fail_note = "drop flag on a non-object local"
+                            return false
+                        mut mo_z = lf.new_vreg()
+                        lf.emit(LInst.IConst(mo_z, 0))
+                        lf.emit(LInst.IStoreVar(mo_n, mo_z))
+                        return true
+                case _: pass
             mut se_ok = lower_expr_stmt(m, lf, e)
             _flush_fresh_strs(m, lf)
             if not se_ok and m.fail_note == "":
@@ -4186,6 +4290,16 @@ def lower_expr_stmt(m: LModule, lf: LFunc, e: Pointer[HirExpr]) -> bool:
             mut fname = _ident_name(callee)
             if fname == "print":
                 return _lower_print(m, lf, args)
+            if fname == "panic" and args.len == 1:
+                # panic(msg): uncatchable abort, never a lexical try's catch (roadmap 4.4).
+                mut pnv = lower_expr(m, lf, args.get(0))
+                if pnv < 0 or lf.vreg_type(pnv) != 1: return false
+                m.add_extern("_tr_rt_panic")
+                mut pna = Vec[int].init(1)
+                pna.push(pnv)
+                lf.emit(LInst.ICall(-1, "_tr_rt_panic", pna))
+                _flush_fresh_strs(m, lf)
+                return true
             if fname == "assert_eq" or fname == "assert_ne" or fname == "assert_lt" or fname == "assert_le" or fname == "assert_gt" or fname == "assert_ge":
                 return _lower_assert_cmp(m, lf, fname, args)
             mut r = lower_expr(m, lf, e)
@@ -5106,7 +5220,21 @@ def _lower_expr_impl(m: LModule, lf: LFunc, e: Pointer[HirExpr]) -> int:
             # `expr?`: expr yields Result[T,E]. If Err, propagate (return the Result from
             # the current `throws` fn); else the expression value is the unwrapped Ok payload.
             if not lf.is_throws: return -1
-            mut trv = lower_expr(m, lf, texpr)
+            # sema's error conversion (roadmap 4.4): `__tr_err_conv(x, E2.from_error(q), q)`.
+            mut tconv = Pointer[HirExpr](0)
+            mut te1 = AstType.init("str")
+            mut tsrc = texpr
+            mut tqn = ""
+            match texpr.read():
+                case HirExpr.ECall(tcc, tca, _):
+                    if _ident_name(tcc) == "__tr_err_conv" and tca.len == 3:
+                        tsrc = tca.get(0)
+                        tconv = tca.get(1)
+                        tqn = _ident_name(tca.get(2))
+                        mut tcrt = hir_expr_type(tsrc)
+                        if tcrt.args.len > 1: te1 = tcrt.args.get(1).read()
+                case _: pass
+            mut trv = lower_expr(m, lf, tsrc)
             if trv < 0 or lf.vreg_type(trv) != 11: return -1
             mut tuid = lf.fresh_id()
             mut tnm = "__try" + _lir_itoa(tuid)
@@ -5125,6 +5253,32 @@ def _lower_expr_impl(m: LModule, lf: LFunc, e: Pointer[HirExpr]) -> int:
             mut trl2 = lf.new_vreg()
             lf.emit(LInst.ILoadVar(trl2, tnm))
             lf.set_vreg_type(trl2, 11)
+            if tconv as usize != 0 as usize:
+                # Err(e1) -> Err(E2.from_error(e1)): bind the payload as `__tr_qe`.
+                mut te1tag = _tag_of(m, te1)
+                if te1tag < 0: return -1
+                mut tqraw = _emit_field_get(m, lf, trl2, 8, te1tag)
+                if te1tag == 5:
+                    mut tqf = lf.new_vreg()
+                    lf.emit(LInst.IBitsF(tqf, tqraw))
+                    lf.set_vreg_type(tqf, 5)
+                    tqraw = tqf
+                lf.add_var(tqn)
+                lf.set_var_type(tqn, te1tag)
+                # Not a tracked owning local: it is bound only on this Err path, so a scope-exit
+                # release would read it uninitialised on the Ok path. The payload is released
+                # right after the conversion instead (from_error borrows it).
+                lf.emit(LInst.IStoreVar(tqn, tqraw))
+                mut tcv = lower_expr(m, lf, tconv)
+                if tcv < 0: return -1
+                if (te1tag == 10 or te1tag == 11) and not _is_null_str(te1.name): _release_obj(m, lf, tqraw)
+                elif te1tag == 1: _release_str(m, lf, tqraw)
+                # The old Err shell (no drop fn: its payload was released above) is freed here; the
+                # new Err Result is returned, so it is not a fresh temp of the continuation (the
+                # Ok path would otherwise release a value only this block defines).
+                _release_obj(m, lf, trl2)
+                trl2 = _wrap_result(m, lf, 1, tcv, _tag_of(m, hir_expr_type(tconv)))
+                _fresh_take_obj(lf, trl2)
             if not _run_defers(m, lf): return -1
             lf.set_term(LTerm.TRetVal(trl2))               # propagate the Err Result
             lf.set_cur(tcont)
@@ -6181,6 +6335,7 @@ def _lower_expr_impl(m: LModule, lf: LFunc, e: Pointer[HirExpr]) -> int:
                 lf.emit(LInst.ICall(gd, gmangled, gvregs))
                 lf.set_vreg_type(gd, grtag)
                 if grtag == 1: _fresh_mark(lf, gd)
+                if grtag == 10 or grtag == 11: _fresh_mark_obj(lf, gd)   # +1 from the callee's return
                 return gd
             if args.len > _arg_limit(m): return -1                 # System V: rdi,rsi,rdx,rcx,r8,r9
             mut rtag = m.fn_ret_tag(fn)
@@ -6210,6 +6365,8 @@ def _lower_expr_impl(m: LModule, lf: LFunc, e: Pointer[HirExpr]) -> int:
                     _fresh_mark(lf, d4wd)
                     return d4wd
                 _fresh_mark(lf, d4)                      # ARC: owned str returned by callee
+            if (rtag == 10 or rtag == 11) and not _is_runtime_fn(fn):
+                _fresh_mark_obj(lf, d4)                  # ARC: +1 from the callee's lowered `return`
             return d4
         case HirExpr.ETuple(titems, _):
             # Tuple literal -> heap block of n 8-byte slots (no tag word — the arity/types
@@ -7348,6 +7505,8 @@ def _lower_expr_impl(m: LModule, lf: LFunc, e: Pointer[HirExpr]) -> int:
             return -1
 
 pub def lower_expr(m: LModule, lf: LFunc, e: Pointer[HirExpr]) -> int:
+    mut gu = _gen_ret_unwrap(m, e)
+    if gu as usize != e as usize: return lower_expr(m, lf, gu)
     mut r = _lower_expr_impl(m, lf, e)
     if r < 0 and m.fail_note == "":
         m.fail_note = "unsupported expression: " + _expr_kind(e)

@@ -1,20 +1,20 @@
-# std.collections.set — Hash set of string keys with full set algebra.
+# std.collections.set — StrSet: hash set of string keys with full set algebra.
 #
-# Backed by Map[bool] for O(1) membership.
+# Backed by Map[str, bool] for O(1) membership.
 # _keys Vec[str] tracks insertion order for iteration, union, diff, etc.
 
 from std.core.map import Map
 from std.core.vec import Vec
 
-pub class Set:
-    pub data:  Map[bool]
+pub class StrSet:
+    pub data:  Map[str, bool]
     pub count: int
     pub _keys: Vec[str]
 
-extend Set:
-    pub def init(cap: int) -> Set:
-        mut s = Set()
-        s.data  = Map[bool].init(cap)
+extend StrSet:
+    pub def init(cap: int) -> StrSet:
+        mut s = StrSet()
+        s.data  = Map[str, bool].init(cap)
         s._keys = Vec[str].init(cap + 4)
         s.count = 0
         return s
@@ -41,7 +41,7 @@ extend Set:
 
     # Remove all elements.
     pub def clear(self):
-        self.data  = Map[bool].init(16)
+        self.data  = Map[str, bool].init(16)
         self._keys = Vec[str].init(16)
         self.count = 0
 
@@ -59,8 +59,8 @@ extend Set:
     # ── Set algebra ──────────────────────────────────────────────────────────
 
     # Elements in self OR other (no duplicates).
-    pub def union(self, other: Set) -> Set:
-        mut out = Set.init(self.count + other.count + 4)
+    pub def union(self, other: ref StrSet) -> StrSet:
+        mut out = StrSet.init(self.count + other.count + 4)
         mut i   = 0
         while i < self._keys.len:
             mut k = self._keys.get(i)
@@ -74,8 +74,8 @@ extend Set:
         return out
 
     # Elements in BOTH self AND other.
-    pub def intersection(self, other: Set) -> Set:
-        mut out = Set.init(self.count + 4)
+    pub def intersection(self, other: ref StrSet) -> StrSet:
+        mut out = StrSet.init(self.count + 4)
         mut i   = 0
         while i < self._keys.len:
             mut k = self._keys.get(i)
@@ -85,8 +85,8 @@ extend Set:
         return out
 
     # Elements in self but NOT in other.
-    pub def difference(self, other: Set) -> Set:
-        mut out = Set.init(self.count + 4)
+    pub def difference(self, other: ref StrSet) -> StrSet:
+        mut out = StrSet.init(self.count + 4)
         mut i   = 0
         while i < self._keys.len:
             mut k = self._keys.get(i)
@@ -96,13 +96,13 @@ extend Set:
         return out
 
     # Elements in self OR other but NOT both.
-    pub def symmetric_difference(self, other: Set) -> Set:
+    pub def symmetric_difference(self, other: ref StrSet) -> StrSet:
         mut a = self.difference(other)
         mut b = other.difference(self)
         return a.union(b)
 
     # True when every element of self is also in other.
-    pub def is_subset(self, other: Set) -> bool:
+    pub def is_subset(self, other: ref StrSet) -> bool:
         mut i = 0
         while i < self._keys.len:
             mut k = self._keys.get(i)
@@ -111,10 +111,10 @@ extend Set:
         return true
 
     # True when self contains every element of other.
-    pub def is_superset(self, other: Set) -> bool:
+    pub def is_superset(self, other: ref StrSet) -> bool:
         return other.is_subset(self)
 
     # True when self and other have the same elements.
-    pub def equals(self, other: Set) -> bool:
+    pub def equals(self, other: ref StrSet) -> bool:
         if self.count != other.count: return false
         return self.is_subset(other)

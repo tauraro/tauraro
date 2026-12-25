@@ -1,0 +1,5 @@
+# EXPECT: [E-7]
+# nightly fuzz 208110499: an unknown field of a fixed-size array reached C.
+def main():
+    mut a: [int; 4] = [1, 2, 3, 4]
+    print(a.len_zz)

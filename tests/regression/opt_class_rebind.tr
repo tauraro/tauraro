@@ -1,0 +1,49 @@
+# tests/regression/opt_class_rebind.tr
+# An `Option[Class]` local that starts as None / Some(<fresh instance>) and is rebound only to
+# None / Some(<fresh instance>) (at any depth, incl. loops) owns its payload: each rebind builds
+# the new value first, releases the old payload, then stores; the scope exit releases the last.
+# Gated by scripts/asan_check.sh (LEAKS=1): every `__del__` runs exactly once.
+from std.test import TestRunner
+
+mut dels: List[int] = []
+
+pub class Node:
+    pub v: int
+
+extend Node:
+    pub def __del__(self):
+        dels.append(self.v)
+
+def mk(v: int) -> Node:
+    mut n = Node()
+    n.v = v
+    return n
+
+def rebinds() -> int:
+    mut o: Option[Node] = Some(mk(1))
+    o = Some(mk(2))
+    o = None
+    o = Option.Some(mk(3))
+    match o:
+        case Option.Some(n): return n.v
+        case Option.None: return 0
+
+def best_even(k: int) -> int:
+    mut best: Option[Node] = None
+    mut i = 0
+    while i < k:
+        if i % 2 == 0:
+            best = Option.Some(mk(10 + i))
+        i = i + 1
+    match best:
+        case Option.Some(b): return b.v
+        case Option.None: return -1
+
+def main():
+    mut t = TestRunner.init("opt_class_rebind")
+    t.assert_eq_int(rebinds(), 3, "last value kept")
+    t.assert_eq_int(len(dels), 3, "every rebound payload released")
+    t.assert_eq_int(best_even(5), 14, "loop rebinds")
+    t.assert_eq_int(len(dels), 6, "loop payloads released")
+    t.assert_eq_int(best_even(0), -1, "never rebound")
+    t.summary()

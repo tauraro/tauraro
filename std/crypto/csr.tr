@@ -238,7 +238,7 @@ def _ec_curve_oid(kind: int) -> str:
     return OID_P256
 
 extend KeyPair:
-    def _fill_ec(k: KeyPair):
+    def _fill_ec(k: mut ref KeyPair):
         mut pt = k.pkey.public_bytes()
         mut cl = (pt.len() - 1) / 2
         k.ec_x = pt.slice(1, 1 + cl)
@@ -380,7 +380,7 @@ pub def name_der(common_name: str) -> str:
     return Der.seq(Der.set_of(Der.seq(Der.oid(OID_COMMON_NAME) + Der.utf8(common_name))))
 
 # GeneralNames for a list of DNS names / IP literals.
-pub def general_names_der(names: List[str]) -> str:
+pub def general_names_der(names: ref List[str]) -> str:
     mut sb = StringBuilder.init(64)
     mut i = 0
     while i < len(names):
@@ -421,7 +421,7 @@ pub def name_common_name(name_der_bytes: str) throws str -> str:
     return ""
 
 # Parse GeneralNames content into DNS names and IP texts.
-def _parse_general_names(seq_der: str, dns: List[str], ips: List[str]) throws str:
+def _parse_general_names(seq_der: str, dns: mut ref List[str], ips: mut ref List[str]) throws str:
     mut n = Der.parse(seq_der)?
     mut kids = Der.children(n)?
     mut i = 0
@@ -579,7 +579,7 @@ extend CertBuilder:
     pub def add_extension(self, oid: str, critical: bool, value_der: str):
         self.extensions.append(extension_der(oid, critical, value_der))
 
-    def _tbs(self, spki: str, issuer_key: KeyPair) -> str:
+    def _tbs(self, spki: str, issuer_key: ref KeyPair) -> str:
         mut iss = self.issuer
         if iss.len() == 0: iss = self.subject
         mut exts = StringBuilder.init(256)

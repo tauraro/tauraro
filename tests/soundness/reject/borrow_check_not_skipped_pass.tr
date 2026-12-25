@@ -1,0 +1,15 @@
+# EXPECT: [B-1]
+# Roadmap 0.2 (fail closed): a `pass` statement used to make the MIR lowering
+# incomplete, and --strict then skipped the whole borrow check for the function.
+# The mutation of `counter` while `cb` still borrows it must be rejected.
+class Counter:
+    pub n: int
+    pub def bump(self):
+        self.n = self.n + 1
+def main():
+    mut counter = Counter()
+    cb: ref Counter = counter
+    counter.bump()
+    print(cb.n)
+    if counter.n > 100:
+        pass

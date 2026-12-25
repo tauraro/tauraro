@@ -1,0 +1,52 @@
+# EXPECT-EXIT: 0
+# EXPECT-STDOUT: hello!
+# EXPECT-STDOUT: v7!
+# EXPECT-STDOUT: 5
+# EXPECT-STDOUT: node!
+# EXPECT-STDOUT: second
+# EXPECT-STDOUT: 9
+# Roadmap 0.1: a `ref T` class field owns its value at runtime in default mode, so
+# storing a local into it and returning the holder is not a use-after-free (the
+# `ref` annotation is a performance hint, never a safety change). Overwriting a
+# `ref` field releases the displaced value. Under --debug this runs with ASan +
+# LeakSanitizer: no UAF and no leak.
+def build(k: int) -> str:
+    return "v" + k.to_str()
+class Node:
+    pub k: int
+    pub name: str
+class Holder:
+    pub r: ref str
+    pub n: ref Node
+def mk_str() -> Holder:
+    mut h = Holder()
+    mut s = "he" + "llo"
+    h.r = s
+    return h
+def mk_call() -> Holder:
+    mut h = Holder()
+    mut s = build(7)
+    h.r = s
+    return h
+def mk_node() -> Holder:
+    mut h = Holder()
+    mut n = Node()
+    n.k = 5
+    n.name = "no" + "de"
+    h.n = n
+    return h
+def main():
+    mut a = mk_str()
+    mut b = mk_call()
+    mut c = mk_node()
+    print(a.r + "!")
+    print(b.r + "!")
+    print(c.n.k)
+    print(c.n.name + "!")
+    mut s2 = "sec" + "ond"
+    a.r = s2
+    print(a.r)
+    mut m = Node()
+    m.k = 9
+    c.n = m
+    print(c.n.k)

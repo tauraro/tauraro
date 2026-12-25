@@ -23,12 +23,15 @@ def _kind_type_name(kind: int) -> str:
     if kind == KIND_ARRAY():  return "array"
     return ""
 
-def _json_escape_into(s: str, sb: StringBuilder):
+def _json_escape_into(s: str, sb: mut ref StringBuilder):
     mut p = s as Pointer[char]
     mut i = 0
     mut n = s.len()
     while i < n:
-        mut c = p.offset(i).read() as int
+        mut c: int = 0
+        unsafe:
+            # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+            c = p.offset(i).read() as int
         if c == 34:   sb.append("\\\"")
         elif c == 92: sb.append("\\\\")
         elif c == 10: sb.append("\\n")
@@ -37,7 +40,7 @@ def _json_escape_into(s: str, sb: StringBuilder):
         else: sb.append_char(c)
         i = i + 1
 
-def _jstr(s: str, sb: StringBuilder):
+def _jstr(s: str, sb: mut ref StringBuilder):
     sb.append_char(34)
     _json_escape_into(s, sb)
     sb.append_char(34)
@@ -53,7 +56,7 @@ def _has_required_rule(s: Schema) -> bool:
         i = i + 1
     return false
 
-def _write_schema(s: Schema, sb: StringBuilder):
+def _write_schema(s: Schema, sb: mut ref StringBuilder):
     sb.append_char(123)   # {
     mut first = true
 

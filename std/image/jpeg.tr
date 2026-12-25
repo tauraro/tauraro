@@ -21,38 +21,54 @@ from std.image.mod import Image
 from std.image.native import trc_jpeg_decode, trc_img_free, trc_img_ok, trc_img_orientation, trc_jpeg_encode
 from std.image.native import _im_frame, _im_bad, _im_err, _im_take_buf
 
+# Bytes of `data` the decoder may read: min(len_, data.len()) (a larger len_ would make the C
+# side read past the string).
+def _jpeg_len(data: str, len_: int) -> int:
+    if len_ < 0 or len_ > data.len(): return data.len()
+    return len_
+
 # Decode; returns an Image with width == -1 on malformed or unsupported input.
 pub def decode_jpeg(data: str, len_: int) -> Image:
-    mut dp = data as Pointer[char]
-    mut h = trc_jpeg_decode(dp, len_)
-    if (h as usize) == (0 as usize): return _im_bad()
-    if trc_img_ok(h) != 1:
+    mut n = _jpeg_len(data, len_)
+    unsafe:
+        # SAFETY: the decoder reads n <= data.len() bytes of the live `data`; `h` is checked for
+        # null and trc_img_ok before frame 0 (every decoded JPEG has one) is copied, and is
+        # freed exactly once on every path.
+        mut h = trc_jpeg_decode(data as Pointer[char], n)
+        if (h as usize) == (0 as usize): return _im_bad()
+        if trc_img_ok(h) != 1:
+            trc_img_free(h)
+            return _im_bad()
+        mut img = _im_frame(h, 0)
         trc_img_free(h)
-        return _im_bad()
-    mut img = _im_frame(h, 0)
-    trc_img_free(h)
-    return img
+        return img
 
 # Decode, raising with the reason on failure.
 pub def decode_jpeg_checked(data: str, len_: int) throws str -> Image:
-    mut dp = data as Pointer[char]
-    mut h = trc_jpeg_decode(dp, len_)
-    if (h as usize) == (0 as usize): raise("JPEG: out of memory")
-    if trc_img_ok(h) != 1:
-        mut e = _im_err(h)
+    mut n = _jpeg_len(data, len_)
+    unsafe:
+        # SAFETY: as decode_jpeg; the error text is copied out before `h` is freed.
+        mut h = trc_jpeg_decode(data as Pointer[char], n)
+        if (h as usize) == (0 as usize): raise("JPEG: out of memory")
+        if trc_img_ok(h) != 1:
+            mut e = _im_err(h)
+            trc_img_free(h)
+            raise(e)
+        mut img = _im_frame(h, 0)
         trc_img_free(h)
-        raise(e)
-    mut img = _im_frame(h, 0)
-    trc_img_free(h)
-    return img
+        return img
 
 # EXIF orientation tag (1..8; 1 = upright, also when absent).
 pub def jpeg_orientation(data: str, len_: int) -> int:
-    mut dp = data as Pointer[char]
-    mut h = trc_jpeg_decode(dp, len_)
-    if (h as usize) == (0 as usize): return 1
-    mut o = trc_img_orientation(h)
-    trc_img_free(h)
+    mut n = _jpeg_len(data, len_)
+    mut o = 1
+    unsafe:
+        # SAFETY: the decoder reads n <= data.len() bytes; `h` is used only when non-null and
+        # freed once.
+        mut h = trc_jpeg_decode(data as Pointer[char], n)
+        if (h as usize) == (0 as usize): return 1
+        o = trc_img_orientation(h)
+        trc_img_free(h)
     if o < 1: o = 1
     return o
 
@@ -64,14 +80,19 @@ pub def encode_jpeg(img: Image, quality: int) -> (str, int):
 
 # subsample: 4:2:0 chroma when true, 4:4:4 when false. gray: one-channel JPEG.
 pub def encode_jpeg_opts(img: Image, quality: int, subsample: bool, gray: bool) -> (str, int):
+    if img.width <= 0 or img.height <= 0 or img.pixels.len < img.width * img.height * 4: return ("", 0)
     mut lenbox = [0]
     mut lp = lenbox as Pointer[int]
     mut s = 0
     if subsample: s = 1
     mut g = 0
     if gray: g = 1
-    mut p = trc_jpeg_encode(img.pixels.data, img.width, img.height, quality, s, g, lp)
-    if (p as usize) == (0 as usize): return ("", 0)
-    mut n = lenbox[0]
-    mut out = _im_take_buf(p, n)
-    return (out, n)
+    unsafe:
+        # SAFETY: the encoder reads width*height RGBA bytes, which the pixel buffer holds
+        # (checked above); `lp` points at lenbox[0]; the returned buffer holds lenbox[0] bytes
+        # and _im_take_buf frees it exactly once.
+        mut p = trc_jpeg_encode(img.pixels.data, img.width, img.height, quality, s, g, lp)
+        if (p as usize) == (0 as usize): return ("", 0)
+        mut n = lenbox[0]
+        mut out = _im_take_buf(p, n)
+        return (out, n)

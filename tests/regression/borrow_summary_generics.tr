@@ -1,0 +1,34 @@
+# A collection local passed to a generic function or to a user-class method that only BORROWS it is
+# released by the caller (the parameter-ownership summary is keyed by the generic template and resolved
+# through the receiver class): LSan-clean. The consuming counterparts are in borrow_summary_consumers.tr.
+def total[T](xs: List[T]) -> int:
+    return xs.len()
+
+class Box[T]:
+    v: T
+extend Box[T]:
+    pub def count(self, xs: List[int]) -> int:
+        return xs.len()
+
+class Plain:
+    n: int
+extend Plain:
+    pub def sum(self, xs: List[int]) -> int:
+        mut s = 0
+        for x in xs:
+            s = s + x
+        return s
+
+def main():
+    mut a: List[int] = [1, 2, 3]
+    assert total(a) == 3
+    mut b = Box[int]()
+    b.v = 1
+    mut c: List[int] = [4, 5]
+    assert b.count(c) == 2
+    mut p = Plain()
+    p.n = 0
+    mut d: List[int] = [6, 7, 8]
+    assert p.sum(d) == 21
+    assert a.len() == 3 and c.len() == 2 and d.len() == 3
+    print("ok")

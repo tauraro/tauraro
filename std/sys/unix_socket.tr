@@ -37,7 +37,10 @@ extend UnixStream:
     pub def connect(path: str) throws str -> UnixStream:
         mut p = _ipc_cstr(path)
         mut pp = p as Pointer[char]
-        mut fd = trc_unix_connect(pp)
+        mut fd: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            fd = trc_unix_connect(pp)
         if fd < 0:
             mut e = _ipc_error()
             raise(e)
@@ -47,9 +50,11 @@ extend UnixStream:
     pub def pair() throws str -> List[UnixStream]:
         mut fds = [0, 0]
         mut fp = fds as Pointer[int]
-        if trc_unix_pair(fp) < 0:
-            mut e = _ipc_error()
-            raise(e)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_unix_pair(fp) < 0:
+                mut e = _ipc_error()
+                raise(e)
         mut out: List[UnixStream] = []
         out.append(UnixStream.from_fd(fds[0]))
         out.append(UnixStream.from_fd(fds[1]))
@@ -57,16 +62,21 @@ extend UnixStream:
 
     pub def send(self, data: str) throws str:
         mut dp = data as Pointer[char]
-        if trc_sock_send(self.fd, dp, data.len()) < 0:
-            mut e = _ipc_error()
-            raise(e)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            if trc_sock_send(self.fd, dp, data.len()) < 0:
+                mut e = _ipc_error()
+                raise(e)
 
     # Up to `cap` bytes; "" when the peer closed. Raises on timeout.
     pub def recv(self, cap: int) throws str -> str:
         mut n0 = cap
         if n0 < 1: n0 = 1
         mut out = _cn_alloc(n0)
-        mut n = trc_sock_recv(self.fd, out, n0, self.timeout_ms)
+        mut n: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            n = trc_sock_recv(self.fd, out, n0, self.timeout_ms)
         if n == -2:
             _cn_free(out)
             raise("unix socket: receive timed out")
@@ -124,6 +134,10 @@ extend UnixStream:
             trc_sock_close(self.fd)
             self.fd = -1
 
+    # RAII: a stream still open when its last reference goes away is closed (fd 0-2 never).
+    pub def __del__(self):
+        if self.fd > 2: self.close()
+
 pub class UnixListener:
     pub fd: int
     pub path: str
@@ -133,7 +147,10 @@ extend UnixListener:
     pub def bind(path: str) throws str -> UnixListener:
         mut p = _ipc_cstr(path)
         mut pp = p as Pointer[char]
-        mut fd = trc_unix_listen(pp, 64, 1)
+        mut fd: int = 0
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            fd = trc_unix_listen(pp, 64, 1)
         if fd < 0:
             mut e = _ipc_error()
             raise(e)
@@ -158,4 +175,6 @@ extend UnixListener:
             self.fd = -1
             mut p = _ipc_cstr(self.path)
             mut pp = p as Pointer[char]
-            trc_unlink_path(pp)
+            unsafe:
+                # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+                trc_unlink_path(pp)

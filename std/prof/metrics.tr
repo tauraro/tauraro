@@ -79,12 +79,12 @@ extend Histogram:
     pub def init(name: str, bounds: Vec[float]) -> Histogram:
         mut h = Histogram()
         h.name = name
-        h.bucket_bounds = bounds
         mut counts = Vec[int].init(bounds.len)
         mut i = 0
         while i < bounds.len:
             counts.push(0)
             i = i + 1
+        h.bucket_bounds = bounds
         h.bucket_counts = counts
         h.count = 0
         h.sum = 0.0
@@ -133,7 +133,7 @@ extend Registry:
         mut c = Counter.init(name)
         self.counter_names.push(name)
         self.counter_vals.push(c)
-        return c
+        return self.counter_vals.get(self.counter_vals.len - 1)
 
     pub def gauge(self, name: str) -> Gauge:
         mut i = 0
@@ -143,7 +143,7 @@ extend Registry:
         mut g = Gauge.init(name)
         self.gauge_names.push(name)
         self.gauge_vals.push(g)
-        return g
+        return self.gauge_vals.get(self.gauge_vals.len - 1)
 
     # `bounds` is only used the FIRST time `name` is requested (creating the
     # histogram); subsequent calls with a different `bounds` are ignored and
@@ -156,7 +156,7 @@ extend Registry:
         mut h = Histogram.init(name, bounds)
         self.histogram_names.push(name)
         self.histogram_vals.push(h)
-        return h
+        return self.histogram_vals.get(self.histogram_vals.len - 1)
 
     # Plain-text dump of every metric registered so far.
     pub def report(self) -> str:

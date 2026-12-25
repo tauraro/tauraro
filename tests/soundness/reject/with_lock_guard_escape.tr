@@ -1,0 +1,11 @@
+# EXPECT: [T-9]
+# `with m.lock() as g:` is a lexical guard: the guard (or a heap field of it) may not be stored
+# anywhere that outlives the block, where it would be used after the lock is released.
+class Box:
+    pub items: List[int]
+def main():
+    mut m: Mutex[Box] = Mutex.init(Box())
+    mut keep = Box()
+    with m.lock() as g:
+        keep = g
+    keep.items.append(1)

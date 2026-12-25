@@ -1,0 +1,8 @@
+# EXPECT: [E-1]
+# Indexing a plain class without `__getitem__`: was an undefined-symbol link error (`Bag_get_index`).
+class Bag:
+    pub n: int
+
+def main():
+    b = Bag()
+    print(b[0])

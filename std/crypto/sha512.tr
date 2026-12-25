@@ -142,10 +142,10 @@ pub def _tr_sha512_rotr(x: u64, n: int) -> u64:
 # `as u64`/`as int` at each access (List[u64] hits the compiler bug noted
 # above; List[int] is proven to work).
 
-pub def _w_get(w: List[int], i: int) -> u64:
+pub def _w_get(w: ref List[int], i: int) -> u64:
     return w[i] as u64
 
-pub def _w_set(w: List[int], i: int, v: u64):
+pub def _w_set(w: mut ref List[int], i: int, v: u64):
     w[i] = v as int
 
 # ─── Core compression ──────────────────────────────────────────────────────
@@ -210,7 +210,9 @@ extend Sha512:
         mut buf = StringBuilder.init(total + 2)
         mut i = 0
         while i < mlen:
-            buf.append_char((p.offset(i).read() as int) & 0xff)
+            unsafe:
+                # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                buf.append_char((p.offset(i).read() as int) & 0xff)
             i = i + 1
         buf.append_char(0x80)
         mut z = 0
@@ -249,7 +251,10 @@ extend Sha512:
                 mut word: u64 = 0 as u64
                 mut bj = 0
                 while bj < 8:
-                    mut byte_val = (pp.offset(off + t * 8 + bj).read() as int) & 0xff
+                    mut byte_val: int = 0
+                    unsafe:
+                        # SAFETY: in bounds - the offset stays below the length (or the NUL terminator) checked by the surrounding code.
+                        byte_val = (pp.offset(off + t * 8 + bj).read() as int) & 0xff
                     word = (word << 8) | (byte_val as u64)
                     bj = bj + 1
                 _w_set(w, t, word)
@@ -303,7 +308,6 @@ extend Sha512:
 
             off = off + 128
 
-        unsafe: _tr_c_free(padded as Pointer[char])
 
         mut nwords = 8
         if is_384: nwords = 6
@@ -313,7 +317,7 @@ extend Sha512:
         if n < 10: return n + 48
         return n + 87
 
-    pub def _append_word_hex(sb: StringBuilder, wrd: u64):
+    pub def _append_word_hex(sb: ref StringBuilder, wrd: u64):
         mut bi = 7
         while bi >= 0:
             mut shift = bi * 8

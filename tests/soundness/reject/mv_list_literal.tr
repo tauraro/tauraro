@@ -1,0 +1,7 @@
+# EXPECT: [M-1]
+# Building a list literal moves its non-Copy elements.
+def main():
+    mut a = [1, 2]
+    mut b = [1, 2]
+    mut both = [a, b]
+    print(a)

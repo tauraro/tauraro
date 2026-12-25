@@ -32,26 +32,36 @@ extend StringObj:
         obj.len = slen
         obj.capacity = slen + 8
         obj.data = _tr_checked_alloc(obj.capacity)
-        if slen > 0:
-            _tr_c_memcpy(obj.data, s as Pointer[char], slen)
-        unsafe: obj.data.offset(slen).write('\0')
+        # SAFETY: obj.data is a fresh block of slen + 8 bytes; s has slen readable bytes.
+        unsafe:
+            if slen > 0:
+                _tr_c_memcpy(obj.data, s as Pointer[char], slen)
+            obj.data.offset(slen).write('\0')
         return obj
 
     pub def as_str(self) -> str:
-        return _tr_str_lit_len(self.data, self.len)
+        # SAFETY: self.data holds self.len initialised bytes plus a NUL (kept by init/append).
+        unsafe:
+            return _tr_str_lit_len(self.data, self.len)
 
     pub def append(self, other: str):
         mut slen = other.len()
         if slen <= 0: return
         if self.len + slen >= self.capacity:
             self.capacity = (self.len + slen) * 2 + 8
-            self.data = _tr_c_realloc(self.data, self.capacity)
-        _tr_c_memcpy(self.data.offset(self.len), other as Pointer[char], slen)
-        self.len = self.len + slen
-        unsafe: self.data.offset(self.len).write('\0')
+            # SAFETY: self.data is this object's own live block; the new capacity covers len + slen.
+            unsafe:
+                self.data = _tr_c_realloc(self.data, self.capacity)
+        # SAFETY: capacity > len + slen (checked/grown above) so the copy and the NUL stay in bounds.
+        unsafe:
+            _tr_c_memcpy(self.data.offset(self.len), other as Pointer[char], slen)
+            self.len = self.len + slen
+            self.data.offset(self.len).write('\0')
 
     pub def destroy(self):
-        _tr_c_free(self.data)
+        # SAFETY: self.data is this object's own block; nulled right after.
+        unsafe:
+            _tr_c_free(self.data)
         self.data = 0 as Pointer[char]
         self.len = 0
         self.capacity = 0
@@ -77,7 +87,9 @@ extend StringBuilder:
     pub def append_char(self, c: int):
         if self.buf.len + 1 >= self.buf.capacity:
             self.buf.capacity = self.buf.capacity * 2 + 8
-            self.buf.data = _tr_c_realloc(self.buf.data, self.buf.capacity)
+            # SAFETY: self.buf.data is the builder's own live block; capacity only grows.
+            unsafe:
+                self.buf.data = _tr_c_realloc(self.buf.data, self.buf.capacity)
         unsafe: self.buf.data.offset(self.buf.len).write(c as char)
         self.buf.len = self.buf.len + 1
         unsafe: self.buf.data.offset(self.buf.len).write('\0')
@@ -128,8 +140,10 @@ extend StringBuilder:
     pub def to_owned(self) -> str:
         mut sz = self.buf.len + 1
         mut out = _tr_checked_alloc(sz)
-        _tr_c_memcpy(out, self.buf.data, sz)
-        return _tr_str_wrap_len(out, self.buf.len)
+        # SAFETY: out is a fresh block of sz bytes; buf.data holds len bytes plus the NUL (sz).
+        unsafe:
+            _tr_c_memcpy(out, self.buf.data, sz)
+            return _tr_str_wrap_len(out, self.buf.len)
 
     pub def as_str(self) -> str:
         return self.buf.as_str()

@@ -1,0 +1,5 @@
+# EXPECT: [E-1]
+# `all + 1`: a builtin function name in arithmetic reached C ([C-1]).
+def main():
+    y = all + 1
+    print(y)

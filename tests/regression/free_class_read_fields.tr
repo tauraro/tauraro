@@ -1,0 +1,46 @@
+# tests/regression/free_class_read_fields.tr
+# A user-`free()` class whose `free()` only READS a collection field (`len(self.xs)`,
+# `for x in self.xs`, `self.d.contains(..)`, `self.xs[0]`) still releases that field after
+# `free()` runs: the field owns its reference and free() did not take it. A field free()
+# frees itself (`self.buf.free()`) is left to it.
+# Gated by scripts/asan_check.sh (LEAKS=1).
+from std.test import TestRunner
+
+mut seen: List[int] = []
+
+pub class Pool:
+    pub id: int
+    pub xs: List[int]
+    pub d: Dict[str, int]
+    pub buf: List[int]
+
+extend Pool:
+    pub def init(id: int) -> Pool:
+        mut p = Pool()
+        p.id = id
+        p.xs = [1, 2, 3]
+        p.d = {}
+        p.buf = [9]
+        return p
+    pub def free(self):
+        mut s = len(self.xs) + self.xs[0]
+        for x in self.xs:
+            s = s + x
+        if self.d.contains("k"):
+            s = s + 100
+        seen.append(s)
+        self.buf.free()
+
+def use_pool(k: int) -> int:
+    mut p = Pool.init(k)
+    p.xs.append(4)
+    p.d["k"] = k
+    return len(p.xs) + len(p.d)
+
+def main():
+    mut t = TestRunner.init("free_class_read_fields")
+    t.assert_eq_int(use_pool(1), 5, "fields used")
+    t.assert_eq_int(use_pool(2), 5, "second instance")
+    t.assert_eq_int(len(seen), 2, "free() ran")
+    t.assert_eq_int(seen[0], 115, "free() read the fields")
+    t.summary()

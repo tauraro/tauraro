@@ -1,0 +1,25 @@
+# EXPECT: [T-9]
+# G-12: locks reached through FIELDS: `transfer_ab` takes self.a then self.b, `transfer_ba` the reverse;
+# two threads running them on the same Bank deadlock.
+class Bank implements Sendable:
+    pub a: Mutex[int]
+    pub b: Mutex[int]
+extend Bank:
+    pub def transfer_ab(self) -> void:
+        mut x = self.a.get()
+        mut y = self.b.get()
+        self.b.set(y + 1)
+        self.a.set(x - 1)
+    pub def transfer_ba(self) -> void:
+        mut y = self.b.get()
+        mut x = self.a.get()
+        self.a.set(x + 1)
+        self.b.set(y - 1)
+async def main():
+    mut bank = Bank()
+    bank.a = Mutex.init(10)
+    bank.b = Mutex.init(10)
+    task_group:
+        spawn bank.transfer_ab()
+        spawn bank.transfer_ba()
+    print("done")

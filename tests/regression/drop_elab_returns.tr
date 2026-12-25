@@ -1,0 +1,72 @@
+# tests/regression/drop_elab_returns.tr
+# Drop elaboration (roadmap 1.3): a `return` that MENTIONS locals evaluates its value first and then
+# releases the other locals (they used to leak on that path), conditionally moved values are
+# released exactly once, and a rebound collection local releases every value it held.
+# Gated by scripts/asan_check.sh (LEAKS=1): no leak, no double free.
+from std.test import TestRunner
+
+class Node:
+    pub name: str
+    pub kids: List[str]
+
+def mk(n: str) -> Node:
+    mut x = Node()
+    x.name = n
+    x.kids = []
+    return x
+
+def concat(k: str) -> str:
+    mut a = "p" + k
+    mut b = "q" + k
+    return a + b
+
+def first_of(k: str) -> str:
+    mut xs: List[str] = []
+    xs.push("y" + k)
+    xs.push("z" + k)
+    return xs[0]
+
+def name_of(k: str) -> str:
+    mut n = mk("n" + k)
+    return n.name + "!"
+
+def fmt(k: str) -> str:
+    mut a = "v" + k
+    return f"<{a}>"
+
+def cond_move(flag: bool) -> int:
+    mut keep: List[Node] = []
+    mut n = mk("c")
+    if flag:
+        keep.push(n)
+    return len(keep)
+
+def rebound(h: Node, flag: bool) -> int:
+    mut v: List[str] = ["a"]
+    v = h.kids
+    if flag:
+        v = ["b", "c"]
+    return len(v)
+
+def rebound_ret(h: Node, flag: bool) -> List[str]:
+    mut v: List[str] = []
+    if flag:
+        v = h.kids
+    return v
+
+def main():
+    mut t = TestRunner.init("drop_elab_returns")
+    t.assert_eq_str(concat("1"), "p1q1", "return a + b releases a and b")
+    t.assert_eq_str(first_of("2"), "y2", "return xs[0] keeps the element, frees the list")
+    t.assert_eq_str(name_of("3"), "n3!", "return n.name + .. releases the object")
+    t.assert_eq_str(fmt("4"), "<v4>", "f-string return")
+    t.assert_eq_int(cond_move(true), 1, "conditionally moved (taken)")
+    t.assert_eq_int(cond_move(false), 0, "conditionally moved (not taken)")
+    mut h = mk("h")
+    h.kids.push("k1")
+    t.assert_eq_int(rebound(h, false), 1, "rebound to a field")
+    t.assert_eq_int(rebound(h, true), 2, "rebound to a fresh list")
+    mut r = rebound_ret(h, true)
+    t.assert_eq_int(len(r), 1, "returned rebound local aliases the field")
+    t.assert_eq_int(len(rebound_ret(h, false)), 0, "returned fresh local")
+    t.summary()

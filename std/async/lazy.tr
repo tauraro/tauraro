@@ -1,0 +1,46 @@
+# std.async.lazy — a value computed on first use, exactly once, thread-safely.
+#
+# `Lazy[T]` holds an initialiser `def() -> T`. The first `get()` (from any thread)
+# runs it; threads that call `get()` while it is running block until the value is
+# ready, then every `get()` returns the same value. This is Rust's
+# `std::sync::LazyLock`, built on the three-state `Once` (std.async.once).
+#
+# Usage:
+#   def load_table() -> int: ...
+#   mut table = Lazy[int].new(load_table)
+#   table.get()          # runs load_table() once; later calls just read the value
+#
+# The value is written once, before the Once completes, and only read after it
+# completes, so `get()` never races with the initialiser.
+
+from std.async.send import Sendable, UnsafeSendable
+from std.async.once import Once
+
+pub class Lazy[T] implements Sendable, UnsafeSendable:
+    pub once:    Once
+    pub init_fn: def() -> T
+    pub value:   T
+
+extend Lazy[T]:
+    pub def new(_lazy_fn: def() -> T) -> Lazy[T]:
+        mut l = Lazy[T]()
+        l.once = Once.new()
+        l.init_fn = _lazy_fn
+        return l
+
+    # The value, computing it on the first call. Blocks while another thread computes it.
+    pub def get(self) -> T:
+        if self.once.begin():
+            # via a reserved-looking local: a function value bound to a name that is also a
+            # top-level user function is currently called as that function
+            _lazy_init_fn = self.init_fn
+            self.value = _lazy_init_fn()
+            self.once.finish()
+        return self.value
+
+    # True once the value has been computed.
+    pub def is_ready(self) -> bool:
+        return self.once.is_completed()
+
+    pub def free(self):
+        self.once.free()

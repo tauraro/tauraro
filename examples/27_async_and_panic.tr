@@ -17,7 +17,7 @@ def worker_ok():
 
 def worker_panic():
     print("worker: about to panic")
-    raise "deliberate panic from worker thread"
+    panic("deliberate panic from worker thread")
 
 def test_panic_recovery():
     print("--- StructuredGroup panic recovery ---")

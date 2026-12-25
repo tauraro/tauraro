@@ -1,0 +1,32 @@
+# lint fixture: each lint fires once (see expected.txt)
+from std.collections.deque import Deque
+
+mut counter = 0
+
+class Parser:
+    pub src: str
+
+extend Parser:
+    pub def parse(self) -> Result[int, str]:
+        if self.src == "": return Result.Err("empty")
+        return Result.Ok(self.src.len())
+
+def work(n: int) -> int:
+    mut unused = 3
+    mut items = [1, 2, 3]
+    mut total = 0
+    for x in items:
+        total = total + x
+    mut f = def(n: int) -> int: n + 1
+    mut p = Parser()
+    p.src = "abc"
+    p.parse()
+    mut copy = items.clone()
+    print(len(copy))
+    if total > 100:
+        return 0
+        print("never")
+    return total + f(1)
+
+def main():
+    print(work(2))

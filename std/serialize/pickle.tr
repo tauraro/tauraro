@@ -133,7 +133,7 @@ pub class PVal:
     pub s_val: str
     pub s_len: int          # explicit byte length of s_val (embedded-NUL-safe;
                              # NEVER re-derive this via strlen — see init_str_n)
-    pub items: Vec[PVal]   # list elements, OR map values (parallel to keys)
+    pub items: Vec[Box[PVal]]   # list elements, OR map values (parallel to keys)
     pub keys:  Vec[str]    # map keys (parallel to items); empty for a list
 
 extend PVal:
@@ -269,7 +269,9 @@ extend _PBuf:
     def _ensure(self, extra: int):
         if self.len + extra <= self.cap: return
         mut nc = self.cap * 2 + extra
-        self.data = _tr_c_realloc(self.data, nc)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            self.data = _tr_c_realloc(self.data, nc)
         self.cap  = nc
 
     pub def push_u8(self, v: int):
@@ -307,10 +309,14 @@ extend _PBuf:
         if self.len > 0:
             unsafe: _tr_c_memcpy(out, self.data, self.len)
         unsafe: out.offset(self.len).write('\0')
-        return _tr_str_wrap_len(out, self.len)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            return _tr_str_wrap_len(out, self.len)
 
     pub def free(self):
-        _tr_c_free(self.data)
+        unsafe:
+            # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+            _tr_c_free(self.data)
         self.data = 0 as Pointer[char]
         self.len  = 0
         self.cap  = 0
@@ -371,11 +377,13 @@ def _pk_rd_slice(data: str, off: int, n: int) -> str:
         unsafe:
             _tr_c_memcpy(out, (data as Pointer[char]).offset(off), n)
     unsafe: out.offset(n).write('\0')
-    return _tr_str_wrap_len(out, n)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        return _tr_str_wrap_len(out, n)
 
 # ─── Encoder ────────────────────────────────────────────────────────────────
 
-def _pk_encode_into(v: PVal, buf: _PBuf):
+def _pk_encode_into(v: PVal, buf: mut ref _PBuf):
     if v.tag == 0:
         buf.push_u8(0x00)
     elif v.tag == 1:
@@ -418,7 +426,7 @@ def _pk_encode_into(v: PVal, buf: _PBuf):
 # offset through a 1-element List[int] out-parameter (same pattern used by
 # std/crypto/aes.tr's decrypt_cbc_checked `ok: List[bool]`).
 
-def _pk_decode_at(data: str, off: List[int]) -> PVal:
+def _pk_decode_at(data: str, off: mut ref List[int]) -> PVal:
     mut tag = _pk_rd_u8(data, off[0])
     off[0] = off[0] + 1
     if tag == 0x00:
@@ -479,7 +487,7 @@ extend Pickle:
     # callers must use that length (never `len()`/strlen) when storing or
     # passing on the result. See `dumps_len` below for a version that
     # returns the length directly instead.
-    pub def dumps(v: PVal, out_len: List[int]) -> str:
+    pub def dumps(v: PVal, out_len: mut ref List[int]) -> str:
         mut buf = _PBuf.init(64)
         _pk_encode_into(v, buf)
         out_len[0] = buf.len

@@ -38,7 +38,9 @@ pub class IdGenerator:
 
 def _fallback_hex(nbytes: int) -> str:
     mut p = _ot_alloc(nbytes * 2)
-    trc_otel_fallback_hex(p, nbytes)
+    unsafe:
+        # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
+        trc_otel_fallback_hex(p, nbytes)
     return _ot_take(p, nbytes * 2)
 
 def _hexch(v: int) -> int:

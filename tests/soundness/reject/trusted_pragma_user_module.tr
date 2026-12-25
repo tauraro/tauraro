@@ -1,0 +1,8 @@
+# @trusted
+# EXPECT: [P-2]
+# A user module cannot exempt itself from the raw-pointer rule with `# @trusted`: the pragma is only
+# honoured for std/ and the compiler's own modules (or a module named by --allow-trusted=<module>),
+# so this unchecked null-pointer read is still rejected ([U-2] warns that the pragma was ignored).
+def main():
+    mut q: Pointer[int] = 0 as Pointer[int]
+    print(q.offset(3).read())

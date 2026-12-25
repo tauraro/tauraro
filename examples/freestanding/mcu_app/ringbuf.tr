@@ -1,6 +1,6 @@
 # mcu_app sub-module: a classic circular buffer — how firmware buffers bytes
 # between an ISR producer and a main-loop consumer. Backed by a heap Vec.
-class RingBuf:
+pub class RingBuf:
     pub buf: Vec[int]
     pub head: int
     pub tail: int
