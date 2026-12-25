@@ -1,0 +1,23 @@
+# A str handed to a parameter the callee frees raw (the old manual style, `_tr_c_free(raw as Pointer[char])`,
+# which releases the caller's reference) is consumed by that call: the caller must not release it again
+# (the return elaboration of `return self.parse(raw)` did -- a double free in 91_http_client_headers_body).
+class Resp:
+    pub code: int
+class Cl:
+    pub n: int
+extend Cl:
+    def read_all(self) -> str:
+        return "HTTP/1.0 200 OK" + str(self.n)
+    def parse(self, raw: str) -> Resp:
+        mut r = Resp()
+        r.code = raw.len()
+        unsafe: _tr_c_free(raw as Pointer[char])
+        return r
+    pub def get(self) -> Resp:
+        mut raw = self.read_all()
+        return self.parse(raw)
+def main():
+    mut c = Cl()
+    c.n = 5
+    assert c.get().code == 16
+    print("freed_param_consumed: ok")

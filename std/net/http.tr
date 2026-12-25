@@ -17,8 +17,6 @@ extend HttpHeader:
         h.value = value
         return h
 
-    pub def free(self):
-        unsafe: _tr_c_free(self as Pointer[char])
 
 pub class HttpClientResponse:
     pub status:  int
@@ -42,8 +40,6 @@ extend HttpClientResponse:
     pub def is_error(self) -> bool:
         return self.status >= 400
 
-    pub def free(self):
-        unsafe: _tr_c_free(self as Pointer[char])
 
     # Return a named response header value or "" when absent.
     pub def header(self, name: str) -> str:

@@ -12,6 +12,8 @@ there is no deprecation period.
 ## [Unreleased]
 
 ### Fixed
+- A local handed to a parameter that the callee frees raw (`unsafe: _tr_c_free(raw as Pointer[char])`, which compiles to a release) is consumed by that call: the caller no longer releases it again. `return self._parse_response(raw)` double-freed `raw` (91_http_client_headers_body); `tests/regression/freed_param_consumed.tr`.
+- Leak (G-04), return paths: a tuple of str/scalar elements returned from calls; `x = f()?` reassigning an owning class local (the old object is released); an owning local rebound and then returned; `to_string` on scalars (now typed `str`); a `Result` local read for a fresh str return; a fresh `throws` Result passed to a borrowing parameter; `ref` collections returned through a call. `tests/regression/return_paths_owned.tr`. 43_serialize is LSan-clean (2798 -> 0); 72_base32_cbor 2719 -> 31, 134_oauth 697 -> 47, 71_http_client 1428 -> 106, 113_tensor 948 -> 92.
 - A `Result` local bound to a `throws` call and handed only to borrowing parameters (`return r_hex(r)`) is released (payload box and str) once summaries prove the callee borrows it; before, passing it on kept it out of the drops. A refcounted class read out of a Result (`x = r.ok`) is released when its `dispose()` only frees a resource it holds, not the object (the "dispose() self-manages" rule leaked every `Hasher`, `Sha3Stream` and `Blake2bStream`). 330_kat_hashes (1,738 allocations) and 333_kat_wycheproof_curves (839) are LSan-clean (allow-list 57). Regression test: `tests/regression/result_borrowed_arg_drop.tr`.
 - `Atomic[T]` boxes are refcounted and no longer leak:
   - a local made with `Atomic.new(..)` is released at scope exit;
@@ -92,6 +94,7 @@ there is no deprecation period.
 - **Platform support tiers** (`docs/dev/11_platform_support_tiers.md`) and **language editions policy** (`docs/dev/12_editions_policy.md`, policy only; roadmap 5.6).
 
 ### Changed
+- std.net: `Url.free()`, `HttpHeader.free()` and `HttpClientResponse.free()` are removed. They freed `self` raw under the refcount; the objects are now ordinary refcounted values released automatically. Drop any explicit `.free()` calls on them.
 
 - `ClassName(args)` calls the class's static `init(args)` (as the checker already assumed); it used to build a zero-initialized value and silently drop the arguments. On a class without an `init`, constructor arguments are `[E-4]`. Breaking (pre-1.0).
 - `std.collections`' string set class is now `StrSet` (it was `Set`, which collided with the built-in `Set` in the generated C, so `from std.collections import Vec` failed to build — bug log D1-7). A user class, enum or alias named `Set`, `Weak` or `Chan` is `[N-1]` (reserved built-in name), like `List`/`Dict`.

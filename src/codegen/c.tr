@@ -315,6 +315,9 @@ pub class CGenerator:
     pub fn_owned: Map[str, bool]  # return-ownership inference (from sema HirFunction.returns_owned): fn key ("name" or "Class.method") -> returns an OWNED heap-class ref; drives _obj_expr_owns_ref
     pub raw_aliased: Map[str, bool]  # class names reachable as Pointer[T] anywhere in the program — their instances are aliased by RAW pointers that bypass refcounting, so they must NEVER be auto-dropped (is_heap_class_tn excludes them). e.g. AstType via AstType.args: Vec[Pointer[AstType]]
     pub coll_field_owned: Map[str, bool]  # "Class.field" collection field with a FRESH-collection assignment (candidate to free in _trdrop_T)
+    pub freed_arg: Map[str, bool]         # "Cls.fn|local" (HirProgram.freed_arg_locals): never registered with the live tracker
+    pub ret_owned: Map[str, str]          # "Cls.fn|local" -> class (HirProgram.ret_owned_locals)
+    pub cur_fn_key: str                   # "Cls.fn" of the function being generated
     pub borrow_param: Map[str, bool]      # "fn#i": free user function whose parameter i is provably only borrowed (sema HirProgram.borrow_params)
     pub call_fn_args: str                 # user function whose call arguments gen_args_casts is about to generate (consumed at entry)
     pub ffree_owned: Map[str, bool]       # "Class.field" field of a user-free() class type whose every store in the program is a fresh construction of that class: the owner's _trdrop_T calls its free()
@@ -466,6 +469,9 @@ pub class CGenerator:
         g.coll_field_disq = Map[str, bool].init(32)
         g.ffree_owned = Map[str, bool].init(32)
         g.borrow_param = Map[str, bool].init(64)
+        g.ret_owned = Map[str, str].init(16)
+        g.freed_arg = Map[str, bool].init(8)
+        g.cur_fn_key = ""
         g.call_fn_args = ""
         g.ffree_disq = Map[str, bool].init(32)
         g.cur_proven_borrows = Map[str, bool].init(8)
@@ -614,6 +620,7 @@ pub class CGenerator:
     # ── OC-MIR Stage 4B: Per-function Perceus C-backend helpers ─────────
     pub def p_register(self, name: str, rel_c: str):
         if not self.cur_perceus_active or self.closure_env_var != "": return
+        if self.freed_arg.len() > 0 and self.freed_arg.contains(self.cur_fn_key + "|" + name): return
         mut i = self.p_live_names.len - 1
         while i >= 0:
             if self.p_live_names.get(i) == name and self.p_live_depths.get(i) == self.p_depth:
@@ -641,6 +648,7 @@ pub class CGenerator:
                     if dn == n and dcls == "": dcls = dc
                 case _: pass
             k = k + 1
+        if dcls == "" and self.ret_owned.contains(self.cur_fn_key + "|" + n): dcls = self.ret_owned.get(self.cur_fn_key + "|" + n)
         if dcls == "" or dcls.find("#") >= 0: return
         if not self.is_heap_class_tn(dcls) or self.has_method(dcls, "free"): return
         self.p_register(n, "_tr_obj_release(" + _safe_c_varname(n) + ", " + self.obj_drop_fn(dcls) + ");")
@@ -1001,6 +1009,8 @@ pub class CGenerator:
             self.w(pad + "if (" + tmp_qr + ".tag == Result_Err) return " + tmp_qr + ";\n")
 
     pub def gen_func_body_of(self, f: HirFunction):
+        mut saved_fk = self.cur_fn_key
+        self.cur_fn_key = f.class_name + "." + f.name
         mut saved = self.cur_fn_is_lib
         mut saved_ret = self.cur_ret_c_type
         mut saved_main = self.cur_is_main
@@ -1039,6 +1049,7 @@ pub class CGenerator:
                 self.perceus_switched_fns = self.perceus_switched_fns + 1
         self.gen_func_body(f.body, 1)
         self.cur_perceus_active = saved_pa
+        self.cur_fn_key = saved_fk
         self.cur_perceus_fn = saved_pf
         self.p_live_names = saved_pn
         self.p_live_rels = saved_pr
@@ -5226,6 +5237,9 @@ pub class CGenerator:
         while i < self.wrap_obj_names.len:
             if self.wrap_obj_drops.get(i) == "@envfree":
                 out = out + "_tr_fnval_release(" + self.wrap_obj_names.get(i) + "); "
+            elif self.wrap_obj_drops.get(i).starts_with("@raw:"):
+                mut _wrd = self.wrap_obj_drops.get(i)
+                out = out + _wrd.slice(5, _wrd.len()) + " "
             elif self.wrap_obj_drops.get(i).starts_with("@coll"):
                 mut _wd = self.wrap_obj_drops.get(i)
                 out = out + "_tr_drop_val((void*)" + self.wrap_obj_names.get(i) + ", " + _wd.slice(5, _wd.len()) + "); "
@@ -8666,6 +8680,38 @@ pub class CGenerator:
 
     # C statement freeing a Result/Option payload slot of type `tn` (empty when
     # the payload is stored inline or not owned by the box).
+    # A call of a compiled `throws` function / static method: its Result is built at the return (owned payloads).
+    pub def _fresh_throws_result(self, a: Pointer[HirExpr]) -> bool:
+        match a.read():
+            case HirExpr.ECall(callee, _, _):
+                match callee.read():
+                    case HirExpr.EIdent(cn, _, _):
+                        return self.functions.contains(cn) and self.functions.get(cn).throws_ty.name != "" and not self.functions.get(cn).is_extern
+                    case _: return false
+            case HirExpr.EMethodCall(recv, m, _, _):
+                mut rcn = self.resolve_generic_tyname(hir_expr_type(recv).name)
+                match recv.read():
+                    case HirExpr.EIdent(rn, _, _):
+                        if self.classes.contains(rn): rcn = rn
+                    case _: pass
+                if not self.classes.contains(rcn): return false
+                mut hc = self.classes.get(rcn)
+                mut mi = 0
+                while mi < hc.methods.len:
+                    if hc.methods.get(mi).name == m: return hc.methods.get(mi).throws_ty.name != "" and not hc.methods.get(mi).is_extern
+                    mi = mi + 1
+                return false
+            case _: return false
+
+    # Drop of one owned Result payload slot of type `t` ("" when it owns nothing).
+    pub def _res_payload_drop(self, slot: str, t: AstType) -> str:
+        mut tn = self.resolve_generic_prim(t.name)
+        if _is_str_type(tn): return self.payload_free_stmt(slot, "str")
+        if self._is_builtin_coll_tn(t.name): return self.coll_release_stmt(slot, t)
+        mut cn = self.resolve_generic_tyname(t.name)
+        if self.is_heap_class_tn(cn) and not self.has_method(cn, "free"): return "if (" + slot + ") _tr_obj_release(" + slot + ", " + self.obj_drop_fn(cn) + ");"
+        return ""
+
     pub def payload_free_stmt(self, slot: str, tn: str) -> str:
         if _is_str_type(tn): return "if (" + slot + ") { _tr_str_release(*(TrStr*)(" + slot + ")); _tr_free(" + slot + "); }"
         if self.value_types.contains(tn): return "if (" + slot + ") _tr_free(" + slot + ");"
@@ -9077,6 +9123,18 @@ pub class CGenerator:
                 self.wrap_obj_drops.push("@coll" + self.coll_desc(hir_expr_type(a)))
                 a_s = cotmp
                 did_hoist = true
+            elif my_fn != "" and self.borrow_param.contains(my_fn + "#" + i.to_str()) and hir_expr_type(a).name == "Result" and hir_expr_type(a).args.len == 2 and self._fresh_throws_result(a):
+                # A fresh Result (a `throws` call's) handed to a parameter the callee only borrows (`ok(f()?)`-style
+                # helpers that return `r.ok` retained): release its payload after the statement.
+                mut rstmp = "_ars" + self.next_temp()
+                mut rs_ok = self._res_payload_drop(rstmp + ".data.Ok.val", hir_expr_type(a).args.get(0).read())
+                mut rs_er = self._res_payload_drop(rstmp + ".data.Err.err", hir_expr_type(a).args.get(1).read())
+                self.wrap_temp_decls.push("Result " + rstmp + " = (" + a_s + ")")
+                if rs_ok != "" or rs_er != "":
+                    self.wrap_obj_names.push(rstmp)
+                    self.wrap_obj_drops.push("@raw:if (" + rstmp + ".tag == Result_Err) { " + rs_er + " } else { " + rs_ok + " }")
+                a_s = rstmp
+                did_hoist = true
             elif self._is_fresh_obj_expr(a):
                 mut otmp = "_aot" + self.next_temp()
                 self.wrap_temp_decls.push(self.type_to_c(hir_expr_type(a)) + " " + otmp + " = (" + a_s + ")")
@@ -9216,6 +9274,9 @@ pub class CGenerator:
         mut n = self.resolve_generic_prim(t.name)
         if n == "void" or n == "" or n == "bool" or n == "char" or _is_int_type(n) or _is_float_type(n) or n == "int": return true
         if _is_str_type(n): return true
+        # a `throws` method's Result is built at its return: its Ok / Err payloads are references of their own
+        if n == "Result" and t.args.len == 2:
+            return self._result_independent_of_recv(t.args.get(0).read()) and self._result_independent_of_recv(t.args.get(1).read())
         return self.is_heap_class_tn(self.resolve_generic_tyname(n))
 
     pub def gen_method_call(self, obj_in: Pointer[HirExpr], method: str, args: Vec[Pointer[HirExpr]], call_ty: AstType) -> str:
@@ -14008,6 +14069,11 @@ pub class CGenerator:
                                     ok_val4 = self.take_payload(tmp_qr4 + ".data.Ok.val", "TrTuple")
                                 elif ok_c4.ends_with("*"):
                                     ok_val4 = "(" + ok_c4 + ")" + tmp_qr4 + ".data.Ok.val"
+                                    # an owning refcounted-class local (`term = term.div(k)?`): the Ok payload is a
+                                    # reference of its own, so release the old value (computed into the call first)
+                                    mut _tq_cn = self.resolve_generic_tyname(ok_ty4.name)
+                                    if self.class_local_names.contains(_trn) and self.is_heap_class_tn(_tq_cn) and not self.has_method(_tq_cn, "free") and not self.class_local_mono.contains(_trn):
+                                        self.w(pad + "_tr_obj_release(" + self.lv_name(_trn) + ", " + self.obj_drop_fn(_tq_cn) + ");\n")
                                 else:
                                     ok_val4 = "(" + ok_c4 + "*)" + tmp_qr4 + ".data.Ok.val"
                                 self.w(pad + self.lv_name(_trn) + " = " + ok_val4 + ";\n")
@@ -16169,6 +16235,16 @@ pub class CGenerator:
             i = i + 1
         i = 0
         mut bpi = 0
+        mut fai = 0
+        while fai < prog.freed_arg_locals.len:
+            self.freed_arg.insert(prog.freed_arg_locals.get(fai), true)
+            fai = fai + 1
+        mut roi = 0
+        while roi < prog.ret_owned_locals.len:
+            mut roe = prog.ret_owned_locals.get(roi)
+            mut rob = roe.rfind("|")
+            if rob > 0: self.ret_owned.insert(roe.slice(0, rob), roe.slice(rob + 1, roe.len()))
+            roi = roi + 1
         while bpi < prog.borrow_params.len:
             self.borrow_param.insert(prog.borrow_params.get(bpi), true)
             bpi = bpi + 1

@@ -255,6 +255,8 @@ pub class HirProgram:
     pub decorator_defs:  Vec[HirFunction]   # decorator def ... functions
     pub type_alias_names:  Vec[str]              # type Name = Target
     pub type_alias_types:  Vec[Pointer[AstType]] # parallel array - must be Pointer since AstType is a class
+    pub freed_arg_locals: Vec[str]              # "Cls.fn|local": a local handed to a parameter the callee frees raw (no drop anywhere)
+    pub ret_owned_locals: Vec[str]              # "Cls.fn|local|Class": an owned refcounted-class local the function hands out by `return local` (no scope drop); codegen's live tracker releases it on the earlier `?` / raise exits
     pub borrow_params:   Vec[str]               # "fn#i": free function `fn` provably only BORROWS its parameter i (sema collection-mode consumes() fixpoint) -- an argument lambda's heap env can be freed after the call
 
 extend HirProgram:
@@ -270,6 +272,8 @@ extend HirProgram:
         p.type_alias_names  = Vec[str].init(4)
         p.type_alias_types  = Vec[Pointer[AstType]].init(4)
         p.borrow_params     = Vec[str].init(16)
+        p.ret_owned_locals  = Vec[str].init(8)
+        p.freed_arg_locals  = Vec[str].init(8)
         return p
 
 # --- Helpers ------------------------------------------------------------------

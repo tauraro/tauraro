@@ -1,0 +1,62 @@
+# Return-path ownership rules: each case used to leak (or double free) under LEAKS=1.
+# - a tuple of str/scalar elements returned from calls
+# - `x = f()?` reassigning an owning class local releases the old object
+# - an owning local rebound and then returned stays owned by the caller
+# - `to_string` on scalars types as str (fresh, released)
+# - a Result local read for a fresh str return is released on that return
+
+pub class Box:
+    pub v: int
+    pub name: str
+
+extend Box:
+    pub def init(v: int, name: str) -> Box:
+        mut b = Box()
+        b.v = v
+        b.name = name
+        return b
+
+def label(n: int) -> str:
+    return "item-" + n.to_string()
+
+def pair(n: int) -> (str, int):
+    return (label(n), n * 2)
+
+def make(v: int) throws str -> Box:
+    if v < 0: raise "negative"
+    return Box(v, label(v))
+
+def rebuild(n: int) throws str -> Box:
+    mut b = make(n)?
+    b = make(n + 1)?
+    return b
+
+def rebound(n: int) -> Box:
+    mut b = Box(n, "first")
+    b = Box(n + 10, "second")
+    return b
+
+def parse_or(s: str) -> str:
+    mut r = make(s.len)
+    if r.is_ok: return r.ok.name + "!"
+    return r.err
+
+def main():
+    mut (s, d) = pair(3)
+    assert s == "item-3"
+    assert d == 6
+    mut rr = rebuild(4)
+    assert rr.is_ok
+    assert rr.ok.v == 5 and rr.ok.name == "item-5"
+    mut rb = rebound(1)
+    assert rb.v == 11 and rb.name == "second"
+    assert 42.to_string() == "42"
+    assert 2.5.to_string().len > 0
+    assert true.to_string() == "true"
+    assert parse_or("abc") == "item-3!"
+    mut i = 0
+    while i < 50:
+        mut (s2, _) = pair(i)
+        assert s2.len > 0
+        i = i + 1
+    print("return_paths_owned: ok")

@@ -553,12 +553,10 @@ extend WebSocketClient:
             mut bad = TcpStream()
             bad.connected = false
             mut c = WsConn.init(bad, true)
-            u.free()
             return c._fail("invalid ws:// URL (no host)")
         mut stream = TcpStream.connect(host, port)
         if not stream.is_connected():
             mut c = WsConn.init(stream, true)
-            u.free()
             return c._fail("connect failed")
         mut key = ws_generate_key()
         mut expected = ws_accept_value(key)
@@ -575,7 +573,6 @@ extend WebSocketClient:
         stream.send(wire)
         unsafe: _tr_c_free(wire as Pointer[char])
         mut raw = stream.recv(4096)
-        u.free()
         mut conn = WsConn.init(stream, true)
         if Str.len(raw) == 0:
             unsafe: _tr_c_free(key as Pointer[char])

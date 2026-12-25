@@ -36,8 +36,6 @@ extend Url:
         self.fragment = fragment
         return self
 
-    pub def free(self):
-        unsafe: _tr_c_free(self as Pointer[char])
 
     # ── Parsing ───────────────────────────────────────────────────────────────
 

@@ -754,8 +754,13 @@ def mv_stmt(cx: MvCtx, sp: Pointer[HirStmt], st: MvState):
         case HirStmt.SLineMarker(n): cx.line = n
         case HirStmt.SExpr(e): mv_expr(cx, e, st)
         case HirStmt.SLet(nm, _, _, _, _, ty, val):
+            # `_trretN = <value>; <drops>; return _trretN` is a lowered `return <value>` (computed first so the
+            # locals it reads can be released): its moves end the path like a return's
+            mut _mv_ret_tmp = nm.starts_with("_trret")
+            if _mv_ret_tmp: mv_exit_begin(cx)
             if ty.is_borrow: mv_expr(cx, val, st)
             else: mv_bind_rhs(cx, val, st)
+            if _mv_ret_tmp: mv_exit_end(cx)
             if mv_has(cx.declared, nm) and cx.sh_base.len > 1:
                 mut bits = 0
                 if mv_has(st.any, nm): bits = bits + 1
