@@ -5900,7 +5900,10 @@ __attribute__((hot)) bool _borrow_live_at_creation(MirFunction* mf, List_ptr* li
 
 __attribute__((hot)) TrStr mir_unchecked_kind(HirFunction* hf) {
 #line 2693 "src/mir.tr"
-    return _tr_str_retain(lower_function(hf)->unchecked);
+    MirFunction* _trrf229 = lower_function(hf);
+    TrStr _trret230 = _tr_str_retain(_trrf229->unchecked);
+    _tr_obj_release(_trrf229, _trdrop_MirFunction);
+    return _trret230;
 }
 
 __attribute__((hot)) void _add_ref_store_edges(MirFunction* mf, TrMap* mm) {
@@ -6505,8 +6508,8 @@ __attribute__((hot)) TrStr _b3_root_ident(HirExpr* e) {
         __auto_type _t2697 = _TR_PTR_DEREF(cur);
         if (_t2697.tag == HirExpr_EIdent) {
             __auto_type n = _t2697.data.EIdent.name;
-            TrStr _trret229 = _tr_str_retain(n);
-            return _trret229;
+            TrStr _trret231 = _tr_str_retain(n);
+            return _trret231;
         } else if (_t2697.tag == HirExpr_EPropAccess) {
             __auto_type o = _t2697.data.EPropAccess.obj;
             cur = o;
@@ -6571,9 +6574,9 @@ __auto_type method = _t2699.data.EMethodCall.method;
 #line 2963 "src/mir.tr"
         if (((((_tr_str_eqv((tn), (_tr_str_lit_len("List", 4LL))) || _tr_str_eqv((tn), (_tr_str_lit_len("Vec", 3LL)))) || _tr_str_eqv((tn), (_tr_str_lit_len("Dict", 4LL)))) || _tr_str_eqv((tn), (_tr_str_lit_len("Map", 3LL)))) || _tr_str_eqv((tn), (_tr_str_lit_len("Set", 3LL))))) {
 #line 2964 "src/mir.tr"
-            bool _trret230 = (((((((((_tr_str_eqv((method), (_tr_str_lit_len("push", 4LL))) || _tr_str_eqv((method), (_tr_str_lit_len("append", 6LL)))) || _tr_str_eqv((method), (_tr_str_lit_len("insert", 6LL)))) || _tr_str_eqv((method), (_tr_str_lit_len("remove", 6LL)))) || _tr_str_eqv((method), (_tr_str_lit_len("pop", 3LL)))) || _tr_str_eqv((method), (_tr_str_lit_len("clear", 5LL)))) || _tr_str_eqv((method), (_tr_str_lit_len("extend", 6LL)))) || _tr_str_eqv((method), (_tr_str_lit_len("add", 3LL)))) || _tr_str_eqv((method), (_tr_str_lit_len("put", 3LL)))) || _tr_str_eqv((method), (_tr_str_lit_len("set", 3LL))));
+            bool _trret232 = (((((((((_tr_str_eqv((method), (_tr_str_lit_len("push", 4LL))) || _tr_str_eqv((method), (_tr_str_lit_len("append", 6LL)))) || _tr_str_eqv((method), (_tr_str_lit_len("insert", 6LL)))) || _tr_str_eqv((method), (_tr_str_lit_len("remove", 6LL)))) || _tr_str_eqv((method), (_tr_str_lit_len("pop", 3LL)))) || _tr_str_eqv((method), (_tr_str_lit_len("clear", 5LL)))) || _tr_str_eqv((method), (_tr_str_lit_len("extend", 6LL)))) || _tr_str_eqv((method), (_tr_str_lit_len("add", 3LL)))) || _tr_str_eqv((method), (_tr_str_lit_len("put", 3LL)))) || _tr_str_eqv((method), (_tr_str_lit_len("set", 3LL))));
             _tr_str_release(tn);
-            return _trret230;
+            return _trret232;
         }
 #line 2965 "src/mir.tr"
         { bool _pr_ret_t2704 = (({ TrStr _dkt_t2703 = (({ TrStr _tr_cl = (_tr_strx_concatv((tn), (_tr_str_lit_len(".", 1LL)))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (method)); _tr_str_release(_tr_cl); _tr_cres; })); __auto_type _wr = (_tr_dict_contains(mm, _tr_strz(_dkt_t2703))); _tr_str_release(_dkt_t2703); _wr; })); _tr_str_release(tn); return _pr_ret_t2704; }
@@ -7056,9 +7059,9 @@ __attribute__((hot)) TrStr set_str(List_TrStr* v) {
         i = (i + 1LL);
     }
 #line 3151 "src/mir.tr"
-    TrStr _trret231 = _tr_strx_concatv((s), (_tr_str_lit_len("}", 1LL)));
+    TrStr _trret233 = _tr_strx_concatv((s), (_tr_str_lit_len("}", 1LL)));
     _tr_str_release(s);
-    return _trret231;
+    return _trret233;
 }
 
 __attribute__((hot)) TrStr term_str(MirTerm* t) {
@@ -7095,23 +7098,23 @@ __attribute__((hot)) TrStr stmt_str(MirStmt* s) {
     __auto_type _t2742 = _TR_PTR_DEREF(s);
     if (_t2742.tag == MirStmt_MDeclare) {
         __auto_type p = _t2742.data.MDeclare.place;
-        TrStr _trret232 = ({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("let ", 4LL)), (p))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" = <expr>", 9LL))); _tr_str_release(_tr_cl); _tr_cres; });
-        return _trret232;
+        TrStr _trret234 = ({ TrStr _tr_cl = (_tr_strx_concatv((_tr_str_lit_len("let ", 4LL)), (p))); TrStr _tr_cres = _tr_strx_concatv(_tr_cl, (_tr_str_lit_len(" = <expr>", 9LL))); _tr_str_release(_tr_cl); _tr_cres; });
+        return _trret234;
     } else if (_t2742.tag == MirStmt_MAssign) {
         __auto_type p = _t2742.data.MAssign.place;
-        TrStr _trret233 = _tr_strx_concatv((p), (_tr_str_lit_len(" = <expr>", 9LL)));
-        return _trret233;
+        TrStr _trret235 = _tr_strx_concatv((p), (_tr_str_lit_len(" = <expr>", 9LL)));
+        return _trret235;
     } else if (_t2742.tag == MirStmt_MEval) {
         __auto_type _ = _t2742.data.MEval.value;
         return _tr_str_lit_len("eval <expr>", 11LL);
     } else if (_t2742.tag == MirStmt_MDup) {
         __auto_type p = _t2742.data.MDup.place;
-        TrStr _trret234 = _tr_strx_concatv((_tr_str_lit_len("dup ", 4LL)), (p));
-        return _trret234;
+        TrStr _trret236 = _tr_strx_concatv((_tr_str_lit_len("dup ", 4LL)), (p));
+        return _trret236;
     } else if (_t2742.tag == MirStmt_MDrop) {
         __auto_type p = _t2742.data.MDrop.place;
-        TrStr _trret235 = _tr_strx_concatv((_tr_str_lit_len("drop ", 5LL)), (p));
-        return _trret235;
+        TrStr _trret237 = _tr_strx_concatv((_tr_str_lit_len("drop ", 5LL)), (p));
+        return _trret237;
     }
 #line 3172 "src/mir.tr"
     return _tr_str_lit_len("<?>", 3LL);
@@ -7128,8 +7131,8 @@ __attribute__((hot)) bool _mir_expr_consumes_name(HirExpr* e, TrStr nm, TrMap* c
     if (_t2743.tag == HirExpr_EIdent) {
         __auto_type n = _t2743.data.EIdent.name;
 __auto_type ismv = _t2743.data.EIdent.is_move;
-        bool _trret236 = (_tr_str_eqv((n), (nm)) && ismv);
-        return _trret236;
+        bool _trret238 = (_tr_str_eqv((n), (nm)) && ismv);
+        return _trret238;
     } else if (_t2743.tag == HirExpr_ECall) {
         __auto_type callee = _t2743.data.ECall.callee;
 __auto_type args = _t2743.data.ECall.args;
@@ -7513,8 +7516,8 @@ __attribute__((hot)) bool _mir_ret_expr_owned(HirExpr* e, TrMap* returns_owned) 
 #line 3332 "src/mir.tr"
                 if (_tr_dict_contains(returns_owned, _tr_strz(cn))) {
 #line 3332 "src/mir.tr"
-                    bool _trret237 = ((bool)(uintptr_t)_tr_dict_get(returns_owned, _tr_strz(cn)));
-                    return _trret237;
+                    bool _trret239 = ((bool)(uintptr_t)_tr_dict_get(returns_owned, _tr_strz(cn)));
+                    return _trret239;
                 }
             } else if (1) {
                 __auto_type _ = _t2759;
@@ -7888,10 +7891,10 @@ __attribute__((hot)) TrStr dump_mir(MirProgram* mp) {
 #line 3495 "src/mir.tr"
     StringBuilder_append(sb, _tr_str_lit_len(" returns-owned\n", 15LL));
 #line 3496 "src/mir.tr"
-    TrStr _trret238 = StringObj_as_str(StringBuilder_to_string(sb));
+    TrStr _trret240 = StringObj_as_str(StringBuilder_to_string(sb));
     _tr_obj_release(msum, _trdrop_MirSummary);
     StringBuilder__tr_fn_free(sb);
-    return _trret238;
+    return _trret240;
 }
 
 __attribute__((hot)) bool _is_scalar_tyname(TrStr tn) {
@@ -7938,9 +7941,9 @@ __attribute__((hot)) bool _is_raii_ty(AstType* ty) {
 #line 3525 "src/mir.tr"
     TrStr tn = _tr_str_retain(ty->name);
 #line 3526 "src/mir.tr"
-    bool _trret239 = ((((((_tr_str_eqv((tn), (_tr_str_lit_len("MutexGuard", 10LL))) || _tr_str_eqv((tn), (_tr_str_lit_len("RwLockReadGuard", 15LL)))) || _tr_str_eqv((tn), (_tr_str_lit_len("RwLockWriteGuard", 16LL)))) || _tr_str_eqv((tn), (_tr_str_lit_len("Shared", 6LL)))) || _tr_str_eqv((tn), (_tr_str_lit_len("Thread", 6LL)))) || _tr_str_eqv((tn), (_tr_str_lit_len("JoinHandle", 10LL)))) || _tr_str_eqv((tn), (_tr_str_lit_len("File", 4LL))));
+    bool _trret241 = ((((((_tr_str_eqv((tn), (_tr_str_lit_len("MutexGuard", 10LL))) || _tr_str_eqv((tn), (_tr_str_lit_len("RwLockReadGuard", 15LL)))) || _tr_str_eqv((tn), (_tr_str_lit_len("RwLockWriteGuard", 16LL)))) || _tr_str_eqv((tn), (_tr_str_lit_len("Shared", 6LL)))) || _tr_str_eqv((tn), (_tr_str_lit_len("Thread", 6LL)))) || _tr_str_eqv((tn), (_tr_str_lit_len("JoinHandle", 10LL)))) || _tr_str_eqv((tn), (_tr_str_lit_len("File", 4LL))));
     _tr_str_release(tn);
-    return _trret239;
+    return _trret241;
 }
 
 __attribute__((hot)) List_bool* _perceus_reachable(MirFunction* mf) {
@@ -8411,8 +8414,8 @@ __attribute__((hot)) long long _perceus_find_edge_drop(PerceusFunction* pf, long
 #line 3755 "src/mir.tr"
         if (((ed->from_bb == from_bb) && (ed->to_bb == to_bb))) {
 #line 3755 "src/mir.tr"
-            long long _trret240 = i;
-            return _trret240;
+            long long _trret242 = i;
+            return _trret242;
         }
 #line 3756 "src/mir.tr"
         i = (i + 1LL);
