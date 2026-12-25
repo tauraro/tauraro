@@ -150,7 +150,6 @@ extend Base64:
             elif c == 61: i = i + 1               # skip '=' padding; continue directly
             else: result.append_char(c)
             if c != 61: i = i + 1
-        unsafe: _tr_c_free(encoded as Pointer[char])
         mut out = result.to_owned()
         result.free()
         return out
@@ -178,5 +177,4 @@ extend Base64:
         mut padded = sb_pad.to_owned()
         sb_pad.free()
         mut result = Base64.decode(padded)
-        unsafe: _tr_c_free(padded as Pointer[char])
         return result

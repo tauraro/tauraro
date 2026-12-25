@@ -177,7 +177,6 @@ pub def _cc_xor_stream(data: str, dlen: int, key: str, nonce: str, counter0: int
             sb.append_char(pb ^ kb)
             i = i + 1
 
-        unsafe: _tr_c_free(ks_bytes as Pointer[char])
         off = off + 64
         block_idx = block_idx + 1
 
@@ -550,8 +549,6 @@ extend ChaCha20:
         mut mac_data = _cc_build_mac_data(aad, alen, ciphertext, plen)
         mut mac_len = alen + ChaCha20._pad_len(alen) + plen + ChaCha20._pad_len(plen) + 16
         mut tag = Poly1305.compute(mac_data, mac_len, otk)
-        unsafe: _tr_c_free(mac_data as Pointer[char])
-        unsafe: _tr_c_free(otk as Pointer[char])
         return (ciphertext, tag)
 
     pub def _pad_len(n: int) -> int:
@@ -570,8 +567,6 @@ extend ChaCha20:
         mut mac_data = _cc_build_mac_data(aad, alen, ciphertext, clen)
         mut mac_len = alen + ChaCha20._pad_len(alen) + clen + ChaCha20._pad_len(clen) + 16
         mut expected_tag = Poly1305.compute(mac_data, mac_len, otk)
-        unsafe: _tr_c_free(mac_data as Pointer[char])
-        unsafe: _tr_c_free(otk as Pointer[char])
 
         mut ok = ChaCha20._consteq(expected_tag, tag, 16)
         if not ok:

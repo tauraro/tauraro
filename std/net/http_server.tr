@@ -214,7 +214,6 @@ extend HttpRequest:
         mut conn_hdr = Str.to_lower(HttpRequest.header(self, "Connection"))
         mut has_close = Str.contains(conn_hdr, "close")
         mut has_keepalive = Str.contains(conn_hdr, "keep-alive")
-        unsafe: _tr_c_free(conn_hdr as Pointer[char])
         mut result = Str.eq(self.version, "HTTP/1.1")
         if has_close: result = false
         elif has_keepalive: result = true
@@ -326,7 +325,6 @@ extend HttpResponse:
         sb.append("HTTP/1.1 ")
         mut status_s = Fmt.int_to_str(self.status)
         sb.append(status_s)
-        unsafe: _tr_c_free(status_s as Pointer[char])
         sb.append(" ")
         if self.status == 200:      sb.append("OK")
         elif self.status == 201:    sb.append("Created")
@@ -359,7 +357,6 @@ extend HttpResponse:
                 sb.append(": ")
                 sb.append(self.headers.get(hk))
                 sb.append("\r\n")
-            unsafe: _tr_c_free(hk_lower as Pointer[char])
             hi = hi + 1
         sb.append("Content-Length: ")
         mut body_len = Str.len(self.body)
@@ -368,7 +365,6 @@ extend HttpResponse:
         else:
             mut clen_s = Fmt.int_to_str(body_len)
             sb.append(clen_s)
-            unsafe: _tr_c_free(clen_s as Pointer[char])
         sb.append("\r\n\r\n")
         sb.append(self.body)
         mut wire = sb.to_owned()
@@ -418,7 +414,6 @@ extend HttpConn:
             self.last_status = resp.status
             mut wire = resp.to_wire()
             mut sent = self._stream.send(wire)
-            unsafe: _tr_c_free(wire as Pointer[char])
             resp.headers.free()
             resp._order.free()
             resp.dispose()
@@ -497,14 +492,12 @@ extend HttpConn:
         sb.append("HTTP/1.1 ")
         mut ss = Fmt.int_to_str(status)
         sb.append(ss)
-        unsafe: _tr_c_free(ss as Pointer[char])
         sb.append(" OK\r\nContent-Type: ")
         sb.append(content_type)
         sb.append("\r\nTransfer-Encoding: chunked\r\nConnection: keep-alive\r\n\r\n")
         mut wire = sb.to_owned()
         sb.free()
         self._stream.send(wire)
-        unsafe: _tr_c_free(wire as Pointer[char])
         self.last_status = status
 
     # Emit one chunk of a chunked response. Empty data is ignored (a 0-length
@@ -516,14 +509,12 @@ extend HttpConn:
         mut sb = StringBuilder.init(n + 16)
         mut hx = Fmt.int_to_hex(n)
         sb.append(hx)
-        unsafe: _tr_c_free(hx as Pointer[char])
         sb.append("\r\n")
         sb.append(data)
         sb.append("\r\n")
         mut wire = sb.to_owned()
         sb.free()
         self._stream.send(wire)
-        unsafe: _tr_c_free(wire as Pointer[char])
 
     # Terminate a chunked response (the final zero-length chunk).
     pub def end_chunked(self):
@@ -555,7 +546,6 @@ extend HttpConn:
         mut ev = sb.to_owned()
         sb.free()
         HttpConn.write_chunk(self, ev)
-        unsafe: _tr_c_free(ev as Pointer[char])
 
     # Redirect to another URL.
     pub def redirect(self, url: str, permanent: bool):
@@ -832,36 +822,20 @@ extend HttpParser:
             mut line  = Str.slice(tail, 0, line_len)
             mut colon = Str.index_of(line, ": ")
             if colon >= 0:
-                mut hname_raw = Str.slice(line, 0, colon)
-                mut hname     = Str.to_lower(hname_raw)
-                unsafe: _tr_c_free(hname_raw as Pointer[char])
+                mut hname = Str.to_lower(Str.slice(line, 0, colon))
                 into.insert(hname, Str.slice(line, colon + 2, Str.len(line)))
-                unsafe: _tr_c_free(hname as Pointer[char])
-            unsafe: _tr_c_free(line as Pointer[char])
-            unsafe: _tr_c_free(tail as Pointer[char])
 
     # Content-Length value from a raw header section, or 0 when absent.
     pub def content_length(hdr: str) -> int:
         mut low = Str.to_lower(hdr)
         mut idx = Str.index_of(low, "content-length:")
-        if idx < 0:
-            unsafe: _tr_c_free(low as Pointer[char])
-            return 0
+        if idx < 0: return 0
         mut after = Str.slice(low, idx + 15, Str.len(low))
-        unsafe: _tr_c_free(low as Pointer[char])
         mut nl  = Str.index_of(after, "\r\n")
         mut val = after
-        mut val_is_after = true
-        if nl >= 0:
-            val = Str.slice(after, 0, nl)
-            val_is_after = false
+        if nl >= 0: val = Str.slice(after, 0, nl)
         mut trimmed = Str.trim(val)
-        if not val_is_after:
-            unsafe: _tr_c_free(val as Pointer[char])
-        unsafe: _tr_c_free(after as Pointer[char])
-        mut result = Str.parse_int(trimmed)
-        unsafe: _tr_c_free(trimmed as Pointer[char])
-        return result
+        return Str.parse_int(trimmed)
 
 # ── HttpMiddleware interface ───────────────────────────────────────────────────
 
@@ -983,7 +957,6 @@ extend HttpServer:
         if he >= 0:
             mut hdr  = Str.slice(first, 0, he)
             mut clen = HttpParser.content_length(hdr)
-            unsafe: _tr_c_free(hdr as Pointer[char])
             mut cap_total = clen
             if self._max_body > 0 and clen > self._max_body:
                 cap_total = self._max_body + 1
@@ -993,13 +966,11 @@ extend HttpServer:
         # body still arriving). Seed the builder with what we already read.
         mut sb         = StringBuilder.init(self._recv_buf)
         sb.append(first)
-        unsafe: _tr_c_free(first as Pointer[char])
         mut header_end = he
         while header_end < 0:
             mut chunk = stream.recv(self._recv_buf)
             if Str.len(chunk) == 0: break
             sb.append(chunk)
-            unsafe: _tr_c_free(chunk as Pointer[char])
             header_end = Str.index_of(sb.as_str(), "\r\n\r\n")
         if header_end < 0:
             mut raw0 = sb.to_owned()
@@ -1008,9 +979,7 @@ extend HttpServer:
         mut raw = sb.to_owned()
         mut hdr_for_clen = Str.slice(raw, 0, header_end)
         mut clen2 = HttpParser.content_length(hdr_for_clen)
-        unsafe: _tr_c_free(hdr_for_clen as Pointer[char])
         mut have = Str.len(raw) - (header_end + 4)
-        unsafe: _tr_c_free(raw as Pointer[char])
         # Cap how much body we accumulate: stop once we've read past the limit
         # (plus the headers already buffered) so a huge/lying Content-Length
         # cannot drive unbounded memory growth. read_next() flags the request
@@ -1022,7 +991,6 @@ extend HttpServer:
             mut more = stream.recv(self._recv_buf)
             if Str.len(more) == 0: break
             sb.append(more)
-            unsafe: _tr_c_free(more as Pointer[char])
             have = have + Str.len(more)
         mut result = sb.to_owned()
         sb.free()
@@ -1045,12 +1013,10 @@ extend HttpServer:
             empty.method = ""
             return empty
         if Str.index_of(raw, "\r\n\r\n") < 0:
-            unsafe: _tr_c_free(raw as Pointer[char])
             mut empty2 = HttpRequest.init()
             empty2.method = ""
             return empty2
         mut req = HttpParser.parse(raw)
-        unsafe: _tr_c_free(raw as Pointer[char])
         # Flag oversized requests from the (already-parsed) Content-Length header
         # so the dispatch layer can reject them with 413 without trusting the
         # truncated body that _read_full deliberately stopped accumulating.
@@ -1058,7 +1024,6 @@ extend HttpServer:
             mut cl: str = req.header("content-length")
             if Str.len(cl) > 0 and Str.parse_int(cl) > self._max_body:
                 req.oversized = true
-            unsafe: _tr_c_free(cl as Pointer[char])
         self._router.dispatch(req)
         return req
 
@@ -1073,15 +1038,12 @@ extend HttpServer:
             # heap allocation - do not _tr_c_free it.
             return false
         if Str.index_of(raw, "\r\n\r\n") < 0:
-            unsafe: _tr_c_free(raw as Pointer[char])
             return false
         HttpParser.parse_into(req, raw)
-        unsafe: _tr_c_free(raw as Pointer[char])
         if self._max_body > 0:
             mut cl: str = req.header("content-length")
             if Str.len(cl) > 0 and Str.parse_int(cl) > self._max_body:
                 req.oversized = true
-            unsafe: _tr_c_free(cl as Pointer[char])
         self._router.dispatch(req)
         return true
 

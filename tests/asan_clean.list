@@ -194,3 +194,5 @@ tests/regression/owned_rebind_and_coll_args.tr
 tests/lang/131_version.tr
 tests/lang/72_base32_cbor.tr
 tests/regression/return_call_on_local.tr
+tests/lang/91_http_client_headers_body.tr
+tests/lang/38_websocket.tr

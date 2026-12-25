@@ -126,10 +126,8 @@ extend HttpClient:
         while true:
             mut chunk = stream.recv(65536)
             if Str.len(chunk) == 0:
-                unsafe: _tr_c_free(chunk as Pointer[char])
                 break
             sb.append(chunk)
-            unsafe: _tr_c_free(chunk as Pointer[char])
         mut out = sb.to_owned()
         sb.free()
         return out
@@ -147,7 +145,6 @@ extend HttpClient:
         return d1 * 100 + d2 * 10 + d3
 
     # Parse a raw HTTP response into an HttpClientResponse (status + headers + body).
-    # Consumes (frees) `raw`.
     def _parse_response(self, raw: str) -> HttpClientResponse:
         mut code = self._parse_status(raw)
         if code == 0: code = 200
@@ -157,10 +154,8 @@ extend HttpClient:
         mut body = Str.slice(raw, sep + 4, Str.len(raw))
         mut resp = HttpClientResponse.init(code, body)
         mut hdr_sec = Str.slice(raw, 0, sep)
-        unsafe: _tr_c_free(raw as Pointer[char])
         mut first_nl  = Str.index_of(hdr_sec, "\r\n")
         if first_nl < 0:
-            unsafe: _tr_c_free(hdr_sec as Pointer[char])
             return resp
         mut hdr_start = first_nl + 2
         mut hdr_len   = Str.len(hdr_sec)
@@ -168,10 +163,8 @@ extend HttpClient:
             mut tail     = Str.slice(hdr_sec, hdr_start, hdr_len)
             mut line_end = Str.index_of(tail, "\r\n")
             mut line     = tail
-            mut line_is_tail = true
             if line_end >= 0:
                 line      = Str.slice(tail, 0, line_end)
-                line_is_tail = false
                 hdr_start = hdr_start + line_end + 2
             else:
                 hdr_start = hdr_len
@@ -180,11 +173,6 @@ extend HttpClient:
                 mut hname  = Str.slice(line, 0, colon)
                 mut hvalue = Str.slice(line, colon + 2, Str.len(line))
                 resp.headers.insert(hname, hvalue)
-                unsafe: _tr_c_free(hname as Pointer[char])
-            if not line_is_tail:
-                unsafe: _tr_c_free(line as Pointer[char])
-            unsafe: _tr_c_free(tail as Pointer[char])
-        unsafe: _tr_c_free(hdr_sec as Pointer[char])
         return resp
 
     # Send a GET request and return the response.
@@ -198,12 +186,10 @@ extend HttpClient:
         sb.append(" HTTP/1.0\r\n")
         mut _hdrs = self._build_headers()
         sb.append(_hdrs)
-        unsafe: _tr_c_free(_hdrs as Pointer[char])
         sb.append("\r\n")
         mut wire = sb.to_owned()
         sb.free()
         stream.send(wire)
-        unsafe: _tr_c_free(wire as Pointer[char])
         mut raw = self._read_all(stream)
         stream.close()
         return self._parse_response(raw)
@@ -220,19 +206,16 @@ extend HttpClient:
         sb.append(" HTTP/1.0\r\n")
         mut _hdrs = self._build_headers()
         sb.append(_hdrs)
-        unsafe: _tr_c_free(_hdrs as Pointer[char])
         sb.append("Content-Length: ")
         if clen == 0: sb.append("0")
         else:
             mut clen_s = Fmt.int_to_str(clen)
             sb.append(clen_s)
-            unsafe: _tr_c_free(clen_s as Pointer[char])
         sb.append("\r\nContent-Type: application/x-www-form-urlencoded\r\n\r\n")
         sb.append(data)
         mut wire = sb.to_owned()
         sb.free()
         stream.send(wire)
-        unsafe: _tr_c_free(wire as Pointer[char])
         mut raw = self._read_all(stream)
         stream.close()
         return self._parse_response(raw)
@@ -249,19 +232,16 @@ extend HttpClient:
         sb.append(" HTTP/1.0\r\n")
         mut _hdrs = self._build_headers()
         sb.append(_hdrs)
-        unsafe: _tr_c_free(_hdrs as Pointer[char])
         sb.append("Content-Length: ")
         if clen == 0: sb.append("0")
         else:
             mut clen_s = Fmt.int_to_str(clen)
             sb.append(clen_s)
-            unsafe: _tr_c_free(clen_s as Pointer[char])
         sb.append("\r\nContent-Type: application/json\r\n\r\n")
         sb.append(data)
         mut wire = sb.to_owned()
         sb.free()
         stream.send(wire)
-        unsafe: _tr_c_free(wire as Pointer[char])
         mut raw = self._read_all(stream)
         stream.close()
         return self._parse_response(raw)
@@ -278,19 +258,16 @@ extend HttpClient:
         sb.append(" HTTP/1.0\r\n")
         mut _hdrs = self._build_headers()
         sb.append(_hdrs)
-        unsafe: _tr_c_free(_hdrs as Pointer[char])
         sb.append("Content-Length: ")
         if clen == 0: sb.append("0")
         else:
             mut clen_s = Fmt.int_to_str(clen)
             sb.append(clen_s)
-            unsafe: _tr_c_free(clen_s as Pointer[char])
         sb.append("\r\nContent-Type: application/octet-stream\r\n\r\n")
         sb.append(data)
         mut wire = sb.to_owned()
         sb.free()
         stream.send(wire)
-        unsafe: _tr_c_free(wire as Pointer[char])
         mut raw = self._read_all(stream)
         stream.close()
         return self._parse_response(raw)
@@ -307,19 +284,16 @@ extend HttpClient:
         sb.append(" HTTP/1.0\r\n")
         mut _hdrs = self._build_headers()
         sb.append(_hdrs)
-        unsafe: _tr_c_free(_hdrs as Pointer[char])
         sb.append("Content-Length: ")
         if clen == 0: sb.append("0")
         else:
             mut clen_s = Fmt.int_to_str(clen)
             sb.append(clen_s)
-            unsafe: _tr_c_free(clen_s as Pointer[char])
         sb.append("\r\nContent-Type: application/octet-stream\r\n\r\n")
         sb.append(data)
         mut wire = sb.to_owned()
         sb.free()
         stream.send(wire)
-        unsafe: _tr_c_free(wire as Pointer[char])
         mut raw = self._read_all(stream)
         stream.close()
         return self._parse_response(raw)
@@ -335,12 +309,10 @@ extend HttpClient:
         sb.append(" HTTP/1.0\r\n")
         mut _hdrs = self._build_headers()
         sb.append(_hdrs)
-        unsafe: _tr_c_free(_hdrs as Pointer[char])
         sb.append("\r\n")
         mut wire = sb.to_owned()
         sb.free()
         stream.send(wire)
-        unsafe: _tr_c_free(wire as Pointer[char])
         mut raw = self._read_all(stream)
         stream.close()
         return self._parse_response(raw)
@@ -356,12 +328,10 @@ extend HttpClient:
         sb.append(" HTTP/1.0\r\n")
         mut _hdrs = self._build_headers()
         sb.append(_hdrs)
-        unsafe: _tr_c_free(_hdrs as Pointer[char])
         sb.append("\r\n")
         mut wire = sb.to_owned()
         sb.free()
         stream.send(wire)
-        unsafe: _tr_c_free(wire as Pointer[char])
         mut raw = self._read_all(stream)
         stream.close()
         return self._parse_response(raw)

@@ -165,7 +165,6 @@ extend BufWriter:
             unsafe:
                 # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
                 _tr_c_fwrite(p, 1, n, self._fp)
-            unsafe: _tr_c_free(content as Pointer[char])
         self._buf.clear()
 
     # Flush remaining data and close the file.

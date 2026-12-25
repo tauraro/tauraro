@@ -505,7 +505,6 @@ pub def ws_generate_key() -> str:
         # SAFETY: FFI call; every Pointer argument is a live buffer / str of at least the length passed with it.
         raw_s = _tr_str_wrap_len(raw, 16)
     mut encoded = Base64.encode(raw_s)
-    unsafe: _tr_c_free(raw_s as Pointer[char])
     return encoded
 
 # Case-insensitive HTTP header lookup on a raw request/response header block
@@ -515,14 +514,11 @@ pub def _header_lookup(raw: str, name: str) -> str:
     mut lower_name = Str.to_lower(name)
     mut needle = lower_name + ":"
     mut idx = Str.index_of(lower_raw, needle)
-    unsafe: _tr_c_free(lower_name as Pointer[char])
     if idx < 0:
-        unsafe: _tr_c_free(lower_raw as Pointer[char])
         return ""
     # Re-locate the same offset in the ORIGINAL (non-lowered) string so the
     # returned value preserves its original case.
     mut vstart = idx + Str.len(needle)
-    unsafe: _tr_c_free(lower_raw as Pointer[char])
     mut rlen = Str.len(raw)
     while vstart < rlen and Str.char_at(raw, vstart) == 32: vstart = vstart + 1
     mut vend = vstart
@@ -571,24 +567,14 @@ extend WebSocketClient:
         mut wire = sb.to_owned()
         sb.free()
         stream.send(wire)
-        unsafe: _tr_c_free(wire as Pointer[char])
         mut raw = stream.recv(4096)
         mut conn = WsConn.init(stream, true)
         if Str.len(raw) == 0:
-            unsafe: _tr_c_free(key as Pointer[char])
-            unsafe: _tr_c_free(expected as Pointer[char])
             return conn._fail("no handshake response (connection closed)")
         if Str.index_of(raw, "101") < 0:
-            unsafe: _tr_c_free(key as Pointer[char])
-            unsafe: _tr_c_free(expected as Pointer[char])
-            unsafe: _tr_c_free(raw as Pointer[char])
             return conn._fail("server did not return HTTP 101 Switching Protocols")
         mut got_accept = _header_lookup(raw, "Sec-WebSocket-Accept")
-        unsafe: _tr_c_free(raw as Pointer[char])
-        unsafe: _tr_c_free(key as Pointer[char])
         mut ok = Str.eq(got_accept, expected)
-        unsafe: _tr_c_free(got_accept as Pointer[char])
-        unsafe: _tr_c_free(expected as Pointer[char])
         if not ok:
             return conn._fail("Sec-WebSocket-Accept mismatch")
         conn.ok = true
@@ -613,32 +599,23 @@ extend WebSocketServer:
         if Str.len(raw) == 0:
             return conn._fail("empty request")
         if Str.index_of(raw, "GET ") != 0:
-            unsafe: _tr_c_free(raw as Pointer[char])
             return conn._fail("not a GET request")
         mut upgrade_hdr = _header_lookup(raw, "Upgrade")
         mut lower_upgrade = Str.to_lower(upgrade_hdr)
         mut has_upgrade = Str.contains(lower_upgrade, "websocket")
-        unsafe: _tr_c_free(upgrade_hdr as Pointer[char])
-        unsafe: _tr_c_free(lower_upgrade as Pointer[char])
         if not has_upgrade:
-            unsafe: _tr_c_free(raw as Pointer[char])
             return conn._fail("missing/invalid Upgrade header")
         mut key = _header_lookup(raw, "Sec-WebSocket-Key")
-        unsafe: _tr_c_free(raw as Pointer[char])
         if Str.len(key) == 0:
-            unsafe: _tr_c_free(key as Pointer[char])
             return conn._fail("missing Sec-WebSocket-Key")
         mut accept_val = ws_accept_value(key)
-        unsafe: _tr_c_free(key as Pointer[char])
         mut sb = StringBuilder.init(256)
         sb.append("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ")
         sb.append(accept_val)
         sb.append("\r\n\r\n")
-        unsafe: _tr_c_free(accept_val as Pointer[char])
         mut wire = sb.to_owned()
         sb.free()
         mut sent = conn.stream.send(wire)
-        unsafe: _tr_c_free(wire as Pointer[char])
         if sent <= 0:
             return conn._fail("failed to send handshake response")
         conn.ok = true

@@ -326,7 +326,6 @@ extend SmtpClient:
         if r.is_error(): return r
         mut wire = SmtpClient._build_dot_stuffed(body)
         self._raw_send(wire)
-        unsafe: _tr_c_free(wire as Pointer[char])
         mut final_r = self._read_response()
         self.last_code = final_r.code
         self.last_text = final_r.text
@@ -542,5 +541,4 @@ extend SmtpClient:
             i = i + 1
         mut msg = SmtpClient._build_message(from_addr, to, subject, body)
         mut final_r = self.data(msg)
-        unsafe: _tr_c_free(msg as Pointer[char])
         return final_r

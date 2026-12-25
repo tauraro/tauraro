@@ -308,7 +308,6 @@ extend Sha512:
 
             off = off + 128
 
-        unsafe: _tr_c_free(padded as Pointer[char])
 
         mut nwords = 8
         if is_384: nwords = 6

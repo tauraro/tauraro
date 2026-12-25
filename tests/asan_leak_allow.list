@@ -53,7 +53,6 @@
 33_csv
 34_xml
 37_btree
-38_websocket
 46_gzip_tar
 47_text
 52_54_str_collections
@@ -64,7 +63,6 @@
 71_http_client
 73_protobuf_cron
 84_free_class_move
-91_http_client_headers_body
 chan_str_tuple_fstring
 mutex_inferred_str_payload
 126_compress2

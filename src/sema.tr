@@ -10022,8 +10022,9 @@ extend Sema:
                             case HirExpr.ECall(_, _, _): pass
                             case HirExpr.EMethodCall(_, _, _, _): pass
                             case HirExpr.EPropAccess(_, _, _): pass
-                            case HirExpr.EIdent(_, _, _):
-                                if not self._ret_arg_rc_local_ok(mat): return false
+                            case HirExpr.EIdent(man, _, _):
+                                # (a top-level function passed as a value holds no reference)
+                                if not self._ret_arg_rc_local_ok(mat) and not (self.fn_defs.contains(man) and not self.is_local_var(man)): return false
                             case _: return false
                     mk = mk + 1
                 mut rcn = hir_expr_type(recv).name
@@ -10053,8 +10054,8 @@ extend Sema:
                             case HirExpr.ECall(_, _, _): pass
                             case HirExpr.EMethodCall(_, _, _, _): pass
                             case HirExpr.EPropAccess(_, _, _): pass
-                            case HirExpr.EIdent(_, _, _):
-                                if not self._ret_arg_rc_local_ok(cat): return false
+                            case HirExpr.EIdent(can, _, _):
+                                if not self._ret_arg_rc_local_ok(cat) and not (self.fn_defs.contains(can) and not self.is_local_var(can)): return false
                             case _: return false
                     ck = ck + 1
                 return true
