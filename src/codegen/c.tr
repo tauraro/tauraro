@@ -6542,6 +6542,35 @@ pub class CGenerator:
             case _: return false
 
     # `Option.Some(<fresh owned object>)`: the option TRANSFERS the payload's rc=1.
+    # `nm = Option.Some(x)` / `nm = Some(x)` with nm a bare Option[HeapClass] local and x an owned class local.
+    pub def _opt_assign_some_owned_local(self, t: Pointer[HirExpr], v: Pointer[HirExpr]) -> bool:
+        if _is_invalid_ptr(t as usize) or _is_invalid_ptr(v as usize): return false
+        match t.read():
+            case HirExpr.EIdent(_, _, _): pass
+            case _: return false
+        mut tty = hir_expr_type(t)
+        if tty.name != "Option" or tty.args.len == 0: return false
+        mut pn = self.resolve_generic_tyname(tty.args.get(0).read().name)
+        if not self.is_heap_class_tn(pn) or self.has_method(pn, "free"): return false
+        mut payload = Pointer[HirExpr](0)
+        match v.read():
+            case HirExpr.ECall(callee, args, _):
+                match callee.read():
+                    case HirExpr.EIdent(cn, _, _):
+                        if cn == "Some" and args.len == 1: payload = args.get(0)
+                    case _: pass
+            case HirExpr.EMethodCall(recv, m, args, _):
+                if (m == "Some" or m == "some") and args.len == 1:
+                    match recv.read():
+                        case HirExpr.EIdent(rn, _, _):
+                            if rn == "Option": payload = args.get(0)
+                        case _: pass
+            case _: pass
+        if payload as usize == 0 as usize: return false
+        match payload.read():
+            case HirExpr.EIdent(pln, _, _): return self.class_local_names.contains(pln)
+            case _: return false
+
     pub def _is_fresh_some(self, e: Pointer[HirExpr]) -> bool:
         if _is_invalid_ptr(e as usize): return false
         mut payload = Pointer[HirExpr](0)
@@ -14342,6 +14371,16 @@ pub class CGenerator:
                     self.w(pad + "_TrWeakBox* " + _wk_old + " = " + _wk_f + ";\n")
                     self.w(pad + _wk_f + " = " + _wk_new + ";\n")
                     self.w(pad + "if (" + _wk_old + ") _tr_weak_drop(" + _wk_old + ");\n")
+                    return
+                elif self._opt_assign_some_owned_local(t, v):
+                    # `head = Option.Some(c)` into an Option local that does not own its payload, where `c` is an owned
+                    # class local: `c` is released at the end of its own scope (often a loop body) while `head` lives on,
+                    # so the plain store dangled (use-after-free). The Option takes its own reference instead (a leak
+                    # at worst until the local owns its payload).
+                    mut _oa_new = "_oanew" + self.next_temp()
+                    self.w(pad + "Option " + _oa_new + " = " + _assign_rhs + ";\n")
+                    self.w(pad + "if (" + _oa_new + ".tag == Option_Some && " + _oa_new + ".data.Some.val) _tr_obj_retain(" + _oa_new + ".data.Some.val);\n")
+                    self.w(pad + self.gen_expr(t) + " = " + _oa_new + ";\n")
                     return
                 elif self._store_is_opt_obj_field(t):
                     # Option[HeapClass] field: the field co-owns the payload (released in _trdrop_T

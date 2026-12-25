@@ -1,0 +1,24 @@
+# `head = Option.Some(c)` into an Option local, where `c` is an owned local released at the end of the loop body:
+# the Option used to keep a dangling pointer (heap use-after-free). It now takes its own reference. The Option
+# local itself is not yet released at scope exit (G-07), so this test sits on the leak allow-list; the ASan
+# memory-error sweep of that list guards the use-after-free.
+pub class Node:
+    pub v: int
+    pub next: Option[Node]
+
+def main():
+    mut head: Option[Node] = None
+    mut i = 0
+    while i < 5:
+        mut c = Node()
+        c.v = i
+        c.next = head
+        head = Option.Some(c)
+        i = i + 1
+    mut n = 0
+    mut cur = head
+    while cur.is_some:
+        n = n + cur.value.v
+        cur = cur.value.next
+    assert n == 10
+    print("option_some_local_alias: ok")

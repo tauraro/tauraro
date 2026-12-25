@@ -1,0 +1,31 @@
+# 7D: build a 10k-node singly linked list and tear it down, repeatedly.
+from std.sys.time import Clock
+extern "C":
+    def _tr_int_to_str(n: int) -> str
+
+class Node:
+    pub v: int
+    pub next: Option[Node]
+
+# (Built recursively: the loop form `head = Option.Some(cons(i, head))` / `head = Option.Some(c)`
+# currently mis-counts references -- see the 7D report.)
+def build_from(i: int, n: int) -> Node:
+    mut c = Node()
+    c.v = i
+    if i + 1 < n:
+        c.next = Option.Some(build_from(i + 1, n))
+    else:
+        c.next = None
+    return c
+
+def main():
+    mut clock = Clock.init()
+    mut total = 0
+    mut it = 0
+    while it < 300:
+        mut h = build_from(0, 10000)
+        total = total + h.v
+        it = it + 1
+    mut ms = clock.elapsed_ms()
+    print(total)
+    print("TIME_MS:" + _tr_int_to_str(ms))

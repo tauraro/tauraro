@@ -155,6 +155,12 @@
  *   #define TAURARO_REALLOC(p,sz)  krealloc(p, sz, GFP_KERNEL)               *
  *   #define TAURARO_CALLOC(n,sz)   kzalloc((n)*(sz), GFP_KERNEL)             *
  * TAURARO_KERNEL mode requires all four to be defined externally.             */
+/* OC-MIR 7D: the small-block reuse cache (below, before _tr_free) hands blocks straight to and from
+ * libc malloc, so it is only sound when the four macros are the libc defaults (none overridden). */
+#if !defined(TAURARO_KERNEL) && !defined(TAURARO_ALLOC) && !defined(TAURARO_FREE) && \
+    !defined(TAURARO_REALLOC) && !defined(TAURARO_CALLOC) && !defined(TR_HEAPDBG)
+#  define _TR_ALLOC_IS_LIBC 1
+#endif
 #if defined(TAURARO_KERNEL)
 #  if !defined(TAURARO_ALLOC) || !defined(TAURARO_FREE) || \
       !defined(TAURARO_REALLOC) || !defined(TAURARO_CALLOC)
@@ -860,10 +866,122 @@ static size_t _tr_pt_find(const void* p, void** base_out) {
 #  define _tr_pt_del(p)    ((void)0)
 #endif
 
+/* ── OC-MIR Stage 7D: small-block reuse cache ───────────────────────────────────────────────
+ * Every object shell, TrStr data/rc block and most runtime buffers are small, short-lived calloc
+ * blocks. glibc's calloc never takes the tcache fast path (it always runs _int_malloc), so a
+ * calloc/free pair costs ~270 instructions; a thread-local LIFO of freed blocks makes it ~65.
+ *
+ * Design: per-thread intrusive singly-linked lists, one per glibc chunk class (16-byte steps,
+ * chunks of 32..256 bytes = requests of up to 248 bytes), each bounded by a byte budget. A freed
+ * block goes to the list of class (malloc_usable_size(p) + 8) / 16; a request of n bytes pops from
+ * class max(32, n + 8 rounded up to 16) / 16. SOUNDNESS: a block filed under class c has
+ * malloc_usable_size >= 16c - 8, and every request served from class c has n <= 16c - 8, so a
+ * reused block is always big enough; only this depends on the allocator (any libc whose
+ * malloc_usable_size is truthful). Reuse zeroes the n requested bytes, exactly like calloc. The
+ * blocks stay real malloc blocks, so free()/realloc()/_tr_free on a block that came from the cache
+ * remain valid, and a block can be released on another thread than it was allocated on (it just
+ * joins that thread's cache). A thread's lists are freed by a pthread-key destructor at thread exit
+ * and by an atexit hook for the exiting thread; after the flush the thread's cache is disabled.
+ *
+ * Disabled (plain calloc/free) under ASan/--debug (TAURARO_DEBUG), the UB oracle, TR_HEAPDBG,
+ * TAURARO_PTR_CHECK, an overridden TAURARO_ALLOC/..., freestanding tiers, non-glibc, shared-library
+ * objects (-fPIC without -fPIE: a dlclose'd plugin must not leave a pthread-key destructor
+ * behind), or -DTAURARO_NO_FREELIST, so
+ * use-after-free detection and leak accounting see every block. TAURARO_MEMCOUNT counts stay
+ * logical (a cached block was counted freed; reuse counts a fresh allocation).
+ * -DTAURARO_FREELIST_FORCE enables it even under ASan (to sanity-check the size-class logic). */
+#if defined(_TR_ALLOC_IS_LIBC) && defined(__linux__) && (defined(__GNUC__) || defined(__clang__)) && \
+    !defined(TAURARO_BARE) && !defined(TAURARO_NO_FREELIST) && !defined(TAURARO_PTR_CHECK) && \
+    !(defined(__PIC__) && !defined(__PIE__))
+#  include <stdlib.h>
+#  include <string.h>
+#  include <malloc.h>
+#  include <pthread.h>
+#  if defined(__GLIBC__)
+#    if defined(TAURARO_FREELIST_FORCE)
+#      define _TR_FL 1
+#    elif !defined(TAURARO_DEBUG) && !defined(TAURARO_UBO) && !defined(__SANITIZE_ADDRESS__)
+#      if defined(__has_feature)
+#        if !__has_feature(address_sanitizer) && !__has_feature(memory_sanitizer)
+#          define _TR_FL 1
+#        endif
+#      else
+#        define _TR_FL 1
+#      endif
+#    endif
+#  endif
+#endif
+#ifdef _TR_FL
+#define _TR_FL_NCLS   17u              /* classes 2..16: chunk sizes 32..256 */
+#define _TR_FL_MAXREQ 248u             /* largest request served (chunk 256) */
+#define _TR_FL_BUDGET 32768u           /* bytes cached per class per thread (~0.5 MiB/thread max) */
+typedef struct { void* head[_TR_FL_NCLS]; unsigned n[_TR_FL_NCLS]; int state; } _TrFl;  /* state: 0 new, 1 on, 2 off */
+static __thread _TrFl _tr_fl_tls;
+static pthread_key_t _tr_fl_key;
+static pthread_once_t _tr_fl_once = PTHREAD_ONCE_INIT;
+static void _tr_fl_flush(_TrFl* f) {
+    f->state = 2;                      /* later frees on this thread bypass the cache */
+    for (unsigned c = 0; c < _TR_FL_NCLS; c++) {
+        void* p = f->head[c];
+        while (p) { void* nx = *(void**)p; free(p); p = nx; }
+        f->head[c] = 0; f->n[c] = 0;
+    }
+}
+static void _tr_fl_thread_exit(void* f) { if (f) _tr_fl_flush((_TrFl*)f); }
+static void _tr_fl_atexit(void) { _tr_fl_flush(&_tr_fl_tls); }
+static void _tr_fl_global_init(void) { pthread_key_create(&_tr_fl_key, _tr_fl_thread_exit); atexit(_tr_fl_atexit); }
+__attribute__((noinline, cold)) static int _tr_fl_start(_TrFl* f) {
+    if (f->state == 2) return 0;
+    pthread_once(&_tr_fl_once, _tr_fl_global_init);
+    pthread_setspecific(_tr_fl_key, f);
+    f->state = 1;
+    return 1;
+}
+static inline unsigned _tr_fl_req_cls(size_t n) {
+    size_t c = (n + 8 + 15) >> 4;
+    return c < 2 ? 2u : (unsigned)c;
+}
+/* File a freed malloc block in this thread's cache; 0 = not taken (caller frees it). */
+static inline int _tr_fl_put(void* p) {
+    size_t c = (malloc_usable_size(p) + 8) >> 4;
+    if (c < 2 || c >= _TR_FL_NCLS) return 0;     /* < 24 usable bytes (never on glibc): no room / never requested */
+    _TrFl* f = &_tr_fl_tls;
+    if (__builtin_expect(f->state != 1, 0) && !_tr_fl_start(f)) return 0;
+    if (f->n[c] * (c << 4) >= _TR_FL_BUDGET) return 0;
+    *(void**)p = f->head[c]; f->head[c] = p; f->n[c]++;
+    return 1;
+}
+static inline void* _tr_fl_get(size_t n) {
+    if (n > _TR_FL_MAXREQ) return 0;
+    unsigned c = _tr_fl_req_cls(n);
+    _TrFl* f = &_tr_fl_tls;
+    void* p = f->head[c];
+    if (p) { f->head[c] = *(void**)p; f->n[c]--; }
+    return p;
+}
+static inline void _tr_rz_free(void* p) { if (!_tr_fl_put(p)) free(p); }
+/* calloc(1, n) semantics. Small requests skip calloc (no tcache) for malloc + memset. */
+static inline void* _tr_rz_zalloc(size_t n) {
+    void* p = _tr_fl_get(n);
+    if (p) { memset(p, 0, n); return p; }
+    /* The empty asm hides p from GCC, which would otherwise fuse malloc + memset back into calloc. */
+    if (n <= 1024) { p = malloc(n); __asm__("" : "+r"(p)); if (p) memset(p, 0, n); return p; }
+    return calloc(1, n);
+}
+static inline void* _tr_rz_alloc(size_t n) {
+    void* p = _tr_fl_get(n);
+    return p ? p : malloc(n);
+}
+#else
+#  define _tr_rz_free(p)    TAURARO_FREE(p)
+#  define _tr_rz_zalloc(n)  TAURARO_CALLOC(1, (n))
+#  define _tr_rz_alloc(n)   TAURARO_ALLOC(n)
+#endif
+
 // Wrappers for core library to avoid signature conflicts
 _TR_XLINK void* _tr_c_malloc(size_t size) {
     _TR_HEAPCHK("c_malloc");
-    void* p = TAURARO_ALLOC(size);
+    void* p = _tr_rz_alloc(size);
     if (p) _TR_MEMCOUNT_INC();
     return p;
 }
@@ -980,7 +1098,7 @@ void _tr_ubo_fail(const char* site, const char* file, int line) {
 
 _TR_XLINK void _tr_free(void* p) {
     _TR_HEAPCHK("free");
-    if (p) { _tr_pt_del(p); _TR_OBJREG_FORGET(p); _TR_UBO_KILL(p); _TR_MEMCOUNT_DEC(); TAURARO_FREE(p); }
+    if (p) { _tr_pt_del(p); _TR_OBJREG_FORGET(p); _TR_UBO_KILL(p); _TR_MEMCOUNT_DEC(); _tr_rz_free(p); }
 }
 /* Runtime memory helpers used by std/core (Vec/String) via `extern "C"` decls. `static
  * inline` for the C backend (#includes this header, inlines them); EXPORTED as real
@@ -1013,7 +1131,7 @@ _TR_XLINK void* _tr_c_realloc(void* ptr, size_t size) {
 }
 _TR_XLINK void* _tr_checked_alloc(size_t sz) {
     _TR_HEAPCHK("checked_alloc");
-    void* p = TAURARO_CALLOC(1, sz);
+    void* p = _tr_rz_zalloc(sz);
     if (!p && sz > 0) { _TR_OOM_ABORT(); }
     if (p) _TR_MEMCOUNT_INC();
     return p;
@@ -1265,7 +1383,7 @@ void _tr_objreg_add(void* p, const _TrObjMeta* m) {
 
 static inline void* _tr_obj_alloc(size_t sz) {
     _TR_HEAPCHK("obj_alloc");
-    void* p = TAURARO_CALLOC(1, sz);
+    void* p = _tr_rz_zalloc(sz);
     if (!p && sz > 0) { _TR_OOM_ABORT(); }
     if (p) { *(size_t*)p = 1; _TR_MEMCOUNT_INC(); }   /* rc = 1 */
     return p;
@@ -1299,7 +1417,7 @@ static inline void _tr_obj_release(void* p, void (*drop)(void*)) {
         _TR_MEMCOUNT_DEC();
         _tr_objreg_del(p);
         _TR_UBO_KILL(p);
-        TAURARO_FREE(p);
+        _tr_rz_free(p);
     }
 #ifdef _TR_CC
     else if (__builtin_expect(__atomic_load_n(&_tr_cc_active, __ATOMIC_ACQUIRE), 0)) {
@@ -2355,7 +2473,8 @@ static inline char* _tr_path_canonicalize(const char* path) { return (char*)path
 #ifndef _TR_ENUM_OPTION_DEFINED
 #define _TR_ENUM_OPTION_DEFINED
 typedef struct Option Option;
-typedef enum { Option_Some, Option_None } Option_Tag;
+/* None is tag 0: zero-filled memory (an unassigned `Option[T]` field of a fresh instance, `(Option){0}`) reads as None, never as Some(NULL). */
+typedef enum { Option_None, Option_Some } Option_Tag;
 struct Option {
     Option_Tag tag;
     union {

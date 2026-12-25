@@ -11,7 +11,12 @@ there is no deprecation period.
 
 ## [Unreleased]
 
+### Performance
+- OC-MIR Stage 7D (memory reuse): small allocations (object shells, `str` data/refcount blocks, runtime buffers) go through a thread-local size-class reuse cache, and requests up to 1 KiB use malloc + memset instead of calloc (glibc's calloc never takes its tcache fast path). Callgrind instruction counts: object churn -75%, list push/pop of objects -51%, string building -39%; the self-hosted compiler's own `--emit c` of src/main.tr takes about 22% less CPU. Linux/glibc executables only; off under ASan / `--debug`, the UB oracle, shared libraries, overridden allocators, freestanding tiers and `-DTAURARO_NO_FREELIST`. Benchmarks with Rust counterparts in `benchmarks/memreuse/`.
+
 ### Fixed
+- Null dereference: an `Option[T]` field of a fresh instance that was never assigned read as `Some(NULL)` (Option_Some was tag 0 and instances are zero-filled), so `match` / `.value` on it segfaulted in safe code. `None` is now tag 0, so zero-filled memory (`(Option){0}`, an empty `List[Option[T]]` pop, a missing dict value) is None. `tests/regression/option_unset_field_none.tr`.
+- Use-after-free: `head = Option.Some(c)` into an Option local, with `c` an owned local released at the end of its scope (a loop body), stored the pointer without a reference. The Option now takes its own reference (the Option local is not released yet, G-07). `tests/regression/option_some_local_alias.tr` (on the leak allow-list; the ASan error sweep guards it).
 - std: hand-written `_tr_c_free(<str> as Pointer[char])` calls removed from std.net (http, https, http_server, websocket, url, smtp), std.string.str, std.crypto.chacha20/sha512, std.encoding.base64 and std.io.bufio; the compiler releases those locals itself. The manual style hid a double free (HTTPS) and leaked under aliasing (`HttpParser.content_length`). 91_http_client_headers_body and 38_websocket are LSan-clean (allow-list 52); 71_http_client 102 -> 52 allocations.
 - Leak (G-04): `return self._run(req, .., _noop_chunk)` -- a top-level function passed as a value no longer blocks the return elaboration, so the locals the call read are released.
 - Double free: a `Result` payload handed to a parameter the callee frees raw (`HttpsClient._parse_response(rr.ok)`) was released again with the `Result` local -- heap corruption in every real HTTPS request (57_net_https in CI). 129_tls_server now drives `HttpsClient` against its local TLS server, so the path is covered without internet access.

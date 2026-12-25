@@ -196,3 +196,4 @@ tests/lang/72_base32_cbor.tr
 tests/regression/return_call_on_local.tr
 tests/lang/91_http_client_headers_body.tr
 tests/lang/38_websocket.tr
+tests/regression/option_unset_field_none.tr

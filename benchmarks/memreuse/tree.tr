@@ -1,0 +1,39 @@
+# 7D: binary-trees style build + check + teardown.
+from std.sys.time import Clock
+extern "C":
+    def _tr_int_to_str(n: int) -> str
+
+class Tree:
+    pub left: Option[Tree]
+    pub right: Option[Tree]
+
+def build(d: int) -> Tree:
+    mut t = Tree()
+    t.left = None
+    t.right = None
+    if d > 0:
+        t.left = Option.Some(build(d - 1))
+        t.right = Option.Some(build(d - 1))
+    return t
+
+def check(t: Tree) -> int:
+    mut n = 1
+    match t.left:
+        case Option.Some(l): n = n + check(l)
+        case Option.None: n = n
+    match t.right:
+        case Option.Some(r): n = n + check(r)
+        case Option.None: n = n
+    return n
+
+def main():
+    mut clock = Clock.init()
+    mut total = 0
+    mut it = 0
+    while it < 40:
+        mut t = build(16)
+        total = total + check(t)
+        it = it + 1
+    mut ms = clock.elapsed_ms()
+    print(total)
+    print("TIME_MS:" + _tr_int_to_str(ms))

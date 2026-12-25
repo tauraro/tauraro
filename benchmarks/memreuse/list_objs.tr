@@ -1,0 +1,29 @@
+# 7D: push 1000 fresh objects into a List, pop them all, repeat.
+from std.sys.time import Clock
+extern "C":
+    def _tr_int_to_str(n: int) -> str
+
+class Item:
+    pub a: int
+    pub b: int
+    pub c: int
+
+def main():
+    mut clock = Clock.init()
+    mut total = 0
+    mut it = 0
+    mut xs: List[Item] = []
+    while it < 20000:
+        mut i = 0
+        while i < 1000:
+            mut o = Item()
+            o.a = i
+            xs.append(o)
+            i = i + 1
+        while len(xs) > 0:
+            mut o = xs.pop()
+            total = total + o.a
+        it = it + 1
+    mut ms = clock.elapsed_ms()
+    print(total)
+    print("TIME_MS:" + _tr_int_to_str(ms))
